@@ -17,12 +17,35 @@ class IdentityMappingSnapshotValidationTests(unittest.TestCase):
             (("legacy-A", 11), ("legacy-B", 12)),
         )
 
-    def test_preserves_legacy_id_exactly(self):
-        rows = [{"legacy_user_id": " legacy-A ", "phase1_user_id": 11}]
-        self.assertEqual(
-            validate_mapping_rows(rows),
-            ((" legacy-A ", 11),),
-        )
+    def test_accepts_canonical_legacy_id_without_normalization(self):
+        rows = [{"legacy_user_id": "legacy-A", "phase1_user_id": 11}]
+        self.assertEqual(validate_mapping_rows(rows), (("legacy-A", 11),))
+
+    def test_rejects_whitespace_padded_and_oversized_legacy_ids(self):
+        for value in (" legacy-A", "legacy-A ", " legacy-A ", "x" * 129):
+            with self.subTest(value=value):
+                with self.assertRaises(IdentityMappingValidationError):
+                    validate_mapping_rows([{"legacy_user_id": value, "phase1_user_id": 11}])
+
+    def test_rejects_hostile_subclasses_and_non_plain_rows(self):
+        class HostileString(str):
+            pass
+
+        class HostileInteger(int):
+            def __le__(self, other):
+                raise RuntimeError("hostile comparison")
+
+        class HostileDict(dict):
+            pass
+
+        for row in (
+            {"legacy_user_id": HostileString("legacy-A"), "phase1_user_id": 11},
+            {"legacy_user_id": "legacy-A", "phase1_user_id": HostileInteger(11)},
+            HostileDict(legacy_user_id="legacy-A", phase1_user_id=11),
+        ):
+            with self.subTest(row_type=type(row).__name__):
+                with self.assertRaises(IdentityMappingValidationError):
+                    validate_mapping_rows([row])
 
     def test_rejects_duplicate_legacy_ids(self):
         rows = [
