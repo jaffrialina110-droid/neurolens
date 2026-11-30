@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import streamlit as st
+from modules.auth_session_guard import new_auth_session_id
 import streamlit.components.v1 as components
 import pandas as pd
 
@@ -341,12 +342,15 @@ def clear_private_session():
     st.session_state.private_last_activity = None
     st.session_state.pop("private_master_key", None)
     st.session_state.pop("private_session_user_id", None)
+    st.session_state.pop("private_session_auth_id", None)
 
 
 def private_session_active(timeout_minutes=10):
     last = st.session_state.private_last_activity
     current_user_id = st.session_state.user_id
     bound_user_id = st.session_state.get("private_session_user_id")
+    current_auth_id = st.session_state.get("auth_session_id")
+    bound_auth_id = st.session_state.get("private_session_auth_id")
 
     # A private session is valid only for the same authenticated account
     # that unlocked it. Fail closed if login state or identity has changed.
@@ -354,6 +358,8 @@ def private_session_active(timeout_minutes=10):
         not st.session_state.authenticated
         or current_user_id is None
         or bound_user_id != current_user_id
+        or not current_auth_id
+        or bound_auth_id != current_auth_id
         or not st.session_state.private_unlocked
         or not last
         or not st.session_state.get("private_master_key")
@@ -762,6 +768,7 @@ def page_account():
             )
 
             clear_private_session()
+            st.session_state.pop("auth_session_id", None)
 
             st.session_state.authenticated = False
             st.session_state.user = None
@@ -803,6 +810,8 @@ def page_account():
             )
 
             if user:
+                clear_private_session()
+                st.session_state.auth_session_id = new_auth_session_id()
                 st.session_state.authenticated = True
                 st.session_state.user = user
                 st.session_state.user_id = user["id"]
@@ -2606,6 +2615,7 @@ def unlock_private_vault(pin):
     st.session_state.private_unlocked = True
     st.session_state.private_last_activity = datetime.now()
     st.session_state.private_session_user_id = user_id
+    st.session_state.private_session_auth_id = st.session_state.get("auth_session_id")
     st.session_state.private_failed_attempts = 0
 
     create_audit_log(
