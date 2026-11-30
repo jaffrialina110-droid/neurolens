@@ -2544,6 +2544,17 @@ def unlock_private_vault(pin):
         return False
 
     user_id = st.session_state.user_id
+    auth_session_id = st.session_state.get("auth_session_id")
+    if (
+        type(auth_session_id) is not str
+        or not auth_session_id
+        or len(auth_session_id) > 256
+        or not auth_session_id.isprintable()
+        or any(character.isspace() for character in auth_session_id)
+    ):
+        clear_private_session()
+        st.error("Please log out and log in again before unlocking your private journal.")
+        return False
 
     lock_until = st.session_state.private_lock_until
 
@@ -2615,7 +2626,7 @@ def unlock_private_vault(pin):
     st.session_state.private_unlocked = True
     st.session_state.private_last_activity = datetime.now()
     st.session_state.private_session_user_id = user_id
-    st.session_state.private_session_auth_id = st.session_state.get("auth_session_id")
+    st.session_state.private_session_auth_id = auth_session_id
     st.session_state.private_failed_attempts = 0
 
     create_audit_log(
