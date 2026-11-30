@@ -3,6 +3,7 @@ import unittest
 from modules.legacy_private_session import (
     private_session_expired,
     private_timeout_seconds,
+    valid_private_pin,
 )
 
 
@@ -27,6 +28,16 @@ class LegacyPrivateSessionExpiryTests(unittest.TestCase):
         for value in (0, -1, True, False, None, "10", float("nan"), float("inf")):
             with self.subTest(value=value):
                 self.assertIsNone(private_timeout_seconds(value))
+
+    def test_private_pin_validation_accepts_only_six_to_twelve_ascii_digits(self):
+        for value in ("123456", "000000", "123456789012"):
+            with self.subTest(value=value):
+                self.assertTrue(valid_private_pin(value))
+
+    def test_private_pin_validation_rejects_malformed_values(self):
+        for value in (None, 123456, True, "", "12345", "1234567890123", "１２３４５６", "12345a"):
+            with self.subTest(value=value):
+                self.assertFalse(valid_private_pin(value))
 
     def test_invalid_values_fail_closed(self):
         for elapsed, timeout in ((True, 600), (1, False), (float('nan'), 600), (1, 0), (1, -1), ('1', 600)):
