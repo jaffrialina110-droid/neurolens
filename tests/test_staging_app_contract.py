@@ -233,6 +233,17 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn('if trusted_role == "Admin":', source)
         self.assertNotIn('if role == "Admin":', source)
         self.assertIn("WHERE id = ? AND assigned_to = ?", source)
+    def test_staff_task_update_rejects_invalid_task_ids_and_status_types(self):
+        source = self._function_source("update_staff_task")
+        self.assertIn("type(task_id) is not int", source)
+        self.assertIn("task_id <= 0", source)
+        self.assertIn("type(status) is not str", source)
+        self.assertIn("status not in allowed_statuses", source)
+        self.assertLess(
+            source.index("if ("),
+            source.index("trusted_role = get_staff_role(user_id)"),
+        )
+
     def test_staff_task_update_returns_database_operation_result(self):
         source = self._function_source("update_staff_task")
         self.assertEqual(source.count("return db_execute("), 2)
