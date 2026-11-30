@@ -20,6 +20,8 @@ from modules.legacy_private_session import (
     private_session_expired,
     private_timeout_seconds,
     valid_private_pin,
+    private_lockout_active,
+    record_private_pin_failure,
 )
 import streamlit.components.v1 as components
 import pandas as pd
@@ -2565,7 +2567,7 @@ def unlock_private_vault(pin):
     lock_until = st.session_state.private_lock_until
 
     if lock_until:
-        if datetime.now() < lock_until:
+        if private_lockout_active(datetime.now(), lock_until):
             st.error(
                 "Too many attempts. Please wait before trying again."
             )
@@ -2592,18 +2594,17 @@ def unlock_private_vault(pin):
         vault["pin_hash"]
     ):
 
-        st.session_state.private_failed_attempts += 1
+        attempts, lock_until = record_private_pin_failure(
+            st.session_state.private_failed_attempts,
+            datetime.now(),
+        )
+        st.session_state.private_failed_attempts = attempts
 
-        if st.session_state.private_failed_attempts >= 5:
-
-            st.session_state.private_lock_until = (
-                datetime.now() + timedelta(minutes=5)
-            )
-
+        if lock_until is not None:
+            st.session_state.private_lock_until = lock_until
             st.error(
                 "Five incorrect attempts. Vault locked for 5 minutes."
             )
-
         else:
             st.error("Incorrect PIN.")
 
