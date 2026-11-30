@@ -131,6 +131,15 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("(limit,)", source)
         self.assertNotIn("LIMIT {limit}", source)
 
+    def test_owner_recent_record_limit_is_a_bounded_exact_integer(self):
+        source = self._function_source("owner_recent_records")
+        self.assertIn("type(limit) is not int", source)
+        self.assertIn("not 1 <= limit <= 100", source)
+        self.assertLess(
+            source.index("if type(limit) is not int"),
+            source.index("db_fetch_all(allowed_queries[table_name], (limit,))"),
+        )
+
     def test_staff_workspace_does_not_query_private_user_content(self):
         source = self._function_source("page_staff_workspace")
         forbidden = (
