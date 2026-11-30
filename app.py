@@ -19,6 +19,7 @@ from modules.auth_session_guard import new_auth_session_id
 from modules.legacy_private_session import (
     private_session_expired,
     private_timeout_seconds,
+    valid_private_pin,
 )
 import streamlit.components.v1 as components
 import pandas as pd
@@ -2433,7 +2434,7 @@ def create_private_vault(pin):
             None
         )
 
-    if not pin.isdigit() or not 6 <= len(pin) <= 12:
+    if not valid_private_pin(pin):
         return (
             False,
             "PIN must contain 6 to 12 digits.",
@@ -2654,7 +2655,7 @@ def recover_private_vault(recovery_code, new_pin):
     if Fernet is None:
         return False, "Encryption library is unavailable."
 
-    if not new_pin.isdigit() or not 6 <= len(new_pin) <= 12:
+    if not valid_private_pin(new_pin):
         return False, "New PIN must contain 6 to 12 digits."
 
     user_id = st.session_state.user_id
