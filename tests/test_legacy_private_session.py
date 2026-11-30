@@ -90,6 +90,18 @@ class LegacyPrivateLockoutPolicyTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     record_private_pin_failure(attempts, now, threshold, seconds)
 
+from modules.legacy_private_session import valid_private_recovery_code
+
+
+class LegacyRecoveryCodeValidationTests(unittest.TestCase):
+    def test_accepts_bounded_printable_recovery_code(self):
+        self.assertTrue(valid_private_recovery_code("Abc123-_token"))
+
+    def test_rejects_malformed_recovery_code(self):
+        for value in (None, 123, True, "", "has space", "line\\nbreak", "x" * 257):
+            with self.subTest(value=value):
+                self.assertFalse(valid_private_recovery_code(value))
+
 
 if __name__ == '__main__':
     unittest.main()
