@@ -128,7 +128,12 @@ def active_session_generation_matches(
         return False
     if type(authenticated_generation) is not int or authenticated_generation < 0:
         return False
-    if type(authenticated_user_id) is not str or not authenticated_user_id:
+    if (
+        type(authenticated_user_id) is not str
+        or not authenticated_user_id
+        or authenticated_user_id != authenticated_user_id.strip()
+        or len(authenticated_user_id) > 128
+    ):
         return False
     if (
         type(authenticated_session_id) is not str
