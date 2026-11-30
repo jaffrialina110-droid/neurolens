@@ -235,6 +235,9 @@ class AuthSessionGuardTests(unittest.TestCase):
             ("", self.session_id),
             ("legacy-42", ""),
             ("legacy-42", "bad session"),
+            (" legacy-42", self.session_id),
+            ("legacy-42 ", self.session_id),
+            ("x" * 129, self.session_id),
         ):
             with self.subTest(user_id=user_id, session_id=session_id):
                 self.assertFalse(active_session_generation_matches(
