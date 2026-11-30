@@ -16,3 +16,18 @@ def private_session_expired(elapsed_seconds, timeout_seconds):
     ):
         return True
     return elapsed_seconds >= timeout_seconds
+
+
+def private_timeout_seconds(timeout_minutes):
+    """Convert a configured timeout to seconds, rejecting unsafe values."""
+    if (
+        type(timeout_minutes) not in (int, float)
+        or isinstance(timeout_minutes, bool)
+        or not math.isfinite(timeout_minutes)
+        or timeout_minutes <= 0
+    ):
+        return None
+    seconds = timeout_minutes * 60
+    if not math.isfinite(seconds) or seconds <= 0:
+        return None
+    return seconds
