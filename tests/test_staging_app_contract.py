@@ -140,6 +140,19 @@ class StagingAppContractTests(unittest.TestCase):
             source.index("db_fetch_all(allowed_queries[table_name], (limit,))"),
         )
 
+    def test_owner_dashboard_record_requests_stay_within_limit_bounds(self):
+        source = self._function_source("page_owner_control_center")
+        requested_limits = (30, 50, 30, 30, 30)
+        actual_limits = tuple(
+            int(value)
+            for value in __import__("re").findall(
+                r"owner_recent_records\\(\\s*\\"(?:users|appointments|bookmarks|ai_usage|audit)\\"\\s*,\\s*(\\d+)\\s*\\)",
+                source,
+            )
+        )
+        self.assertEqual(actual_limits, requested_limits)
+        self.assertTrue(all(1 <= value <= 100 for value in actual_limits))
+
     def test_staff_workspace_does_not_query_private_user_content(self):
         source = self._function_source("page_staff_workspace")
         forbidden = (
