@@ -104,3 +104,19 @@ def session_generation_matches(authenticated_generation, current_generation):
         if type(value) is not int or value < 0:
             return False
     return authenticated_generation == current_generation
+
+
+def active_session_generation_matches(authenticated_generation, active_session):
+    """Compare login-time generation with a freshly resolved active session.
+
+    The login-time value must come from trusted server-side session state.
+    The active context must be the exact immutable result returned by
+    resolve_active_auth_session; malformed or substituted contexts fail closed.
+    """
+    if type(active_session) is not ActiveAuthSession:
+        return False
+    if type(authenticated_generation) is not int or authenticated_generation < 0:
+        return False
+    return session_generation_matches(
+        authenticated_generation, active_session.session_generation
+    )
