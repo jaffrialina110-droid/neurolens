@@ -40,3 +40,34 @@ def valid_private_pin(value):
         and 6 <= len(value) <= 12
         and all("0" <= character <= "9" for character in value)
     )
+
+
+from datetime import datetime, timedelta
+
+
+def record_private_pin_failure(current_attempts, now, threshold=5, lockout_seconds=300):
+    """Return updated in-memory failure count and lock expiry, if threshold reached."""
+    if (
+        type(current_attempts) is not int
+        or current_attempts < 0
+        or type(threshold) is not int
+        or threshold < 1
+        or type(lockout_seconds) is not int
+        or lockout_seconds < 1
+        or not isinstance(now, datetime)
+    ):
+        raise ValueError("Invalid private-vault lockout state")
+    attempts = current_attempts + 1
+    lock_until = now + timedelta(seconds=lockout_seconds) if attempts >= threshold else None
+    return attempts, lock_until
+
+
+def private_lockout_active(now, lock_until):
+    """Check lockout state; malformed timestamps fail closed."""
+    if not isinstance(now, datetime):
+        return True
+    if lock_until is None:
+        return False
+    if not isinstance(lock_until, datetime):
+        return True
+    return now < lock_until
