@@ -24,6 +24,7 @@ def from_legacy_session_user(user):
         type(user_id) is not str
         or not user_id.strip()
         or user_id != user_id.strip()
+        or len(user_id) > 128
     ):
         raise AccountContextError("Legacy user ID is missing or invalid.")
 
