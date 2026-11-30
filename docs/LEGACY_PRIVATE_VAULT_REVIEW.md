@@ -61,14 +61,16 @@ A read-only inspection found:
 
 These are static code-review observations, not runtime authorization tests. Owner/Staff privacy still requires automated role-based tests before release.
 
-### Blocking staging startup issue: `modules/core.py` is syntactically incomplete
+### Resolved staging source-syntax issue: `modules/core.py`
 
-A fresh read of the current staging-branch file shows the source ends with an incomplete `return` statement followed by stray triple-quoted text and console-style instructions. This is not valid Python module source and must be corrected before any import or app integration that depends on it can be trusted.
+The accidental trailing triple-quoted block and console instructions were removed from `modules/core.py` in commit `d718801a1af57a1dc3a59bcbf38f8f266ece6cc4`. The staging CI now runs `python -m py_compile modules/core.py` on pushes and when this file changes in a pull request; the check passed in run 46363003074.
 
-Required remediation:
-- Reconstruct `modules/core.py` from an approved complete source, rather than guessing at the missing implementation.
-- Run `python -m py_compile modules/core.py` and the full isolated test suite before wiring it into the app.
-- Keep this repair separate from the Private Vault integration; do not combine broad app rewrites with security-sensitive changes.
+This resolves the syntax defect only. It does not establish that the module works at runtime or that it is integrated into the application. The reviewed `app.py` does not import or call `modules.core`; do not assume changes in this module affect the running app.
+
+Remaining requirements:
+- If this module is intended for the app, review its API and dependencies before adding a deliberate integration.
+- Add focused runtime tests before wiring it into the app.
+- Keep any integration separate from the Private Vault security work; do not combine broad app rewrites with security-sensitive changes.
 - Verify the staging app entrypoint independently and keep production `main` untouched.
 
 ## Reviewed code locations
