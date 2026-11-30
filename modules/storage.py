@@ -242,7 +242,7 @@ def _require_record_id(record_id):
 
 def update_profile_for_user(user_id, bio, is_public):
     user_id = _require_user_id(user_id)
-    if not isinstance(bio, str) or not isinstance(is_public, bool):
+    if not type(bio) is str or not type(is_public) is bool:
         raise ValueError("Profile bio must be text and is_public must be boolean.")
     with get_connection() as conn:
         result = conn.execute(
@@ -255,7 +255,7 @@ def update_profile_for_user(user_id, bio, is_public):
 def update_post_for_user(user_id, post_id, content):
     user_id = _require_user_id(user_id)
     post_id = _require_record_id(post_id)
-    if not isinstance(content, str) or not content.strip():
+    if not type(content) is str or not content.strip():
         raise ValueError("Post content must be non-empty text.")
     with get_connection() as conn:
         result = conn.execute(
@@ -279,7 +279,7 @@ def delete_post_for_user(user_id, post_id):
 def update_comment_for_user(user_id, comment_id, content):
     user_id = _require_user_id(user_id)
     comment_id = _require_record_id(comment_id)
-    if not isinstance(content, str) or not content.strip():
+    if not type(content) is str or not content.strip():
         raise ValueError("Comment content must be non-empty text.")
     with get_connection() as conn:
         result = conn.execute(
@@ -303,7 +303,7 @@ def delete_comment_for_user(user_id, comment_id):
 def update_reaction_for_user(user_id, reaction_id, emoji):
     user_id = _require_user_id(user_id)
     reaction_id = _require_record_id(reaction_id)
-    if not isinstance(emoji, str) or not emoji.strip():
+    if not type(emoji) is str or not emoji.strip():
         raise ValueError("Reaction emoji must be non-empty text.")
     with get_connection() as conn:
         result = conn.execute(
@@ -329,7 +329,7 @@ def update_appointment_for_user(user_id, appointment_id, appointment_type,
     user_id = _require_user_id(user_id)
     appointment_id = _require_record_id(appointment_id)
     values = (appointment_type, preferred_date, preferred_time, purpose)
-    if any(not isinstance(value, str) or not value.strip() for value in values):
+    if any(not type(value) is str or not value.strip() for value in values):
         raise ValueError("Appointment fields must be non-empty text.")
     with get_connection() as conn:
         result = conn.execute(
@@ -356,7 +356,7 @@ def delete_appointment_for_user(user_id, appointment_id):
 def update_research_note_for_user(user_id, note_id, title, content):
     user_id = _require_user_id(user_id)
     note_id = _require_record_id(note_id)
-    if not isinstance(title, str) or not title.strip() or not isinstance(content, str):
+    if not type(title) is str or not title.strip() or not type(content) is str:
         raise ValueError("Research note title must be non-empty text and content must be text.")
     with get_connection() as conn:
         result = conn.execute(
