@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 from modules.private_lock import hash_pin
+from modules.auth_session_guard import new_auth_session_id
 from modules.private_lock_session import (
     locked_private_session,
     unlock_private_session,
@@ -135,6 +136,36 @@ class PrivateVaultSecurityFlowTests(unittest.TestCase):
             record,
             user_id=self.user_id,
             auth_session_id="rotated-auth-session",
+            now=110,
+        )
+        self.assertFalse(valid)
+        self.assertEqual(locked, locked_private_session())
+
+    def test_generated_login_session_rotation_invalidates_private_unlock(self):
+        first_login_session = new_auth_session_id()
+        second_login_session = new_auth_session_id()
+        self.assertNotEqual(first_login_session, second_login_session)
+
+        record = unlock_private_session(
+            self.user_id, first_login_session, now=100,
+        )
+        valid, locked = validate_private_session(
+            record,
+            user_id=self.user_id,
+            auth_session_id=second_login_session,
+            now=110,
+        )
+        self.assertFalse(valid)
+        self.assertEqual(locked, locked_private_session())
+
+    def test_logout_invalidates_private_unlock_when_session_reference_is_absent(self):
+        record = unlock_private_session(
+            self.user_id, new_auth_session_id(), now=100,
+        )
+        valid, locked = validate_private_session(
+            record,
+            user_id=self.user_id,
+            auth_session_id="",
             now=110,
         )
         self.assertFalse(valid)
