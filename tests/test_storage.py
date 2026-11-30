@@ -8,6 +8,33 @@ import modules.storage as storage
 
 
 class StorageTests(unittest.TestCase):
+    def test_connection_cleanup_does_not_mask_primary_error_or_success(self):
+        class BrokenCleanupConnection:
+            row_factory = None
+
+            def execute(self, statement):
+                return self
+
+            def commit(self):
+                return None
+
+            def rollback(self):
+                raise OSError("rollback cleanup failure")
+
+            def close(self):
+                raise OSError("close cleanup failure")
+
+        connection = BrokenCleanupConnection()
+        with patch.object(storage.sqlite3, "connect", return_value=connection):
+            with self.assertRaisesRegex(RuntimeError, "primary operation failure"):
+                with storage.get_connection():
+                    raise RuntimeError("primary operation failure")
+
+        connection = BrokenCleanupConnection()
+        with patch.object(storage.sqlite3, "connect", return_value=connection):
+            with storage.get_connection():
+                pass
+
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path_patch = patch.object(
