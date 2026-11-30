@@ -11,7 +11,7 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 1. **Resolve trusted identity**
    - Obtain the authenticated account ID only from the server-side authentication layer.
    - Resolve a stable authenticated-session reference from trusted server state.
-   - The legacy login currently has no distinct auth-session reference. Generate an unpredictable server-side reference after each successful login, rotate it on every login, and invalidate it on logout; never accept it from client input.
+   - The legacy login currently has no distinct auth-session reference. Generate an unpredictable server-side reference after each successful login, rotate it on every login, and invalidate it on logout; never accept it from client input. The isolated helper `new_auth_session_id()` now generates a 256-bit unpredictable reference; it is not yet wired into legacy login/logout.
    - Test same-account login rotation and logout invalidation in addition to account switching.
 
    - Never accept either value from form fields, query parameters, browser storage, or a journal record.
