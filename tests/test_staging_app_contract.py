@@ -160,6 +160,17 @@ class StagingAppContractTests(unittest.TestCase):
         for call in expected_calls:
             self.assertIn(call, source)
         self.assertTrue(all(limit <= 100 for limit in (30, 50, 30, 30, 30)))
+    def test_staff_role_is_required_before_workspace_data_tabs_are_created(self):
+        source = self._function_source("page_staff_workspace")
+        role_lookup = source.index("role = get_staff_role(user_id)")
+        denial_check = source.index("if not role:", role_lookup)
+        denial_return = source.index("return", denial_check)
+        tabs_created = source.index("st.tabs(", role_lookup)
+        task_read = source.index("get_staff_tasks(user_id, role)", role_lookup)
+        self.assertLess(role_lookup, denial_check)
+        self.assertLess(denial_check, denial_return)
+        self.assertLess(denial_return, tabs_created)
+        self.assertLess(denial_return, task_read)
     def test_staff_workspace_does_not_query_private_user_content(self):
         source = self._function_source("page_staff_workspace")
         forbidden = (
