@@ -5838,16 +5838,17 @@ def get_staff_tasks(user_id, role=None):
     if trusted_role == "Admin":
         return db_fetch_all(
             """
-            SELECT staff_tasks.*, users.email AS assigned_email
+            SELECT id, title, description, category, assigned_to,
+                   status, created_at, updated_at
             FROM staff_tasks
-            LEFT JOIN users ON users.id = staff_tasks.assigned_to
-            ORDER BY staff_tasks.id DESC
+            ORDER BY id DESC
             """
         ) or []
 
     return db_fetch_all(
         """
-        SELECT *
+        SELECT id, title, description, category, status,
+               created_at, updated_at
         FROM staff_tasks
         WHERE assigned_to = ?
         ORDER BY id DESC
