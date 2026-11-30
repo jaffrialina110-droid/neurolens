@@ -20,7 +20,11 @@ def from_legacy_session_user(user):
         raise AccountContextError("An authenticated legacy user is required.")
 
     user_id = user.get("id")
-    if type(user_id) is not str or not user_id.strip():
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or user_id != user_id.strip()
+    ):
         raise AccountContextError("Legacy user ID is missing or invalid.")
 
     username = user.get("username")
