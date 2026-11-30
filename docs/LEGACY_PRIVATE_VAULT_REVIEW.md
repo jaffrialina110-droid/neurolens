@@ -61,6 +61,16 @@ A read-only inspection found:
 
 These are static code-review observations, not runtime authorization tests. Owner/Staff privacy still requires automated role-based tests before release.
 
+### Blocking staging startup issue: `modules/core.py` is syntactically incomplete
+
+A fresh read of the current staging-branch file shows the source ends with an incomplete `return` statement followed by stray triple-quoted text and console-style instructions. This is not valid Python module source and must be corrected before any import or app integration that depends on it can be trusted.
+
+Required remediation:
+- Reconstruct `modules/core.py` from an approved complete source, rather than guessing at the missing implementation.
+- Run `python -m py_compile modules/core.py` and the full isolated test suite before wiring it into the app.
+- Keep this repair separate from the Private Vault integration; do not combine broad app rewrites with security-sensitive changes.
+- Verify the staging app entrypoint independently and keep production `main` untouched.
+
 ## Reviewed code locations
 
 - `app.py`: `DEFAULT_STATE` initializes the failed-attempt and lockout session keys.
