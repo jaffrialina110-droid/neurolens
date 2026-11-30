@@ -10,7 +10,7 @@ from modules.identity_mapping import (
 class ReadOnlyIdentityMappingTests(unittest.TestCase):
     def setUp(self):
         self.context = AuthenticatedLegacyContext(
-            legacy_user_id=" legacy-text-007 ",
+            legacy_user_id="legacy-text-007",
             username="member",
             email="member@example.test",
             display_name="Member",
@@ -25,7 +25,7 @@ class ReadOnlyIdentityMappingTests(unittest.TestCase):
             return 42
 
         self.assertEqual(resolve_phase1_user_id(self.context, lookup), 42)
-        self.assertEqual(seen, [" legacy-text-007 "])
+        self.assertEqual(seen, ["legacy-text-007"])
 
     def test_missing_mapping_fails_closed(self):
         with self.assertRaises(IdentityMappingError):
@@ -61,6 +61,22 @@ class ReadOnlyIdentityMappingTests(unittest.TestCase):
         with self.assertRaises(IdentityMappingError) as raised:
             resolve_phase1_user_id(self.context, fail)
         self.assertNotIn("private mapping table", str(raised.exception))
+
+    def test_rejects_whitespace_padded_identifier_before_lookup(self):
+        malformed_context = AuthenticatedLegacyContext(
+            legacy_user_id=" legacy-text-007 ",
+            username="member",
+            email="member@example.test",
+            display_name="Member",
+            role="user",
+        )
+        called = []
+        with self.assertRaises(IdentityMappingError):
+            resolve_phase1_user_id(
+                malformed_context,
+                lambda legacy_id: called.append(legacy_id) or 42,
+            )
+        self.assertEqual(called, [])
 
     def test_rejects_malformed_identifier_inside_exact_context(self):
         malformed_context = AuthenticatedLegacyContext(
