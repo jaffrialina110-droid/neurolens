@@ -3,6 +3,7 @@ import unittest
 from modules.auth_session_guard import (
     ActiveAuthSession,
     AuthSessionError,
+    active_session_generation_matches,
     resolve_active_auth_session,
     session_generation_matches,
 )
@@ -169,6 +170,28 @@ class AuthSessionGuardTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertFalse(session_generation_matches(value, 7))
                 self.assertFalse(session_generation_matches(7, value))
+
+    def test_active_session_generation_helper_binds_fresh_context(self):
+        active_session = self.resolve()
+        self.assertTrue(active_session_generation_matches(7, active_session))
+        self.assertFalse(active_session_generation_matches(8, active_session))
+
+    def test_active_session_generation_helper_fails_closed_on_wrong_context(self):
+        active_session = self.resolve()
+        for generation, context in (
+            (True, active_session),
+            (-1, active_session),
+            (7, None),
+            (7, {"session_generation": 7}),
+        ):
+            with self.subTest(generation=generation, context=context):
+                self.assertFalse(active_session_generation_matches(generation, context))
+
+    def test_active_session_generation_helper_detects_server_rotation(self):
+        login_generation = 7
+        self.generation = 8
+        current = self.resolve()
+        self.assertFalse(active_session_generation_matches(login_generation, current))
 
 
 if __name__ == "__main__":
