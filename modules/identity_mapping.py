@@ -30,7 +30,12 @@ def resolve_phase1_user_id(authenticated_context, mapping_lookup):
     # The context type alone is not sufficient: callers can construct this
     # dataclass directly. Validate the identifier before passing it to storage.
     legacy_user_id = authenticated_context.legacy_user_id
-    if type(legacy_user_id) is not str or not legacy_user_id.strip() or len(legacy_user_id) > 128:
+    if (
+        type(legacy_user_id) is not str
+        or not legacy_user_id
+        or legacy_user_id != legacy_user_id.strip()
+        or len(legacy_user_id) > 128
+    ):
         raise IdentityMappingError("The authenticated legacy account ID is invalid.")
 
     try:
