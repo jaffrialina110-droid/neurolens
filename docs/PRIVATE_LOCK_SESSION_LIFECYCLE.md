@@ -14,7 +14,9 @@ account system.
 - On every request, resolve the active authentication context with
   `resolve_active_auth_session` and compare its freshly read
   `session_generation` with the login-time generation stored in trusted
-  server-side session state using `session_generation_matches`. If the values
+  server-side session state using `active_session_generation_matches`.
+  This helper accepts only the immutable `ActiveAuthSession` returned by the
+  fresh resolver. If the values
   differ or either value is invalid, reject the authentication session and
   immediately replace the private unlock record with
   `locked_private_session()` before any private-data operation. Do not rely on
