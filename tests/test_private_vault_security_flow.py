@@ -98,6 +98,40 @@ class PrivateVaultSecurityFlowTests(unittest.TestCase):
         self.assertEqual(sum(result["verified"] for result in results), 0)
         self.assertEqual(sum(result["locked"] for result in results), 6)
 
+    def test_record_attempt_cannot_clear_or_extend_an_active_lockout(self):
+        for moment in (100, 101, 102, 103, 104):
+            self.store.verify_and_record_attempt(
+                self.user_id, "000000", self.pin_hash,
+                now=moment, max_attempts=5, lockout_seconds=60,
+            )
+
+        blocked_success = self.store.record_attempt(
+            self.user_id, success=True, now=120,
+            max_attempts=5, lockout_seconds=60,
+        )
+        blocked_failure = self.store.record_attempt(
+            self.user_id, success=False, now=121,
+            max_attempts=5, lockout_seconds=60,
+        )
+
+        expected = {"failed_attempts": 5, "locked_until": 164.0}
+        self.assertEqual(blocked_success, expected)
+        self.assertEqual(blocked_failure, expected)
+        self.assertEqual(self.store.get_state(self.user_id), expected)
+
+    def test_record_attempt_success_resets_failures_after_lockout_expires(self):
+        for moment in (100, 101, 102):
+            self.store.verify_and_record_attempt(
+                self.user_id, "000000", self.pin_hash, now=moment,
+            )
+
+        result = self.store.record_attempt(
+            self.user_id, success=True, now=103,
+        )
+
+        self.assertEqual(result, {"failed_attempts": 0, "locked_until": 0.0})
+        self.assertEqual(self.store.get_state(self.user_id), result)
+
     def test_successful_pin_can_create_account_and_auth_session_bound_record(self):
         result = self.store.verify_and_record_attempt(
             self.user_id, "482691", self.pin_hash, now=100,
