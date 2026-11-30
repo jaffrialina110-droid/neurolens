@@ -118,6 +118,12 @@ class AuthSessionGuardTests(unittest.TestCase):
                 with self.assertRaises(AuthSessionError):
                     self.resolve()
 
+    def test_whitespace_padded_user_ids_fail_closed(self):
+        for value in (" legacy-42", "legacy-42 ", " legacy-42 "):
+            with self.subTest(value=value):
+                self.user = {"id": value}
+                with self.assertRaises(AuthSessionError):
+                    self.resolve()
     def test_invalid_user_ids_fail_closed(self):
         for value in (None, True, "", "   ", "x" * 129, [], {}):
             with self.subTest(value=value):
