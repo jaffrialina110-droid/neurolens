@@ -64,6 +64,29 @@ class SqliteLegacyPrivateLockAttemptStoreTests(unittest.TestCase):
         self.assertTrue(correct["verified"])
         self.assertEqual(correct["failed_attempts"], 0)
 
+        # PIN/hash material is passed to the verifier only in memory.
+        # Persistent attempt state must contain counters, never secrets.
+        connection = sqlite3.connect(self.path)
+        try:
+            columns = {
+                row[1] for row in connection.execute(
+                    "PRAGMA table_info(legacy_private_lock_attempts)"
+                )
+            }
+            stored_rows = connection.execute(
+                "SELECT * FROM legacy_private_lock_attempts"
+            ).fetchall()
+        finally:
+            connection.close()
+        self.assertEqual(columns, {"user_id", "failed_attempts", "locked_until"})
+        self.assertEqual(len(stored_rows), 1)
+        self.assertEqual(stored_rows[0][0], self.user_id)
+        self.assertEqual(stored_rows[0][1], 0)
+        self.assertEqual(stored_rows[0][2], 0.0)
+        self.assertNotIn("482691", repr(stored_rows))
+        self.assertNotIn(pin_hash, repr(stored_rows))
+        self.assertNotIn(salt.hex(), repr(stored_rows))
+
     def test_legacy_verifier_exception_rolls_back_attempt(self):
         def broken_verifier(*args):
             raise RuntimeError("private diagnostic")
