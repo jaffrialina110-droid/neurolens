@@ -40,6 +40,20 @@ class AuthSessionGuardTests(unittest.TestCase):
             self.assertTrue(value.isprintable())
             self.assertFalse(any(character.isspace() for character in value))
 
+    def test_auth_session_id_generator_rejects_invalid_entropy_output(self):
+        from unittest.mock import patch
+        import modules.auth_session_guard as guard
+
+        class HostileString(str):
+            def isprintable(self):
+                raise RuntimeError("hostile string method")
+
+        for value in (None, "", "bad session", "x" * 257, HostileString("unsafe")):
+            with self.subTest(value=repr(value)):
+                with patch.object(guard.secrets, "token_urlsafe", return_value=value):
+                    with self.assertRaises(AuthSessionError):
+                        guard.new_auth_session_id()
+
     def test_returns_immutable_verified_session_context(self):
         result = self.resolve()
         self.assertEqual(
