@@ -42,7 +42,7 @@ Required remediation:
 
 ### Confirmed login and logout integration points
 
-A focused read-only inspection of `page_account()` confirms the successful login branch sets `authenticated = True`, `user`, and `user_id` immediately after `authenticate_user()` succeeds, then writes the login audit event and reruns the app. The logout branch writes its audit event, calls `clear_private_session()`, clears the three account session fields, clears AI message history, and reruns. Neither branch currently creates, rotates, or invalidates a distinct authentication-session reference. These are the precise future integration points; no login/logout code was changed during this review.
+A focused inspection of `page_account()` identified the successful login and logout integration points. The staging login branch now rotates a random authentication-session reference after successful authentication; logout clears it along with the private session. This is an initial same-Streamlit-session binding, not a durable cross-device session registry.
 
 ### Initial legacy login-session binding added on staging
 
@@ -50,7 +50,7 @@ The staging `app.py` now imports `new_auth_session_id()`. After successful passw
 
 Commits: `88ad628b590115e60cc549f61e7688e702e9bf04` and `522d880e0e9701ef38335a983eaf86a371017b3b`.
 
-Scope limitation: this is an initial same-Streamlit-session binding, not a full authoritative server-side session registry. It does not provide server-side revocation across devices, a persistent account session generation, or durable PIN-attempt integration. Focused runtime tests for the legacy app wiring and the full CI run are still required. Existing active browser sessions created before this change may need a fresh logout/login before they can unlock the vault.
+Scope limitation: this is an initial same-Streamlit-session binding, not a full authoritative server-side session registry. It does not provide server-side revocation across devices, a persistent account session generation, or durable PIN-attempt integration. Focused runtime tests for the legacy app wiring are still required; the latest CI run validates syntax and isolated unit tests, not complete Streamlit runtime behavior. Existing active browser sessions created before this change may need a fresh logout/login before they can unlock the vault.
 
 ### High priority: legacy authentication has no stable session reference for vault binding
 
@@ -89,7 +89,7 @@ Remaining requirements:
 - `app.py`: `DEFAULT_STATE` initializes the failed-attempt and lockout session keys.
 - `app.py`: `unlock_private_vault()` increments those session keys and sets a five-minute lockout after five failures.
 - `app.py`: `create_private_vault()` returns the raw SQLite exception string.
-- `modules/private_lock_store.py`: isolated durable attempt-state adapter; not yet integrated.
+- `modules/legacy_private_lock_store.py`: isolated durable attempt-state adapter for legacy string account IDs; not yet integrated.
 
 
 ## Current staging verification update — 2026-11-30
