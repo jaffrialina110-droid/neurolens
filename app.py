@@ -5865,7 +5865,13 @@ def update_staff_task(task_id, status, user_id, role=None):
         "On Hold",
     ]
 
-    if status not in allowed_statuses or not user_id:
+    if (
+        type(task_id) is not int
+        or task_id <= 0
+        or type(status) is not str
+        or status not in allowed_statuses
+        or not user_id
+    ):
         return False
 
     # Re-check the stored role here so a caller cannot self-assign Admin.
