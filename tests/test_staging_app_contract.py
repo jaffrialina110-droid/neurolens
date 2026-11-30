@@ -146,7 +146,7 @@ class StagingAppContractTests(unittest.TestCase):
         actual_limits = tuple(
             int(value)
             for value in __import__("re").findall(
-                r"owner_recent_records\\(\\s*\\"(?:users|appointments|bookmarks|ai_usage|audit)\\"\\s*,\\s*(\\d+)\\s*\\)",
+                r'owner_recent_records\(\s*"(?:users|appointments|bookmarks|ai_usage|audit)"\s*,\s*(\d+)\s*\)',
                 source,
             )
         )
