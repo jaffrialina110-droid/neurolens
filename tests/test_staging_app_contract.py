@@ -180,6 +180,10 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertLess(project_gate, project_read)
         self.assertLess(team_gate, team_read)
         self.assertNotIn("SELECT *", source[project_gate:team_read])
+    def test_staff_role_rejects_unknown_persisted_role_values(self):
+        source = self._function_source("get_staff_role")
+        self.assertIn("role = record.get('role')", source)
+        self.assertIn("return role if role in STAFF_ROLES else None", source)
     def test_staff_task_reads_resolve_role_from_persisted_staff_record(self):
         source = self._function_source("get_staff_tasks")
         self.assertIn("trusted_role = get_staff_role(user_id)", source)
