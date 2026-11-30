@@ -1,6 +1,9 @@
 import unittest
 
-from modules.legacy_private_session import private_session_expired
+from modules.legacy_private_session import (
+    private_session_expired,
+    private_timeout_seconds,
+)
 
 
 class LegacyPrivateSessionExpiryTests(unittest.TestCase):
@@ -15,6 +18,15 @@ class LegacyPrivateSessionExpiryTests(unittest.TestCase):
 
     def test_clock_rollback_fails_closed(self):
         self.assertTrue(private_session_expired(-0.001, 600))
+
+    def test_timeout_minutes_are_converted_safely(self):
+        self.assertEqual(private_timeout_seconds(10), 600)
+        self.assertEqual(private_timeout_seconds(0.5), 30)
+
+    def test_invalid_timeout_minutes_are_rejected(self):
+        for value in (0, -1, True, False, None, "10", float("nan"), float("inf")):
+            with self.subTest(value=value):
+                self.assertIsNone(private_timeout_seconds(value))
 
     def test_invalid_values_fail_closed(self):
         for elapsed, timeout in ((True, 600), (1, False), (float('nan'), 600), (1, 0), (1, -1), ('1', 600)):
