@@ -106,17 +106,38 @@ def session_generation_matches(authenticated_generation, current_generation):
     return authenticated_generation == current_generation
 
 
-def active_session_generation_matches(authenticated_generation, active_session):
-    """Compare login-time generation with a freshly resolved active session.
+def active_session_generation_matches(
+    authenticated_generation,
+    active_session,
+    *,
+    authenticated_user_id,
+    authenticated_session_id,
+):
+    """Bind login-time identity/session and generation to freshly read state.
 
-    The login-time value must come from trusted server-side session state.
-    The active context must be the exact immutable result returned by
-    resolve_active_auth_session; malformed or substituted contexts fail closed.
+    All login-time values must come from trusted server-side session state.
+    The active context must be the exact immutable result type returned by
+    resolve_active_auth_session. Identity, session reference, and generation
+    must all match; malformed or substituted contexts fail closed.
     """
     if type(active_session) is not ActiveAuthSession:
         return False
     if type(authenticated_generation) is not int or authenticated_generation < 0:
         return False
-    return session_generation_matches(
-        authenticated_generation, active_session.session_generation
+    if type(authenticated_user_id) is not str or not authenticated_user_id:
+        return False
+    if (
+        type(authenticated_session_id) is not str
+        or not authenticated_session_id
+        or len(authenticated_session_id) > 256
+        or not authenticated_session_id.isprintable()
+        or any(character.isspace() for character in authenticated_session_id)
+    ):
+        return False
+    return (
+        active_session.legacy_user_id == authenticated_user_id
+        and active_session.auth_session_id == authenticated_session_id
+        and session_generation_matches(
+            authenticated_generation, active_session.session_generation
+        )
     )
