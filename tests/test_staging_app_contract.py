@@ -180,6 +180,17 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertLess(project_gate, project_read)
         self.assertLess(team_gate, team_read)
         self.assertNotIn("SELECT *", source[project_gate:team_read])
+    def test_staff_team_directory_omits_personal_email_addresses(self):
+        source = self._function_source("page_staff_workspace")
+        team_start = source.index('if "view_staff" in permissions:')
+        team_end = source.index('else:', team_start)
+        team_query = source[team_start:team_end]
+        self.assertIn("SELECT staff_members.id,", team_query)
+        self.assertIn("staff_members.role", team_query)
+        self.assertIn("staff_members.status", team_query)
+        self.assertNotIn("users.email", team_query)
+        self.assertNotIn("JOIN users", team_query)
+
     def test_staff_task_reads_select_only_workspace_fields(self):
         source = self._function_source("get_staff_tasks")
         self.assertIn(
