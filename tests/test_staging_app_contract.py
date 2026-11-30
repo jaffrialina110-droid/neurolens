@@ -125,6 +125,14 @@ class StagingAppContractTests(unittest.TestCase):
         )
         self.assertIn("if table_name not in allowed_tables:\n        return 0", source)
 
+    def test_owner_recent_records_reject_unknown_tables_before_database_access(self):
+        source = self._function_source("owner_recent_records")
+        guard = source.index("if table_name not in allowed_queries:")
+        rejection = source.index("return []", guard)
+        database_read = source.index("db_fetch_all(allowed_queries[table_name], (limit,))")
+        self.assertLess(guard, rejection)
+        self.assertLess(rejection, database_read)
+        self.assertNotIn("db_fetch_all(table_name", source)
     def test_owner_recent_record_limit_is_parameterized(self):
         source = self._function_source("owner_recent_records")
         self.assertIn("LIMIT ?", source)
