@@ -1,0 +1,117 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+
+from modules.private_lock import PrivateLockError, hash_pin
+from modules.legacy_private_lock_store import (
+    LegacyPrivateLockStoreError,
+    SqliteLegacyPrivateLockAttemptStore,
+)
+
+
+class SqliteLegacyPrivateLockAttemptStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.temp_dir.name, "legacy-attempts.sqlite3")
+
+        def connect():
+            return sqlite3.connect(self.path, timeout=10)
+
+        self.factory = connect
+        self.store = SqliteLegacyPrivateLockAttemptStore(connect)
+        self.store.initialize_schema()
+        self.user_id = "legacy-user-uuid-123"
+        self.encoded = hash_pin("482691")
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_string_account_id_persists_across_fresh_store_instances(self):
+        result = self.store.verify_and_record_attempt(
+            self.user_id, "000000", self.encoded, now=100,
+        )
+        fresh = SqliteLegacyPrivateLockAttemptStore(self.factory)
+        self.assertFalse(result["verified"])
+        self.assertEqual(fresh.get_state(self.user_id)["failed_attempts"], 1)
+
+    def test_account_ids_are_isolated(self):
+        self.store.verify_and_record_attempt(self.user_id, "000000", self.encoded, now=100)
+        self.store.verify_and_record_attempt("another-account", "000000", self.encoded, now=100)
+        self.assertEqual(self.store.get_state(self.user_id)["failed_attempts"], 1)
+        self.assertEqual(self.store.get_state("another-account")["failed_attempts"], 1)
+
+    def test_lockout_blocks_correct_pin_and_expires_at_exact_deadline(self):
+        for moment in range(100, 105):
+            self.store.verify_and_record_attempt(
+                self.user_id, "000000", self.encoded, now=moment,
+                max_attempts=5, lockout_seconds=60,
+            )
+        blocked = self.store.verify_and_record_attempt(
+            self.user_id, "482691", self.encoded, now=120,
+            max_attempts=5, lockout_seconds=60,
+        )
+        self.assertTrue(blocked["locked"])
+        self.assertFalse(blocked["verified"])
+        allowed = self.store.verify_and_record_attempt(
+            self.user_id, "482691", self.encoded, now=164,
+            max_attempts=5, lockout_seconds=60,
+        )
+        self.assertTrue(allowed["verified"])
+        self.assertEqual(allowed["failed_attempts"], 0)
+
+    def test_parallel_failures_are_serialized_for_same_string_account(self):
+        def attempt(_):
+            store = SqliteLegacyPrivateLockAttemptStore(self.factory)
+            return store.verify_and_record_attempt(
+                self.user_id, "000000", self.encoded, now=500,
+                max_attempts=5, lockout_seconds=60,
+            )
+
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            results = list(pool.map(attempt, range(10)))
+        state = self.store.get_state(self.user_id)
+        self.assertEqual(state["failed_attempts"], 5)
+        self.assertEqual(state["locked_until"], 560.0)
+        self.assertEqual(sum(result["locked"] for result in results), 6)
+
+    def test_malformed_or_untrusted_user_ids_are_rejected(self):
+        for value in ("", " ", " padded ", 42, True, "x" * 129, "line\nbreak"):
+            with self.subTest(value=repr(value)):
+                with self.assertRaises(PrivateLockError):
+                    self.store.get_state(value)
+
+    def test_schema_is_explicit_and_no_pin_material_is_persisted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "lazy.sqlite3")
+            store = SqliteLegacyPrivateLockAttemptStore(lambda: sqlite3.connect(path))
+            self.assertFalse(os.path.exists(path))
+            store.initialize_schema()
+            store.verify_and_record_attempt("user-a", "000000", self.encoded, now=10)
+            connection = sqlite3.connect(path)
+            try:
+                columns = {row[1] for row in connection.execute(
+                    "PRAGMA table_info(legacy_private_lock_attempts)"
+                )}
+            finally:
+                connection.close()
+            self.assertEqual(columns, {"user_id", "failed_attempts", "locked_until"})
+
+    def test_corrupt_persisted_state_fails_closed(self):
+        connection = sqlite3.connect(self.path)
+        try:
+            connection.execute("PRAGMA ignore_check_constraints = ON")
+            connection.execute(
+                "INSERT INTO legacy_private_lock_attempts VALUES (?, ?, ?)",
+                ("corrupt-user", -1, 0),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        with self.assertRaises(LegacyPrivateLockStoreError):
+            self.store.get_state("corrupt-user")
+
+
+if __name__ == "__main__":
+    unittest.main()
