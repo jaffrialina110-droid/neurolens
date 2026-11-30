@@ -31,3 +31,12 @@ def private_timeout_seconds(timeout_minutes):
     if not math.isfinite(seconds) or seconds <= 0:
         return None
     return seconds
+
+
+def valid_private_pin(value):
+    """Accept only 6–12 ASCII decimal digits; reject non-string input safely."""
+    return (
+        type(value) is str
+        and 6 <= len(value) <= 12
+        and all("0" <= character <= "9" for character in value)
+    )
