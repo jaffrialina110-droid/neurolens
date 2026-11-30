@@ -336,20 +336,35 @@ def verify_secret(value, salt_hex, expected_hex):
 
 
 def clear_private_session():
+    """Lock the vault and discard its in-memory decryption key."""
     st.session_state.private_unlocked = False
     st.session_state.private_last_activity = None
+    st.session_state.pop("private_master_key", None)
+    st.session_state.pop("private_session_user_id", None)
 
 
 def private_session_active(timeout_minutes=10):
     last = st.session_state.private_last_activity
+    current_user_id = st.session_state.user_id
+    bound_user_id = st.session_state.get("private_session_user_id")
 
-    if not st.session_state.private_unlocked or not last:
+    # A private session is valid only for the same authenticated account
+    # that unlocked it. Fail closed if login state or identity has changed.
+    if (
+        not st.session_state.authenticated
+        or current_user_id is None
+        or bound_user_id != current_user_id
+        or not st.session_state.private_unlocked
+        or not last
+        or not st.session_state.get("private_master_key")
+    ):
+        clear_private_session()
         return False
 
     elapsed = (
         datetime.now() - last
     ).total_seconds()
-    if elapsed > timeout_minutes * 60:
+    if elapsed < 0 or elapsed > timeout_minutes * 60:
         clear_private_session()
         return False
 
@@ -2589,6 +2604,7 @@ def unlock_private_vault(pin):
 
     st.session_state.private_unlocked = True
     st.session_state.private_last_activity = datetime.now()
+    st.session_state.private_session_user_id = user_id
     st.session_state.private_failed_attempts = 0
 
     create_audit_log(
