@@ -40,6 +40,10 @@ Required remediation:
 - Add an isolated testable adapter or a controlled Streamlit integration test for the legacy boundary.
 - On expiry, ensure the decryption key and any plaintext cache are cleared.
 
+### Confirmed login and logout integration points
+
+A focused read-only inspection of `page_account()` confirms the successful login branch sets `authenticated = True`, `user`, and `user_id` immediately after `authenticate_user()` succeeds, then writes the login audit event and reruns the app. The logout branch writes its audit event, calls `clear_private_session()`, clears the three account session fields, clears AI message history, and reruns. Neither branch currently creates, rotates, or invalidates a distinct authentication-session reference. These are the precise future integration points; no login/logout code was changed during this review.
+
 ### High priority: legacy authentication has no stable session reference for vault binding
 
 The reviewed legacy account flow stores `authenticated`, `user`, and `user_id` in Streamlit session state, but it does not create or rotate a distinct authenticated-session reference. The isolated private-session helper requires both the account ID and a trusted authenticated-session ID. Therefore, account-ID binding alone cannot detect a same-account login/session rotation in the legacy flow.
