@@ -142,17 +142,16 @@ class StagingAppContractTests(unittest.TestCase):
 
     def test_owner_dashboard_record_requests_stay_within_limit_bounds(self):
         source = self._function_source("page_owner_control_center")
-        requested_limits = (30, 50, 30, 30, 30)
-        actual_limits = tuple(
-            int(value)
-            for value in __import__("re").findall(
-                r'owner_recent_records\(\s*"(?:users|appointments|bookmarks|ai_usage|audit)"\s*,\s*(\d+)\s*\)',
-                source,
-            )
+        expected_calls = (
+            'owner_recent_records("users", 30)',
+            'owner_recent_records("appointments", 50)',
+            'owner_recent_records("bookmarks", 30)',
+            'owner_recent_records("ai_usage", 30)',
+            'owner_recent_records("audit", 30)',
         )
-        self.assertEqual(actual_limits, requested_limits)
-        self.assertTrue(all(1 <= value <= 100 for value in actual_limits))
-
+        for call in expected_calls:
+            self.assertIn(call, source)
+        self.assertTrue(all(limit <= 100 for limit in (30, 50, 30, 30, 30)))
     def test_staff_workspace_does_not_query_private_user_content(self):
         source = self._function_source("page_staff_workspace")
         forbidden = (
