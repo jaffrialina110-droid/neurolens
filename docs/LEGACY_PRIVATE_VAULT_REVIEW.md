@@ -1,8 +1,8 @@
 # Legacy Private Vault Security Review
 
-Status: review finding recorded; no legacy application code changed.
+Status: staging-only hardening is partially integrated; persistent account-level PIN/recovery lockout is still NOT integrated.
 
-Scope: read-only review of `app.py` on `neurolens-staging-preview`, especially the existing Private Journal vault functions. The isolated Phase 1 Private Lock helpers are not yet integrated with this legacy flow.
+Scope: review and incremental changes to `app.py` on `neurolens-staging-preview`, especially the existing Private Journal vault functions. This document distinguishes implemented staging changes, isolated tested helpers, and remaining release blockers. It does not describe or certify the production deployment.
 
 ## Findings
 
@@ -16,11 +16,11 @@ Required remediation:
 - Keep PIN verification and lockout decisions server-side; do not accept a client-supplied account ID, hash, or timestamp.
 - Add tests for counter persistence across sessions and concurrent attempts.
 
-The isolated `SqlitePrivateLockAttemptStore` provides a tested persistence primitive, but it is not wired into `app.py`. Do not treat its existence as protection for the legacy vault.
+The isolated `SqliteLegacyPrivateLockAttemptStore` provides a tested persistence primitive for legacy string account IDs, including atomic verification/attempt updates, but it is not wired into `app.py`. Do not treat its existence as protection for the legacy vault.
 
 ### Medium priority: database errors are returned to the UI during vault creation
 
-In `create_private_vault()`, the SQLite exception text is returned directly in the user-facing result. Database exception messages can expose implementation details. Replace this with a generic user-facing error and keep detailed diagnostics in appropriately protected server logs.
+In `create_private_vault()`, SQLite failures are now returned as a generic user-facing error rather than exposing exception text. Detailed diagnostics should remain in appropriately protected server logs.
 
 ### Integration and release boundary
 
@@ -90,3 +90,29 @@ Remaining requirements:
 - `app.py`: `unlock_private_vault()` increments those session keys and sets a five-minute lockout after five failures.
 - `app.py`: `create_private_vault()` returns the raw SQLite exception string.
 - `modules/private_lock_store.py`: isolated durable attempt-state adapter; not yet integrated.
+
+
+## Current staging verification update — 2026-11-30
+
+The following changes are present on `neurolens-staging-preview` only:
+
+- PIN input validation is integrated into the legacy create, unlock, and recovery paths.
+- Private-session inactivity expiry uses the tested pure policy helper and expires at the exact configured boundary; invalid timeout configuration fails closed.
+- A random authentication-session reference is created after successful login, bound to a successful private-vault unlock, and cleared on logout. This is still same-Streamlit-session binding, not a cross-device session registry.
+- Failed PIN and recovery-code attempts share a five-attempt / five-minute lockout in Streamlit session state. Recovery-code format validation is integrated, and successful recovery resets the in-memory counter and lockout.
+- The corrected recovery-code validation test suite completed successfully in GitHub Actions run [46367892991](https://github.com/jaffrialina110-droid/neurolens/actions/runs/46367892991), commit `98a9077e86f7e009abad8da6272487c44bb08956`.
+- The durable `SqliteLegacyPrivateLockAttemptStore` has isolated unit coverage for legacy PBKDF2 verification, atomic updates, concurrent attempts, account isolation, lockout expiry, and secret-free stored state. It remains an unintegrated helper.
+
+## Database and persistence boundary
+
+The legacy app's `DB_PATH` points to `APP_DIR / "neurolens_data.db"`, and `get_local_db()` opens that local SQLite file. The optional Supabase client is initialized from secrets, but the reviewed `app.py` does not use it as the application database or as a connection provider for the lockout store. Therefore `database_connected()` only indicates that a Supabase client object was created; it does not establish that the legacy vault database or lockout counters are durably persisted there.
+
+Do not connect the persistent lockout store to the local app database or an unverified Supabase client. Before integration, configure a separate trusted staging database with durable persistence, server-side credentials, backups, and a connection factory that returns a verified SQLite connection (or implement and test a separate transactional adapter for the selected database). Use synthetic staging accounts only. Never copy production secrets or production database contents into staging.
+
+## Remaining release blockers
+
+- Replace session-local lockout with persistent, per-account lockout for both PIN unlock and recovery, using one atomic transaction and trusted account identity.
+- Add app-level runtime tests for unlock, recovery, login rotation, logout invalidation, account switching, and storage failures.
+- Add authorization tests proving Owner/Staff cannot access private journal content or PIN/recovery material.
+- Review encrypted-journal plaintext lifecycle and minimize queries that load encrypted blobs when only counts are needed.
+- Perform an explicit staging deployment and end-to-end test before considering any production release. No production merge or deployment is authorized by these staging changes.
