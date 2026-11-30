@@ -98,6 +98,16 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             storage.update_profile_for_user(user, "bio", 1)
 
+    def test_get_user_by_id_rejects_invalid_or_ambiguous_ids(self):
+        class HostileInt(int):
+            def __le__(self, other):
+                raise AssertionError("hostile ID comparison must not run")
+
+        for invalid_id in (0, -1, True, "1", None, HostileInt(1)):
+            with self.subTest(user_id=invalid_id):
+                with self.assertRaises(ValueError):
+                    storage.get_user_by_id(invalid_id)
+
     def test_log_activity_rejects_invalid_ids_and_hostile_scalar_inputs(self):
         user = self.create_user("activity_validation")
 
