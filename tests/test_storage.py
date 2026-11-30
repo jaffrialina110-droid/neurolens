@@ -98,6 +98,43 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             storage.update_profile_for_user(user, "bio", 1)
 
+    def test_log_activity_rejects_invalid_ids_and_hostile_scalar_inputs(self):
+        user = self.create_user("activity_validation")
+
+        class HostileInt(int):
+            def __le__(self, other):
+                raise AssertionError("hostile ID comparison must not run")
+
+        class HostileString(str):
+            def strip(self, *args, **kwargs):
+                raise AssertionError("hostile string method must not run")
+
+        invalid_ids = (0, -1, True, "1", None, HostileInt(1))
+        for invalid_id in invalid_ids:
+            with self.subTest(user_id=invalid_id):
+                with self.assertRaises(ValueError):
+                    storage.log_activity(invalid_id, "login")
+
+        invalid_calls = (
+            (user, HostileString("login"), 0, ""),
+            (user, "login", True, ""),
+            (user, "login", HostileInt(2), ""),
+            (user, "login", 0, HostileString("details")),
+            (user, "   ", 0, ""),
+            (user, 1, 0, ""),
+        )
+        for args in invalid_calls:
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    storage.log_activity(*args)
+
+        storage.log_activity(user, "login", 2, "valid details")
+        rows = storage.get_activity_for_user(user)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["activity_type"], "login")
+        self.assertEqual(rows[0]["points"], 2)
+        self.assertEqual(rows[0]["details"], "valid details")
+
     def test_user_scoped_reads_do_not_return_another_users_posts_or_activity(self):
         first_user = self.create_user("scope_first")
         second_user = self.create_user("scope_second")
