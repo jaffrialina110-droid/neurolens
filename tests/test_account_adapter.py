@@ -16,6 +16,17 @@ class LegacyAccountAdapterTests(unittest.TestCase):
             "role": "user",
         }
 
+    def test_rejects_oversized_legacy_id(self):
+        user = {
+            "id": "x" * 129,
+            "username": "member",
+            "email": "member@example.test",
+            "display_name": "Member",
+            "role": "user",
+        }
+        with self.assertRaises(AccountContextError):
+            from_legacy_session_user(user)
+
     def test_preserves_legacy_id_without_integer_coercion(self):
         context = from_legacy_session_user(self.user)
         self.assertEqual(context["legacy_user_id"], "a1b2c3legacy")
