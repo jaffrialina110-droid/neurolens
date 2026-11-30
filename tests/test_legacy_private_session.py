@@ -45,5 +45,51 @@ class LegacyPrivateSessionExpiryTests(unittest.TestCase):
                 self.assertTrue(private_session_expired(elapsed, timeout))
 
 
+from datetime import datetime, timedelta
+from modules.legacy_private_session import (
+    private_lockout_active,
+    record_private_pin_failure,
+)
+
+
+class LegacyPrivateLockoutPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026, 11, 30, 6, 30, 0)
+
+    def test_first_four_failures_do_not_lock(self):
+        for current in range(4):
+            attempts, lock_until = record_private_pin_failure(current, self.now)
+            self.assertEqual(attempts, current + 1)
+            self.assertIsNone(lock_until)
+
+    def test_fifth_failure_starts_five_minute_lock(self):
+        attempts, lock_until = record_private_pin_failure(4, self.now)
+        self.assertEqual(attempts, 5)
+        self.assertEqual(lock_until, self.now + timedelta(minutes=5))
+
+    def test_lock_is_active_before_expiry_but_not_at_exact_expiry(self):
+        expiry = self.now + timedelta(minutes=5)
+        self.assertTrue(private_lockout_active(expiry - timedelta(microseconds=1), expiry))
+        self.assertFalse(private_lockout_active(expiry, expiry))
+
+    def test_no_lock_when_lock_timestamp_is_absent(self):
+        self.assertFalse(private_lockout_active(self.now, None))
+
+    def test_malformed_lock_timestamp_fails_closed(self):
+        self.assertTrue(private_lockout_active(self.now, "not-a-time"))
+
+    def test_invalid_failure_state_is_rejected(self):
+        for attempts, threshold, seconds, now in (
+            (True, 5, 300, self.now),
+            (-1, 5, 300, self.now),
+            (0, 0, 300, self.now),
+            (0, 5, 0, self.now),
+            (0, 5, 300, None),
+        ):
+            with self.subTest(attempts=attempts, threshold=threshold, seconds=seconds):
+                with self.assertRaises(ValueError):
+                    record_private_pin_failure(attempts, now, threshold, seconds)
+
+
 if __name__ == '__main__':
     unittest.main()
