@@ -85,6 +85,14 @@ class LegacyAccountAdapterTests(unittest.TestCase):
         with self.assertRaises(AccountContextError):
             from_legacy_session_user(user)
 
+    def test_rejects_whitespace_padded_legacy_id(self):
+        for legacy_id in (" legacy-id", "legacy-id ", " legacy-id "):
+            with self.subTest(legacy_id=legacy_id):
+                user = dict(self.user)
+                user["id"] = legacy_id
+                with self.assertRaises(AccountContextError):
+                    from_legacy_session_user(user)
+
     def test_rejects_whitespace_only_legacy_id(self):
         user = dict(self.user)
         user["id"] = "   "
