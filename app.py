@@ -16,7 +16,10 @@ from urllib.request import Request, urlopen
 
 import streamlit as st
 from modules.auth_session_guard import new_auth_session_id
-from modules.legacy_private_session import private_session_expired
+from modules.legacy_private_session import (
+    private_session_expired,
+    private_timeout_seconds,
+)
 import streamlit.components.v1 as components
 import pandas as pd
 
@@ -371,7 +374,8 @@ def private_session_active(timeout_minutes=10):
     elapsed = (
         datetime.now() - last
     ).total_seconds()
-    if private_session_expired(elapsed, timeout_minutes * 60):
+    timeout_seconds = private_timeout_seconds(timeout_minutes)
+    if timeout_seconds is None or private_session_expired(elapsed, timeout_seconds):
         clear_private_session()
         return False
 
