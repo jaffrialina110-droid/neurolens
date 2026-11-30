@@ -180,6 +180,20 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertLess(project_gate, project_read)
         self.assertLess(team_gate, team_read)
         self.assertNotIn("SELECT *", source[project_gate:team_read])
+    def test_staff_task_reads_select_only_workspace_fields(self):
+        source = self._function_source("get_staff_tasks")
+        self.assertIn(
+            "SELECT id, title, description, category, assigned_to,",
+            source,
+        )
+        self.assertIn(
+            "SELECT id, title, description, category, status,",
+            source,
+        )
+        self.assertNotIn("SELECT *", source)
+        self.assertNotIn("users.email", source)
+        self.assertNotIn("LEFT JOIN users", source)
+
     def test_staff_role_lookup_selects_only_required_staff_fields(self):
         source = self._function_source("get_staff_record")
         self.assertIn(
