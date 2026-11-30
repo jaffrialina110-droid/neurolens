@@ -40,6 +40,14 @@ class AuthSessionGuardTests(unittest.TestCase):
             self.assertTrue(value.isprintable())
             self.assertFalse(any(character.isspace() for character in value))
 
+    def test_auth_session_id_generator_requests_256_bits_of_entropy(self):
+        from unittest.mock import patch
+        import modules.auth_session_guard as guard
+
+        with patch.object(guard.secrets, "token_urlsafe", return_value="secure-reference") as generator:
+            self.assertEqual(guard.new_auth_session_id(), "secure-reference")
+        generator.assert_called_once_with(32)
+
     def test_auth_session_id_generator_rejects_invalid_entropy_output(self):
         from unittest.mock import patch
         import modules.auth_session_guard as guard
