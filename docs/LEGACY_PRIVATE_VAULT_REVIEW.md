@@ -30,6 +30,27 @@ In `create_private_vault()`, the SQLite exception text is returned directly in t
 - The app's existing session-local lockout must not be described as durable account-level protection.
 - This review does not establish that the live deployment has changed. The production `main` branch and live app remain untouched.
 
+
+### Medium priority: legacy inactivity timeout accepts the exact expiry boundary
+
+In `private_session_active()`, the legacy check expires a session only when elapsed time is greater than the configured timeout. At exactly ten minutes, the session is still accepted and its activity timestamp is refreshed. The isolated Phase 1 helper already uses an inclusive expiry check and now has regression tests immediately before, at, and after the boundary; those tests do not change or prove the legacy function.
+
+Required remediation:
+- Change the legacy expiry condition to expire at `elapsed >= timeout_minutes * 60` when a reviewed integration is undertaken.
+- Add an isolated testable adapter or a controlled Streamlit integration test for the legacy boundary.
+- On expiry, ensure the decryption key and any plaintext cache are cleared.
+
+### Privacy surface review: Owner/Staff and progress views
+
+A read-only inspection found:
+- The Owner Control Center's displayed metric tables do not include `journal_vault` or `journal_entries`; the Owner UI explicitly states that private journal entries are not exposed.
+- The reviewed Staff role/task code does not query the private vault or journal tables.
+- The user's progress view queries the current user's journal rows to display a count only; it does not render journal plaintext. Its query currently selects all columns, so a future hardening pass should select only a count (or a minimal identifier) to avoid unnecessarily loading encrypted blobs.
+- Logout calls `clear_private_session()`, which removes the in-memory master key and account binding.
+- Journal plaintext is held in a local function result while the journal page is rendered; no separate decrypted-journal session-state cache was found in the reviewed paths.
+
+These are static code-review observations, not runtime authorization tests. Owner/Staff privacy still requires automated role-based tests before release.
+
 ## Reviewed code locations
 
 - `app.py`: `DEFAULT_STATE` initializes the failed-attempt and lockout session keys.
