@@ -5503,6 +5503,10 @@ def owner_recent_records(table_name, limit=10):
     if table_name not in allowed_queries:
         return []
 
+    # SQLite treats a negative LIMIT as "no limit"; reject unsafe bounds.
+    if type(limit) is not int or not 1 <= limit <= 100:
+        return []
+
     try:
         return db_fetch_all(allowed_queries[table_name], (limit,)) or []
     except Exception:
