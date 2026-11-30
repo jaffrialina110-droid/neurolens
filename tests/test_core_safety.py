@@ -6,12 +6,23 @@ import unittest
 from unittest.mock import patch
 
 
+class SessionState(dict):
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError as exc:
+            raise AttributeError(name) from exc
+
+    def __setattr__(self, name, value):
+        self[name] = value
+
+
 class CoreSafetyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = Path(__file__).resolve().parents[1]
         streamlit_stub = types.ModuleType("streamlit")
-        streamlit_stub.session_state = {}
+        streamlit_stub.session_state = SessionState()
         spec = importlib.util.spec_from_file_location(
             "neurolens_core_under_test", root / "modules" / "core.py"
         )
