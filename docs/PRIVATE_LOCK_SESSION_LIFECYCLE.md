@@ -11,6 +11,18 @@ account system.
 
 - The main authentication layer must independently validate the current
   authenticated user and current auth-session reference on every request.
+- On every request, resolve the active authentication context with
+  `resolve_active_auth_session` and compare its freshly read
+  `session_generation` with the login-time generation stored in trusted
+  server-side session state using `session_generation_matches`. If the values
+  differ or either value is invalid, reject the authentication session and
+  immediately replace the private unlock record with
+  `locked_private_session()` before any private-data operation. Do not rely on
+  the auth-session ID alone for password-reset or global-logout invalidation.
+- Only after that generation check succeeds may the caller pass the verified
+  `ActiveAuthSession` user/session identifiers to `validate_private_session`.
+  Never accept the login-time generation or active-session context from client
+  input.
 - Create an unlocked private-session record only after successful PIN
   verification and lockout checks.
 - Keep the record exclusively in trusted server-side session state. Never
