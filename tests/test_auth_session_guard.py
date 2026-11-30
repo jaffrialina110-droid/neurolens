@@ -6,6 +6,7 @@ from modules.auth_session_guard import (
     active_session_generation_matches,
     resolve_active_auth_session,
     session_generation_matches,
+    new_auth_session_id,
 )
 
 
@@ -28,6 +29,16 @@ class AuthSessionGuardTests(unittest.TestCase):
                 ("generation", user_id)
             ) or self.generation,
         )
+
+    def test_new_auth_session_ids_are_unique_and_well_formed(self):
+        values = {new_auth_session_id() for _ in range(100)}
+        self.assertEqual(len(values), 100)
+        for value in values:
+            self.assertIs(type(value), str)
+            self.assertTrue(value)
+            self.assertLessEqual(len(value), 256)
+            self.assertTrue(value.isprintable())
+            self.assertFalse(any(character.isspace() for character in value))
 
     def test_returns_immutable_verified_session_context(self):
         result = self.resolve()
