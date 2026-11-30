@@ -238,6 +238,29 @@ class AuthSessionGuardTests(unittest.TestCase):
                     authenticated_session_id=self.session_id,
                 ))
 
+    def test_active_session_generation_helper_rejects_malformed_context_fields(self):
+        from modules.auth_session_guard import ActiveAuthSession
+
+        class HostileString(str):
+            def __eq__(self, other):
+                raise RuntimeError("hostile equality must not run")
+
+        malformed_contexts = (
+            ActiveAuthSession("", self.session_id, 7),
+            ActiveAuthSession("legacy-42 ", self.session_id, 7),
+            ActiveAuthSession(HostileString("legacy-42"), self.session_id, 7),
+            ActiveAuthSession("legacy-42", "bad session", 7),
+            ActiveAuthSession("legacy-42", self.session_id, True),
+            ActiveAuthSession("legacy-42", self.session_id, -1),
+        )
+        for context in malformed_contexts:
+            with self.subTest(context=repr(context)):
+                self.assertFalse(active_session_generation_matches(
+                    7, context,
+                    authenticated_user_id="legacy-42",
+                    authenticated_session_id=self.session_id,
+                ))
+
     def test_active_session_generation_helper_detects_server_rotation(self):
         login_generation = 7
         self.generation = 8
