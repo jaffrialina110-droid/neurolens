@@ -73,7 +73,11 @@ class StorageTests(unittest.TestCase):
                          ["second-only"])
 
     def test_user_scoped_reads_reject_invalid_or_ambiguous_ids(self):
-        for invalid_id in (0, -1, True, "1", None):
+        class HostileInt(int):
+            def __le__(self, other):
+                raise AssertionError("hostile ID comparison must not run")
+
+        for invalid_id in (0, -1, True, "1", None, HostileInt(1)):
             with self.subTest(user_id=invalid_id):
                 with self.assertRaises(ValueError):
                     storage.get_posts_for_user(invalid_id)
@@ -190,6 +194,10 @@ class StorageTests(unittest.TestCase):
                          ["second note"])
 
     def test_all_owner_scoped_read_helpers_reject_invalid_ids(self):
+        class HostileInt(int):
+            def __le__(self, other):
+                raise AssertionError("hostile ID comparison must not run")
+
         helpers = (
             storage.get_posts_for_user, storage.get_activity_for_user,
             storage.get_profile_for_user, storage.get_comments_for_user,
@@ -197,7 +205,7 @@ class StorageTests(unittest.TestCase):
             storage.get_research_notes_for_user,
         )
         for helper in helpers:
-            for invalid_id in (0, -1, True, "1", None):
+            for invalid_id in (0, -1, True, "1", None, HostileInt(1)):
                 with self.subTest(helper=helper.__name__, user_id=invalid_id):
                     with self.assertRaises(ValueError):
                         helper(invalid_id)
@@ -320,7 +328,12 @@ class StorageTests(unittest.TestCase):
 
     def test_mutation_helpers_reject_invalid_ids_and_fields(self):
         user = self.create_user("invalid_mutations")
-        for invalid in (0, -1, True, "1", None):
+
+        class HostileInt(int):
+            def __le__(self, other):
+                raise AssertionError("hostile ID comparison must not run")
+
+        for invalid in (0, -1, True, "1", None, HostileInt(1)):
             with self.subTest(invalid=invalid):
                 with self.assertRaises(ValueError):
                     storage.update_post_for_user(user, invalid, "text")
