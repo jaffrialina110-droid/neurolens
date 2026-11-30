@@ -105,6 +105,32 @@ class StagingAppContractTests(unittest.TestCase):
         )
         self.assertNotIn("SELECT *\\n            FROM audit_logs", source)
 
+
+    def test_owner_count_table_names_are_allowlisted_before_sql_interpolation(self):
+        source = self._function_source("owner_safe_count")
+        expected_tables = (
+            "users",
+            "ai_conversations",
+            "ai_messages",
+            "challenge_results",
+            "research_bookmarks",
+            "appointment_requests",
+            "audit_logs",
+        )
+        for table in expected_tables:
+            self.assertIn(f'"{table}"', source)
+        self.assertLess(
+            source.index("if table_name not in allowed_tables:"),
+            source.index('f"SELECT COUNT(*) AS total FROM {table_name}"'),
+        )
+        self.assertIn("if table_name not in allowed_tables:\\n        return 0", source)
+
+    def test_owner_recent_record_limit_is_parameterized(self):
+        source = self._function_source("owner_recent_records")
+        self.assertIn("LIMIT ?", source)
+        self.assertIn("(limit,)", source)
+        self.assertNotIn("LIMIT {limit}", source)
+
     def test_staff_workspace_does_not_query_private_user_content(self):
         source = self._function_source("page_staff_workspace")
         forbidden = (
