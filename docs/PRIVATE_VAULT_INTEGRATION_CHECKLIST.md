@@ -51,6 +51,10 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 - The legacy app still returns raw SQLite exception text from vault creation.
 - The isolated session helper validates account/session binding, but the legacy app must supply a trusted authenticated-session reference and must explicitly clear key material and decrypted caches.
 - The legacy vault integration has not been verified end-to-end. Do not describe the live vault as having durable rate limiting or the new session protections.
+- The legacy inactivity check currently uses a strict greater-than comparison, so a session is still accepted at the exact ten-minute timeout boundary. The integration must expire at the boundary and clear the decryption key.
+- The legacy progress view selects all columns from the journal table although it displays only an entry count. Replace this with a count-only query during the reviewed integration so encrypted payloads are not unnecessarily loaded.
+- The Owner dashboard's current displayed tables do not include private journal/vault tables, and the reviewed Staff task/role code does not query them. This is a static review only; automated Owner/Staff privacy tests remain a release requirement.
+
 
 ## Verification required before release
 
