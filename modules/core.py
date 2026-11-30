@@ -1,3 +1,4 @@
+import json
 import os
 import streamlit as st
 
@@ -237,10 +238,6 @@ def local_fallback(prompt):
 # GEMINI AI
 # =========================================================
 
-@st.cache_data(
-    ttl=1800,
-    show_spinner=False
-)
 def cached_ai(prompt, language):
 
     if genai is None:
@@ -333,26 +330,30 @@ def ai_answer(prompt):
 # =========================================================
 # AYNА VOICE OUTPUT
 # =========================================================
+def _speech_message_literal(value):
+    """Serialize speech text as a safe JavaScript string literal."""
+    return (
+        json.dumps(str(value), ensure_ascii=True)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+
+
 
 def speak(text):
 
     if not text:
         return
 
-    safe_text = (
-        str(text)
-        .replace("\\", "\\\\")
-        .replace("`", "\\`")
-        .replace("\n", " ")
-        .replace("\r", " ")
-    )
+    safe_text = _speech_message_literal(text)
 
     st.components.v1.html(
 
         f"""
         <script>
 
-        const message = `{safe_text}`;
+        const message = {safe_text};
 
         function speakAyna() {{
 
