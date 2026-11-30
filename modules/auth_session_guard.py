@@ -141,6 +141,23 @@ def active_session_generation_matches(
     """
     if type(active_session) is not ActiveAuthSession:
         return False
+    if (
+        type(active_session.legacy_user_id) is not str
+        or not active_session.legacy_user_id
+        or active_session.legacy_user_id != active_session.legacy_user_id.strip()
+        or len(active_session.legacy_user_id) > 128
+    ):
+        return False
+    if (
+        type(active_session.auth_session_id) is not str
+        or not active_session.auth_session_id
+        or len(active_session.auth_session_id) > 256
+        or not active_session.auth_session_id.isprintable()
+        or any(character.isspace() for character in active_session.auth_session_id)
+    ):
+        return False
+    if type(active_session.session_generation) is not int or active_session.session_generation < 0:
+        return False
     if type(authenticated_generation) is not int or authenticated_generation < 0:
         return False
     if (
