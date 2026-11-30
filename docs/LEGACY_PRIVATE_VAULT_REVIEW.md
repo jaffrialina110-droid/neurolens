@@ -44,15 +44,22 @@ Required remediation:
 
 A focused read-only inspection of `page_account()` confirms the successful login branch sets `authenticated = True`, `user`, and `user_id` immediately after `authenticate_user()` succeeds, then writes the login audit event and reruns the app. The logout branch writes its audit event, calls `clear_private_session()`, clears the three account session fields, clears AI message history, and reruns. Neither branch currently creates, rotates, or invalidates a distinct authentication-session reference. These are the precise future integration points; no login/logout code was changed during this review.
 
+### Initial legacy login-session binding added on staging
+
+The staging `app.py` now imports `new_auth_session_id()`. After successful password authentication, it clears any prior private unlock, creates a fresh unpredictable reference, and stores it in Streamlit server-side session state. Logout clears the private key/session binding and removes that authentication-session reference. `unlock_private_vault()` refuses to unlock if the reference is missing or malformed, and a successful unlock binds the private session to both the account ID and current authentication-session reference. `private_session_active()` invalidates the unlock if that reference changes; `clear_private_session()` removes the private binding.
+
+Commits: `88ad628b590115e60cc549f61e7688e702e9bf04` and `522d880e0e9701ef38335a983eaf86a371017b3b`.
+
+Scope limitation: this is an initial same-Streamlit-session binding, not a full authoritative server-side session registry. It does not provide server-side revocation across devices, a persistent account session generation, or durable PIN-attempt integration. Focused runtime tests for the legacy app wiring and the full CI run are still required. Existing active browser sessions created before this change may need a fresh logout/login before they can unlock the vault.
+
 ### High priority: legacy authentication has no stable session reference for vault binding
 
-The reviewed legacy account flow stores `authenticated`, `user`, and `user_id` in Streamlit session state, but it does not create or rotate a distinct authenticated-session reference. The isolated private-session helper requires both the account ID and a trusted authenticated-session ID. Therefore, account-ID binding alone cannot detect a same-account login/session rotation in the legacy flow.
+The staging legacy account flow now creates a fresh server-side Streamlit session reference on successful login and clears it on logout. Vault unlock is bound to that reference as well as the account ID. This detects a changed or missing reference within the active Streamlit session, but is not yet a persistent cross-device session registry or authoritative server-side revocation mechanism.
 
-Required remediation:
-- Generate an unpredictable session reference server-side after each successful login; never accept it from a browser field or URL.
-- Rotate it on every new login and invalidate it on logout or authentication failure.
-- Pass that trusted reference to the private-session helper only after main authentication is independently checked.
-- Add tests for login rotation, logout invalidation, same-account new-session invalidation, and account switching.
+Remaining remediation:
+- Add focused runtime tests for legacy login rotation, logout invalidation, missing-reference denial, and account switching.
+- Add an authoritative server-side session registry/generation if cross-device revocation or password-reset invalidation is required.
+- Integrate the persistent PIN-attempt store separately, with concurrency and fresh-session tests.
 
 ### Privacy surface review: Owner/Staff and progress views
 
