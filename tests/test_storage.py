@@ -62,6 +62,42 @@ class StorageTests(unittest.TestCase):
             return user_id
 
 
+    def test_mutation_helpers_reject_hostile_string_subclasses(self):
+        user = self.create_user("hostile_scalar_inputs")
+
+        class HostileString(str):
+            def strip(self, *args, **kwargs):
+                raise AssertionError("hostile string method must not run")
+
+        hostile = HostileString("valid-looking text")
+        calls = (
+            lambda: storage.update_profile_for_user(user, hostile, True),
+            lambda: storage.update_post_for_user(user, 1, hostile),
+            lambda: storage.update_comment_for_user(user, 1, hostile),
+            lambda: storage.update_reaction_for_user(user, 1, hostile),
+            lambda: storage.update_appointment_for_user(
+                user, 1, hostile, "2026-12-20", "12:00", "purpose"
+            ),
+            lambda: storage.update_appointment_for_user(
+                user, 1, "consultation", hostile, "12:00", "purpose"
+            ),
+            lambda: storage.update_appointment_for_user(
+                user, 1, "consultation", "2026-12-20", hostile, "purpose"
+            ),
+            lambda: storage.update_appointment_for_user(
+                user, 1, "consultation", "2026-12-20", "12:00", hostile
+            ),
+            lambda: storage.update_research_note_for_user(user, 1, hostile, "content"),
+            lambda: storage.update_research_note_for_user(user, 1, "title", hostile),
+        )
+        for call in calls:
+            with self.subTest(call=call):
+                with self.assertRaises(ValueError):
+                    call()
+
+        with self.assertRaises(ValueError):
+            storage.update_profile_for_user(user, "bio", 1)
+
     def test_user_scoped_reads_do_not_return_another_users_posts_or_activity(self):
         first_user = self.create_user("scope_first")
         second_user = self.create_user("scope_second")
