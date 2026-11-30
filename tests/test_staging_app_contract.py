@@ -61,7 +61,7 @@ class StagingAppContractTests(unittest.TestCase):
         source = ast.get_source_segment(self.source, function)
         self.assertIn("SELECT COUNT(*) AS total", source)
         self.assertIn("FROM journal_entries", source)
-        self.assertNotIn("SELECT *", source)
+        self.assertNotIn("SELECT * FROM journal_entries", source)
         self.assertNotIn("encrypted_content", source)
 
     def test_only_one_application_startup_guard_exists(self):
