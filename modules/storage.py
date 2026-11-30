@@ -8,6 +8,22 @@ from contextlib import contextmanager
 DB_PATH = os.environ.get("NEUROLENS_DB", "neurolens.sqlite3")
 
 
+def _rollback_quietly(connection):
+    """Best-effort rollback that never masks the primary operation error."""
+    try:
+        connection.rollback()
+    except Exception:
+        pass
+
+
+def _close_quietly(connection):
+    """Best-effort close that never masks the primary operation result."""
+    try:
+        connection.close()
+    except Exception:
+        pass
+
+
 @contextmanager
 def get_connection():
     connection = sqlite3.connect(DB_PATH, timeout=30)
@@ -17,10 +33,10 @@ def get_connection():
         yield connection
         connection.commit()
     except Exception:
-        connection.rollback()
+        _rollback_quietly(connection)
         raise
     finally:
-        connection.close()
+        _close_quietly(connection)
 
 
 def init_db():
