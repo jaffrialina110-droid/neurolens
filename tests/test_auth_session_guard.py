@@ -173,8 +173,16 @@ class AuthSessionGuardTests(unittest.TestCase):
 
     def test_active_session_generation_helper_binds_fresh_context(self):
         active_session = self.resolve()
-        self.assertTrue(active_session_generation_matches(7, active_session))
-        self.assertFalse(active_session_generation_matches(8, active_session))
+        self.assertTrue(active_session_generation_matches(
+            7, active_session,
+            authenticated_user_id="legacy-42",
+            authenticated_session_id=self.session_id,
+        ))
+        self.assertFalse(active_session_generation_matches(
+            8, active_session,
+            authenticated_user_id="legacy-42",
+            authenticated_session_id=self.session_id,
+        ))
 
     def test_active_session_generation_helper_fails_closed_on_wrong_context(self):
         active_session = self.resolve()
@@ -185,13 +193,49 @@ class AuthSessionGuardTests(unittest.TestCase):
             (7, {"session_generation": 7}),
         ):
             with self.subTest(generation=generation, context=context):
-                self.assertFalse(active_session_generation_matches(generation, context))
+                self.assertFalse(active_session_generation_matches(
+                    generation, context,
+                    authenticated_user_id="legacy-42",
+                    authenticated_session_id=self.session_id,
+                ))
 
     def test_active_session_generation_helper_detects_server_rotation(self):
         login_generation = 7
         self.generation = 8
         current = self.resolve()
-        self.assertFalse(active_session_generation_matches(login_generation, current))
+        self.assertFalse(active_session_generation_matches(
+            login_generation, current,
+            authenticated_user_id="legacy-42",
+            authenticated_session_id=self.session_id,
+        ))
+
+    def test_active_session_generation_helper_rejects_other_account_or_session(self):
+        active_session = self.resolve()
+        for user_id, session_id in (
+            ("legacy-other", self.session_id),
+            ("legacy-42", "different-session"),
+        ):
+            with self.subTest(user_id=user_id, session_id=session_id):
+                self.assertFalse(active_session_generation_matches(
+                    7, active_session,
+                    authenticated_user_id=user_id,
+                    authenticated_session_id=session_id,
+                ))
+
+    def test_active_session_generation_helper_rejects_malformed_login_binding(self):
+        active_session = self.resolve()
+        for user_id, session_id in (
+            (None, self.session_id),
+            ("", self.session_id),
+            ("legacy-42", ""),
+            ("legacy-42", "bad session"),
+        ):
+            with self.subTest(user_id=user_id, session_id=session_id):
+                self.assertFalse(active_session_generation_matches(
+                    7, active_session,
+                    authenticated_user_id=user_id,
+                    authenticated_session_id=session_id,
+                ))
 
 
 if __name__ == "__main__":
