@@ -50,6 +50,9 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 
 ## Current known gaps
 
+- The current staging `modules/core.py` source is syntactically incomplete (dangling `return` plus trailing non-module text). Reconstruct it from an approved complete source and pass `py_compile` before relying on imports or attempting app-level integration. Keep this repair separate from the vault security integration.
+
+
 - The legacy app still uses Streamlit session-state values for failed-attempt counting and lockout. The isolated SQLite store is not wired into that flow.
 - The legacy app still returns raw SQLite exception text from vault creation.
 - The isolated session helper validates account/session binding, but the legacy app must supply a trusted authenticated-session reference and must explicitly clear key material and decrypted caches.
