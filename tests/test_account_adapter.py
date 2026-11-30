@@ -105,13 +105,19 @@ class LegacyAccountAdapterTests(unittest.TestCase):
         with self.assertRaises(AccountContextError):
             from_legacy_session_user(user)
 
-    def test_trims_profile_fields_but_preserves_legacy_id_exactly(self):
+    def test_trims_profile_fields_and_rejects_padded_legacy_id(self):
         user = dict(self.user)
-        user["id"] = " legacy-id "
         user["username"] = "  ayna_user  "
         context = from_legacy_session_user(user)
-        self.assertEqual(context["legacy_user_id"], " legacy-id ")
+        self.assertEqual(context["legacy_user_id"], "a1b2c3legacy")
         self.assertEqual(context["username"], "ayna_user")
+
+        for legacy_id in (" legacy-id", "legacy-id ", " legacy-id "):
+            with self.subTest(legacy_id=legacy_id):
+                malformed = dict(self.user)
+                malformed["id"] = legacy_id
+                with self.assertRaises(AccountContextError):
+                    from_legacy_session_user(malformed)
 
     def test_does_not_return_password_or_secret_fields(self):
         user = dict(self.user)
