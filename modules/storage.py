@@ -133,7 +133,7 @@ def get_user_by_id(user_id):
 
 def _require_user_id(user_id):
     """Reject ambiguous IDs before applying a user-scoped data query."""
-    if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
+    if type(user_id) is not int or user_id <= 0:
         raise ValueError("A positive authenticated Phase 1 user ID is required.")
     return user_id
 
@@ -219,7 +219,7 @@ def get_research_notes_for_user(user_id):
 
 def _require_record_id(record_id):
     """Reject invalid row IDs before an owner-scoped mutation."""
-    if isinstance(record_id, bool) or not isinstance(record_id, int) or record_id <= 0:
+    if type(record_id) is not int or record_id <= 0:
         raise ValueError("A positive record ID is required.")
     return record_id
 
