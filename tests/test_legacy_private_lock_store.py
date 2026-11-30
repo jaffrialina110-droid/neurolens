@@ -36,6 +36,51 @@ class SqliteLegacyPrivateLockAttemptStoreTests(unittest.TestCase):
         self.assertFalse(result["verified"])
         self.assertEqual(fresh.get_state(self.user_id)["failed_attempts"], 1)
 
+    def test_legacy_split_hash_verifier_runs_atomically(self):
+        import hashlib
+        import hmac
+        salt = bytes.fromhex("00112233445566778899aabbccddeeff")
+        pin_hash = hashlib.pbkdf2_hmac(
+            "sha256", b"482691", salt, 310000
+        ).hex()
+
+        def legacy_verify(pin, salt_hex, expected_hex):
+            try:
+                actual = hashlib.pbkdf2_hmac(
+                    "sha256", pin.encode("utf-8"), bytes.fromhex(salt_hex), 310000
+                ).hex()
+                return hmac.compare_digest(actual, expected_hex)
+            except (TypeError, ValueError, UnicodeError):
+                return False
+
+        wrong = self.store.verify_legacy_and_record_attempt(
+            self.user_id, "000000", salt.hex(), pin_hash, legacy_verify, now=200
+        )
+        self.assertFalse(wrong["verified"])
+        self.assertEqual(wrong["failed_attempts"], 1)
+        correct = self.store.verify_legacy_and_record_attempt(
+            self.user_id, "482691", salt.hex(), pin_hash, legacy_verify, now=201
+        )
+        self.assertTrue(correct["verified"])
+        self.assertEqual(correct["failed_attempts"], 0)
+
+    def test_legacy_verifier_exception_rolls_back_attempt(self):
+        def broken_verifier(*args):
+            raise RuntimeError("private diagnostic")
+
+        with self.assertRaises(LegacyPrivateLockStoreError):
+            self.store.verify_legacy_and_record_attempt(
+                self.user_id, "482691", "00", "hash", broken_verifier, now=300
+            )
+        self.assertEqual(self.store.get_state(self.user_id)["failed_attempts"], 0)
+
+    def test_legacy_verifier_must_return_exact_boolean(self):
+        with self.assertRaises(LegacyPrivateLockStoreError):
+            self.store.verify_legacy_and_record_attempt(
+                self.user_id, "482691", "00", "hash", lambda *args: 1, now=300
+            )
+        self.assertEqual(self.store.get_state(self.user_id)["failed_attempts"], 0)
+
     def test_account_ids_are_isolated(self):
         self.store.verify_and_record_attempt(self.user_id, "000000", self.encoded, now=100)
         self.store.verify_and_record_attempt("another-account", "000000", self.encoded, now=100)
