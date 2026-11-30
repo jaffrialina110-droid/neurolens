@@ -49,14 +49,9 @@ def resolve_active_auth_session(
         raise AuthSessionError("No authenticated server-side user is available.")
 
     legacy_user_id = user.get("id")
-    if type(legacy_user_id) not in (str, int):
-        raise AuthSessionError("A valid authenticated user ID is required.")
-    try:
-        legacy_user_id = str(legacy_user_id)
-    except (ValueError, OverflowError):
-        raise AuthSessionError("A valid authenticated user ID is required.") from None
     if (
-        not legacy_user_id
+        type(legacy_user_id) is not str
+        or not legacy_user_id
         or legacy_user_id != legacy_user_id.strip()
         or len(legacy_user_id) > 128
     ):
