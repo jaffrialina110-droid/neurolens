@@ -88,10 +88,18 @@ class PrivateLockSessionTests(unittest.TestCase):
         self.assertFalse(valid)
         self.assertEqual(locked, locked_private_session())
 
-    def test_inactivity_timeout_locks_session(self):
+    def test_session_remains_valid_just_before_timeout_boundary(self):
+        valid, refreshed = validate_private_session(
+            self.record, user_id=7, auth_session_id="auth-session-A",
+            now=999.999, timeout_seconds=900,
+        )
+        self.assertTrue(valid)
+        self.assertEqual(refreshed["last_activity_at"], 999.999)
+
+    def test_inactivity_timeout_locks_session_after_boundary(self):
         valid, locked = validate_private_session(
             self.record, user_id=7, auth_session_id="auth-session-A",
-            now=1000, timeout_seconds=900,
+            now=1000.001, timeout_seconds=900,
         )
         self.assertFalse(valid)
         self.assertEqual(locked, locked_private_session())
