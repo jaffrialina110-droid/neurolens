@@ -71,3 +71,13 @@ def private_lockout_active(now, lock_until):
     if not isinstance(lock_until, datetime):
         return True
     return now < lock_until
+
+
+def valid_private_recovery_code(value):
+    """Accept bounded, printable recovery-code text without whitespace."""
+    return (
+        type(value) is str
+        and 1 <= len(value) <= 256
+        and value.isprintable()
+        and not any(character.isspace() for character in value)
+    )
