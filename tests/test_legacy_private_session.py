@@ -98,7 +98,7 @@ class LegacyRecoveryCodeValidationTests(unittest.TestCase):
         self.assertTrue(valid_private_recovery_code("Abc123-_token"))
 
     def test_rejects_malformed_recovery_code(self):
-        for value in (None, 123, True, "", "has space", "line\\nbreak", "x" * 257):
+        for value in (None, 123, True, "", "has space", "line\nbreak", "x" * 257):
             with self.subTest(value=value):
                 self.assertFalse(valid_private_recovery_code(value))
 
