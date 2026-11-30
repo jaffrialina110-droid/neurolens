@@ -5751,9 +5751,8 @@ def get_staff_record(user_id):
 
     return db_fetch_one(
         """
-        SELECT staff_members.*, users.email
+        SELECT staff_members.user_id, staff_members.role, staff_members.status
         FROM staff_members
-        JOIN users ON users.id = staff_members.user_id
         WHERE staff_members.user_id = ?
         AND staff_members.status = 'active'
         """,
