@@ -40,6 +40,16 @@ Required remediation:
 - Add an isolated testable adapter or a controlled Streamlit integration test for the legacy boundary.
 - On expiry, ensure the decryption key and any plaintext cache are cleared.
 
+### High priority: legacy authentication has no stable session reference for vault binding
+
+The reviewed legacy account flow stores `authenticated`, `user`, and `user_id` in Streamlit session state, but it does not create or rotate a distinct authenticated-session reference. The isolated private-session helper requires both the account ID and a trusted authenticated-session ID. Therefore, account-ID binding alone cannot detect a same-account login/session rotation in the legacy flow.
+
+Required remediation:
+- Generate an unpredictable session reference server-side after each successful login; never accept it from a browser field or URL.
+- Rotate it on every new login and invalidate it on logout or authentication failure.
+- Pass that trusted reference to the private-session helper only after main authentication is independently checked.
+- Add tests for login rotation, logout invalidation, same-account new-session invalidation, and account switching.
+
 ### Privacy surface review: Owner/Staff and progress views
 
 A read-only inspection found:
