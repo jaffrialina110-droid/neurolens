@@ -5875,7 +5875,7 @@ def update_staff_task(task_id, status, user_id, role=None):
     initialize_staff_tables()
 
     if trusted_role == "Admin":
-        db_execute(
+        return db_execute(
             """
             UPDATE staff_tasks
             SET status = ?, updated_at = ?
@@ -5884,7 +5884,7 @@ def update_staff_task(task_id, status, user_id, role=None):
             (status, datetime.now().isoformat(), task_id)
         )
     else:
-        db_execute(
+        return db_execute(
             """
             UPDATE staff_tasks
             SET status = ?, updated_at = ?
@@ -5897,8 +5897,6 @@ def update_staff_task(task_id, status, user_id, role=None):
                 user_id,
             )
         )
-
-    return True
 
 def page_staff_workspace():
     st.title("👥 NeuroLens Staff Workspace")
@@ -5988,14 +5986,17 @@ def page_staff_workspace():
                         key=f"save_staff_task_{task.get('id')}"
                     ):
                         if staff_has_permission(user_id, "update_tasks"):
-                            update_staff_task(
+                            updated = update_staff_task(
                                 task.get("id"),
                                 selected_status,
                                 user_id,
                                 role
                             )
-                            st.success("Task status updated.")
-                            st.rerun()
+                            if updated:
+                                st.success("Task status updated.")
+                                st.rerun()
+                            else:
+                                st.error("Task status could not be updated. Please try again.")
                         else:
                             st.error("You do not have permission.")
         else:
