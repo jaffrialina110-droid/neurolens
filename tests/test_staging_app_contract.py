@@ -64,6 +64,52 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertNotIn("SELECT * FROM journal_entries", source)
         self.assertNotIn("encrypted_content", source)
 
+    def _function_source(self, name):
+        function = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == name
+        )
+        return ast.get_source_segment(self.source, function)
+
+    def test_owner_dashboard_requires_owner_authorization_before_records(self):
+        source = self._function_source("page_owner_control_center")
+        self.assertLess(source.index("if not is_neurolens_owner()"),
+                        source.index("owner_recent_records("))
+
+    def test_owner_dashboard_does_not_query_private_journal_or_healing_content(self):
+        source = self._function_source("page_owner_control_center")
+        forbidden = (
+            "journal_entries",
+            "journal_vault",
+            "encrypted_content",
+            "healing_checkins",
+            "private_master_key",
+        )
+        for marker in forbidden:
+            self.assertNotIn(marker, source)
+
+    def test_owner_record_helpers_use_explicit_table_and_query_allowlists(self):
+        count_source = self._function_source("owner_safe_count")
+        records_source = self._function_source("owner_recent_records")
+        self.assertIn('"audit_logs"', count_source)
+        self.assertIn('if table_name not in allowed_tables:', count_source)
+        self.assertIn('if table_name not in allowed_queries:', records_source)
+        self.assertIn('SELECT conversation_id, role, created_at', records_source)
+        self.assertNotIn('SELECT * FROM ai_messages', records_source)
+
+    def test_staff_workspace_does_not_query_private_user_content(self):
+        source = self._function_source("page_staff_workspace")
+        forbidden = (
+            "journal_entries",
+            "journal_vault",
+            "encrypted_content",
+            "healing_checkins",
+            "private_master_key",
+            "ai_messages",
+        )
+        for marker in forbidden:
+            self.assertNotIn(marker, source)
+
     def test_only_one_application_startup_guard_exists(self):
         guards = []
         for node in ast.walk(self.tree):
