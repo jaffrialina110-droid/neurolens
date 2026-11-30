@@ -5824,10 +5824,18 @@ def create_staff_task(title, description, category, assigned_to, created_by):
     )
 
 
-def get_staff_tasks(user_id, role):
+def get_staff_tasks(user_id, role=None):
+    # Never trust a role supplied by the caller; resolve it from stored staff data.
+    if not user_id:
+        return []
+
+    trusted_role = get_staff_role(user_id)
+    if not trusted_role:
+        return []
+
     initialize_staff_tables()
 
-    if role == "Admin":
+    if trusted_role == "Admin":
         return db_fetch_all(
             """
             SELECT staff_tasks.*, users.email AS assigned_email
@@ -5848,7 +5856,7 @@ def get_staff_tasks(user_id, role):
     ) or []
 
 
-def update_staff_task(task_id, status, user_id, role):
+def update_staff_task(task_id, status, user_id, role=None):
     allowed_statuses = [
         "Pending",
         "In Progress",
@@ -5856,12 +5864,17 @@ def update_staff_task(task_id, status, user_id, role):
         "On Hold",
     ]
 
-    if status not in allowed_statuses:
+    if status not in allowed_statuses or not user_id:
+        return False
+
+    # Re-check the stored role here so a caller cannot self-assign Admin.
+    trusted_role = get_staff_role(user_id)
+    if not trusted_role:
         return False
 
     initialize_staff_tables()
 
-    if role == "Admin":
+    if trusted_role == "Admin":
         db_execute(
             """
             UPDATE staff_tasks
@@ -5886,7 +5899,6 @@ def update_staff_task(task_id, status, user_id, role):
         )
 
     return True
-
 
 def page_staff_workspace():
     st.title("👥 NeuroLens Staff Workspace")
