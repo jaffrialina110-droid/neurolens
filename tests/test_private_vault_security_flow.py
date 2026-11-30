@@ -63,6 +63,40 @@ class PrivateVaultSecurityFlowTests(unittest.TestCase):
         self.assertTrue(allowed["verified"])
         self.assertEqual(allowed["failed_attempts"], 0)
 
+    def test_successful_pin_resets_persisted_failed_attempts(self):
+        for moment in (100, 101, 102):
+            self.store.verify_and_record_attempt(
+                self.user_id, "000000", self.pin_hash, now=moment,
+                max_attempts=5, lockout_seconds=60,
+            )
+        result = self.store.verify_and_record_attempt(
+            self.user_id, "482691", self.pin_hash, now=103,
+            max_attempts=5, lockout_seconds=60,
+        )
+        state = self.store.get_state(self.user_id)
+        self.assertTrue(result["verified"])
+        self.assertEqual(state, {"failed_attempts": 0, "locked_until": 0.0})
+
+    def test_concurrent_wrong_pins_cannot_exceed_lockout_threshold(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def attempt(moment):
+            return SqlitePrivateLockAttemptStore(
+                self.connection_factory
+            ).verify_and_record_attempt(
+                self.user_id, "000000", self.pin_hash, now=200,
+                max_attempts=5, lockout_seconds=60,
+            )
+
+        with ThreadPoolExecutor(max_workers=10) as executor:
+            results = list(executor.map(attempt, range(10)))
+
+        state = self.store.get_state(self.user_id)
+        self.assertEqual(state["failed_attempts"], 5)
+        self.assertEqual(state["locked_until"], 260.0)
+        self.assertEqual(sum(result["verified"] for result in results), 0)
+        self.assertEqual(sum(result["locked"] for result in results), 6)
+
     def test_successful_pin_can_create_account_and_auth_session_bound_record(self):
         result = self.store.verify_and_record_attempt(
             self.user_id, "482691", self.pin_hash, now=100,
