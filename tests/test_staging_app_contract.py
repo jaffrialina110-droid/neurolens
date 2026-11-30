@@ -180,6 +180,21 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertLess(project_gate, project_read)
         self.assertLess(team_gate, team_read)
         self.assertNotIn("SELECT *", source[project_gate:team_read])
+    def test_staff_task_reads_resolve_role_from_persisted_staff_record(self):
+        source = self._function_source("get_staff_tasks")
+        self.assertIn("trusted_role = get_staff_role(user_id)", source)
+        self.assertIn("if not trusted_role:", source)
+        self.assertIn('if trusted_role == "Admin":', source)
+        self.assertNotIn('if role == "Admin":', source)
+        self.assertIn("WHERE assigned_to = ?", source)
+
+    def test_staff_task_updates_do_not_trust_caller_supplied_admin_role(self):
+        source = self._function_source("update_staff_task")
+        self.assertIn("trusted_role = get_staff_role(user_id)", source)
+        self.assertIn("if not trusted_role:", source)
+        self.assertIn('if trusted_role == "Admin":', source)
+        self.assertNotIn('if role == "Admin":', source)
+        self.assertIn("WHERE id = ? AND assigned_to = ?", source)
     def test_staff_workspace_does_not_query_private_user_content(self):
         source = self._function_source("page_staff_workspace")
         forbidden = (
