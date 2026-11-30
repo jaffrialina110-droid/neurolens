@@ -5493,7 +5493,7 @@ def owner_recent_records(table_name, limit=10):
             LIMIT ?
         """,
         "audit": """
-            SELECT *
+            SELECT id, user_id, action, created_at
             FROM audit_logs
             ORDER BY id DESC
             LIMIT ?
