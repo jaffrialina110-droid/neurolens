@@ -100,10 +100,10 @@ class StagingAppContractTests(unittest.TestCase):
     def test_owner_audit_view_selects_only_explicit_metadata_fields(self):
         source = self._function_source("owner_recent_records")
         self.assertIn(
-            "SELECT id, user_id, action, created_at\\n            FROM audit_logs",
+            "SELECT id, user_id, action, created_at\n            FROM audit_logs",
             source,
         )
-        self.assertNotIn("SELECT *\\n            FROM audit_logs", source)
+        self.assertNotIn("SELECT *\n            FROM audit_logs", source)
 
 
     def test_owner_count_table_names_are_allowlisted_before_sql_interpolation(self):
@@ -123,7 +123,7 @@ class StagingAppContractTests(unittest.TestCase):
             source.index("if table_name not in allowed_tables:"),
             source.index('f"SELECT COUNT(*) AS total FROM {table_name}"'),
         )
-        self.assertIn("if table_name not in allowed_tables:\\n        return 0", source)
+        self.assertIn("if table_name not in allowed_tables:\n        return 0", source)
 
     def test_owner_recent_record_limit_is_parameterized(self):
         source = self._function_source("owner_recent_records")
