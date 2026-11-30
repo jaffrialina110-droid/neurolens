@@ -118,6 +118,24 @@ class PrivateLockSessionTests(unittest.TestCase):
                 )
                 self.assertFalse(valid)
 
+    def test_malformed_server_session_fields_fail_closed(self):
+        malformed_records = (
+            dict(self.record, user_id=True),
+            dict(self.record, user_id=0),
+            dict(self.record, auth_session_id=" auth-session-A"),
+            dict(self.record, auth_session_id="auth-session-A "),
+            dict(self.record, last_activity_at=True),
+            dict(self.record, last_activity_at=float("nan")),
+            dict(self.record, last_activity_at=-1),
+        )
+        for record in malformed_records:
+            with self.subTest(record=record):
+                valid, locked = validate_private_session(
+                    record, user_id=7, auth_session_id="auth-session-A", now=110,
+                )
+                self.assertFalse(valid)
+                self.assertEqual(locked, locked_private_session())
+
     def test_invalid_user_and_timeout_are_rejected(self):
         with self.assertRaises(ValueError):
             unlock_private_session(True, "auth-session-A", now=100)
