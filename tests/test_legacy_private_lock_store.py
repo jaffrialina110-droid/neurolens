@@ -81,6 +81,39 @@ class SqliteLegacyPrivateLockAttemptStoreTests(unittest.TestCase):
             )
         self.assertEqual(self.store.get_state(self.user_id)["failed_attempts"], 0)
 
+    def test_legacy_lockout_does_not_call_pin_verifier(self):
+        for moment in range(100, 105):
+            self.store.verify_legacy_and_record_attempt(
+                self.user_id, "000000", "00", "hash", lambda *args: False,
+                now=moment, max_attempts=5, lockout_seconds=60,
+            )
+        calls = []
+        def should_not_run(*args):
+            calls.append(args)
+            return True
+        blocked = self.store.verify_legacy_and_record_attempt(
+            self.user_id, "482691", "00", "hash", should_not_run,
+            now=120, max_attempts=5, lockout_seconds=60,
+        )
+        self.assertTrue(blocked["locked"])
+        self.assertEqual(calls, [])
+
+    def test_parallel_legacy_hash_failures_are_serialized(self):
+        def verifier(pin, salt_hex, expected_hash):
+            return pin == "482691"
+        def attempt(_):
+            store = SqliteLegacyPrivateLockAttemptStore(self.factory)
+            return store.verify_legacy_and_record_attempt(
+                self.user_id, "000000", "00", "hash", verifier,
+                now=700, max_attempts=5, lockout_seconds=60,
+            )
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            results = list(pool.map(attempt, range(10)))
+        state = self.store.get_state(self.user_id)
+        self.assertEqual(state["failed_attempts"], 5)
+        self.assertEqual(state["locked_until"], 760.0)
+        self.assertEqual(sum(result["locked"] for result in results), 6)
+
     def test_account_ids_are_isolated(self):
         self.store.verify_and_record_attempt(self.user_id, "000000", self.encoded, now=100)
         self.store.verify_and_record_attempt("another-account", "000000", self.encoded, now=100)
