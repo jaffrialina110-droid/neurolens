@@ -13,11 +13,12 @@ def validate_mapping_rows(rows):
     """Validate one-to-one mapping rows and return immutable identity pairs.
 
     Each row must contain legacy_user_id (non-empty text) and phase1_user_id
-    (positive integer). Legacy IDs are preserved exactly: no trimming,
-    case-folding, or numeric coercion is performed. Both sides must be unique.
+    (positive integer). Legacy IDs must be canonical built-in strings without surrounding
+    whitespace. Phase 1 IDs must be positive built-in integers. Both sides
+    must be unique.
     Extra row fields are ignored and never used for identity matching.
     """
-    if isinstance(rows, (str, bytes, dict)) or rows is None:
+    if type(rows) in (str, bytes, dict) or rows is None:
         raise IdentityMappingValidationError("Mapping rows must be an iterable of row objects.")
 
     try:
@@ -30,17 +31,22 @@ def validate_mapping_rows(rows):
     seen_phase1_ids = set()
 
     for index, row in enumerate(iterator):
-        if not isinstance(row, dict):
+        if type(row) is not dict:
             raise IdentityMappingValidationError(f"Mapping row {index} must be an object.")
 
         legacy_id = row.get("legacy_user_id")
         phase1_id = row.get("phase1_user_id")
 
-        if not isinstance(legacy_id, str) or not legacy_id or not legacy_id.strip():
+        if (
+            type(legacy_id) is not str
+            or not legacy_id
+            or legacy_id != legacy_id.strip()
+            or len(legacy_id) > 128
+        ):
             raise IdentityMappingValidationError(
                 f"Mapping row {index} has an invalid legacy user ID."
             )
-        if isinstance(phase1_id, bool) or not isinstance(phase1_id, int) or phase1_id <= 0:
+        if type(phase1_id) is not int or phase1_id <= 0:
             raise IdentityMappingValidationError(
                 f"Mapping row {index} has an invalid Phase 1 user ID."
             )
