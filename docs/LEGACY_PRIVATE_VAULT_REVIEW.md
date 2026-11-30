@@ -36,9 +36,9 @@ In `create_private_vault()`, the SQLite exception text is returned directly in t
 In `private_session_active()`, the legacy check expires a session only when elapsed time is greater than the configured timeout. At exactly ten minutes, the session is still accepted and its activity timestamp is refreshed. The isolated Phase 1 helper already uses an inclusive expiry check and now has regression tests immediately before, at, and after the boundary; those tests do not change or prove the legacy function.
 
 Required remediation:
-- Change the legacy expiry condition to expire at `elapsed >= timeout_minutes * 60` when a reviewed integration is undertaken.
-- Add an isolated testable adapter or a controlled Streamlit integration test for the legacy boundary.
-- On expiry, ensure the decryption key and any plaintext cache are cleared.
+- The staging legacy `app.py` now calls the pure `modules.legacy_private_session.private_session_expired()` policy and clears the private session (including its in-memory master key) when the policy reports expiry.
+- `tests/test_legacy_private_session.py` covers just-before, exact, and after the ten-minute boundary, clock rollback, and invalid values. CI is running for this integration; this is a focused policy test, not a full Streamlit runtime test.
+- No separate decrypted-journal session-state cache was found in the reviewed paths; this does not replace a broader plaintext-lifecycle review.
 
 ### Confirmed login and logout integration points
 
