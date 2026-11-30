@@ -1,0 +1,65 @@
+# Private Vault Integration Checklist
+
+Status: planning and review only. This document does not change the legacy vault or enable the isolated helpers.
+
+## Release gate
+
+Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault until every item below has an implementation and regression test. Keep all work on `neurolens-staging-preview`; never copy production secrets or the production database into staging.
+
+## Required integration sequence
+
+1. **Resolve trusted identity**
+   - Obtain the authenticated account ID only from the server-side authentication layer.
+   - Resolve a stable authenticated-session reference from trusted server state.
+   - Never accept either value from form fields, query parameters, browser storage, or a journal record.
+   - Reject missing, changed, padded, malformed, or unsupported identity values before reading or changing vault state.
+
+2. **Persist failed PIN attempts**
+   - Initialize `SqlitePrivateLockAttemptStore` only against an explicitly configured, separate staging database.
+   - Key counters by the trusted canonical account ID.
+   - Use `verify_and_record_attempt()` so lockout checks, PIN verification, and attempt updates are serialized in one transaction.
+   - Do not call `record_attempt()` after separately verifying a PIN in application code; that split flow can race.
+   - Keep the PIN and PIN hash out of attempt-state rows, logs, and UI messages.
+   - Test persistence across fresh Streamlit sessions, parallel attempts, lockout expiry, successful reset, and database failure.
+
+3. **Bind the unlocked vault session**
+   - After successful persistent PIN verification and successful decryption, create the server-side record with `unlock_private_session()`.
+   - On every private-vault access, call `validate_private_session()` with the current trusted account ID and current authenticated-session reference.
+   - A missing or changed identity/session reference, timeout, malformed record, or clock rollback must lock the vault.
+   - Never treat the private-session record itself as proof of account identity.
+
+4. **Clear key material on every lock path**
+   - The pure `locked_private_session()` helper only returns a locked metadata record; it does **not** clear Streamlit state or erase a key.
+   - The Streamlit integration must explicitly remove `private_master_key` and any decrypted journal cache whenever the vault locks, times out, logs out, switches accounts, encounters an authentication/session mismatch, or fails validation.
+   - Do not retain plaintext journal content in session state after locking.
+   - Add tests that assert the key and decrypted cache are absent after every lock path.
+
+5. **Sanitize errors**
+   - Replace raw database exception text from vault creation and vault operations with generic user-facing messages.
+   - Keep diagnostics only in protected server logs, with PINs, recovery codes, keys, and journal content redacted.
+   - Test that exception text and secret values never appear in UI responses or audit events.
+
+6. **Preserve existing data and privacy**
+   - Do not drop, recreate, or rewrite existing vault or journal tables as part of integration.
+   - Use explicit, backward-compatible migrations with rollback/recovery tests.
+   - Owner and Staff interfaces must not read journal plaintext, PIN hashes, recovery hashes, or encryption keys.
+   - Keep staging synthetic-data-only and use a separate staging database and credentials.
+
+## Current known gaps
+
+- The legacy app still uses Streamlit session-state values for failed-attempt counting and lockout. The isolated SQLite store is not wired into that flow.
+- The legacy app still returns raw SQLite exception text from vault creation.
+- The isolated session helper validates account/session binding, but the legacy app must supply a trusted authenticated-session reference and must explicitly clear key material and decrypted caches.
+- The legacy vault integration has not been verified end-to-end. Do not describe the live vault as having durable rate limiting or the new session protections.
+
+## Verification required before release
+
+- Unit tests for each helper and integration adapter.
+- Integration tests using a disposable staging database and synthetic accounts.
+- Fresh-session and concurrent-request tests for persistent rate limiting.
+- Account-switch, logout, session-rotation, inactivity-timeout, and clock-rollback tests.
+- Key/cache clearing tests for every lock path.
+- Error-redaction and Owner/Staff privacy tests.
+- A separate staging deployment review before any production release.
+
+Production `main`, production secrets, and the live Streamlit deployment remain outside this work.
