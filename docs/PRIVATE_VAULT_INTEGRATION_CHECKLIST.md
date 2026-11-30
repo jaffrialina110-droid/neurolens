@@ -50,7 +50,7 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 
 ## Current known gaps
 
-- The current staging `modules/core.py` source is syntactically incomplete (dangling `return` plus trailing non-module text). Reconstruct it from an approved complete source and pass `py_compile` before relying on imports or attempting app-level integration. Keep this repair separate from the vault security integration.
+- `modules/core.py`'s accidental trailing instructions were removed in commit `d718801a1af57a1dc3a59bcbf38f8f266ece6cc4`; the new CI syntax check passed in run 46363003074. This resolves syntax only: the reviewed `app.py` does not import or call `modules.core`, and no runtime integration has been verified. Do not treat this module as active application functionality; review its API and add focused runtime tests before any deliberate integration.
 
 
 - The legacy app still uses Streamlit session-state values for failed-attempt counting and lockout. The isolated SQLite store is not wired into that flow.
