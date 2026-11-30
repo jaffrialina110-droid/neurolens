@@ -97,6 +97,14 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn('SELECT conversation_id, role, created_at', records_source)
         self.assertNotIn('SELECT * FROM ai_messages', records_source)
 
+    def test_owner_audit_view_selects_only_explicit_metadata_fields(self):
+        source = self._function_source("owner_recent_records")
+        self.assertIn(
+            "SELECT id, user_id, action, created_at\\n            FROM audit_logs",
+            source,
+        )
+        self.assertNotIn("SELECT *\\n            FROM audit_logs", source)
+
     def test_staff_workspace_does_not_query_private_user_content(self):
         source = self._function_source("page_staff_workspace")
         forbidden = (
