@@ -5,6 +5,26 @@ sessions, authenticate credentials, or provide authorization by itself.
 """
 
 from dataclasses import dataclass
+import secrets
+
+
+def new_auth_session_id():
+    """Create an unpredictable server-side reference for one login session.
+
+    Store the returned value only in trusted server-side session state. Rotate
+    it after every successful login and invalidate it on logout. It is not a
+    credential and must never be accepted from client input.
+    """
+    value = secrets.token_urlsafe(32)
+    if (
+        type(value) is not str
+        or not value
+        or len(value) > 256
+        or not value.isprintable()
+        or any(character.isspace() for character in value)
+    ):
+        raise AuthSessionError("Could not create a valid authentication session reference.")
+    return value
 
 
 class AuthSessionError(ValueError):
