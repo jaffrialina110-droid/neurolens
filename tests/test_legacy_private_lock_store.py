@@ -239,6 +239,25 @@ class SqliteLegacyPrivateLockAttemptStoreTests(unittest.TestCase):
                 connection.close()
             self.assertEqual(columns, {"user_id", "failed_attempts", "locked_until"})
 
+    def test_schema_rejects_negative_attempts_and_lockout_deadlines(self):
+        connection = sqlite3.connect(self.path)
+        try:
+            invalid_rows = (
+                ("negative-attempts", -1, 0),
+                ("negative-deadline", 0, -1),
+            )
+            for row in invalid_rows:
+                with self.subTest(row=row):
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        connection.execute(
+                            "INSERT INTO legacy_private_lock_attempts "
+                            "(user_id, failed_attempts, locked_until) VALUES (?, ?, ?)",
+                            row,
+                        )
+                    connection.rollback()
+        finally:
+            connection.close()
+
     def test_corrupt_persisted_state_fails_closed(self):
         connection = sqlite3.connect(self.path)
         try:
