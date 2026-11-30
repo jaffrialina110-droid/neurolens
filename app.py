@@ -6033,12 +6033,10 @@ def page_staff_workspace():
             members = db_fetch_all(
                 """
                 SELECT staff_members.id,
-                       users.email,
                        staff_members.role,
                        staff_members.status,
                        staff_members.created_at
                 FROM staff_members
-                JOIN users ON users.id = staff_members.user_id
                 ORDER BY staff_members.id DESC
                 """
             ) or []
