@@ -5768,7 +5768,8 @@ def get_staff_role(user_id):
         return None
 
     if isinstance(record, dict):
-        return record.get("role")
+        role = record.get("role")
+        return role if role in STAFF_ROLES else None
 
     return None
 
