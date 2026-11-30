@@ -364,7 +364,7 @@ def private_session_active(timeout_minutes=10):
     elapsed = (
         datetime.now() - last
     ).total_seconds()
-    if elapsed < 0 or elapsed > timeout_minutes * 60:
+    if elapsed < 0 or elapsed >= timeout_minutes * 60:
         clear_private_session()
         return False
 
@@ -2502,8 +2502,9 @@ def create_private_vault(pin):
 
         connection.commit()
 
-    except sqlite3.Error as exc:
-        return False, str(exc), None
+    except sqlite3.Error:
+        # Do not expose database paths, schema details, or driver diagnostics.
+        return False, "Private vault could not be created. Please try again.", None
 
     finally:
         connection.close()
