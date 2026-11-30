@@ -73,6 +73,21 @@ class PrivateLockSessionTests(unittest.TestCase):
         )
         self.assertFalse(valid)
 
+    def test_user_binding_is_checked_even_when_auth_session_id_matches(self):
+        valid, locked = validate_private_session(
+            self.record, user_id=8, auth_session_id="auth-session-A", now=110,
+        )
+        self.assertFalse(valid)
+        self.assertEqual(locked, locked_private_session())
+
+    def test_session_expires_at_exact_timeout_boundary(self):
+        valid, locked = validate_private_session(
+            self.record, user_id=7, auth_session_id="auth-session-A",
+            now=1000, timeout_seconds=900,
+        )
+        self.assertFalse(valid)
+        self.assertEqual(locked, locked_private_session())
+
     def test_inactivity_timeout_locks_session(self):
         valid, locked = validate_private_session(
             self.record, user_id=7, auth_session_id="auth-session-A",
