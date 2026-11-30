@@ -52,6 +52,18 @@ class StagingAppContractTests(unittest.TestCase):
         )
         self.assertIn("page_staging_feature_status", self.functions)
 
+    def test_progress_dashboard_counts_journal_without_loading_ciphertext(self):
+        function = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "page_progress_dashboard"
+        )
+        source = ast.get_source_segment(self.source, function)
+        self.assertIn("SELECT COUNT(*) AS total", source)
+        self.assertIn("FROM journal_entries", source)
+        self.assertNotIn("SELECT *", source)
+        self.assertNotIn("encrypted_content", source)
+
     def test_only_one_application_startup_guard_exists(self):
         guards = []
         for node in ast.walk(self.tree):
