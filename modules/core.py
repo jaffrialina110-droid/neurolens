@@ -627,8 +627,3 @@ def contextual_ayna(
 # =========================================================
 
 initialise_progress()
-'''
-
-print("Part 2 ready: modules/core.py")
-print("Create the 'modules' folder in GitHub, then create core.py and paste this code.")
-print("Next: Part 3 — real Brain Journey/video + 3D viewer module.")
