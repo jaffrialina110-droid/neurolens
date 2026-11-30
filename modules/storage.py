@@ -130,6 +130,14 @@ def init_db():
 
 
 def log_activity(user_id, activity_type, points=0, details=""):
+    user_id = _require_user_id(user_id)
+    if (
+        type(activity_type) is not str
+        or not activity_type.strip()
+        or type(points) is not int
+        or type(details) is not str
+    ):
+        raise ValueError("Activity fields must use valid built-in scalar types.")
     with get_connection() as conn:
         conn.execute(
             """INSERT INTO activity_log
