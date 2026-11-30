@@ -1,6 +1,6 @@
 # Private Vault Integration Checklist
 
-Status: planning and review only. This document does not change the legacy vault or enable the isolated helpers.
+Status: initial login-session binding is present on staging; persistent attempt storage remains an isolated, unconnected adapter. This document does not claim end-to-end Private Vault integration.
 
 ## Release gate
 
@@ -11,14 +11,14 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 1. **Resolve trusted identity**
    - Obtain the authenticated account ID only from the server-side authentication layer.
    - Resolve a stable authenticated-session reference from trusted server state.
-   - The legacy login currently has no distinct auth-session reference. Generate an unpredictable server-side reference after each successful login, rotate it on every login, and invalidate it on logout; never accept it from client input. The isolated helper `new_auth_session_id()` now generates a 256-bit unpredictable reference; it is not yet wired into legacy login/logout.
+   - Staging login now creates a fresh unpredictable server-side reference after each successful login, rotates it on every login, and invalidates it on logout. It is not accepted from client input. See `app.py` and the legacy review document.
    - Test same-account login rotation and logout invalidation in addition to account switching.
 
    - Never accept either value from form fields, query parameters, browser storage, or a journal record.
    - Reject missing, changed, padded, malformed, or unsupported identity values before reading or changing vault state.
 
 2. **Persist failed PIN attempts**
-   - Initialize `SqlitePrivateLockAttemptStore` only against an explicitly configured, separate staging database.
+   - For legacy string account IDs, use `SqliteLegacyPrivateLockAttemptStore`; for Phase 1 integer IDs, use `SqlitePrivateLockAttemptStore`. Initialize either only against an explicitly configured, separate staging database.
    - Key counters by the trusted canonical account ID.
    - Use `verify_and_record_attempt()` so lockout checks, PIN verification, and attempt updates are serialized in one transaction.
    - Do not call `record_attempt()` after separately verifying a PIN in application code; that split flow can race.
@@ -53,7 +53,7 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 - `modules/core.py`'s accidental trailing instructions were removed in commit `d718801a1af57a1dc3a59bcbf38f8f266ece6cc4`; the new CI syntax check passed in run 46363003074. This resolves syntax only: the reviewed `app.py` does not import or call `modules.core`, and no runtime integration has been verified. Do not treat this module as active application functionality; review its API and add focused runtime tests before any deliberate integration.
 
 
-- The legacy app still uses Streamlit session-state values for failed-attempt counting and lockout. The isolated SQLite store is not wired into that flow.
+- The legacy app still uses Streamlit session-state values for failed-attempt counting and lockout. New `modules/legacy_private_lock_store.py` supports canonical string account IDs and has isolated persistence/concurrency tests, but is not wired into the app. Do not connect it until a separate persistent staging database and deployment configuration are available; local Streamlit filesystem storage may be ephemeral.
 - Vault creation now returns a generic user-facing message for SQLite errors (commit `419726223c6f58bc35e1b49a293d1bd791c6a781`); verify with a focused regression test that driver exception details never reach the UI.
 - Staging `app.py` now creates a fresh unpredictable auth-session reference after successful login, clears it on logout, requires it before vault unlock, and binds each private unlock to both account ID and that reference (commits `88ad628b590115e60cc549f61e7688e702e9bf04`, `522d880e0e9701ef38335a983eaf86a371017b3b`). This is an initial same-Streamlit-session binding only; focused legacy wiring tests and full CI verification are still required. It is not a persistent cross-device session registry or global revocation mechanism.
 - The legacy vault integration has not been verified end-to-end. Do not describe the live vault as having durable rate limiting or the new session protections.
