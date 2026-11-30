@@ -28,6 +28,46 @@ class SqliteLegacyPrivateLockAttemptStoreTests(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    def test_connection_factory_must_be_callable(self):
+        for factory in (None, "not-a-factory", 42):
+            with self.subTest(factory=repr(factory)):
+                with self.assertRaises(LegacyPrivateLockStoreError):
+                    SqliteLegacyPrivateLockAttemptStore(factory)
+
+    def test_connection_factory_failure_is_wrapped_without_leaking_details(self):
+        def broken_factory():
+            raise RuntimeError("sensitive database path")
+
+        store = SqliteLegacyPrivateLockAttemptStore(broken_factory)
+        with self.assertRaises(LegacyPrivateLockStoreError) as raised:
+            store.get_state(self.user_id)
+        self.assertEqual(
+            str(raised.exception),
+            "Could not open trusted attempt storage.",
+        )
+        self.assertNotIn("sensitive database path", str(raised.exception))
+
+    def test_non_sqlite_connection_is_rejected_and_closed(self):
+        class FakeConnection:
+            def __init__(self):
+                self.closed = False
+
+            def close(self):
+                self.closed = True
+
+        fake = FakeConnection()
+        store = SqliteLegacyPrivateLockAttemptStore(lambda: fake)
+        with self.assertRaises(LegacyPrivateLockStoreError):
+            store.get_state(self.user_id)
+        self.assertTrue(fake.closed)
+
+    def test_closed_sqlite_connection_is_rejected(self):
+        connection = sqlite3.connect(":memory:")
+        connection.close()
+        store = SqliteLegacyPrivateLockAttemptStore(lambda: connection)
+        with self.assertRaises(LegacyPrivateLockStoreError):
+            store.get_state(self.user_id)
+
     def test_string_account_id_persists_across_fresh_store_instances(self):
         result = self.store.verify_and_record_attempt(
             self.user_id, "000000", self.encoded, now=100,
