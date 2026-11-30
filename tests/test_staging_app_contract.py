@@ -195,6 +195,19 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn('if trusted_role == "Admin":', source)
         self.assertNotIn('if role == "Admin":', source)
         self.assertIn("WHERE id = ? AND assigned_to = ?", source)
+    def test_staff_task_update_returns_database_operation_result(self):
+        source = self._function_source("update_staff_task")
+        self.assertEqual(source.count("return db_execute("), 2)
+        self.assertNotIn("    return True", source)
+
+    def test_staff_workspace_only_reports_task_update_success_when_saved(self):
+        source = self._function_source("page_staff_workspace")
+        update_at = source.index("updated = update_staff_task(")
+        success_at = source.index('st.success("Task status updated.")', update_at)
+        failure_at = source.index('st.error("Task status could not be updated.', update_at)
+        self.assertLess(update_at, success_at)
+        self.assertLess(success_at, failure_at)
+        self.assertIn("if updated:", source[update_at:success_at])
     def test_staff_workspace_does_not_query_private_user_content(self):
         source = self._function_source("page_staff_workspace")
         forbidden = (
