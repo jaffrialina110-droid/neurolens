@@ -148,6 +148,7 @@ def log_activity(user_id, activity_type, points=0, details=""):
 
 
 def get_user_by_id(user_id):
+    user_id = _require_user_id(user_id)
     with get_connection() as conn:
         return conn.execute(
             """SELECT id, username, email, display_name, created_at
