@@ -22,6 +22,7 @@ from modules.legacy_private_session import (
     valid_private_pin,
     private_lockout_active,
     record_private_pin_failure,
+    valid_private_recovery_code,
 )
 import streamlit.components.v1 as components
 import pandas as pd
@@ -2659,6 +2660,14 @@ def recover_private_vault(recovery_code, new_pin):
     if not valid_private_pin(new_pin):
         return False, "New PIN must contain 6 to 12 digits."
 
+    now = datetime.now()
+    lock_until = st.session_state.private_lock_until
+    if lock_until:
+        if private_lockout_active(now, lock_until):
+            return False, "Too many attempts. Please wait before trying again."
+        st.session_state.private_lock_until = None
+        st.session_state.private_failed_attempts = 0
+
     user_id = st.session_state.user_id
 
     vault = db_fetch_one(
@@ -2672,11 +2681,20 @@ def recover_private_vault(recovery_code, new_pin):
     if not vault:
         return False, "Private vault does not exist."
 
-    if not verify_secret(
+    recovery_valid = valid_private_recovery_code(recovery_code)
+    if not recovery_valid or not verify_secret(
         recovery_code,
         vault["recovery_salt"],
         vault["recovery_hash"]
     ):
+        attempts, new_lock_until = record_private_pin_failure(
+            st.session_state.private_failed_attempts,
+            now,
+        )
+        st.session_state.private_failed_attempts = attempts
+        if new_lock_until is not None:
+            st.session_state.private_lock_until = new_lock_until
+            return False, "Too many attempts. Vault locked for 5 minutes."
         return False, "Incorrect recovery code."
 
     recovery_key = derive_encryption_key(
@@ -2721,6 +2739,8 @@ def recover_private_vault(recovery_code, new_pin):
         )
     )
 
+    st.session_state.private_failed_attempts = 0
+    st.session_state.private_lock_until = None
     clear_private_session()
 
     create_audit_log(
@@ -2729,7 +2749,6 @@ def recover_private_vault(recovery_code, new_pin):
     )
 
     return True, "PIN changed successfully."
-
 
 # ============================================================
 # SAVE ENCRYPTED JOURNAL ENTRY
