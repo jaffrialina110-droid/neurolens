@@ -2790,21 +2790,33 @@ def recover_private_vault(recovery_code, new_pin):
         new_key
     ).encrypt(master_key).decode("utf-8")
 
-    db_execute(
-        """
-        UPDATE journal_vault
-        SET pin_salt = ?,
-            pin_hash = ?,
-            pin_wrapped_key = ?
-        WHERE user_id = ?
-        """,
-        (
-            new_salt,
-            new_hash,
-            wrapped_key,
-            user_id
+    connection = get_local_db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        cursor = connection.execute(
+            """
+            UPDATE journal_vault
+            SET pin_salt = ?,
+                pin_hash = ?,
+                pin_wrapped_key = ?
+            WHERE user_id = ?
+            """,
+            (
+                new_salt,
+                new_hash,
+                wrapped_key,
+                user_id
+            )
         )
-    )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "PIN could not be changed. Please try again."
+        connection.commit()
+    except sqlite3.Error:
+        connection.rollback()
+        return False, "PIN could not be changed. Please try again."
+    finally:
+        connection.close()
 
     st.session_state.private_failed_attempts = 0
     st.session_state.private_lock_until = None
