@@ -5783,12 +5783,17 @@ def staff_has_permission(user_id, permission):
 
 
 def create_staff_member(user_id, role):
-    if role not in STAFF_ROLES:
+    if (
+        not isinstance(user_id, str)
+        or not user_id.strip()
+        or type(role) is not str
+        or role not in STAFF_ROLES
+    ):
         return False
 
     initialize_staff_tables()
 
-    db_execute(
+    return db_execute(
         """
         INSERT INTO staff_members
         (user_id, role, status, created_at)
@@ -5798,8 +5803,6 @@ def create_staff_member(user_id, role):
         """,
         (user_id, role, datetime.now().isoformat())
     )
-
-    return True
 
 
 def create_staff_task(title, description, category, assigned_to, created_by):
