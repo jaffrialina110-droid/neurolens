@@ -239,6 +239,12 @@ class StagingAppContractTests(unittest.TestCase):
     def test_staff_task_creation_requires_permission_and_active_assignee(self):
         source = self._function_source("create_staff_task")
         self.assertIn('staff_has_permission(created_by, "create_tasks")', source)
+        self.assertIn('session_user = st.session_state.get("user")', source)
+        self.assertIn('session_user.get("id") != created_by', source)
+        self.assertLess(
+            source.index('session_user = st.session_state.get("user")'),
+            source.index('staff_has_permission(created_by, "create_tasks")'),
+        )
         self.assertIn("if not get_staff_record(assigned_to):", source)
         self.assertIn("return db_execute(", source)
         self.assertIn("title.strip()", source)
