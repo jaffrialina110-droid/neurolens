@@ -170,6 +170,20 @@ class StagingAppContractTests(unittest.TestCase):
         for call in expected_calls:
             self.assertIn(call, source)
         self.assertTrue(all(limit <= 100 for limit in (30, 50, 30, 30, 30)))
+    def test_private_vault_lockout_is_persisted_and_used_for_pin_and_recovery(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS private_vault_lockouts", self.source)
+        self.assertIn("def private_vault_lockout_state(user_id", self.source)
+        self.assertIn("def record_private_vault_failure(user_id", self.source)
+        self.assertIn("def reset_private_vault_failures(user_id", self.source)
+        unlock = self._function_source("unlock_private_vault")
+        recovery = self._function_source("recover_private_vault")
+        self.assertIn("private_vault_lockout_state(user_id", unlock)
+        self.assertIn("record_private_vault_failure(user_id", unlock)
+        self.assertIn("private_vault_lockout_state(user_id", recovery)
+        self.assertIn("record_private_vault_failure(user_id", recovery)
+        self.assertIn("reset_private_vault_failures(user_id)", unlock)
+        self.assertIn("reset_private_vault_failures(user_id)", recovery)
+
     def test_staff_assignment_requires_existing_user_and_owner(self):
         function = next(
             node for node in self.tree.body
