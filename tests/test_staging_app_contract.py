@@ -489,7 +489,7 @@ class StagingAppContractTests(unittest.TestCase):
         for marker in (
             "bound_user_id != current_user_id",
             "bound_auth_id != current_auth_id",
-            "not st.session_state.authenticated",
+            'st.session_state.get("authenticated") is not True',
             "private_session_expired(elapsed, timeout_seconds)",
             "clear_private_session()",
         ):
