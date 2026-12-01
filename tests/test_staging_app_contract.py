@@ -475,6 +475,19 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("WHERE id = ? AND user_id = ?", delete)
         self.assertIn("st.session_state.user_id", delete)
 
+    def test_private_journal_crud_validates_input_and_session_key(self):
+        key_helper = self._function_source("private_session_master_key")
+        save = self._function_source("save_private_journal_entry")
+        read = self._function_source("get_private_journal_entries")
+        delete = self._function_source("delete_private_journal_entry")
+        self.assertIn("Fernet(master_key)", key_helper)
+        self.assertIn("clear_private_session()", key_helper)
+        self.assertIn("len(content) > 100000", save)
+        self.assertIn("WHERE user_id = ?", read)
+        self.assertIn("InvalidToken", read)
+        self.assertIn('re.fullmatch(r"[a-f0-9]{32}", entry_id)', delete)
+        self.assertIn("WHERE id = ? AND user_id = ?", delete)
+
     def test_private_session_rejects_malformed_or_missing_activity_state(self):
         source = self._function_source("private_session_active")
         self.assertIn('st.session_state.get("private_last_activity")', source)
