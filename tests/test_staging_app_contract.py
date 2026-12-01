@@ -76,6 +76,16 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertLess(source.index("if not is_neurolens_owner()"),
                         source.index("owner_recent_records("))
 
+    def test_owner_dashboard_authorizes_before_metrics_and_tabs(self):
+        source = self._function_source("page_owner_control_center")
+        guard = source.index("if not is_neurolens_owner():")
+        denial = source.index("return", guard)
+        metrics = source.index("owner_safe_count(table)")
+        tabs = source.index("st.tabs(")
+        self.assertLess(guard, denial)
+        self.assertLess(denial, metrics)
+        self.assertLess(denial, tabs)
+
     def test_owner_dashboard_does_not_query_private_journal_or_healing_content(self):
         source = self._function_source("page_owner_control_center")
         forbidden = (
