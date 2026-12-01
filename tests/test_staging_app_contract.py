@@ -528,6 +528,16 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("AttributeError", source)
         self.assertIn("RuntimeError", source)
 
+    def test_private_journal_secret_forms_clear_pin_and_recovery_inputs(self):
+        source = self._function_source("page_private_journal")
+        for form_name in (
+            "create_private_vault_form",
+            "unlock_private_vault_form",
+            "recover_private_vault_form",
+        ):
+            self.assertIn(f'st.form("{form_name}", clear_on_submit=True)', source)
+        self.assertIn("st.form_submit_button", source)
+
     def test_private_journal_page_provides_explicit_lock_action(self):
         source = self._function_source("page_private_journal")
         lock_at = source.index('if st.button("Lock My Journal")')
