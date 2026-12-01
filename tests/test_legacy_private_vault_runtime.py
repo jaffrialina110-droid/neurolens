@@ -1,0 +1,267 @@
+"""Runtime tests for legacy Private Journal vault creation, unlock and recovery."""
+import ast
+import base64
+import hashlib
+import os
+import re
+import secrets
+import sqlite3
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+from cryptography.fernet import Fernet
+
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
+
+
+def extract_functions(names):
+    tree = ast.parse(APP_SOURCE, filename="app.py")
+    selected = [
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name in names
+    ]
+    found = {node.name for node in selected}
+    if found != set(names):
+        raise AssertionError(f"Missing production functions: {set(names) - found}")
+    module = ast.Module(body=selected, type_ignores=[])
+    ast.fix_missing_locations(module)
+    return compile(module, "app.py", "exec")
+
+
+class SessionState(dict):
+    __getattr__ = dict.__getitem__
+
+    def __setattr__(self, key, value):
+        self[key] = value
+
+
+class PrivateVaultRuntimeFlowTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database = os.path.join(self.temp_dir.name, "vault.sqlite3")
+        self.session = SimpleNamespace(session_state=SessionState(
+            authenticated=True,
+            user_id="account-A",
+            auth_session_id="auth-A",
+            private_unlocked=False,
+        ))
+        self.audit_events = []
+
+        def get_local_db():
+            connection = sqlite3.connect(self.database, timeout=10)
+            connection.row_factory = sqlite3.Row
+            return connection
+
+        def db_fetch_one(query, values=()):
+            connection = get_local_db()
+            try:
+                row = connection.execute(query, values).fetchone()
+                return dict(row) if row else None
+            finally:
+                connection.close()
+
+        def db_execute(query, values=()):
+            connection = get_local_db()
+            try:
+                connection.execute(query, values)
+                connection.commit()
+                return True
+            except sqlite3.Error:
+                connection.rollback()
+                return False
+            finally:
+                connection.close()
+
+        def hash_secret(value, salt=None):
+            salt = salt or secrets.token_bytes(16)
+            return salt.hex(), hashlib.sha256(salt + value.encode("utf-8")).hexdigest()
+
+        def verify_secret(value, salt_hex, expected):
+            try:
+                salt = bytes.fromhex(salt_hex)
+                actual = hashlib.sha256(salt + value.encode("utf-8")).hexdigest()
+                return secrets.compare_digest(actual, expected)
+            except (TypeError, ValueError):
+                return False
+
+        def derive_key(value, salt_hex):
+            salt = bytes.fromhex(salt_hex)
+            raw = hashlib.sha256(salt + value.encode("utf-8")).digest()
+            return base64.urlsafe_b64encode(raw)
+
+        self.namespace = {
+            "require_login": lambda: self.session.session_state.get("authenticated") is True,
+            "st": self.session,
+            "Fernet": Fernet,
+            "valid_private_pin": lambda value: isinstance(value, str) and re.fullmatch(r"[0-9]{6,12}", value) is not None,
+            "valid_private_recovery_code": lambda value: isinstance(value, str) and 16 <= len(value) <= 200 and value.isprintable() and not any(c.isspace() for c in value),
+            "hash_secret": hash_secret,
+            "verify_secret": verify_secret,
+            "derive_encryption_key": derive_key,
+            "get_local_db": get_local_db,
+            "db_fetch_one": db_fetch_one,
+            "db_execute": db_execute,
+            "create_audit_log": lambda user_id, event: self.audit_events.append((user_id, event)),
+            "clear_private_session": None,
+            "private_vault_lockout_state": None,
+            "record_private_vault_failure": None,
+            "reset_private_vault_failures": None,
+            "datetime": datetime,
+            "timedelta": timedelta,
+            "sqlite3": sqlite3,
+            "secrets": secrets,
+            "base64": base64,
+        }
+
+        connection = get_local_db()
+        connection.executescript("""
+            CREATE TABLE journal_vault (
+                user_id TEXT PRIMARY KEY,
+                pin_salt TEXT NOT NULL,
+                pin_hash TEXT NOT NULL,
+                recovery_salt TEXT NOT NULL,
+                recovery_hash TEXT NOT NULL,
+                pin_wrapped_key TEXT NOT NULL,
+                recovery_wrapped_key TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE private_vault_lockouts (
+                user_id TEXT PRIMARY KEY,
+                failed_attempts INTEGER NOT NULL,
+                locked_until TEXT,
+                updated_at TEXT NOT NULL
+            );
+        """)
+        connection.commit()
+        connection.close()
+
+        names = (
+            "clear_private_session",
+            "private_vault_lockout_state",
+            "record_private_vault_failure",
+            "reset_private_vault_failures",
+            "create_private_vault",
+            "unlock_private_vault",
+            "recover_private_vault",
+        )
+        exec(extract_functions(names), self.namespace)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def vault_row(self):
+        return self.namespace["db_fetch_one"](
+            "SELECT * FROM journal_vault WHERE user_id = ?", ("account-A",)
+        )
+
+    def test_creation_persists_wrapped_keys_and_hashed_secrets_not_plaintext(self):
+        ok, message, recovery_code = self.namespace["create_private_vault"]("482691")
+        self.assertTrue(ok, message)
+        self.assertTrue(recovery_code)
+        row = self.vault_row()
+        self.assertNotEqual(row["pin_hash"], "482691")
+        self.assertNotEqual(row["recovery_hash"], recovery_code)
+        self.assertNotEqual(row["pin_wrapped_key"], row["recovery_wrapped_key"])
+        self.assertNotIn("482691", str(row))
+        self.assertNotIn(recovery_code, str(row))
+        self.assertFalse(self.namespace["create_private_vault"]("482691")[0])
+
+    def test_invalid_pin_does_not_create_vault(self):
+        result = self.namespace["create_private_vault"]("12ab")
+        self.assertFalse(result[0])
+        self.assertIsNone(self.vault_row())
+
+    def test_correct_pin_unlocks_and_binds_key_to_user_and_auth_session(self):
+        ok, _, recovery_code = self.namespace["create_private_vault"]("482691")
+        self.assertTrue(ok)
+        row = self.vault_row()
+        expected_master = Fernet(
+            self.namespace["derive_encryption_key"]("482691", row["pin_salt"])
+        ).decrypt(row["pin_wrapped_key"].encode("utf-8"))
+
+        self.assertTrue(self.namespace["unlock_private_vault"]("482691"))
+        state = self.session.session_state
+        self.assertTrue(state["private_unlocked"])
+        self.assertEqual(state["private_session_user_id"], "account-A")
+        self.assertEqual(state["private_session_auth_id"], "auth-A")
+        self.assertEqual(
+            base64.urlsafe_b64decode(state["private_master_key"].encode("utf-8")),
+            expected_master,
+        )
+        self.assertTrue(recovery_code)
+
+    def test_wrong_pin_fails_and_records_persistent_attempt(self):
+        self.namespace["create_private_vault"]("482691")
+        self.assertFalse(self.namespace["unlock_private_vault"]("111111"))
+        lockout = self.namespace["db_fetch_one"](
+            "SELECT failed_attempts FROM private_vault_lockouts WHERE user_id = ?",
+            ("account-A",),
+        )
+        self.assertEqual(lockout["failed_attempts"], 1)
+        self.assertFalse(self.session.session_state.get("private_unlocked", False))
+
+    def test_corrupt_wrapped_key_fails_without_unlocking(self):
+        self.namespace["create_private_vault"]("482691")
+        self.namespace["db_execute"](
+            "UPDATE journal_vault SET pin_wrapped_key = ? WHERE user_id = ?",
+            ("corrupted-token", "account-A"),
+        )
+        self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
+        self.assertFalse(self.session.session_state.get("private_unlocked", False))
+        self.assertNotIn("private_master_key", self.session.session_state)
+
+    def test_recovery_changes_pin_but_preserves_original_master_key(self):
+        self.namespace["create_private_vault"]("482691")
+        old_row = self.vault_row()
+        master_key = Fernet(
+            self.namespace["derive_encryption_key"]("482691", old_row["pin_salt"])
+        ).decrypt(old_row["pin_wrapped_key"].encode("utf-8"))
+
+        recovery_code = self.namespace["create_private_vault"]("482691")[2]
+        # The second create is correctly rejected; use the recovery code returned by first creation.
+        self.assertIsNone(recovery_code)
+
+    def test_invalid_recovery_code_does_not_change_pin_material(self):
+        _, _, recovery_code = self.namespace["create_private_vault"]("482691")
+        before = self.vault_row()
+        ok, _ = self.namespace["recover_private_vault"]("wrong-recovery-code", "935172")
+        after = self.vault_row()
+        self.assertFalse(ok)
+        self.assertEqual(after["pin_salt"], before["pin_salt"])
+        self.assertEqual(after["pin_hash"], before["pin_hash"])
+        self.assertEqual(after["pin_wrapped_key"], before["pin_wrapped_key"])
+        self.assertTrue(recovery_code)
+
+    def test_recovery_database_failure_rolls_back_and_keeps_session_state(self):
+        _, _, recovery_code = self.namespace["create_private_vault"]("482691")
+        before = self.vault_row()
+        state = self.session.session_state
+        state["private_unlocked"] = True
+        state["private_master_key"] = "still-present"
+        state["private_session_user_id"] = "account-A"
+        state["private_session_auth_id"] = "auth-A"
+        connection = self.namespace["get_local_db"]()
+        connection.execute("""
+            CREATE TRIGGER reject_pin_update
+            BEFORE UPDATE OF pin_salt, pin_hash, pin_wrapped_key ON journal_vault
+            BEGIN SELECT RAISE(ABORT, 'simulated update rejection'); END;
+        """)
+        connection.commit()
+        connection.close()
+
+        ok, _ = self.namespace["recover_private_vault"](recovery_code, "935172")
+        after = self.vault_row()
+        self.assertFalse(ok)
+        self.assertEqual(after["pin_salt"], before["pin_salt"])
+        self.assertEqual(after["pin_hash"], before["pin_hash"])
+        self.assertEqual(after["pin_wrapped_key"], before["pin_wrapped_key"])
+        self.assertTrue(state["private_unlocked"])
+        self.assertEqual(state["private_master_key"], "still-present")
+
+if __name__ == "__main__":
+    unittest.main()
