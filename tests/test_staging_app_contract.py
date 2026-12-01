@@ -422,6 +422,22 @@ class StagingAppContractTests(unittest.TestCase):
         for marker in forbidden:
             self.assertNotIn(marker, source)
 
+    def test_private_vault_entry_points_validate_authenticated_user_ids(self):
+        for name in ("create_private_vault", "unlock_private_vault", "recover_private_vault"):
+            source = self._function_source(name)
+            self.assertIn('st.session_state.get("user_id")', source)
+            self.assertIn('type(user_id) is not str', source)
+            self.assertIn('len(user_id) > 256', source)
+            self.assertIn('any(character.isspace() for character in user_id)', source)
+
+    def test_private_vault_unlock_rejects_malformed_pin_before_hashing(self):
+        source = self._function_source("unlock_private_vault")
+        validation = source.index("if not valid_private_pin(pin):")
+        failure_record = source.index("record_private_vault_failure(user_id", validation)
+        secret_check = source.index("verify_secret(", validation)
+        self.assertLess(validation, failure_record)
+        self.assertLess(failure_record, secret_check)
+
     def test_private_vault_recovery_commits_before_clearing_lockout(self):
         source = self._function_source("recover_private_vault")
         update_at = source.index('UPDATE journal_vault')
