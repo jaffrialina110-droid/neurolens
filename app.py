@@ -5777,8 +5777,20 @@ def get_staff_role(user_id):
 
 
 def staff_has_permission(user_id, permission):
-    role = get_staff_role(user_id)
+    # Permission checks must be scoped to the authenticated session so this
+    # helper cannot be used to probe another account's stored staff role.
+    session_user = st.session_state.get("user")
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or not isinstance(session_user, dict)
+        or session_user.get("id") != user_id
+        or type(permission) is not str
+        or not permission.strip()
+    ):
+        return False
 
+    role = get_staff_role(user_id)
     if not role:
         return False
 
