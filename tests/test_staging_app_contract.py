@@ -205,6 +205,16 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertNotIn("users.email", source)
         self.assertNotIn("LEFT JOIN users", source)
 
+    def test_staff_record_lookup_rejects_invalid_user_id_before_database_access(self):
+        source = self._function_source("get_staff_record")
+        guard = source.index("if type(user_id) is not str or not user_id.strip():")
+        rejection = source.index("return None", guard)
+        database_setup = source.index("initialize_staff_tables()")
+        database_read = source.index("db_fetch_one(")
+        self.assertLess(guard, rejection)
+        self.assertLess(rejection, database_setup)
+        self.assertLess(database_setup, database_read)
+
     def test_staff_role_lookup_selects_only_required_staff_fields(self):
         source = self._function_source("get_staff_record")
         self.assertIn(
