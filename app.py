@@ -3001,6 +3001,17 @@ def delete_private_journal_entry(entry_id):
 # PERSONAL JOURNAL PAGE
 # ============================================================
 
+def private_journal_entry_label(created_at):
+    """Return a safe display label even when a stored timestamp is malformed."""
+    if type(created_at) is not str or not created_at:
+        return "Date unavailable"
+    try:
+        parsed = datetime.fromisoformat(created_at)
+    except (TypeError, ValueError, OverflowError):
+        return "Date unavailable"
+    return parsed.strftime("%Y-%m-%d %H:%M")
+
+
 def page_private_journal():
 
     render_brand_header()
@@ -3137,7 +3148,7 @@ def page_private_journal():
     for entry in entries:
 
         with st.expander(
-            entry["created_at"][:16]
+            private_journal_entry_label(entry.get("created_at"))
         ):
 
             st.write(entry["content"])
