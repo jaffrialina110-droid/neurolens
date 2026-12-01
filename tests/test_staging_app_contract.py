@@ -228,6 +228,14 @@ class StagingAppContractTests(unittest.TestCase):
         source = self._function_source("get_staff_role")
         self.assertIn('role = record.get("role")', source)
         self.assertIn("return role if role in STAFF_ROLES else None", source)
+    def test_staff_member_creation_requires_owner_authorization(self):
+        source = self._function_source("create_staff_member")
+        owner_guard = source.index("if not is_neurolens_owner():")
+        rejection = source.index("return False", owner_guard)
+        database_setup = source.index("initialize_staff_tables()")
+        self.assertLess(owner_guard, rejection)
+        self.assertLess(rejection, database_setup)
+
     def test_staff_task_creation_requires_permission_and_active_assignee(self):
         source = self._function_source("create_staff_task")
         self.assertIn('staff_has_permission(created_by, "create_tasks")', source)
