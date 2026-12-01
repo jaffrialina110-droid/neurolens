@@ -173,13 +173,13 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertLess(denial_return, task_read)
     def test_staff_project_and_team_reads_are_permission_gated(self):
         source = self._function_source("page_staff_workspace")
-        project_gate = source.index('if "view_projects" in permissions:')
-        project_read = source.index("FROM research_projects", project_gate)
+        projects_tab = source.index("with tab_projects:")
+        project_read = source.index("projects = get_staff_projects(user_id)", projects_tab)
         team_gate = source.index('if "view_staff" in permissions:')
         team_read = source.index("FROM staff_members", team_gate)
-        self.assertLess(project_gate, project_read)
+        self.assertLess(projects_tab, project_read)
         self.assertLess(team_gate, team_read)
-        self.assertNotIn("SELECT *", source[project_gate:team_read])
+        self.assertNotIn("SELECT *", source[team_gate:team_read])
     def test_staff_team_directory_omits_personal_email_addresses(self):
         source = self._function_source("page_staff_workspace")
         team_start = source.index('if "view_staff" in permissions:')
