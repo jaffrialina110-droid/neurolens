@@ -218,6 +218,15 @@ class StagingAppContractTests(unittest.TestCase):
         source = self._function_source("get_staff_role")
         self.assertIn('role = record.get("role")', source)
         self.assertIn("return role if role in STAFF_ROLES else None", source)
+    def test_staff_member_creation_validates_inputs_and_returns_database_result(self):
+        source = self._function_source("create_staff_member")
+        self.assertIn("not isinstance(user_id, str)", source)
+        self.assertIn("not user_id.strip()", source)
+        self.assertIn("type(role) is not str", source)
+        self.assertIn("role not in STAFF_ROLES", source)
+        self.assertIn("return db_execute(", source)
+        self.assertNotIn("return True", source)
+
     def test_staff_task_reads_resolve_role_from_persisted_staff_record(self):
         source = self._function_source("get_staff_tasks")
         self.assertIn("trusted_role = get_staff_role(user_id)", source)
