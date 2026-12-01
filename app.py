@@ -2884,144 +2884,104 @@ def recover_private_vault(recovery_code, new_pin):
 # SAVE ENCRYPTED JOURNAL ENTRY
 # ============================================================
 
-def save_private_journal_entry(content):
+def private_session_master_key():
+    """Return a validated Fernet key only for the active, account-bound vault session."""
+    if not private_session_active() or Fernet is None:
+        return None
+    try:
+        encoded_key = st.session_state.get("private_master_key")
+        if type(encoded_key) is not str or not encoded_key:
+            raise ValueError("Missing private key")
+        master_key = base64.urlsafe_b64decode(encoded_key.encode("ascii"))
+        Fernet(master_key)
+        return master_key
+    except (ValueError, TypeError, UnicodeError, binascii.Error):
+        clear_private_session()
+        return None
 
+
+def save_private_journal_entry(content):
     if not require_login():
         return False
-
-    if not private_session_active():
+    master_key = private_session_master_key()
+    if master_key is None:
         st.error("Unlock your journal first.")
         return False
-
+    if type(content) is not str or len(content) > 100000:
+        st.warning("Entry must be text and no longer than 100,000 characters.")
+        return False
     content = content.strip()
-
     if not content:
         st.warning("Write something before saving.")
         return False
-
-    master_key = base64.urlsafe_b64decode(
-        st.session_state.private_master_key
-    )
-
-    encrypted = encrypt_private_data(
-        content,
-        master_key
-    )
-
-    entry_id = secrets.token_hex(16)
-
-    now = datetime.now().isoformat()
-
-    success = db_execute(
-        """
-        INSERT INTO journal_entries (
-            id,
-            user_id,
-            encrypted_content,
-            created_at,
-            updated_at
+    try:
+        encrypted = encrypt_private_data(content, master_key)
+        entry_id = secrets.token_hex(16)
+        now = datetime.now().isoformat()
+        success = db_execute(
+            """
+            INSERT INTO journal_entries (
+                id, user_id, encrypted_content, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (entry_id, st.session_state.user_id, encrypted, now, now)
         )
-        VALUES (?, ?, ?, ?, ?)
-        """,
-        (
-            entry_id,
-            st.session_state.user_id,
-            encrypted,
-            now,
-            now
-        )
-    )
-
+    except (ValueError, TypeError, UnicodeError, RuntimeError):
+        return False
     if success:
-        create_audit_log(
-            st.session_state.user_id,
-            "private_journal_entry_saved"
-        )
-
+        create_audit_log(st.session_state.user_id, "private_journal_entry_saved")
     return success
 
 
-# ============================================================
-# READ PRIVATE JOURNAL ENTRIES
-# ============================================================
-
 def get_private_journal_entries():
-
     if not require_login():
         return []
-
-    if not private_session_active():
+    master_key = private_session_master_key()
+    if master_key is None:
         return []
-
-    master_key = base64.urlsafe_b64decode(
-        st.session_state.private_master_key
-    )
-
-    entries = db_fetch_all(
-        """
-        SELECT id, encrypted_content, created_at
-        FROM journal_entries
-        WHERE user_id = ?
-        ORDER BY created_at DESC
-        """,
-        (st.session_state.user_id,)
-    )
-
+    try:
+        entries = db_fetch_all(
+            """
+            SELECT id, encrypted_content, created_at
+            FROM journal_entries
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            """,
+            (st.session_state.user_id,)
+        )
+    except sqlite3.Error:
+        return []
     decrypted_entries = []
-
     for entry in entries:
-
         try:
-            content = decrypt_private_data(
-                entry["encrypted_content"],
-                master_key
-            )
-
-            decrypted_entries.append({
-                "id": entry["id"],
-                "content": content,
-                "created_at": entry["created_at"]
-            })
-
-        except Exception:
-            decrypted_entries.append({
-                "id": entry["id"],
-                "content": "[Unable to decrypt entry]",
-                "created_at": entry["created_at"]
-            })
-
+            content = decrypt_private_data(entry["encrypted_content"], master_key)
+        except (InvalidToken, ValueError, TypeError, UnicodeError, KeyError):
+            content = "[Unable to decrypt entry]"
+        decrypted_entries.append({
+            "id": entry["id"],
+            "content": content,
+            "created_at": entry["created_at"]
+        })
     return decrypted_entries
 
 
-# ============================================================
-# DELETE PRIVATE JOURNAL ENTRY
-# ============================================================
-
 def delete_private_journal_entry(entry_id):
-
     if not require_login():
         return False
-
-    if not private_session_active():
+    if type(entry_id) is not str or re.fullmatch(r"[a-f0-9]{32}", entry_id) is None:
         return False
-
+    if private_session_master_key() is None:
+        return False
     success = db_execute(
         """
         DELETE FROM journal_entries
         WHERE id = ? AND user_id = ?
         """,
-        (
-            entry_id,
-            st.session_state.user_id
-        )
+        (entry_id, st.session_state.user_id)
     )
-
     if success:
-        create_audit_log(
-            st.session_state.user_id,
-            "private_journal_entry_deleted"
-        )
-
+        create_audit_log(st.session_state.user_id, "private_journal_entry_deleted")
     return success
 
 
