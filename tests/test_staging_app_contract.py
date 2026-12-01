@@ -523,7 +523,7 @@ class StagingAppContractTests(unittest.TestCase):
         source = self._function_source("get_private_journal_entries")
         self.assertIn('entry.get("encrypted_content")', source)
         self.assertIn('type(encrypted_content) is not str', source)
-        self.assertIn('if not encrypted_content:', source)
+        self.assertIn("or not encrypted_content", source)
         self.assertIn('content = "[Unable to decrypt entry]"', source)
         self.assertIn("AttributeError", source)
         self.assertIn("RuntimeError", source)
