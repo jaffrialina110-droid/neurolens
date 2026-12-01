@@ -44,12 +44,15 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database = os.path.join(self.temp_dir.name, "vault.sqlite3")
-        self.session = SimpleNamespace(session_state=SessionState(
-            authenticated=True,
-            user_id="account-A",
-            auth_session_id="auth-A",
-            private_unlocked=False,
-        ))
+        self.session = SimpleNamespace(
+            session_state=SessionState(
+                authenticated=True,
+                user_id="account-A",
+                auth_session_id="auth-A",
+                private_unlocked=False,
+            ),
+            error=lambda *_args, **_kwargs: None,
+        )
         self.audit_events = []
 
         def get_local_db():
@@ -216,15 +219,28 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertNotIn("private_master_key", self.session.session_state)
 
     def test_recovery_changes_pin_but_preserves_original_master_key(self):
-        self.namespace["create_private_vault"]("482691")
+        created, _, recovery_code = self.namespace["create_private_vault"]("482691")
+        self.assertTrue(created)
         old_row = self.vault_row()
         master_key = Fernet(
             self.namespace["derive_encryption_key"]("482691", old_row["pin_salt"])
         ).decrypt(old_row["pin_wrapped_key"].encode("utf-8"))
 
-        recovery_code = self.namespace["create_private_vault"]("482691")[2]
-        # The second create is correctly rejected; use the recovery code returned by first creation.
-        self.assertIsNone(recovery_code)
+        ok, message = self.namespace["recover_private_vault"](recovery_code, "935172")
+        self.assertTrue(ok, message)
+        updated = self.vault_row()
+        recovered_master = Fernet(
+            self.namespace["derive_encryption_key"](recovery_code, updated["recovery_salt"])
+        ).decrypt(updated["recovery_wrapped_key"].encode("utf-8"))
+        self.assertEqual(recovered_master, master_key)
+        self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
+        self.assertTrue(self.namespace["unlock_private_vault"]("935172"))
+        self.assertEqual(
+            base64.urlsafe_b64decode(
+                self.session.session_state["private_master_key"].encode("utf-8")
+            ),
+            master_key,
+        )
 
     def test_invalid_recovery_code_does_not_change_pin_material(self):
         _, _, recovery_code = self.namespace["create_private_vault"]("482691")
