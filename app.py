@@ -5824,6 +5824,24 @@ def create_staff_member(user_id, role):
     )
 
 
+def deactivate_staff_member(user_id):
+    # Revoke staff access without deleting the audit-relevant staff record.
+    if type(user_id) is not str or not user_id.strip():
+        return False
+    if not is_neurolens_owner():
+        return False
+
+    initialize_staff_tables()
+    return db_execute(
+        """
+        UPDATE staff_members
+        SET status = 'inactive'
+        WHERE user_id = ? AND status = 'active'
+        """,
+        (user_id.strip(),)
+    )
+
+
 def create_staff_task(title, description, category, assigned_to, created_by):
     if (
         type(title) is not str
