@@ -354,36 +354,47 @@ def clear_private_session():
 
 
 def private_session_active(timeout_minutes=10):
-    last = st.session_state.private_last_activity
-    current_user_id = st.session_state.user_id
+    last = st.session_state.get("private_last_activity")
+    current_user_id = st.session_state.get("user_id")
     bound_user_id = st.session_state.get("private_session_user_id")
     current_auth_id = st.session_state.get("auth_session_id")
     bound_auth_id = st.session_state.get("private_session_auth_id")
+    master_key = st.session_state.get("private_master_key")
 
-    # A private session is valid only for the same authenticated account
-    # that unlocked it. Fail closed if login state or identity has changed.
+    # Treat malformed or incomplete session state as locked. In particular,
+    # never subtract an untrusted/non-datetime activity value from datetime.now().
     if (
-        not st.session_state.authenticated
-        or current_user_id is None
+        st.session_state.get("authenticated") is not True
+        or type(current_user_id) is not str
+        or not current_user_id
         or bound_user_id != current_user_id
+        or type(current_auth_id) is not str
         or not current_auth_id
         or bound_auth_id != current_auth_id
-        or not st.session_state.private_unlocked
-        or not last
-        or not st.session_state.get("private_master_key")
+        or st.session_state.get("private_unlocked") is not True
+        or type(last) is not datetime
+        or type(master_key) is not str
+        or not master_key
     ):
         clear_private_session()
         return False
 
-    elapsed = (
-        datetime.now() - last
-    ).total_seconds()
-    timeout_seconds = private_timeout_seconds(timeout_minutes)
-    if timeout_seconds is None or private_session_expired(elapsed, timeout_seconds):
+    now = datetime.now()
+    try:
+        elapsed = (now - last).total_seconds()
+    except (OverflowError, TypeError, ValueError):
         clear_private_session()
         return False
 
-    st.session_state.private_last_activity = datetime.now()
+    timeout_seconds = private_timeout_seconds(timeout_minutes)
+    if (
+        timeout_seconds is None
+        or private_session_expired(elapsed, timeout_seconds)
+    ):
+        clear_private_session()
+        return False
+
+    st.session_state.private_last_activity = now
     return True
 # ============================================================
 # NEUROLENS — DATABASE FOUNDATION
