@@ -52,6 +52,14 @@ class StagingAppContractTests(unittest.TestCase):
         )
         self.assertIn("page_staging_feature_status", self.functions)
 
+    def test_local_database_connections_enable_foreign_key_enforcement(self):
+        source = self._function_source("get_local_db")
+        self.assertIn('connection.execute("PRAGMA foreign_keys = ON")', source)
+        self.assertLess(
+            source.index('connection.execute("PRAGMA foreign_keys = ON")'),
+            source.index("return connection"),
+        )
+
     def test_progress_dashboard_counts_journal_without_loading_ciphertext(self):
         functions = [
             node for node in self.tree.body
