@@ -2985,13 +2985,21 @@ def delete_private_journal_entry(entry_id):
         return False
     if private_session_master_key() is None:
         return False
-    success = db_execute(
-        """
-        DELETE FROM journal_entries
-        WHERE id = ? AND user_id = ?
-        """,
-        (entry_id, st.session_state.user_id)
-    )
+    connection = get_local_db()
+    try:
+        cursor = connection.execute(
+            """
+            DELETE FROM journal_entries
+            WHERE id = ? AND user_id = ?
+            """,
+            (entry_id, st.session_state.user_id)
+        )
+        connection.commit()
+        success = cursor.rowcount == 1
+    except sqlite3.Error:
+        return False
+    finally:
+        connection.close()
     if success:
         create_audit_log(st.session_state.user_id, "private_journal_entry_deleted")
     return success
