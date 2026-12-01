@@ -519,6 +519,15 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertLess(auth_clear_at, user_clear_at)
         self.assertIn('st.session_state.pop("auth_session_id", None)', source[logout_at:auth_clear_at])
 
+    def test_private_journal_read_handles_malformed_encrypted_payloads(self):
+        source = self._function_source("get_private_journal_entries")
+        self.assertIn('entry.get("encrypted_content")', source)
+        self.assertIn('type(encrypted_content) is not str', source)
+        self.assertIn('if not encrypted_content:', source)
+        self.assertIn('content = "[Unable to decrypt entry]"', source)
+        self.assertIn("AttributeError", source)
+        self.assertIn("RuntimeError", source)
+
     def test_private_journal_page_provides_explicit_lock_action(self):
         source = self._function_source("page_private_journal")
         lock_at = source.index('if st.button("Lock My Journal")')
