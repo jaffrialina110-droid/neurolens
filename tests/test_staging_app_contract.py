@@ -422,6 +422,20 @@ class StagingAppContractTests(unittest.TestCase):
         for marker in forbidden:
             self.assertNotIn(marker, source)
 
+    def test_private_vault_recovery_commits_before_clearing_lockout(self):
+        source = self._function_source("recover_private_vault")
+        update_at = source.index('UPDATE journal_vault')
+        transaction_at = source.index('connection.execute("BEGIN IMMEDIATE")')
+        commit_at = source.index("connection.commit()", update_at)
+        failure_at = source.index('return False, "PIN could not be changed.', commit_at)
+        reset_at = source.index("reset_private_vault_failures(user_id)")
+        self.assertLess(transaction_at, update_at)
+        self.assertLess(update_at, commit_at)
+        self.assertLess(commit_at, reset_at)
+        self.assertIn("if cursor.rowcount != 1:", source)
+        self.assertIn("connection.rollback()", source)
+        self.assertIn("except sqlite3.Error:", source)
+
     def test_private_journal_crud_is_bound_to_authenticated_owner(self):
         save = self._function_source("save_private_journal_entry")
         read = self._function_source("get_private_journal_entries")
