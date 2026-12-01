@@ -53,12 +53,14 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("page_staging_feature_status", self.functions)
 
     def test_progress_dashboard_counts_journal_without_loading_ciphertext(self):
-        function = next(
+        functions = [
             node for node in self.tree.body
             if isinstance(node, ast.FunctionDef)
             and node.name == "page_progress_dashboard"
-        )
-        source = ast.get_source_segment(self.source, function)
+        ]
+        self.assertTrue(functions)
+        # Python uses the last definition at runtime when a name is defined twice.
+        source = ast.get_source_segment(self.source, functions[-1])
         self.assertIn("SELECT COUNT(*) AS total", source)
         self.assertIn("FROM journal_entries", source)
         self.assertNotIn("SELECT * FROM journal_entries", source)
