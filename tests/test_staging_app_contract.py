@@ -468,7 +468,8 @@ class StagingAppContractTests(unittest.TestCase):
         delete = self._function_source("delete_private_journal_entry")
         for source in (save, read, delete):
             self.assertIn("if not require_login():", source)
-            self.assertIn("if not private_session_active():", source)
+            self.assertIn("private_session_master_key()", source)
+        self.assertIn("if not private_session_active()", self._function_source("private_session_master_key"))
         self.assertIn("st.session_state.user_id,", save)
         self.assertIn("WHERE user_id = ?", read)
         self.assertIn("st.session_state.user_id,", read)
