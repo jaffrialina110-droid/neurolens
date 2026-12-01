@@ -5806,9 +5806,30 @@ def create_staff_member(user_id, role):
 
 
 def create_staff_task(title, description, category, assigned_to, created_by):
-    initialize_staff_tables()
+    if (
+        type(title) is not str
+        or not title.strip()
+        or type(description) is not str
+        or type(category) is not str
+        or not category.strip()
+        or type(assigned_to) is not str
+        or not assigned_to.strip()
+        or type(created_by) is not str
+        or not created_by.strip()
+    ):
+        return False
 
-    db_execute(
+    # Only an active staff member with the persisted create_tasks permission
+    # may create assignments, and the assignee must also be active staff.
+    if not staff_has_permission(created_by, "create_tasks"):
+        return False
+    if not get_staff_record(assigned_to):
+        return False
+
+    initialize_staff_tables()
+    now = datetime.now().isoformat()
+
+    return db_execute(
         """
         INSERT INTO staff_tasks
         (title, description, category, assigned_to,
@@ -5816,13 +5837,13 @@ def create_staff_task(title, description, category, assigned_to, created_by):
         VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?)
         """,
         (
-            title,
-            description,
-            category,
+            title.strip(),
+            description.strip(),
+            category.strip(),
             assigned_to,
             created_by,
-            datetime.now().isoformat(),
-            datetime.now().isoformat(),
+            now,
+            now,
         )
     )
 
