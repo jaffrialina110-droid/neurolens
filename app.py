@@ -3030,44 +3030,37 @@ def page_private_journal():
 
         st.subheader("Create your private vault")
 
-        pin = st.text_input(
-            "Create a 6–12 digit PIN",
-            type="password",
-            key="journal_new_pin"
-        )
+        with st.form("create_private_vault_form", clear_on_submit=True):
+            pin = st.text_input(
+                "Create a 6–12 digit PIN",
+                type="password",
+                key="journal_new_pin"
+            )
 
-        confirm = st.text_input(
-            "Confirm PIN",
-            type="password",
-            key="journal_confirm_pin"
-        )
+            confirm = st.text_input(
+                "Confirm PIN",
+                type="password",
+                key="journal_confirm_pin"
+            )
 
-        if st.button("Create Private Journal"):
+            create_submitted = st.form_submit_button("Create Private Journal")
 
+        if create_submitted:
             if pin != confirm:
                 st.error("PINs do not match.")
-
             else:
-                success, message, recovery = (
-                    create_private_vault(pin)
-                )
-
+                success, message, recovery = create_private_vault(pin)
                 if success:
-
                     st.success(message)
-
                     st.warning(
                         "Save this recovery code somewhere safe. "
                         "It will not be shown again."
                     )
-
                     st.code(recovery)
-
                     st.info(
                         "After saving the recovery code, unlock "
                         "your journal using your PIN."
                     )
-
                 else:
                     st.error(message)
 
@@ -3077,39 +3070,38 @@ def page_private_journal():
 
         st.subheader("Unlock Private Journal")
 
-        pin = st.text_input(
-            "Enter your PIN",
-            type="password",
-            key="journal_unlock_pin"
-        )
+        with st.form("unlock_private_vault_form", clear_on_submit=True):
+            pin = st.text_input(
+                "Enter your PIN",
+                type="password",
+                key="journal_unlock_pin"
+            )
+            unlock_submitted = st.form_submit_button("Unlock Journal")
 
-        if st.button("Unlock Journal"):
-
+        if unlock_submitted:
             if unlock_private_vault(pin):
                 st.success("Journal unlocked.")
                 st.rerun()
 
         with st.expander("Forgot your PIN?"):
+            with st.form("recover_private_vault_form", clear_on_submit=True):
+                recovery_code = st.text_input(
+                    "Recovery code",
+                    type="password",
+                    key="journal_recovery_code"
+                )
+                new_pin = st.text_input(
+                    "New PIN",
+                    type="password",
+                    key="journal_recovery_new_pin"
+                )
+                recovery_submitted = st.form_submit_button("Recover and Change PIN")
 
-            recovery_code = st.text_input(
-                "Recovery code",
-                type="password",
-                key="journal_recovery_code"
-            )
-
-            new_pin = st.text_input(
-                "New PIN",
-                type="password",
-                key="journal_recovery_new_pin"
-            )
-
-            if st.button("Recover and Change PIN"):
-
+            if recovery_submitted:
                 success, message = recover_private_vault(
                     recovery_code,
                     new_pin
                 )
-
                 if success:
                     st.success(message)
                 else:
