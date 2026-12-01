@@ -475,6 +475,15 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("WHERE id = ? AND user_id = ?", delete)
         self.assertIn("st.session_state.user_id", delete)
 
+    def test_private_session_rejects_malformed_or_missing_activity_state(self):
+        source = self._function_source("private_session_active")
+        self.assertIn('st.session_state.get("private_last_activity")', source)
+        self.assertIn('type(last) is not datetime', source)
+        self.assertIn('st.session_state.get("authenticated") is not True', source)
+        self.assertIn('st.session_state.get("private_unlocked") is not True', source)
+        self.assertIn("except (OverflowError, TypeError, ValueError):", source)
+        self.assertIn("clear_private_session()", source)
+
     def test_private_session_is_bound_to_account_and_login_session(self):
         source = self._function_source("private_session_active")
         for marker in (
