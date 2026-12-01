@@ -5957,6 +5957,28 @@ def update_staff_task(task_id, status, user_id, role=None):
             )
         )
 
+def get_staff_projects(user_id):
+    # Project reads must be bound to the authenticated account and its
+    # persisted active staff role, not a caller-supplied role value.
+    if type(user_id) is not str or not user_id.strip():
+        return None
+
+    session_user = st.session_state.get("user")
+    if not isinstance(session_user, dict) or session_user.get("id") != user_id:
+        return None
+
+    if not staff_has_permission(user_id, "view_projects"):
+        return None
+
+    initialize_staff_tables()
+    return db_fetch_all(
+        """
+        SELECT id, title, description, status, created_at
+        FROM research_projects
+        ORDER BY id DESC
+        """
+    ) or []
+
 def page_staff_workspace():
     st.title("👥 NeuroLens Staff Workspace")
     st.caption("Role-based workspace for platform operations")
@@ -6064,25 +6086,18 @@ def page_staff_workspace():
     with tab_projects:
         st.subheader("Research Projects")
 
-        if "view_projects" in permissions:
-            projects = db_fetch_all(
-                """
-                SELECT id, title, description, status, created_at
-                FROM research_projects
-                ORDER BY id DESC
-                """
-            ) or []
+        projects = get_staff_projects(user_id)
 
-            if projects:
-                st.dataframe(
-                    pd.DataFrame(projects),
-                    use_container_width=True,
-                    hide_index=True
-                )
-            else:
-                st.info("No research projects available.")
+        if projects is None:
+            st.info("Your account does not have project access.")
+        elif projects:
+            st.dataframe(
+                pd.DataFrame(projects),
+                use_container_width=True,
+                hide_index=True
+            )
         else:
-            st.info("Your role does not include project access.")
+            st.info("No research projects available.")
 
     with tab_team:
         st.subheader("Team Directory")
