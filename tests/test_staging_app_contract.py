@@ -170,6 +170,24 @@ class StagingAppContractTests(unittest.TestCase):
         for call in expected_calls:
             self.assertIn(call, source)
         self.assertTrue(all(limit <= 100 for limit in (30, 50, 30, 30, 30)))
+    def test_staff_assignment_requires_existing_user_and_owner(self):
+        function = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "create_staff_member"
+        )
+        source = ast.get_source_segment(self.source, function)
+        self.assertIn("is_neurolens_owner()", source)
+        self.assertIn("SELECT id FROM users WHERE id = ?", source)
+        self.assertIn("if not existing_user:", source)
+        self.assertLess(source.index("if not existing_user:"), source.index("INSERT INTO staff_members"))
+
+    def test_owner_dashboard_exposes_staff_management_only_inside_owner_page(self):
+        source = self._function_source("page_owner_control_center")
+        self.assertIn('"Staff Management"', source)
+        self.assertIn("create_staff_member(staff_user_id, staff_role)", source)
+        self.assertIn("deactivate_staff_member(revoke_user_id)", source)
+
     def test_staff_deactivation_is_owner_only_and_preserves_record(self):
         function = next(
             node for node in self.tree.body
