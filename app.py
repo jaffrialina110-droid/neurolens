@@ -2534,7 +2534,15 @@ def create_private_vault(pin):
             None
         )
 
-    user_id = st.session_state.user_id
+    user_id = st.session_state.get("user_id")
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or len(user_id) > 256
+        or not user_id.isprintable()
+        or any(character.isspace() for character in user_id)
+    ):
+        return False, "Please log out and log in again.", None
 
     existing = db_fetch_one(
         """
@@ -2642,7 +2650,18 @@ def unlock_private_vault(pin):
         st.error("Encryption library is unavailable.")
         return False
 
-    user_id = st.session_state.user_id
+    user_id = st.session_state.get("user_id")
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or len(user_id) > 256
+        or not user_id.isprintable()
+        or any(character.isspace() for character in user_id)
+    ):
+        clear_private_session()
+        st.error("Please log out and log in again before unlocking your private journal.")
+        return False
+
     auth_session_id = st.session_state.get("auth_session_id")
     if (
         type(auth_session_id) is not str
@@ -2653,6 +2672,14 @@ def unlock_private_vault(pin):
     ):
         clear_private_session()
         st.error("Please log out and log in again before unlocking your private journal.")
+        return False
+
+    if not valid_private_pin(pin):
+        locked = record_private_vault_failure(user_id, datetime.now())
+        if locked:
+            st.error("Five incorrect attempts. Vault locked for 5 minutes.")
+        else:
+            st.error("Incorrect PIN.")
         return False
 
     is_locked, _attempts = private_vault_lockout_state(user_id)
@@ -2737,7 +2764,16 @@ def recover_private_vault(recovery_code, new_pin):
         return False, "New PIN must contain 6 to 12 digits."
 
     now = datetime.now()
-    user_id = st.session_state.user_id
+    user_id = st.session_state.get("user_id")
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or len(user_id) > 256
+        or not user_id.isprintable()
+        or any(character.isspace() for character in user_id)
+    ):
+        clear_private_session()
+        return False, "Please log out and log in again."
     is_locked, _attempts = private_vault_lockout_state(user_id, now)
     if is_locked:
         return False, "Too many attempts. Vault locked for 5 minutes."
