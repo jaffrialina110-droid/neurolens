@@ -2956,8 +2956,19 @@ def get_private_journal_entries():
     decrypted_entries = []
     for entry in entries:
         try:
-            content = decrypt_private_data(entry["encrypted_content"], master_key)
-        except (InvalidToken, ValueError, TypeError, UnicodeError, KeyError):
+            encrypted_content = entry.get("encrypted_content")
+            if type(encrypted_content) is not str or not encrypted_content:
+                raise ValueError("Invalid encrypted journal payload")
+            content = decrypt_private_data(encrypted_content, master_key)
+        except (
+            InvalidToken,
+            ValueError,
+            TypeError,
+            UnicodeError,
+            KeyError,
+            AttributeError,
+            RuntimeError,
+        ):
             content = "[Unable to decrypt entry]"
         decrypted_entries.append({
             "id": entry["id"],
