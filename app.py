@@ -5794,6 +5794,10 @@ def create_staff_member(user_id, role):
     ):
         return False
 
+    # Staff-role assignments are an owner-only administrative operation.
+    if not is_neurolens_owner():
+        return False
+
     initialize_staff_tables()
 
     return db_execute(
