@@ -170,6 +170,18 @@ class StagingAppContractTests(unittest.TestCase):
         for call in expected_calls:
             self.assertIn(call, source)
         self.assertTrue(all(limit <= 100 for limit in (30, 50, 30, 30, 30)))
+    def test_staff_deactivation_is_owner_only_and_preserves_record(self):
+        function = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "deactivate_staff_member"
+        )
+        source = ast.get_source_segment(self.source, function)
+        self.assertIn("is_neurolens_owner()", source)
+        self.assertIn("SET status = 'inactive'", source)
+        self.assertIn("WHERE user_id = ? AND status = 'active'", source)
+        self.assertNotIn("DELETE FROM staff_members", source)
+
     def test_staff_permission_checks_are_bound_to_authenticated_session(self):
         source = self._function_source("staff_has_permission")
         self.assertIn('session_user = st.session_state.get("user")', source)
