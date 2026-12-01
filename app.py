@@ -5826,6 +5826,12 @@ def create_staff_task(title, description, category, assigned_to, created_by):
     ):
         return False
 
+    # Bind the claimed creator to the authenticated session to prevent
+    # callers from impersonating another staff member with create permission.
+    session_user = st.session_state.get("user")
+    if not isinstance(session_user, dict) or session_user.get("id") != created_by:
+        return False
+
     # Only an active staff member with the persisted create_tasks permission
     # may create assignments, and the assignee must also be active staff.
     if not staff_has_permission(created_by, "create_tasks"):
