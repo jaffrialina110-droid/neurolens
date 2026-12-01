@@ -5862,10 +5862,18 @@ def create_staff_task(title, description, category, assigned_to, created_by):
 
 
 def get_staff_tasks(user_id, role=None):
-    # Never trust a role supplied by the caller; resolve it from stored staff data.
-    if not user_id:
+    # Scope reads to the authenticated account; callers cannot request
+    # another staff member's task list by supplying their identifier.
+    session_user = st.session_state.get("user")
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or not isinstance(session_user, dict)
+        or session_user.get("id") != user_id
+    ):
         return []
 
+    # Never trust a role supplied by the caller; resolve it from stored staff data.
     trusted_role = get_staff_role(user_id)
     if not trusted_role:
         return []
@@ -5907,8 +5915,15 @@ def update_staff_task(task_id, status, user_id, role=None):
         or task_id <= 0
         or type(status) is not str
         or status not in allowed_statuses
-        or not user_id
+        or type(user_id) is not str
+        or not user_id.strip()
     ):
+        return False
+
+    # Bind task updates to the authenticated account before checking its
+    # persisted role, preventing caller-supplied identity impersonation.
+    session_user = st.session_state.get("user")
+    if not isinstance(session_user, dict) or session_user.get("id") != user_id:
         return False
 
     # Re-check the stored role here so a caller cannot self-assign Admin.
