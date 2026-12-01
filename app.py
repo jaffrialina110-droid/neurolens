@@ -2367,11 +2367,101 @@ def initialize_private_journal():
         )
     """)
 
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS private_vault_lockouts (
+            user_id TEXT PRIMARY KEY,
+            failed_attempts INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id)
+        )
+    """)
+
     connection.commit()
     connection.close()
 
 
 initialize_private_journal()
+
+
+def private_vault_lockout_state(user_id, now=None):
+    """Read persistent lockout state; malformed state fails closed."""
+    if type(user_id) is not str or not user_id.strip():
+        return True, 5
+    now = now or datetime.now()
+    row = db_fetch_one(
+        "SELECT failed_attempts, locked_until FROM private_vault_lockouts WHERE user_id = ?",
+        (user_id.strip(),)
+    )
+    if not row:
+        return False, 0
+    attempts = row.get("failed_attempts")
+    if type(attempts) is not int or attempts < 0:
+        return True, 5
+    locked_until = row.get("locked_until")
+    if not locked_until:
+        return False, attempts
+    try:
+        expiry = datetime.fromisoformat(locked_until)
+    except (TypeError, ValueError):
+        return True, attempts
+    if now < expiry:
+        return True, attempts
+    return False, 0
+
+
+def record_private_vault_failure(user_id, now=None):
+    """Persist failed PIN/recovery attempts across browser and app sessions."""
+    if type(user_id) is not str or not user_id.strip():
+        return True
+    now = now or datetime.now()
+    connection = get_local_db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT failed_attempts, locked_until FROM private_vault_lockouts WHERE user_id = ?",
+            (user_id.strip(),)
+        ).fetchone()
+        attempts = 0
+        if row:
+            try:
+                expiry = datetime.fromisoformat(row["locked_until"]) if row["locked_until"] else None
+            except (TypeError, ValueError):
+                connection.rollback()
+                return True
+            if expiry and now < expiry:
+                connection.rollback()
+                return True
+            attempts = row["failed_attempts"] if type(row["failed_attempts"]) is int and row["failed_attempts"] >= 0 else 5
+        attempts += 1
+        locked_until = (now + timedelta(minutes=5)).isoformat() if attempts >= 5 else None
+        connection.execute(
+            """
+            INSERT INTO private_vault_lockouts (user_id, failed_attempts, locked_until, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                failed_attempts = excluded.failed_attempts,
+                locked_until = excluded.locked_until,
+                updated_at = excluded.updated_at
+            """,
+            (user_id.strip(), attempts, locked_until, now.isoformat())
+        )
+        connection.commit()
+        return attempts >= 5
+    except sqlite3.Error:
+        connection.rollback()
+        return True
+    finally:
+        connection.close()
+
+
+def reset_private_vault_failures(user_id):
+    if type(user_id) is not str or not user_id.strip():
+        return False
+    return db_execute(
+        "DELETE FROM private_vault_lockouts WHERE user_id = ?",
+        (user_id.strip(),)
+    )
 
 
 # ============================================================
@@ -2565,17 +2655,10 @@ def unlock_private_vault(pin):
         st.error("Please log out and log in again before unlocking your private journal.")
         return False
 
-    lock_until = st.session_state.private_lock_until
-
-    if lock_until:
-        if private_lockout_active(datetime.now(), lock_until):
-            st.error(
-                "Too many attempts. Please wait before trying again."
-            )
-            return False
-
-        st.session_state.private_lock_until = None
-        st.session_state.private_failed_attempts = 0
+    is_locked, _attempts = private_vault_lockout_state(user_id)
+    if is_locked:
+        st.error("Too many attempts. Vault locked for 5 minutes.")
+        return False
 
     vault = db_fetch_one(
         """
@@ -2595,17 +2678,9 @@ def unlock_private_vault(pin):
         vault["pin_hash"]
     ):
 
-        attempts, lock_until = record_private_pin_failure(
-            st.session_state.private_failed_attempts,
-            datetime.now(),
-        )
-        st.session_state.private_failed_attempts = attempts
-
-        if lock_until is not None:
-            st.session_state.private_lock_until = lock_until
-            st.error(
-                "Five incorrect attempts. Vault locked for 5 minutes."
-            )
+        locked = record_private_vault_failure(user_id, datetime.now())
+        if locked:
+            st.error("Five incorrect attempts. Vault locked for 5 minutes.")
         else:
             st.error("Incorrect PIN.")
 
@@ -2636,6 +2711,7 @@ def unlock_private_vault(pin):
     st.session_state.private_session_user_id = user_id
     st.session_state.private_session_auth_id = auth_session_id
     st.session_state.private_failed_attempts = 0
+    reset_private_vault_failures(user_id)
 
     create_audit_log(
         user_id,
@@ -2661,14 +2737,10 @@ def recover_private_vault(recovery_code, new_pin):
         return False, "New PIN must contain 6 to 12 digits."
 
     now = datetime.now()
-    lock_until = st.session_state.private_lock_until
-    if lock_until:
-        if private_lockout_active(now, lock_until):
-            return False, "Too many attempts. Please wait before trying again."
-        st.session_state.private_lock_until = None
-        st.session_state.private_failed_attempts = 0
-
     user_id = st.session_state.user_id
+    is_locked, _attempts = private_vault_lockout_state(user_id, now)
+    if is_locked:
+        return False, "Too many attempts. Vault locked for 5 minutes."
 
     vault = db_fetch_one(
         """
@@ -2687,13 +2759,8 @@ def recover_private_vault(recovery_code, new_pin):
         vault["recovery_salt"],
         vault["recovery_hash"]
     ):
-        attempts, new_lock_until = record_private_pin_failure(
-            st.session_state.private_failed_attempts,
-            now,
-        )
-        st.session_state.private_failed_attempts = attempts
-        if new_lock_until is not None:
-            st.session_state.private_lock_until = new_lock_until
+        locked = record_private_vault_failure(user_id, now)
+        if locked:
             return False, "Too many attempts. Vault locked for 5 minutes."
         return False, "Incorrect recovery code."
 
@@ -2741,6 +2808,7 @@ def recover_private_vault(recovery_code, new_pin):
 
     st.session_state.private_failed_attempts = 0
     st.session_state.private_lock_until = None
+    reset_private_vault_failures(user_id)
     clear_private_session()
 
     create_audit_log(
