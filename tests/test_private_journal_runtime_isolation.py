@@ -163,6 +163,39 @@ class PrivateJournalRuntimeIsolationTests(unittest.TestCase):
             self.namespace["delete_private_journal_entry"]("../account-A")
         )
 
+    def test_corrupted_ciphertext_returns_safe_placeholder(self):
+        connection = sqlite3.connect(self.database)
+        connection.execute(
+            """
+            INSERT INTO journal_entries
+            (id, user_id, encrypted_content, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            ("b" * 32, "account-A", "corrupted-payload", "not-a-date", "not-a-date"),
+        )
+        connection.commit()
+        connection.close()
+
+        entries = self.namespace["get_private_journal_entries"]()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["content"], "[Unable to decrypt entry]")
+
+    def test_encryption_failure_does_not_save_a_journal_entry(self):
+        def fail_encryption(_content, _key):
+            raise ValueError("simulated encryption failure")
+
+        self.namespace["encrypt_private_data"] = fail_encryption
+        self.assertFalse(
+            self.namespace["save_private_journal_entry"]("Do not persist this")
+        )
+        connection = sqlite3.connect(self.database)
+        count = connection.execute(
+            "SELECT COUNT(*) FROM journal_entries WHERE user_id = ?",
+            ("account-A",),
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(count, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
