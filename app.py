@@ -5747,6 +5747,9 @@ def initialize_staff_tables():
 
 
 def get_staff_record(user_id):
+    if type(user_id) is not str or not user_id.strip():
+        return None
+
     initialize_staff_tables()
 
     return db_fetch_one(
