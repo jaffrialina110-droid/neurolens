@@ -218,6 +218,33 @@ class StagingAppContractTests(unittest.TestCase):
         source = self._function_source("get_staff_role")
         self.assertIn('role = record.get("role")', source)
         self.assertIn("return role if role in STAFF_ROLES else None", source)
+    def test_staff_task_creation_requires_permission_and_active_assignee(self):
+        source = self._function_source("create_staff_task")
+        self.assertIn('staff_has_permission(created_by, "create_tasks")', source)
+        self.assertIn("if not get_staff_record(assigned_to):", source)
+        self.assertIn("return db_execute(", source)
+        self.assertIn("title.strip()", source)
+        self.assertIn("category.strip()", source)
+        self.assertLess(
+            source.index('staff_has_permission(created_by, "create_tasks")'),
+            source.index("db_execute("),
+        )
+        self.assertLess(
+            source.index("if not get_staff_record(assigned_to):"),
+            source.index("db_execute("),
+        )
+
+    def test_staff_task_creation_rejects_malformed_input_types(self):
+        source = self._function_source("create_staff_task")
+        for check in (
+            "type(title) is not str",
+            "type(description) is not str",
+            "type(category) is not str",
+            "type(assigned_to) is not str",
+            "type(created_by) is not str",
+        ):
+            self.assertIn(check, source)
+
     def test_staff_member_creation_validates_inputs_and_returns_database_result(self):
         source = self._function_source("create_staff_member")
         self.assertIn("not isinstance(user_id, str)", source)
