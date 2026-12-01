@@ -1,0 +1,168 @@
+"""Runtime SQLite tests for the legacy Private Journal CRUD functions.
+
+The production functions are compiled from app.py and exercised against a
+disposable SQLite database with an isolated authenticated session.
+"""
+import ast
+import os
+import re
+import secrets
+import sqlite3
+import tempfile
+import unittest
+from datetime import datetime
+from types import SimpleNamespace
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
+
+
+class InvalidToken(Exception):
+    pass
+
+
+def extract_functions(names):
+    tree = ast.parse(APP_SOURCE, filename="app.py")
+    selected = [
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name in names
+    ]
+    found = {node.name for node in selected}
+    if found != set(names):
+        raise AssertionError(f"Missing production functions: {set(names) - found}")
+    module = ast.Module(body=selected, type_ignores=[])
+    ast.fix_missing_locations(module)
+    return compile(module, "app.py", "exec")
+
+
+class PrivateJournalRuntimeIsolationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database = os.path.join(self.temp_dir.name, "journal.sqlite3")
+        self.session = SimpleNamespace(
+            session_state=SimpleNamespace(user_id="account-A")
+        )
+
+        def get_local_db():
+            connection = sqlite3.connect(self.database)
+            connection.row_factory = sqlite3.Row
+            return connection
+
+        def db_execute(query, values=()):
+            connection = get_local_db()
+            try:
+                connection.execute(query, values)
+                connection.commit()
+                return True
+            except sqlite3.Error:
+                return False
+            finally:
+                connection.close()
+
+        def db_fetch_all(query, values=()):
+            connection = get_local_db()
+            try:
+                return [dict(row) for row in connection.execute(query, values)]
+            finally:
+                connection.close()
+
+        def encrypt_private_data(content, _key):
+            return "test-cipher:" + content
+
+        def decrypt_private_data(payload, _key):
+            if not isinstance(payload, str) or not payload.startswith("test-cipher:"):
+                raise InvalidToken()
+            return payload[len("test-cipher:"):]
+
+        self.namespace = {
+            "require_login": lambda: True,
+            "private_session_master_key": lambda: b"test-master-key",
+            "st": self.session,
+            "get_local_db": get_local_db,
+            "db_execute": db_execute,
+            "db_fetch_all": db_fetch_all,
+            "encrypt_private_data": encrypt_private_data,
+            "decrypt_private_data": decrypt_private_data,
+            "create_audit_log": lambda *_args: None,
+            "secrets": secrets,
+            "datetime": datetime,
+            "sqlite3": sqlite3,
+            "re": re,
+            "InvalidToken": InvalidToken,
+        }
+        connection = get_local_db()
+        connection.execute(
+            """
+            CREATE TABLE journal_entries (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                encrypted_content TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.commit()
+        connection.close()
+
+        code = extract_functions((
+            "save_private_journal_entry",
+            "get_private_journal_entries",
+            "delete_private_journal_entry",
+        ))
+        exec(code, self.namespace)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def _switch_account(self, user_id):
+        self.session.session_state.user_id = user_id
+
+    def test_account_b_cannot_read_account_a_journal_entry(self):
+        self.assertTrue(self.namespace["save_private_journal_entry"]("A private note"))
+        self._switch_account("account-B")
+        self.assertEqual(self.namespace["get_private_journal_entries"](), [])
+
+    def test_account_b_cannot_delete_account_a_entry(self):
+        self.assertTrue(self.namespace["save_private_journal_entry"]("Keep this private"))
+        self._switch_account("account-B")
+        connection = sqlite3.connect(self.database)
+        entry_id = connection.execute(
+            "SELECT id FROM journal_entries WHERE user_id = ?",
+            ("account-A",),
+        ).fetchone()[0]
+        connection.close()
+
+        self.assertFalse(self.namespace["delete_private_journal_entry"](entry_id))
+        connection = sqlite3.connect(self.database)
+        row = connection.execute(
+            "SELECT user_id, encrypted_content FROM journal_entries WHERE id = ?",
+            (entry_id,),
+        ).fetchone()
+        connection.close()
+        self.assertEqual(row, ("account-A", "test-cipher:Keep this private"))
+
+    def test_owner_can_read_and_delete_own_entry(self):
+        self.assertTrue(self.namespace["save_private_journal_entry"]("My own note"))
+        entries = self.namespace["get_private_journal_entries"]()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["content"], "My own note")
+
+        self.assertTrue(self.namespace["delete_private_journal_entry"](entries[0]["id"]))
+        self.assertEqual(self.namespace["get_private_journal_entries"](), [])
+
+    def test_delete_returns_false_when_entry_does_not_exist(self):
+        self.assertFalse(
+            self.namespace["delete_private_journal_entry"]("a" * 32)
+        )
+
+    def test_invalid_entry_id_is_rejected_before_database_write(self):
+        self.assertFalse(
+            self.namespace["delete_private_journal_entry"]("../account-A")
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
