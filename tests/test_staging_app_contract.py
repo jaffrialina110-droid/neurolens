@@ -422,6 +422,48 @@ class StagingAppContractTests(unittest.TestCase):
         for marker in forbidden:
             self.assertNotIn(marker, source)
 
+    def test_private_journal_crud_is_bound_to_authenticated_owner(self):
+        save = self._function_source("save_private_journal_entry")
+        read = self._function_source("get_private_journal_entries")
+        delete = self._function_source("delete_private_journal_entry")
+        for source in (save, read, delete):
+            self.assertIn("if not require_login():", source)
+            self.assertIn("if not private_session_active():", source)
+        self.assertIn("st.session_state.user_id,", save)
+        self.assertIn("WHERE user_id = ?", read)
+        self.assertIn("st.session_state.user_id,", read)
+        self.assertIn("WHERE id = ? AND user_id = ?", delete)
+        self.assertIn("st.session_state.user_id", delete)
+
+    def test_private_session_is_bound_to_account_and_login_session(self):
+        source = self._function_source("private_session_active")
+        for marker in (
+            "bound_user_id != current_user_id",
+            "bound_auth_id != current_auth_id",
+            "not st.session_state.authenticated",
+            "private_session_expired(elapsed, timeout_seconds)",
+            "clear_private_session()",
+        ):
+            self.assertIn(marker, source)
+
+    def test_logout_clears_private_key_before_invalidating_authentication(self):
+        source = self._function_source("page_account")
+        logout_at = source.index('if st.button("Logout"')
+        clear_at = source.index("clear_private_session()", logout_at)
+        auth_clear_at = source.index("st.session_state.authenticated = False", logout_at)
+        user_clear_at = source.index("st.session_state.user_id = None", logout_at)
+        self.assertLess(clear_at, auth_clear_at)
+        self.assertLess(auth_clear_at, user_clear_at)
+        self.assertIn('st.session_state.pop("auth_session_id", None)', source[logout_at:auth_clear_at])
+
+    def test_private_journal_page_provides_explicit_lock_action(self):
+        source = self._function_source("page_private_journal")
+        lock_at = source.index('if st.button("Lock My Journal")')
+        clear_at = source.index("clear_private_session()", lock_at)
+        rerun_at = source.index("st.rerun()", clear_at)
+        self.assertLess(lock_at, clear_at)
+        self.assertLess(clear_at, rerun_at)
+
     def test_only_one_application_startup_guard_exists(self):
         guards = []
         for node in ast.walk(self.tree):
