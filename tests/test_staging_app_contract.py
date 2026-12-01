@@ -160,6 +160,16 @@ class StagingAppContractTests(unittest.TestCase):
         for call in expected_calls:
             self.assertIn(call, source)
         self.assertTrue(all(limit <= 100 for limit in (30, 50, 30, 30, 30)))
+    def test_staff_permission_checks_are_bound_to_authenticated_session(self):
+        source = self._function_source("staff_has_permission")
+        self.assertIn('session_user = st.session_state.get("user")', source)
+        self.assertIn('session_user.get("id") != user_id', source)
+        self.assertIn('type(permission) is not str', source)
+        self.assertLess(
+            source.index('session_user.get("id") != user_id'),
+            source.index("role = get_staff_role(user_id)"),
+        )
+
     def test_staff_role_is_required_before_workspace_data_tabs_are_created(self):
         source = self._function_source("page_staff_workspace")
         role_lookup = source.index("role = get_staff_role(user_id)")
