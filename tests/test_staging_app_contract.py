@@ -191,6 +191,24 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertNotIn("users.email", team_query)
         self.assertNotIn("JOIN users", team_query)
 
+    def test_staff_task_reads_are_bound_to_authenticated_user(self):
+        source = self._function_source("get_staff_tasks")
+        self.assertIn('session_user = st.session_state.get("user")', source)
+        self.assertIn('session_user.get("id") != user_id', source)
+        self.assertLess(
+            source.index('session_user.get("id") != user_id'),
+            source.index("trusted_role = get_staff_role(user_id)"),
+        )
+
+    def test_staff_task_updates_are_bound_to_authenticated_user(self):
+        source = self._function_source("update_staff_task")
+        self.assertIn('session_user = st.session_state.get("user")', source)
+        self.assertIn('session_user.get("id") != user_id', source)
+        self.assertLess(
+            source.index('session_user.get("id") != user_id'),
+            source.index("trusted_role = get_staff_role(user_id)"),
+        )
+
     def test_staff_task_reads_select_only_workspace_fields(self):
         source = self._function_source("get_staff_tasks")
         self.assertIn(
