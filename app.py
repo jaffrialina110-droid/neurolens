@@ -397,6 +397,9 @@ def get_local_db():
         str(DB_PATH),
         check_same_thread=False
     )
+    # SQLite foreign-key constraints are disabled by default per connection.
+    # Enable them before any query so vault and account ownership constraints apply.
+    connection.execute("PRAGMA foreign_keys = ON")
     connection.row_factory = sqlite3.Row
     return connection
 
