@@ -538,6 +538,13 @@ class StagingAppContractTests(unittest.TestCase):
             self.assertIn(f'st.form("{form_name}", clear_on_submit=True)', source)
         self.assertIn("st.form_submit_button", source)
 
+    def test_private_journal_entry_label_handles_malformed_timestamps(self):
+        source = self._function_source("private_journal_entry_label")
+        self.assertIn("datetime.fromisoformat(created_at)", source)
+        self.assertIn('return "Date unavailable"', source)
+        page = self._function_source("page_private_journal")
+        self.assertIn("private_journal_entry_label(entry.get(\"created_at\"))", page)
+
     def test_private_journal_page_provides_explicit_lock_action(self):
         source = self._function_source("page_private_journal")
         lock_at = source.index('if st.button("Lock My Journal")')
