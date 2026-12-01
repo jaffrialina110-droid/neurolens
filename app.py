@@ -4712,20 +4712,20 @@ def page_progress_dashboard():
         bookmark_rows = []
 
     try:
-        journal_rows = db_fetch_all(
+        journal_count = db_fetch_one(
             """
-            SELECT *
+            SELECT COUNT(*) AS total
             FROM journal_entries
             WHERE user_id = ?
             """,
             (user_id,)
         )
+        total_journal_entries = int((journal_count or {}).get("total", 0))
     except Exception:
-        journal_rows = []
+        total_journal_entries = 0
 
     total_challenges = len(challenge_rows)
     total_bookmarks = len(bookmark_rows)
-    total_journal_entries = len(journal_rows)
 
     col1, col2, col3 = st.columns(3)
 
