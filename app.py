@@ -4,6 +4,7 @@ import io
 import json
 import time
 import base64
+import binascii
 import hashlib
 import hmac
 import secrets
