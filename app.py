@@ -5550,15 +5550,15 @@ def page_owner_control_center():
 
     st.divider()
 
-    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_roadmap = st.tabs([
+    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_staff, tab_roadmap = st.tabs([
         "Users",
         "Appointments",
         "Research",
         "AI Activity",
         "Security",
+        "Staff Management",
         "Advanced Stage"
     ])
-
     with tab_users:
         st.subheader("Registered Users")
 
@@ -5650,6 +5650,59 @@ def page_owner_control_center():
             "This dashboard does not replace database-level security, "
             "Supabase RLS policies, server-side authorization or security audits."
         )
+
+    with tab_staff:
+        st.subheader("Staff Access Management")
+        st.caption("Only existing user accounts can be assigned a staff role.")
+
+        staff_user_id = st.text_input(
+            "Existing NeuroLens user ID",
+            key="owner_staff_user_id"
+        ).strip()
+        staff_role = st.selectbox(
+            "Staff role",
+            list(STAFF_ROLES.keys()),
+            key="owner_staff_role"
+        )
+
+        if st.button("Assign / Update Staff Role", key="owner_assign_staff"):
+            if create_staff_member(staff_user_id, staff_role):
+                st.success("Staff role assigned or updated.")
+                st.rerun()
+            else:
+                st.error("Role could not be assigned. Verify the user ID and try again.")
+
+        st.divider()
+        st.subheader("Current Staff Accounts")
+        initialize_staff_tables()
+        staff_members = db_fetch_all(
+            """
+            SELECT user_id, role, status, created_at
+            FROM staff_members
+            ORDER BY id DESC
+            """
+        ) or []
+        if staff_members:
+            st.dataframe(pd.DataFrame(staff_members), use_container_width=True, hide_index=True)
+            active_ids = [
+                str(member.get("user_id"))
+                for member in staff_members
+                if isinstance(member, dict) and member.get("status") == "active"
+            ]
+            if active_ids:
+                revoke_user_id = st.selectbox(
+                    "Select staff account to deactivate",
+                    active_ids,
+                    key="owner_revoke_staff_id"
+                )
+                if st.button("Deactivate Staff Access", key="owner_deactivate_staff"):
+                    if deactivate_staff_member(revoke_user_id):
+                        st.success("Staff access deactivated.")
+                        st.rerun()
+                    else:
+                        st.error("Staff access could not be deactivated.")
+        else:
+            st.info("No staff accounts have been assigned.")
 
     with tab_roadmap:
         st.subheader("Advanced Stage — Preview")
@@ -5808,6 +5861,13 @@ def create_staff_member(user_id, role):
 
     # Staff-role assignments are an owner-only administrative operation.
     if not is_neurolens_owner():
+        return False
+
+    existing_user = db_fetch_one(
+        "SELECT id FROM users WHERE id = ?",
+        (user_id.strip(),)
+    )
+    if not existing_user:
         return False
 
     initialize_staff_tables()
