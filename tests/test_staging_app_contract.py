@@ -191,6 +191,16 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertNotIn("users.email", team_query)
         self.assertNotIn("JOIN users", team_query)
 
+    def test_staff_project_reads_require_authenticated_project_permission(self):
+        source = self._function_source("get_staff_projects")
+        self.assertIn('session_user = st.session_state.get("user")', source)
+        self.assertIn('session_user.get("id") != user_id', source)
+        self.assertIn('staff_has_permission(user_id, "view_projects")', source)
+        self.assertLess(source.index('session_user.get("id") != user_id'), source.index('db_fetch_all('))
+        self.assertLess(source.index('staff_has_permission(user_id, "view_projects")'), source.index('db_fetch_all('))
+        self.assertIn("SELECT id, title, description, status, created_at", source)
+        self.assertNotIn("SELECT *", source)
+
     def test_staff_task_reads_are_bound_to_authenticated_user(self):
         source = self._function_source("get_staff_tasks")
         self.assertIn('session_user = st.session_state.get("user")', source)
