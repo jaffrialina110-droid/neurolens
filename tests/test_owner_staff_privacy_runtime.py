@@ -1,0 +1,172 @@
+"""Runtime privacy-boundary tests for Owner and Staff data helpers.
+
+These tests execute the production helper functions extracted from app.py with
+database spies, proving rejected private-table requests do not reach SQLite
+and Staff reads remain scoped to the authenticated account.
+"""
+import ast
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
+
+
+def extract_functions(names):
+    tree = ast.parse(APP_SOURCE, filename="app.py")
+    selected = [
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name in names
+    ]
+    found = {node.name for node in selected}
+    if found != set(names):
+        raise AssertionError(f"Missing production functions: {set(names) - found}")
+    module = ast.Module(body=selected, type_ignores=[])
+    ast.fix_missing_locations(module)
+    return compile(module, "app.py", "exec")
+
+
+class OwnerPrivateDataBoundaryRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.database_reads = []
+        self.namespace = {
+            "db_fetch_all": lambda query, values=(): (
+                self.database_reads.append((query, values)) or [{"total": 7}]
+            ),
+        }
+        exec(
+            extract_functions(("owner_safe_count", "owner_recent_records")),
+            self.namespace,
+        )
+
+    def test_owner_count_rejects_private_tables_before_database_access(self):
+        private_tables = (
+            "journal_entries",
+            "journal_vault",
+            "private_vault_lockouts",
+            "healing_checkins",
+            "healing_reflections",
+        )
+        for table in private_tables:
+            with self.subTest(table=table):
+                self.assertEqual(self.namespace["owner_safe_count"](table), 0)
+        self.assertEqual(self.database_reads, [])
+
+    def test_owner_recent_records_rejects_private_tables_before_database_access(self):
+        private_views = (
+            "journal_entries",
+            "journal_vault",
+            "private_vault_lockouts",
+            "healing_checkins",
+            "healing_reflections",
+            "private_journal",
+        )
+        for view in private_views:
+            with self.subTest(view=view):
+                self.assertEqual(self.namespace["owner_recent_records"](view), [])
+        self.assertEqual(self.database_reads, [])
+
+    def test_owner_ai_activity_query_reads_metadata_not_message_content(self):
+        result = self.namespace["owner_recent_records"]("ai_usage", 10)
+        self.assertEqual(result, [{"total": 7}])
+        self.assertEqual(len(self.database_reads), 1)
+        query, values = self.database_reads[0]
+        normalized = " ".join(query.lower().split())
+        self.assertIn("select conversation_id, role, created_at", normalized)
+        self.assertNotIn(" content", normalized)
+        self.assertNotIn("journal", normalized)
+        self.assertEqual(values, (10,))
+
+    def test_owner_rejects_unbounded_or_malformed_record_limits_without_reading(self):
+        for limit in (0, -1, 101, True, 10.0, "10"):
+            with self.subTest(limit=limit):
+                self.assertEqual(
+                    self.namespace["owner_recent_records"]("audit", limit),
+                    [],
+                )
+        self.assertEqual(self.database_reads, [])
+
+
+class StaffPrivateDataBoundaryRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.database_reads = []
+        self.initializations = []
+        self.session = SimpleNamespace(
+            session_state={"user": {"id": "staff-A"}}
+        )
+
+        def db_fetch_all(query, values=()):
+            self.database_reads.append((query, values))
+            return [{"id": 1, "title": "Synthetic task"}]
+
+        self.namespace = {
+            "st": self.session,
+            "STAFF_ROLES": {
+                "Admin": ["view_staff", "manage_staff", "view_tasks",
+                          "create_tasks", "update_tasks", "view_projects"],
+                "Researcher": ["view_tasks", "update_tasks", "view_projects"],
+                "Moderator": ["view_tasks", "update_tasks"],
+                "Support Staff": ["view_tasks", "update_tasks"],
+            },
+            "get_staff_role": lambda user_id: (
+                "Researcher" if user_id == "staff-A" else None
+            ),
+            "initialize_staff_tables": lambda: self.initializations.append(True),
+            "db_fetch_all": db_fetch_all,
+        }
+        exec(
+            extract_functions((
+                "staff_has_permission",
+                "get_staff_tasks",
+                "get_staff_projects",
+            )),
+            self.namespace,
+        )
+
+    def test_staff_task_query_reads_only_assigned_workspace_tasks(self):
+        tasks = self.namespace["get_staff_tasks"]("staff-A", role="Admin")
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(len(self.database_reads), 1)
+        query, values = self.database_reads[0]
+        normalized = " ".join(query.lower().split())
+        self.assertIn("from staff_tasks", normalized)
+        self.assertIn("where assigned_to = ?", normalized)
+        self.assertNotIn("journal_entries", normalized)
+        self.assertNotIn("journal_vault", normalized)
+        self.assertNotIn("healing_reflections", normalized)
+        self.assertNotIn("ai_messages", normalized)
+        self.assertEqual(values, ("staff-A",))
+
+    def test_staff_cannot_read_another_accounts_tasks(self):
+        self.assertEqual(self.namespace["get_staff_tasks"]("staff-B"), [])
+        self.assertEqual(self.database_reads, [])
+        self.assertEqual(self.initializations, [])
+
+    def test_staff_cannot_read_projects_for_another_account(self):
+        self.session.session_state["user"] = {"id": "staff-A"}
+        self.assertIsNone(self.namespace["get_staff_projects"]("staff-B"))
+        self.assertEqual(self.database_reads, [])
+        self.assertEqual(self.initializations, [])
+
+    def test_project_access_requires_authenticated_staff_permission(self):
+        projects = self.namespace["get_staff_projects"]("staff-A")
+        self.assertEqual(len(projects), 1)
+        self.assertEqual(len(self.database_reads), 1)
+        query, _values = self.database_reads[0]
+        normalized = " ".join(query.lower().split())
+        self.assertIn("from research_projects", normalized)
+        self.assertNotIn("journal", normalized)
+        self.assertNotIn("private", normalized)
+
+    def test_staff_permission_probe_cannot_target_another_account(self):
+        self.assertFalse(
+            self.namespace["staff_has_permission"]("staff-B", "view_projects")
+        )
+        self.assertEqual(self.database_reads, [])
+        self.assertEqual(self.initializations, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
