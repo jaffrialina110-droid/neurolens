@@ -110,11 +110,15 @@ class AppAuthenticationValidationTests(unittest.TestCase):
             "id", "username", "email", "display_name", "role"
         })
 
+    def test_sqlite_integer_active_flag_allows_valid_account(self):
+        self.user["active"] = 1
+        self.assertIsNotNone(self.authenticate("sample", "correct-password"))
+
     def test_inactive_or_unverifiable_accounts_fail_closed(self):
-        self.user["active"] = False
-        self.assertIsNone(self.authenticate("sample", "correct-password"))
-        self.user["active"] = None
-        self.assertIsNone(self.authenticate("sample", "correct-password"))
+        for active in (False, 0, None, "1", 2):
+            with self.subTest(active=active):
+                self.user["active"] = active
+                self.assertIsNone(self.authenticate("sample", "correct-password"))
 
 
 if __name__ == "__main__":
