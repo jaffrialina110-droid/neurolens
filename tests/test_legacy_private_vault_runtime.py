@@ -128,9 +128,6 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "private_session_expired": lambda elapsed, timeout: elapsed >= timeout if isinstance(elapsed, (int, float)) and isinstance(timeout, (int, float)) and elapsed >= 0 and timeout > 0 else True,
             "create_audit_log": lambda user_id, event: self.audit_events.append((user_id, event)),
             "clear_private_session": None,
-            "private_vault_lockout_state": None,
-            "record_private_vault_failure": None,
-            "reset_private_vault_failures": None,
             "datetime": datetime,
             "timedelta": timedelta,
             "sqlite3": sqlite3,
@@ -169,9 +166,6 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
 
         names = (
             "clear_private_session",
-            "private_vault_lockout_state",
-            "record_private_vault_failure",
-            "reset_private_vault_failures",
             "create_private_vault",
             "verify_private_vault_pin_attempt",
             "unlock_private_vault",
