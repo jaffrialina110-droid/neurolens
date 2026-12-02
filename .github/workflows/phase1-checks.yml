@@ -35,14 +35,14 @@ jobs:
           test -f modules/account_adapter.py
           test -f modules/login_rate_limit.py
           test -f tests/test_login_rate_limit.py
-          test -f tests/test_account_password_change.py tests/test_app_session_revocation.py
+          test -f tests/test_account_password_change.py
           test -f tests/test_app_session_revocation.py
           test -f tests/test_auth.py
           test -f tests/test_config.py
           test -f tests/test_storage.py
           test -f tests/test_account_adapter.py
       - name: Compile Phase 1 modules
-        run: python -m py_compile modules/auth.py modules/storage.py modules/config.py modules/account_adapter.py modules/login_rate_limit.py tests/test_auth.py tests/test_config.py tests/test_storage.py tests/test_account_adapter.py tests/test_login_rate_limit.py tests/test_account_password_change.py
+        run: python -m py_compile modules/auth.py modules/storage.py modules/config.py modules/account_adapter.py modules/login_rate_limit.py tests/test_auth.py tests/test_config.py tests/test_storage.py tests/test_account_adapter.py tests/test_login_rate_limit.py tests/test_account_password_change.py tests/test_app_session_revocation.py
       - name: Compile legacy core module syntax without importing it
         run: python -m py_compile modules/core.py
       - name: Compile staging application entry point
