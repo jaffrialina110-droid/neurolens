@@ -18,9 +18,9 @@ Required remediation:
 
 The isolated `SqliteLegacyPrivateLockAttemptStore` provides a tested persistence primitive for legacy string account IDs, including atomic verification/attempt updates, but it is not wired into `app.py`. Do not treat its existence as protection for the legacy vault.
 
-### Medium priority: database errors are returned to the UI during vault creation
+### Resolved staging hardening: database errors are sanitized
 
-In `create_private_vault()`, SQLite failures are now returned as a generic user-facing error rather than exposing exception text. Detailed diagnostics should remain in appropriately protected server logs.
+The reviewed vault-creation path and selected database/Supabase/Europe PMC integration failures now return generic user-facing messages rather than raw exception text. Targeted regression tests cover these paths. Detailed diagnostics must remain in appropriately protected server logs.
 
 ### Integration and release boundary
 
@@ -31,14 +31,13 @@ In `create_private_vault()`, SQLite failures are now returned as a generic user-
 - This review does not establish that the live deployment has changed. The production `main` branch and live app remain untouched.
 
 
-### Medium priority: legacy inactivity timeout accepts the exact expiry boundary
+### Resolved staging hardening: inclusive inactivity expiry
 
-In `private_session_active()`, the legacy check expires a session only when elapsed time is greater than the configured timeout. At exactly ten minutes, the session is still accepted and its activity timestamp is refreshed. The isolated Phase 1 helper already uses an inclusive expiry check and now has regression tests immediately before, at, and after the boundary; those tests do not change or prove the legacy function.
+The legacy `private_session_active()` path now uses `modules.legacy_private_session.private_session_expired()` and expires the private session at the configured ten-minute boundary (`elapsed >= timeout`). Timeout validation fails closed; clock rollback also expires the session. The app clears the in-memory master key and private-session bindings when expiry is detected.
 
-Required remediation:
-- The staging legacy `app.py` now calls the pure `modules.legacy_private_session.private_session_expired()` policy and clears the private session (including its in-memory master key) when the policy reports expiry.
-- `tests/test_legacy_private_session.py` covers just-before, exact, and after the ten-minute boundary, clock rollback, and invalid values. CI is running for this integration; this is a focused policy test, not a full Streamlit runtime test.
-- No separate decrypted-journal session-state cache was found in the reviewed paths; this does not replace a broader plaintext-lifecycle review.
+`tests/test_legacy_private_session.py` covers just-before, exact, and after the ten-minute boundary, clock rollback, and invalid values. `tests/test_legacy_private_vault_runtime.py` additionally covers lock-path cleanup, including removal of the master key and account/session bindings. These focused tests do not replace a full deployed Streamlit runtime test.
+
+No separate decrypted-journal session-state cache was found in the reviewed paths; this does not replace a broader plaintext-lifecycle review.
 
 ### Confirmed login and logout integration points
 
@@ -50,7 +49,7 @@ The staging `app.py` now imports `new_auth_session_id()`. After successful passw
 
 Commits: `88ad628b590115e60cc549f61e7688e702e9bf04` and `522d880e0e9701ef38335a983eaf86a371017b3b`.
 
-Scope limitation: this is an initial same-Streamlit-session binding, not a full authoritative server-side session registry. It does not provide server-side revocation across devices, a persistent account session generation, or durable PIN-attempt integration. Focused runtime tests for the legacy app wiring are still required; the latest CI run validates syntax and isolated unit tests, not complete Streamlit runtime behavior. Existing active browser sessions created before this change may need a fresh logout/login before they can unlock the vault.
+Scope limitation at the time of those commits: this began as same-Streamlit-session binding. Subsequent staging work added account-level `session_generation` revocation on password change and protected-page revalidation, so other sessions are rejected on their next protected access. This still is not a separate durable cross-device session registry, and durable PIN-attempt integration remains unconnected. Regression tests cover the current router fail-closed behavior and session revocation.
 
 ### High priority: legacy authentication has no stable session reference for vault binding
 
@@ -66,7 +65,7 @@ Remaining remediation:
 A read-only inspection found:
 - The Owner Control Center's displayed metric tables do not include `journal_vault` or `journal_entries`; the Owner UI explicitly states that private journal entries are not exposed.
 - The reviewed Staff role/task code does not query the private vault or journal tables.
-- The user's progress view queries the current user's journal rows to display a count only; it does not render journal plaintext. Its query currently selects all columns, so a future hardening pass should select only a count (or a minimal identifier) to avoid unnecessarily loading encrypted blobs.
+- The user's progress view uses a count-only `SELECT COUNT(*)` query for the journal-entry metric; it does not fetch encrypted journal payloads.
 - Logout calls `clear_private_session()`, which removes the in-memory master key and account binding.
 - Journal plaintext is held in a local function result while the journal page is rendered; no separate decrypted-journal session-state cache was found in the reviewed paths.
 
@@ -86,13 +85,12 @@ Remaining requirements:
 
 ## Reviewed code locations
 
-- `app.py`: `DEFAULT_STATE` initializes the failed-attempt and lockout session keys.
-- `app.py`: `unlock_private_vault()` increments those session keys and sets a five-minute lockout after five failures.
-- `app.py`: `create_private_vault()` returns the raw SQLite exception string.
+- `app.py`: legacy failed-attempt and lockout state remains session-local; it is not durable per-account rate limiting.
+- `app.py`: vault creation and selected external integration errors use generic user-facing messages; targeted tests cover redaction.
 - `modules/legacy_private_lock_store.py`: isolated durable attempt-state adapter for legacy string account IDs; not yet integrated.
 
 
-## Current staging verification update — 2026-11-30
+## Current staging verification update — 2026-12-02
 
 The following changes are present on `neurolens-staging-preview` only:
 
@@ -100,7 +98,7 @@ The following changes are present on `neurolens-staging-preview` only:
 - Private-session inactivity expiry uses the tested pure policy helper and expires at the exact configured boundary; invalid timeout configuration fails closed.
 - A random authentication-session reference is created after successful login, bound to a successful private-vault unlock, and cleared on logout. This is still same-Streamlit-session binding, not a cross-device session registry.
 - Failed PIN and recovery-code attempts share a five-attempt / five-minute lockout in Streamlit session state. Recovery-code format validation is integrated, and successful recovery resets the in-memory counter and lockout.
-- The corrected recovery-code validation test suite completed successfully in GitHub Actions run [46367892991](https://github.com/jaffrialina110-droid/neurolens/actions/runs/46367892991), commit `98a9077e86f7e009abad8da6272487c44bb08956`.
+- The current regression suite for private-session cleanup and router fail-closed behavior passed in GitHub Actions run [46824768541](https://github.com/jaffrialina110-droid/neurolens/actions/runs/46824768541), commit `9ce344779503c17122703749103657f00ea6ed9f`. The protected-router regression suite also passed in run [46824204762](https://github.com/jaffrialina110-droid/neurolens/actions/runs/46824204762).
 - The durable `SqliteLegacyPrivateLockAttemptStore` has isolated unit coverage for legacy PBKDF2 verification, atomic updates, concurrent attempts, account isolation, lockout expiry, and secret-free stored state. It remains an unintegrated helper.
 
 ## Database and persistence boundary
