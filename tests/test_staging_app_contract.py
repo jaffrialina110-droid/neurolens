@@ -584,5 +584,20 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertNotIn("{exc}", source)
 
 
+    def test_research_provider_errors_do_not_expose_exception_details(self):
+        source = self._function_source("search_europe_pmc")
+        self.assertIn(
+            'st.error("Research search is temporarily unavailable. Please try again.")',
+            source,
+        )
+        self.assertIn("except Exception:", source)
+        self.assertNotIn("as exc", source)
+        self.assertNotIn("{exc}", source)
+
+    def test_supabase_initialization_does_not_retain_raw_exception_details(self):
+        self.assertNotIn("supabase_error", self.source)
+        self.assertIn("except Exception:", self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
