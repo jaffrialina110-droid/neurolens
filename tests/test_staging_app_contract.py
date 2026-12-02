@@ -573,5 +573,16 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertEqual(len(guards), 1)
 
 
+    def test_database_write_errors_do_not_expose_driver_details(self):
+        source = self._function_source("db_execute")
+        self.assertIn(
+            'st.error("Database operation failed. Please try again.")',
+            source,
+        )
+        self.assertIn("except sqlite3.Error:", source)
+        self.assertNotIn("as exc", source)
+        self.assertNotIn("{exc}", source)
+
+
 if __name__ == "__main__":
     unittest.main()
