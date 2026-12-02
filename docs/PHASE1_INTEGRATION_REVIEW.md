@@ -84,16 +84,26 @@ A separate, framework-independent helper now exists in
 - Attempt-state helpers support a five-failure, five-minute timed lockout.
 - A private-session timeout helper supports a 15-minute inactivity deadline.
 
-The helper is not yet wired into the existing Private Ask Ayna / Personal
-Healing interface. The legacy `modules/security.py` prototype was disabled on
-the staging branch because it used a shared default PIN and unsalted SHA-256;
-regression tests confirm that its chat/AI handlers and PIN prompt are not
-exposed. It must not be re-enabled or treated as production protection. A
-replacement requires a separately reviewed account-bound integration, durable
-attempt storage, encrypted content, secure recovery, and end-to-end tests.
+The existing Private Journal / Personal Healing vault in `app.py` uses
+account-bound PIN hashes, encrypted journal content, wrapped master keys, and
+the `private_vault_lockouts` SQLite table. PIN verification, lockout checking,
+failure recording, and successful counter reset now run inside a single
+`BEGIN IMMEDIATE` transaction through `verify_private_vault_pin_attempt()`.
+This serializes concurrent attempts for the same database and account. Runtime
+tests cover simultaneous wrong PIN attempts, the five-attempt threshold,
+blocking a correct PIN during an active lockout, and rollback when clearing a
+lockout row fails.
 
-Attempt counters and unlock timestamps must be stored and checked in trusted
-server-side state; client-controlled values are not authoritative. A future
-implementation also needs account re-authentication for PIN reset, secure
-recovery, encrypted private-content storage, session invalidation, and
-cross-device behavior. These helpers alone do not provide those controls.
+This does not establish durable production storage: the active database is a
+local SQLite file, and hosted filesystem retention, backup, and restore remain
+unverified. Lockout durability across restarts therefore depends on the host
+retaining that file. The isolated `modules/private_lock_store.py` and
+`modules/legacy_private_lock_store.py` adapters remain separate from the
+active app path.
+
+The legacy `modules/security.py` Private Ask Ayna prototype remains disabled
+because it used a shared default PIN and unsalted SHA-256; regression tests
+confirm that its chat/AI handlers and PIN prompt are not exposed. Do not
+re-enable it or treat it as production protection. A replacement still needs
+a separately reviewed account-bound integration, encrypted message storage,
+secure recovery, session invalidation, and end-to-end privacy tests.
