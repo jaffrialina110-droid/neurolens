@@ -29,8 +29,12 @@ GitHub source code.
 5. Select the intended entrypoint only after confirming it is safe for
    staging. The current app may use `app.py`; verify the repository file
    before selecting it.
-6. Configure only staging-specific secrets and a separate staging database.
-   Never copy production credentials or production data into staging.
+6. Configure only staging-specific secrets. **Do not use the app's local
+   SQLite file as durable account storage on Streamlit Community Cloud**:
+   Streamlit's official docs state that local file storage is not guaranteed
+   to persist and may be deleted. A separate external managed database is
+   required for durable staging records. Never copy production credentials
+   or production data into staging.
 7. Deploy the new app and verify its URL, branch, commit, login, data
    isolation, and error logs.
 8. Share the preview URL with the owner for acceptance testing.
@@ -44,6 +48,9 @@ are true:
 - The owner verifies the feature on the staging URL.
 - Authentication, privacy, authorization, and data-isolation checks pass.
 - A backup and rollback plan exists for any database migration.
+- Staging uses external durable storage with a successful restart/redeploy
+  test and isolated backup/restore test; Community Cloud local SQLite alone
+  does not satisfy this requirement.
 - The owner explicitly approves the release.
 - Production deployment is performed as a separate, reviewed action.
 
@@ -68,3 +75,21 @@ live app.
 - Existing official app: **unchanged**.
 - Production database and secrets: **untouched**.
 - No merge to `main` is authorized by this setup.
+
+
+## Storage platform warning
+
+The active legacy app currently stores accounts, journals, and Private Vault
+records in local SQLite. The `NEUROLENS_DB_PATH` setting only selects a file
+path; it does not make the file durable on Streamlit Community Cloud.
+
+Streamlit's official documentation states that Community Cloud does not
+guarantee local file storage persistence and may delete local SQLite data:
+https://docs.streamlit.io/develop/concepts/connections/connecting-to-data
+
+Therefore:
+- Keep this preview restricted to synthetic/test data until external durable
+  storage is designed and connected.
+- Do not assume a restart/redeploy-safe SQLite volume exists on Community Cloud.
+- Do not migrate to Supabase or another provider without a separately reviewed
+  schema, encryption, access-control, migration, backup, and rollback plan.
