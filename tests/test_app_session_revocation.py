@@ -184,7 +184,24 @@ class AppSessionRevocationTests(unittest.TestCase):
             },
         )
         router()
-        self.assertEqual(events, ["session-check", "page-render"])
+        self.assertEqual(events, ["session-check"])
+
+    def test_authenticated_router_stops_when_session_revalidation_fails(self):
+        events = []
+        router = extract_function(
+            "neurolens_render_current_page",
+            {
+                "st": type("Streamlit", (), {
+                    "session_state": {"authenticated": True, "page": "Private Journal"},
+                    "warning": lambda *_args: None,
+                    "info": lambda *_args: None,
+                })(),
+                "require_login": lambda: events.append("session-check") or False,
+                "neurolens_find_page_function": lambda _name: lambda: events.append("protected-page-render"),
+            },
+        )
+        router()
+        self.assertEqual(events, ["session-check"])
 
     def test_guest_page_router_does_not_require_login(self):
         events = []
