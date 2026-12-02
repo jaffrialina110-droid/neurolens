@@ -421,5 +421,42 @@ class SqlitePrivateLockAttemptStoreTests(unittest.TestCase):
         self.assertEqual(correct_pin_during_lockout["failed_attempts"], 5)
 
 
+
+    def test_parallel_success_and_failure_attempts_remain_serialized(self):
+        encoded = hash_pin("123456")
+        self.store.record_attempt(67, success=False, now=499)
+        barrier = threading.Barrier(2)
+        results = {}
+        errors = []
+
+        def attempt(label, pin):
+            try:
+                barrier.wait()
+                results[label] = self.store.verify_and_record_attempt(
+                    67, pin, encoded, max_attempts=5,
+                    lockout_seconds=60, now=500,
+                )
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [
+            threading.Thread(target=attempt, args=("valid", "123456")),
+            threading.Thread(target=attempt, args=("invalid", "000000")),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual(errors, [])
+        self.assertTrue(results["valid"]["verified"])
+        self.assertFalse(results["invalid"]["verified"])
+        final_state = self.store.get_state(67)
+        # SQLite serializes both attempts: either the valid attempt resets the
+        # earlier count before the invalid attempt, or it resets the later one.
+        self.assertIn(final_state["failed_attempts"], (0, 1))
+        self.assertEqual(final_state["locked_until"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
