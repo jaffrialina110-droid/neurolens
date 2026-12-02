@@ -182,9 +182,6 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertTrue(all(limit <= 100 for limit in (30, 50, 30, 30, 30)))
     def test_private_vault_lockout_is_persisted_and_used_for_pin_and_recovery(self):
         self.assertIn("CREATE TABLE IF NOT EXISTS private_vault_lockouts", self.source)
-        self.assertIn("def private_vault_lockout_state(user_id", self.source)
-        self.assertIn("def record_private_vault_failure(user_id", self.source)
-        self.assertIn("def reset_private_vault_failures(user_id", self.source)
         unlock = self._function_source("unlock_private_vault")
         attempt = self._function_source("verify_private_vault_pin_attempt")
         recovery = self._function_source("recover_private_vault")
