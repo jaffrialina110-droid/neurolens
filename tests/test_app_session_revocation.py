@@ -1,0 +1,172 @@
+import ast
+import unittest
+from pathlib import Path
+
+from modules.auth_session_guard import (
+    resolve_active_auth_session,
+    active_session_generation_matches,
+    AuthSessionError,
+)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TREE = ast.parse((ROOT / "app.py").read_text(encoding="utf-8"))
+
+
+def extract_function(name, namespace):
+    node = next(
+        item for item in TREE.body
+        if isinstance(item, ast.FunctionDef) and item.name == name
+    )
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "app.py", "exec"), namespace)
+    return namespace[name]
+
+
+class Session(dict):
+    __getattr__ = dict.__getitem__
+
+    def __setattr__(self, key, value):
+        self[key] = value
+
+
+class AppSessionRevocationTests(unittest.TestCase):
+    def setUp(self):
+        self.server_accounts = {
+            "account-a": {"active": 1, "session_generation": 4},
+            "account-b": {"active": 1, "session_generation": 9},
+        }
+        self.session = Session({
+            "authenticated": True,
+            "user_id": "account-a",
+            "user": {
+                "id": "account-a",
+                "username": "alice",
+                "email": "alice@example.test",
+                "display_name": "Alice",
+                "role": "user",
+            },
+            "auth_session_id": "opaque-server-session-token",
+            "auth_session_generation": 4,
+            "ai_messages": ["private"],
+            "private_unlocked": True,
+            "private_master_key": "private-key",
+        })
+        self.queries = []
+        self.warnings = []
+        self.st = type(
+            "Streamlit",
+            (),
+            {
+                "session_state": self.session,
+                "warning": lambda _self, message: self.warnings.append(message),
+            },
+        )()
+        self.current_user = extract_function("current_user", {"st": self.st})
+        self.clear_private = lambda: (
+            self.session.update({"private_unlocked": False}),
+            self.session.pop("private_master_key", None),
+        )
+
+        def db_fetch_one(query, values):
+            self.queries.append((query, values))
+            account = self.server_accounts.get(values[0])
+            if account is None:
+                return None
+            if "SELECT active" in query:
+                return {"active": account["active"]}
+            if "SELECT session_generation" in query:
+                return {"session_generation": account["session_generation"]}
+            raise AssertionError("Unexpected query")
+
+        self.require_login = extract_function(
+            "require_login",
+            {
+                "st": self.st,
+                "current_user": self.current_user,
+                "db_fetch_one": db_fetch_one,
+                "resolve_active_auth_session": resolve_active_auth_session,
+                "active_session_generation_matches": active_session_generation_matches,
+                "AuthSessionError": AuthSessionError,
+                "clear_private_session": self.clear_private,
+            },
+        )
+
+    def test_valid_session_is_accepted_and_server_state_is_checked(self):
+        self.assertTrue(self.require_login())
+        self.assertEqual(
+            [values for _, values in self.queries],
+            [("account-a",), ("account-a",)],
+        )
+
+    def test_password_change_generation_increment_revokes_all_browser_sessions(self):
+        # Two independent browser sessions were issued at generation 4.
+        other_browser = Session(dict(self.session))
+        self.server_accounts["account-a"]["session_generation"] += 1
+
+        self.assertFalse(self.require_login())
+        self.assertFalse(self.session["authenticated"])
+        self.assertNotIn("auth_session_id", self.session)
+        self.assertNotIn("auth_session_generation", self.session)
+        self.assertFalse(self.session["private_unlocked"])
+        self.assertNotIn("private_master_key", self.session)
+        self.assertEqual(self.session["ai_messages"], [])
+
+        # The second browser sees the same authoritative account generation.
+        self.session.clear()
+        self.session.update(other_browser)
+        self.session["authenticated"] = True
+        self.session["user_id"] = "account-a"
+        self.session["user"] = {
+            "id": "account-a",
+            "username": "alice",
+            "email": "alice@example.test",
+            "display_name": "Alice",
+            "role": "user",
+        }
+        self.session["auth_session_id"] = "second-browser-session"
+        self.session["auth_session_generation"] = 4
+        self.assertFalse(self.require_login())
+        self.assertFalse(self.session["authenticated"])
+
+    def test_account_deactivation_revokes_session(self):
+        self.server_accounts["account-a"]["active"] = 0
+        self.assertFalse(self.require_login())
+        self.assertFalse(self.session["authenticated"])
+
+    def test_missing_or_malformed_session_generation_fails_closed(self):
+        for value in (None, True, -1, "4"):
+            with self.subTest(value=value):
+                self.session["authenticated"] = True
+                self.session["auth_session_generation"] = value
+                self.assertFalse(self.require_login())
+                self.assertFalse(self.session["authenticated"])
+
+    def test_missing_session_reference_fails_closed(self):
+        self.session.pop("auth_session_id")
+        self.assertFalse(self.require_login())
+        self.assertFalse(self.session["authenticated"])
+
+    def test_database_failure_fails_closed(self):
+        unavailable = extract_function(
+            "require_login",
+            {
+                "st": self.st,
+                "current_user": self.current_user,
+                "db_fetch_one": lambda *_args: (_ for _ in ()).throw(OSError("db offline")),
+                "resolve_active_auth_session": resolve_active_auth_session,
+                "active_session_generation_matches": active_session_generation_matches,
+                "AuthSessionError": AuthSessionError,
+                "clear_private_session": self.clear_private,
+            },
+        )
+        self.assertFalse(unavailable())
+        self.assertFalse(self.session["authenticated"])
+
+    def test_generation_lookup_is_scoped_to_authenticated_account(self):
+        self.assertTrue(self.require_login())
+        self.assertTrue(all(values == ("account-a",) for _, values in self.queries))
+        self.assertNotIn("account-b", repr(self.queries))
+
+
+if __name__ == "__main__":
+    unittest.main()
