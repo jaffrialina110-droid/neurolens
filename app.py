@@ -333,15 +333,28 @@ def hash_secret(value, salt=None):
 
 
 def verify_secret(value, salt_hex, expected_hex):
+    # Accept only the exact storage format produced by hash_secret().
+    # Reject malformed values before PBKDF2 work and fail closed.
+    if (
+        type(value) is not str
+        or not value
+        or len(value) > 1024
+        or type(salt_hex) is not str
+        or len(salt_hex) != 64
+        or type(expected_hex) is not str
+        or len(expected_hex) != 64
+    ):
+        return False
+
     try:
         salt = bytes.fromhex(salt_hex)
-        _, actual = hash_secret(value, salt)
-
-        return hmac.compare_digest(
-            actual,
-            expected_hex
-        )
-    except Exception:
+        expected = bytes.fromhex(expected_hex)
+        if len(salt) != 32 or len(expected) != 32:
+            return False
+        _, actual_hex = hash_secret(value, salt)
+        actual = bytes.fromhex(actual_hex)
+        return hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError, OverflowError):
         return False
 
 
@@ -681,7 +694,19 @@ def register_user(username, email, password, display_name):
 # ============================================================
 
 def authenticate_user(identifier, password):
+    if (
+        type(identifier) is not str
+        or not identifier
+        or len(identifier) > 254
+        or type(password) is not str
+        or not password
+        or len(password) > 1024
+    ):
+        return None
+
     identifier = identifier.strip().lower()
+    if not identifier:
+        return None
 
     user = db_fetch_one(
         """
@@ -692,16 +717,13 @@ def authenticate_user(identifier, password):
         (identifier, identifier)
     )
 
-    if not user:
-        return None
-
-    if not user["active"]:
+    if not user or user.get("active") is not True:
         return None
 
     valid = verify_secret(
         password,
-        user["password_salt"],
-        user["password_hash"]
+        user.get("password_salt"),
+        user.get("password_hash")
     )
 
     if not valid:
