@@ -3162,6 +3162,14 @@ def recover_private_vault(recovery_code, new_pin):
         if cursor.rowcount != 1:
             connection.rollback()
             return False, "PIN could not be changed. Please try again."
+
+        # The PIN update and shared PIN/recovery failure-counter reset must be
+        # one transaction. A failed reset must not leave a changed PIN paired
+        # with stale lockout state or report a partially completed recovery.
+        connection.execute(
+            "DELETE FROM private_vault_lockouts WHERE user_id = ?",
+            (user_id,)
+        )
         connection.commit()
     except sqlite3.Error:
         connection.rollback()
@@ -3171,7 +3179,6 @@ def recover_private_vault(recovery_code, new_pin):
 
     st.session_state.private_failed_attempts = 0
     st.session_state.private_lock_until = None
-    reset_private_vault_failures(user_id)
     clear_private_session()
 
     create_audit_log(
