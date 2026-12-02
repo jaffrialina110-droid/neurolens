@@ -45,7 +45,8 @@ class AccountPasswordChangeTests(unittest.TestCase):
                     id TEXT PRIMARY KEY,
                     password_hash TEXT NOT NULL,
                     password_salt TEXT NOT NULL,
-                    active INTEGER NOT NULL
+                    active INTEGER NOT NULL,
+                    session_generation INTEGER NOT NULL DEFAULT 0
                 )
             """)
             connection.execute(
@@ -120,10 +121,14 @@ class AccountPasswordChangeTests(unittest.TestCase):
         self.assertIsNone(self.session["user"])
         self.assertIsNone(self.session["user_id"])
         self.assertNotIn("auth_session_id", self.session)
+        self.assertNotIn("auth_session_generation", self.session)
         self.assertFalse(self.session["private_unlocked"])
         self.assertNotIn("private_master_key", self.session)
         self.assertEqual(self.session["ai_messages"], [])
         self.assertEqual(self.audit, [("user-1", "password_changed")])
+        with self.connect() as connection:
+            generation = connection.execute("SELECT session_generation FROM users WHERE id = ?", ("user-1",)).fetchone()[0]
+        self.assertEqual(generation, 1)
 
     def test_wrong_current_password_does_not_modify_account_or_session(self):
         changed, message = self.function(
