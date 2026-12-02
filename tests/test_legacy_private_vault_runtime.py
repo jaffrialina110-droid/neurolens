@@ -358,5 +358,65 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         )
         self.assertIsNone(remaining)
 
+
+    def test_fifth_incorrect_pin_locks_vault_and_successful_unlock_resets_lockout(self):
+        self.namespace["create_private_vault"]("482691")
+
+        for attempt in range(5):
+            self.assertFalse(self.namespace["unlock_private_vault"]("111111"))
+
+        lockout = self.namespace["db_fetch_one"](
+            "SELECT failed_attempts, locked_until FROM private_vault_lockouts WHERE user_id = ?",
+            ("account-A",),
+        )
+        self.assertEqual(lockout["failed_attempts"], 5)
+        self.assertIsNotNone(lockout["locked_until"])
+        self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
+        self.assertFalse(self.session.session_state.get("private_unlocked", False))
+
+        # Simulate the five-minute lockout period having elapsed.
+        self.namespace["db_execute"](
+            "UPDATE private_vault_lockouts SET locked_until = ? WHERE user_id = ?",
+            ((datetime.now() - timedelta(seconds=1)).isoformat(), "account-A"),
+        )
+        self.assertTrue(self.namespace["unlock_private_vault"]("482691"))
+        self.assertIsNone(
+            self.namespace["db_fetch_one"](
+                "SELECT user_id FROM private_vault_lockouts WHERE user_id = ?",
+                ("account-A",),
+            )
+        )
+
+    def test_pin_and_recovery_failures_share_the_same_persistent_lockout(self):
+        _, _, recovery_code = self.namespace["create_private_vault"]("482691")
+
+        for _ in range(4):
+            self.assertFalse(self.namespace["unlock_private_vault"]("111111"))
+
+        ok, message = self.namespace["recover_private_vault"](
+            "wrong-recovery-code", "935172"
+        )
+        self.assertFalse(ok)
+        self.assertIn("locked", message.lower())
+
+        lockout = self.namespace["db_fetch_one"](
+            "SELECT failed_attempts, locked_until FROM private_vault_lockouts WHERE user_id = ?",
+            ("account-A",),
+        )
+        self.assertEqual(lockout["failed_attempts"], 5)
+        self.assertIsNotNone(lockout["locked_until"])
+
+        before = self.vault_row()
+        ok, message = self.namespace["recover_private_vault"](
+            recovery_code, "935172"
+        )
+        self.assertFalse(ok)
+        self.assertIn("locked", message.lower())
+        after = self.vault_row()
+        self.assertEqual(after["pin_salt"], before["pin_salt"])
+        self.assertEqual(after["pin_hash"], before["pin_hash"])
+        self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
+        self.assertFalse(self.session.session_state.get("private_unlocked", False))
+
 if __name__ == "__main__":
     unittest.main()
