@@ -779,6 +779,103 @@ def authenticate_user(identifier, password):
     }
 
 
+def change_account_password(current_password, new_password, confirm_password):
+    """Change the signed-in user's password after verifying the current one.
+
+    No unauthenticated password-reset path is exposed: this app does not yet
+    have verified email delivery or single-use reset-token infrastructure.
+    """
+    if not require_login():
+        return False, "Please log in first."
+
+    user_id = st.session_state.get("user_id")
+    if (
+        type(user_id) is not str
+        or not user_id
+        or len(user_id) > 256
+        or user_id != user_id.strip()
+    ):
+        return False, "Please log out and log in again."
+
+    if (
+        type(current_password) is not str
+        or not current_password
+        or len(current_password) > 1024
+        or type(new_password) is not str
+        or len(new_password) > 1024
+        or type(confirm_password) is not str
+        or len(confirm_password) > 1024
+    ):
+        return False, "Enter valid password values."
+
+    if not valid_password(new_password):
+        return False, (
+            "New password must contain at least 10 characters, "
+            "uppercase, lowercase and a number."
+        )
+
+    if new_password != confirm_password:
+        return False, "New password and confirmation do not match."
+
+    connection = None
+    try:
+        connection = get_local_db()
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            """SELECT password_hash, password_salt, active
+               FROM users WHERE id = ?""",
+            (user_id,),
+        ).fetchone()
+
+        if row is None or type(row["active"]) is not int or row["active"] != 1:
+            connection.rollback()
+            return False, "Account could not be verified."
+
+        old_hash = row["password_hash"]
+        old_salt = row["password_salt"]
+        if not verify_secret(current_password, old_salt, old_hash):
+            connection.rollback()
+            return False, "Current password is incorrect."
+
+        if verify_secret(new_password, old_salt, old_hash):
+            connection.rollback()
+            return False, "Choose a password different from your current password."
+
+        new_salt, new_hash = hash_secret(new_password)
+        cursor = connection.execute(
+            """UPDATE users
+               SET password_hash = ?, password_salt = ?
+               WHERE id = ? AND password_hash = ?
+                 AND password_salt = ? AND active = 1""",
+            (new_hash, new_salt, user_id, old_hash, old_salt),
+        )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "Password could not be changed. Please try again."
+
+        connection.commit()
+    except (sqlite3.Error, ValueError, TypeError, OverflowError):
+        if connection is not None:
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
+        return False, "Password security service is unavailable."
+    finally:
+        if connection is not None:
+            connection.close()
+
+    # Close sensitive features and require fresh authentication after the change.
+    create_audit_log(user_id, "password_changed")
+    clear_private_session()
+    st.session_state.pop("auth_session_id", None)
+    st.session_state.authenticated = False
+    st.session_state.user = None
+    st.session_state.user_id = None
+    st.session_state.ai_messages = []
+    return True, "Password updated. Please log in again."
+
+
 # ============================================================
 # CURRENT USER ACCESS
 # ============================================================
@@ -847,6 +944,40 @@ def page_account():
         st.write(f"Username: {user['username']}")
         st.write(f"Email: {user['email']}")
         st.write(f"Account role: {user['role']}")
+
+        with st.expander("Change password"):
+            with st.form("account_password_change_form", clear_on_submit=True):
+                current_password = st.text_input(
+                    "Current password",
+                    type="password",
+                    key="account_current_password",
+                )
+                new_password = st.text_input(
+                    "New password",
+                    type="password",
+                    key="account_new_password",
+                )
+                confirm_password = st.text_input(
+                    "Confirm new password",
+                    type="password",
+                    key="account_confirm_new_password",
+                )
+                password_change_submitted = st.form_submit_button(
+                    "Update password",
+                    use_container_width=True,
+                )
+
+            if password_change_submitted:
+                changed, message = change_account_password(
+                    current_password,
+                    new_password,
+                    confirm_password,
+                )
+                if changed:
+                    st.success(message)
+                    st.rerun()
+                else:
+                    st.error(message)
 
         if st.button("Logout", use_container_width=True):
             create_audit_log(
