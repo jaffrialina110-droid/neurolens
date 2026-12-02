@@ -1,6 +1,6 @@
 # Private Vault Integration Checklist
 
-Status: initial login-session binding is present on staging; persistent attempt storage remains an isolated, unconnected adapter. This document does not claim end-to-end Private Vault integration.
+Status: staging now integrates account-keyed PIN/recovery attempt lockout in the legacy app's local SQLite database, plus login-session binding and key cleanup. Durability across hosted restarts is not verified; the deployment's local-filesystem persistence must be confirmed before release. This document does not certify production or end-to-end deployment behavior.
 
 ## Release gate
 
@@ -17,13 +17,12 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
    - Never accept either value from form fields, query parameters, browser storage, or a journal record.
    - Reject missing, changed, padded, malformed, or unsupported identity values before reading or changing vault state.
 
-2. **Persist failed PIN attempts**
-   - For legacy string account IDs, use `SqliteLegacyPrivateLockAttemptStore`; for Phase 1 integer IDs, use `SqlitePrivateLockAttemptStore`. Initialize either only against an explicitly configured, separate staging database.
-   - Key counters by the trusted canonical account ID.
-   - Use `verify_and_record_attempt()` so lockout checks, PIN verification, and attempt updates are serialized in one transaction.
-   - Do not call `record_attempt()` after separately verifying a PIN in application code; that split flow can race.
-   - Keep the PIN and PIN hash out of attempt-state rows, logs, and UI messages.
-   - Test persistence across fresh Streamlit sessions, parallel attempts, lockout expiry, successful reset, and database failure.
+2. **Persist failed PIN attempts — staging implementation present, deployment durability pending**
+   - The legacy app creates `private_vault_lockouts` in `initialize_private_journal()` and uses `private_vault_lockout_state()` / `record_private_vault_failure()` for both PIN unlock and recovery.
+   - `record_private_vault_failure()` uses `BEGIN IMMEDIATE` and a parameterized upsert; the shared counter locks after five failures for five minutes. PIN and recovery failures use the same account-keyed row.
+   - Successful PIN unlock clears the counter before exposing the master key. Recovery now updates the PIN and deletes the lockout row in the same transaction; a reset failure rolls back the PIN update.
+   - The separate `modules/legacy_private_lock_store.py` adapter remains an isolated helper and is not the active app path.
+   - The app currently stores this state in `APP_DIR / "neurolens_data.db"`. It persists across app sessions only while that SQLite file is retained. Verify durable storage, backup/restore, and restart behavior in the actual staging host before release; do not assume local filesystem persistence.
 
 3. **Bind the unlocked vault session**
    - After successful persistent PIN verification and successful decryption, create the server-side record with `unlock_private_session()`.
@@ -53,10 +52,10 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 - `modules/core.py`'s accidental trailing instructions were removed in commit `d718801a1af57a1dc3a59bcbf38f8f266ece6cc4`; the new CI syntax check passed in run 46363003074. This resolves syntax only: the reviewed `app.py` does not import or call `modules.core`, and no runtime integration has been verified. Do not treat this module as active application functionality; review its API and add focused runtime tests before any deliberate integration.
 
 
-- The legacy app still uses Streamlit session-state values for failed-attempt counting and lockout. `modules/legacy_private_lock_store.py` now supports canonical string account IDs and an atomic verifier callback compatible with the legacy app's split PBKDF2 salt/hash format. Regression coverage includes callback success/reset, verifier exception rollback, exact-boolean validation, lockout short-circuiting without invoking the verifier, and concurrent wrong-PIN attempts; CI run `46364688788` passed. These isolated tests do not make the adapter active in the app. Do not connect it until a separate persistent staging database and deployment configuration are available; the current `APP_DIR/neurolens_data.db` SQLite file may be ephemeral in hosted Streamlit.
+- The legacy app now uses the `private_vault_lockouts` SQLite table for both PIN and recovery failures. The active path keys counters by authenticated account ID, uses `BEGIN IMMEDIATE` for atomic failure updates, and applies a shared five-failure / five-minute lockout. Runtime tests cover the fifth failure, shared PIN/recovery attempts, reset after successful unlock, and lockout cleanup during recovery. `modules/legacy_private_lock_store.py` remains a separate isolated adapter and is not used by this app path. The active database is `APP_DIR / "neurolens_data.db"`; whether the hosting platform preserves this file across restarts remains unverified.
 - Vault creation and selected database/Supabase/Europe PMC integration failures now use generic user-facing messages; targeted regression tests cover the sanitized error paths. The latest CI run on `c34aadf` passed.
 - Staging `app.py` creates a fresh unpredictable auth-session reference after successful login, clears it on logout, requires it before vault unlock, and binds each private unlock to both account ID and that reference. Password changes also increment the account's server-side `session_generation`; protected page dispatch revalidates it, so other sessions are revoked on their next protected access. Regression tests cover session rotation, logout, account deactivation, generation mismatch, and fail-closed database errors. This is not a persistent cross-device session registry independent of the existing SQLite account store.
-- The legacy vault integration has not been verified end-to-end. The staging branch has focused tests for the existing session binding and key-clearing behavior, but persistent PIN-attempt storage is still not connected. Do not describe the live vault as having durable PIN rate limiting.
+- Staging app-level tests exercise vault creation, unlock, recovery, persistent PIN/recovery lockout, and key cleanup using disposable SQLite databases. They do not prove that the hosted staging filesystem retains `neurolens_data.db` across restarts. Do not claim production durability or production deployment verification.
 - The legacy inactivity check expires at the exact timeout boundary (`elapsed >= timeout`) and calls `clear_private_session()` to discard the in-memory key. Regression tests cover the exact timeout boundary, clock rollback, account/session mismatch, and missing key fail-closed behavior.
 - The legacy progress view now uses `SELECT COUNT(*)` for the journal-entry metric and does not fetch encrypted journal payloads. Keep this count-only behavior covered during future dashboard changes.
 - The old `modules/security.py` Private Ask Ayna prototype is disabled on staging because it used a shared default PIN and unsalted SHA-256. Regression tests verify that the legacy chat/AI handlers and PIN prompt are not exposed. Do not re-enable it; a replacement must use the reviewed account-bound private-vault flow and pass the integration checklist before exposure.
@@ -67,7 +66,7 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 
 - Unit tests for each helper and integration adapter.
 - Integration tests using a disposable staging database and synthetic accounts.
-- Fresh-session and concurrent-request tests for persistent rate limiting.
+- Fresh-session and concurrent-request tests against the configured staging database, plus explicit restart-persistence verification on the actual host.
 - Account-switch, logout, session-rotation, inactivity-timeout, and clock-rollback tests.
 - Key/cache clearing tests for every lock path.
 - Error-redaction and Owner/Staff privacy tests.
