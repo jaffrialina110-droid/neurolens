@@ -3128,6 +3128,120 @@ def unlock_private_vault(pin):
 # RECOVER VAULT USING RECOVERY CODE
 # ============================================================
 
+def verify_and_recover_private_vault_pin(user_id, recovery_code, new_pin, now=None):
+    """Atomically verify recovery, enforce shared lockout, and rotate the PIN."""
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or len(user_id) > 256
+        or not user_id.isprintable()
+        or any(character.isspace() for character in user_id)
+    ):
+        return "error"
+    if not valid_private_pin(new_pin):
+        return "invalid_pin"
+
+    now = now or datetime.now()
+    connection = get_local_db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        lockout = connection.execute(
+            "SELECT failed_attempts, locked_until FROM private_vault_lockouts WHERE user_id = ?",
+            (user_id.strip(),)
+        ).fetchone()
+
+        attempts = 0
+        if lockout:
+            attempts = lockout["failed_attempts"]
+            if type(attempts) is not int or attempts < 0:
+                connection.rollback()
+                return "error"
+            locked_until = lockout["locked_until"]
+            try:
+                expiry = datetime.fromisoformat(locked_until) if locked_until else None
+            except (TypeError, ValueError):
+                connection.rollback()
+                return "error"
+            if expiry and now < expiry:
+                connection.rollback()
+                return "locked"
+            if expiry:
+                attempts = 0
+
+        vault_row = connection.execute(
+            "SELECT * FROM journal_vault WHERE user_id = ?",
+            (user_id.strip(),)
+        ).fetchone()
+        if not vault_row:
+            connection.rollback()
+            return "missing"
+        vault = dict(vault_row)
+
+        recovery_valid = valid_private_recovery_code(recovery_code)
+        if not recovery_valid or not verify_secret(
+            recovery_code,
+            vault["recovery_salt"],
+            vault["recovery_hash"]
+        ):
+            attempts += 1
+            locked_until = (
+                (now + timedelta(minutes=5)).isoformat()
+                if attempts >= 5 else None
+            )
+            connection.execute(
+                """
+                INSERT INTO private_vault_lockouts
+                    (user_id, failed_attempts, locked_until, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    failed_attempts = excluded.failed_attempts,
+                    locked_until = excluded.locked_until,
+                    updated_at = excluded.updated_at
+                """,
+                (user_id.strip(), attempts, locked_until, now.isoformat())
+            )
+            connection.commit()
+            return "locked" if attempts >= 5 else "incorrect"
+
+        try:
+            recovery_key = derive_encryption_key(
+                recovery_code, vault["recovery_salt"]
+            )
+            master_key = Fernet(recovery_key).decrypt(
+                vault["recovery_wrapped_key"].encode("utf-8")
+            )
+            new_salt, new_hash = hash_secret(new_pin)
+            new_key = derive_encryption_key(new_pin, new_salt)
+            wrapped_key = Fernet(new_key).encrypt(master_key).decode("utf-8")
+        except Exception:
+            connection.rollback()
+            return "recovery_failed"
+
+        cursor = connection.execute(
+            """
+            UPDATE journal_vault
+            SET pin_salt = ?, pin_hash = ?, pin_wrapped_key = ?
+            WHERE user_id = ?
+            """,
+            (new_salt, new_hash, wrapped_key, user_id.strip())
+        )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return "error"
+
+        connection.execute(
+            "DELETE FROM private_vault_lockouts WHERE user_id = ?",
+            (user_id.strip(),)
+        )
+        connection.commit()
+        return "changed"
+    except (sqlite3.Error, KeyError, TypeError, ValueError):
+        connection.rollback()
+        return "error"
+    finally:
+        connection.close()
+
+
 def recover_private_vault(recovery_code, new_pin):
 
     if not require_login():
@@ -3139,7 +3253,6 @@ def recover_private_vault(recovery_code, new_pin):
     if not valid_private_pin(new_pin):
         return False, "New PIN must contain 6 to 12 digits."
 
-    now = datetime.now()
     user_id = st.session_state.get("user_id")
     if (
         type(user_id) is not str
@@ -3150,93 +3263,18 @@ def recover_private_vault(recovery_code, new_pin):
     ):
         clear_private_session()
         return False, "Please log out and log in again."
-    is_locked, _attempts = private_vault_lockout_state(user_id, now)
-    if is_locked:
+
+    recovery_status = verify_and_recover_private_vault_pin(
+        user_id, recovery_code, new_pin, datetime.now()
+    )
+    if recovery_status == "locked":
         return False, "Too many attempts. Vault locked for 5 minutes."
-
-    vault = db_fetch_one(
-        """
-        SELECT * FROM journal_vault
-        WHERE user_id = ?
-        """,
-        (user_id,)
-    )
-
-    if not vault:
-        return False, "Private vault does not exist."
-
-    recovery_valid = valid_private_recovery_code(recovery_code)
-    if not recovery_valid or not verify_secret(
-        recovery_code,
-        vault["recovery_salt"],
-        vault["recovery_hash"]
-    ):
-        locked = record_private_vault_failure(user_id, now)
-        if locked:
-            return False, "Too many attempts. Vault locked for 5 minutes."
+    if recovery_status == "incorrect":
         return False, "Incorrect recovery code."
-
-    recovery_key = derive_encryption_key(
-        recovery_code,
-        vault["recovery_salt"]
-    )
-
-    try:
-        master_key = Fernet(
-            recovery_key
-        ).decrypt(
-            vault["recovery_wrapped_key"].encode("utf-8")
-        )
-
-    except Exception:
-        return False, "Recovery failed."
-
-    new_salt, new_hash = hash_secret(new_pin)
-
-    new_key = derive_encryption_key(
-        new_pin,
-        new_salt
-    )
-
-    wrapped_key = Fernet(
-        new_key
-    ).encrypt(master_key).decode("utf-8")
-
-    connection = get_local_db()
-    try:
-        connection.execute("BEGIN IMMEDIATE")
-        cursor = connection.execute(
-            """
-            UPDATE journal_vault
-            SET pin_salt = ?,
-                pin_hash = ?,
-                pin_wrapped_key = ?
-            WHERE user_id = ?
-            """,
-            (
-                new_salt,
-                new_hash,
-                wrapped_key,
-                user_id
-            )
-        )
-        if cursor.rowcount != 1:
-            connection.rollback()
-            return False, "PIN could not be changed. Please try again."
-
-        # The PIN update and shared PIN/recovery failure-counter reset must be
-        # one transaction. A failed reset must not leave a changed PIN paired
-        # with stale lockout state or report a partially completed recovery.
-        connection.execute(
-            "DELETE FROM private_vault_lockouts WHERE user_id = ?",
-            (user_id,)
-        )
-        connection.commit()
-    except sqlite3.Error:
-        connection.rollback()
+    if recovery_status == "missing":
+        return False, "Private vault does not exist."
+    if recovery_status != "changed":
         return False, "PIN could not be changed. Please try again."
-    finally:
-        connection.close()
 
     st.session_state.private_failed_attempts = 0
     st.session_state.private_lock_until = None
