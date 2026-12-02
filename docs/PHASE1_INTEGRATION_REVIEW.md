@@ -85,11 +85,12 @@ A separate, framework-independent helper now exists in
 - A private-session timeout helper supports a 15-minute inactivity deadline.
 
 The helper is not yet wired into the existing Private Ask Ayna / Personal
-Healing interface. The current `modules/security.py` prototype still has a
-hard-coded default PIN and unsalted SHA-256, so it must not be treated as
-production protection or used to protect real private content. Do not enable
-or rely on that prototype until it is replaced through a separately reviewed
-integration.
+Healing interface. The legacy `modules/security.py` prototype was disabled on
+the staging branch because it used a shared default PIN and unsalted SHA-256;
+regression tests confirm that its chat/AI handlers and PIN prompt are not
+exposed. It must not be re-enabled or treated as production protection. A
+replacement requires a separately reviewed account-bound integration, durable
+attempt storage, encrypted content, secure recovery, and end-to-end tests.
 
 Attempt counters and unlock timestamps must be stored and checked in trusted
 server-side state; client-controlled values are not authoritative. A future
