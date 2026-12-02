@@ -385,5 +385,41 @@ class SqlitePrivateLockAttemptStoreTests(unittest.TestCase):
                     )
         self.assertEqual(self.store.get_state(12)["failed_attempts"], 0)
 
+
+    def test_parallel_failures_crossing_threshold_atomically_start_lockout(self):
+        encoded = hash_pin("123456")
+        errors = []
+        barrier = threading.Barrier(7)
+
+        def fail_once():
+            try:
+                barrier.wait()
+                self.store.verify_and_record_attempt(
+                    66, "000000", encoded,
+                    max_attempts=5, lockout_seconds=60, now=500,
+                )
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=fail_once) for _ in range(7)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual(errors, [])
+        state = self.store.get_state(66)
+        self.assertEqual(state["failed_attempts"], 5)
+        self.assertEqual(state["locked_until"], 560.0)
+
+        correct_pin_during_lockout = self.store.verify_and_record_attempt(
+            66, "123456", encoded,
+            max_attempts=5, lockout_seconds=60, now=501,
+        )
+        self.assertFalse(correct_pin_during_lockout["verified"])
+        self.assertTrue(correct_pin_during_lockout["locked"])
+        self.assertEqual(correct_pin_during_lockout["failed_attempts"], 5)
+
+
 if __name__ == "__main__":
     unittest.main()
