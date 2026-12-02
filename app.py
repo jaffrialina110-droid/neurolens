@@ -2950,6 +2950,96 @@ def create_private_vault(pin):
 # LOAD MASTER KEY USING PIN
 # ============================================================
 
+def verify_private_vault_pin_attempt(user_id, pin, now=None):
+    """Atomically enforce lockout, verify the PIN, and persist its outcome.
+
+    PIN verification and the account-keyed attempt counter share one
+    BEGIN IMMEDIATE transaction. Parallel attempts therefore cannot all
+    pass a stale pre-check before the fifth failure is recorded.
+    """
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or len(user_id) > 256
+        or not user_id.isprintable()
+        or any(character.isspace() for character in user_id)
+    ):
+        return "error", None
+
+    now = now or datetime.now()
+    connection = get_local_db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        lockout = connection.execute(
+            "SELECT failed_attempts, locked_until FROM private_vault_lockouts WHERE user_id = ?",
+            (user_id.strip(),)
+        ).fetchone()
+
+        attempts = 0
+        if lockout:
+            attempts = lockout["failed_attempts"]
+            if type(attempts) is not int or attempts < 0:
+                connection.rollback()
+                return "error", None
+            locked_until = lockout["locked_until"]
+            try:
+                expiry = datetime.fromisoformat(locked_until) if locked_until else None
+            except (TypeError, ValueError):
+                connection.rollback()
+                return "error", None
+            if expiry and now < expiry:
+                connection.rollback()
+                return "locked", None
+            if expiry:
+                attempts = 0
+
+        vault_row = connection.execute(
+            "SELECT * FROM journal_vault WHERE user_id = ?",
+            (user_id.strip(),)
+        ).fetchone()
+        if not vault_row:
+            connection.rollback()
+            return "missing", None
+        vault = dict(vault_row)
+
+        verified = (
+            valid_private_pin(pin)
+            and verify_secret(pin, vault["pin_salt"], vault["pin_hash"])
+        )
+        if verified:
+            connection.execute(
+                "DELETE FROM private_vault_lockouts WHERE user_id = ?",
+                (user_id.strip(),)
+            )
+            connection.commit()
+            return "verified", vault
+
+        attempts += 1
+        locked_until = (
+            (now + timedelta(minutes=5)).isoformat()
+            if attempts >= 5 else None
+        )
+        connection.execute(
+            """
+            INSERT INTO private_vault_lockouts
+                (user_id, failed_attempts, locked_until, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                failed_attempts = excluded.failed_attempts,
+                locked_until = excluded.locked_until,
+                updated_at = excluded.updated_at
+            """,
+            (user_id.strip(), attempts, locked_until, now.isoformat())
+        )
+        connection.commit()
+        return ("locked" if attempts >= 5 else "incorrect"), None
+    except (sqlite3.Error, KeyError, TypeError, ValueError):
+        connection.rollback()
+        return "error", None
+    finally:
+        connection.close()
+
+
 def unlock_private_vault(pin):
 
     if not require_login():
@@ -2983,43 +3073,21 @@ def unlock_private_vault(pin):
         st.error("Please log out and log in again before unlocking your private journal.")
         return False
 
-    if not valid_private_pin(pin):
-        locked = record_private_vault_failure(user_id, datetime.now())
-        if locked:
-            st.error("Five incorrect attempts. Vault locked for 5 minutes.")
-        else:
-            st.error("Incorrect PIN.")
-        return False
-
-    is_locked, _attempts = private_vault_lockout_state(user_id)
-    if is_locked:
+    attempt_status, vault = verify_private_vault_pin_attempt(
+        user_id, pin, datetime.now()
+    )
+    if attempt_status == "locked":
         st.error("Too many attempts. Vault locked for 5 minutes.")
         return False
-
-    vault = db_fetch_one(
-        """
-        SELECT * FROM journal_vault
-        WHERE user_id = ?
-        """,
-        (user_id,)
-    )
-
-    if not vault:
+    if attempt_status == "incorrect":
+        st.error("Incorrect PIN.")
+        return False
+    if attempt_status == "missing":
         st.error("Create your private journal first.")
         return False
-
-    if not verify_secret(
-        pin,
-        vault["pin_salt"],
-        vault["pin_hash"]
-    ):
-
-        locked = record_private_vault_failure(user_id, datetime.now())
-        if locked:
-            st.error("Five incorrect attempts. Vault locked for 5 minutes.")
-        else:
-            st.error("Incorrect PIN.")
-
+    if attempt_status != "verified" or not vault:
+        clear_private_session()
+        st.error("Vault could not be unlocked. Please try again.")
         return False
 
     pin_key = derive_encryption_key(
@@ -3036,13 +3104,6 @@ def unlock_private_vault(pin):
 
     except Exception:
         st.error("Vault could not be unlocked.")
-        return False
-
-    # A successful PIN check is not enough: the persistent failure counter
-    # must also reset before any decryption key is exposed to the session.
-    if not reset_private_vault_failures(user_id):
-        clear_private_session()
-        st.error("Vault could not be unlocked. Please try again.")
         return False
 
     st.session_state.private_master_key = (
