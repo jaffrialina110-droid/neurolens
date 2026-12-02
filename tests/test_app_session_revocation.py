@@ -162,6 +162,52 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertFalse(unavailable())
         self.assertFalse(self.session["authenticated"])
 
+
+    def test_page_router_revalidates_session_before_rendering_any_page(self):
+        events = []
+        router = extract_function(
+            "neurolens_render_current_page",
+            {
+                "st": type("Streamlit", (), {
+                    "session_state": {"authenticated": True, "page": "Welcome"},
+                })(),
+                "require_login": lambda: events.append("session-check") or False,
+                "neurolens_find_page_function": lambda _name: lambda: events.append("page-render"),
+            },
+        )
+        router()
+        self.assertEqual(events, ["session-check", "page-render"])
+
+    def test_guest_page_router_does_not_require_login(self):
+        events = []
+        router = extract_function(
+            "neurolens_render_current_page",
+            {
+                "st": type("Streamlit", (), {
+                    "session_state": {"authenticated": False, "page": "Welcome"},
+                })(),
+                "require_login": lambda: events.append("unexpected-session-check") or False,
+                "neurolens_find_page_function": lambda _name: lambda: events.append("page-render"),
+            },
+        )
+        router()
+        self.assertEqual(events, ["page-render"])
+
+    def test_router_still_revalidates_when_page_is_not_found(self):
+        events = []
+        router = extract_function(
+            "neurolens_render_current_page",
+            {
+                "st": type("Streamlit", (), {
+                    "session_state": {"authenticated": True, "page": "Unavailable"},
+                })(),
+                "require_login": lambda: events.append("session-check") or False,
+                "neurolens_find_page_function": lambda _name: None,
+            },
+        )
+        router()
+        self.assertEqual(events, ["session-check"])
+
     def test_generation_lookup_is_scoped_to_authenticated_account(self):
         self.assertTrue(self.require_login())
         self.assertTrue(all(values == ("account-a",) for _, values in self.queries))
