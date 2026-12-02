@@ -86,13 +86,15 @@ A separate, framework-independent helper now exists in
 
 The existing Private Journal / Personal Healing vault in `app.py` uses
 account-bound PIN hashes, encrypted journal content, wrapped master keys, and
-the `private_vault_lockouts` SQLite table. PIN verification, lockout checking,
-failure recording, and successful counter reset now run inside a single
-`BEGIN IMMEDIATE` transaction through `verify_private_vault_pin_attempt()`.
-This serializes concurrent attempts for the same database and account. Runtime
-tests cover simultaneous wrong PIN attempts, the five-attempt threshold,
-blocking a correct PIN during an active lockout, and rollback when clearing a
-lockout row fails.
+the `private_vault_lockouts` SQLite table. PIN verification, lockout checking, failure recording, and successful counter
+reset run inside a single `BEGIN IMMEDIATE` transaction through
+`verify_private_vault_pin_attempt()`. Recovery-code verification, failure
+recording, PIN rotation, and lockout reset are likewise one transaction through
+`verify_and_recover_private_vault_pin()`. This serializes concurrent attempts
+for the same database and account. Runtime tests cover simultaneous wrong PIN
+and recovery-code attempts, the five-attempt threshold, blocking correct
+credentials during an active lockout, and rollback when clearing a lockout row
+fails.
 
 This does not establish durable production storage: the active database is a
 local SQLite file, and hosted filesystem retention, backup, and restore remain
