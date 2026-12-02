@@ -585,8 +585,10 @@ def db_execute(query, values=()):
         connection.execute(query, values)
         connection.commit()
         return True
-    except sqlite3.Error as exc:
-        st.error(f"Database operation failed: {exc}")
+    except sqlite3.Error:
+        # Keep driver details out of the user interface; they may expose
+        # schema, paths, or query information.
+        st.error("Database operation failed. Please try again.")
         return False
     finally:
         connection.close()
