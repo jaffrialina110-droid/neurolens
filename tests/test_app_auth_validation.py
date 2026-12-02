@@ -39,6 +39,7 @@ class AppAuthenticationValidationTests(unittest.TestCase):
             "display_name": "Sample",
             "role": "user",
             "active": True,
+            "session_generation": 0,
             "password_salt": "",
             "password_hash": "",
         }
@@ -116,7 +117,7 @@ class AppAuthenticationValidationTests(unittest.TestCase):
         self.assertEqual(self.lookups, [("sample", "sample")])
         self.assertEqual(result["id"], "user-1")
         self.assertEqual(set(result), {
-            "id", "username", "email", "display_name", "role"
+            "id", "username", "email", "display_name", "role", "session_generation"
         })
         self.assertEqual(self.cleared_identifiers, ["sample"])
 
