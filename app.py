@@ -717,7 +717,8 @@ def authenticate_user(identifier, password):
         (identifier, identifier)
     )
 
-    if not user or user.get("active") is not True:
+    active = user.get("active") if user else None
+    if not user or not (active is True or (type(active) is int and active == 1)):
         return None
 
     valid = verify_secret(
