@@ -8,9 +8,9 @@ Scope: review and incremental changes to `app.py` on `neurolens-staging-preview`
 
 ### Staging implementation: account-keyed PIN and recovery lockout
 
-`initialize_private_journal()` creates the `private_vault_lockouts` table in the same local SQLite database as the legacy vault. `private_vault_lockout_state()` reads the account's lockout state, while `record_private_vault_failure()` uses `BEGIN IMMEDIATE` and a parameterized upsert to serialize failure-counter updates. PIN and recovery failures share the same five-failure / five-minute account-keyed lockout.
+`initialize_private_journal()` creates the `private_vault_lockouts` table in the same local SQLite database as the legacy vault. PIN verification and failure recording now run inside `verify_private_vault_pin_attempt()`; recovery-code verification, failure recording, PIN rotation, and counter reset run inside `verify_and_recover_private_vault_pin()`. Both use `BEGIN IMMEDIATE` and a parameterized upsert, so concurrent PIN and recovery attempts for the same account are serialized against the shared five-failure / five-minute lockout.
 
-Successful PIN unlock clears the persistent counter before exposing the master key. Recovery now updates the PIN material and deletes the account's lockout row in the same transaction. If the lockout reset fails, the PIN update is rolled back. Runtime tests cover fifth-failure lockout, shared PIN/recovery attempts, successful reset, and transactional rollback on reset failure.
+A successful PIN unlock clears the counter in the same transaction before exposing the master key. Successful recovery rotates the PIN material and deletes the account's lockout row in the same transaction. If the reset fails, the PIN update is rolled back. Runtime tests cover concurrent wrong PIN and recovery-code attempts, blocking correct credentials during lockout, shared PIN/recovery attempts, successful reset, and transactional rollback on reset failure.
 
 Important limitation: the active database is `APP_DIR / "neurolens_data.db"`. The lockout survives new app sessions only while this file is retained. Hosted restart persistence, backups, and restore behavior have not been verified. Do not describe the current staging SQLite file as durable production storage.
 
@@ -83,7 +83,7 @@ Remaining requirements:
 
 ## Reviewed code locations
 
-- `app.py`: `private_vault_lockouts` stores account-keyed failed attempts for PIN and recovery. `record_private_vault_failure()` serializes updates with `BEGIN IMMEDIATE`; recovery resets the counter in the same transaction as the PIN change.
+- `app.py`: `private_vault_lockouts` stores account-keyed failed attempts for PIN and recovery. `verify_private_vault_pin_attempt()` and `verify_and_recover_private_vault_pin()` serialize credential verification, counter changes, and successful reset/PIN rotation with `BEGIN IMMEDIATE`.
 - `app.py`: vault creation and selected external integration errors use generic user-facing messages; targeted tests cover redaction.
 - `modules/legacy_private_lock_store.py`: isolated durable attempt-state adapter for legacy string account IDs; not yet integrated.
 
