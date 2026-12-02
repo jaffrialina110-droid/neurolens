@@ -62,6 +62,10 @@ class AppSessionRevocationTests(unittest.TestCase):
             },
         )()
         self.current_user = extract_function("current_user", {"st": self.st})
+        self.clear_account_data = extract_function(
+            "clear_account_scoped_session_data",
+            {"st": self.st},
+        )
         self.clear_private = lambda: (
             self.session.update({"private_unlocked": False}),
             self.session.pop("private_master_key", None),
@@ -88,6 +92,7 @@ class AppSessionRevocationTests(unittest.TestCase):
                 "active_session_generation_matches": active_session_generation_matches,
                 "AuthSessionError": AuthSessionError,
                 "clear_private_session": self.clear_private,
+                "clear_account_scoped_session_data": self.clear_account_data,
             },
         )
 
@@ -157,6 +162,7 @@ class AppSessionRevocationTests(unittest.TestCase):
                 "active_session_generation_matches": active_session_generation_matches,
                 "AuthSessionError": AuthSessionError,
                 "clear_private_session": self.clear_private,
+                "clear_account_scoped_session_data": self.clear_account_data,
             },
         )
         self.assertFalse(unavailable())
