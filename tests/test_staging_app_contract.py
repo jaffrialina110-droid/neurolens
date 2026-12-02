@@ -452,12 +452,14 @@ class StagingAppContractTests(unittest.TestCase):
         source = self._function_source("recover_private_vault")
         update_at = source.index('UPDATE journal_vault')
         transaction_at = source.index('connection.execute("BEGIN IMMEDIATE")')
+        lockout_reset_at = source.index(
+            'DELETE FROM private_vault_lockouts WHERE user_id = ?'
+        )
         commit_at = source.index("connection.commit()", update_at)
-        failure_at = source.index('return False, "PIN could not be changed.', commit_at)
-        reset_at = source.index("reset_private_vault_failures(user_id)")
         self.assertLess(transaction_at, update_at)
-        self.assertLess(update_at, commit_at)
-        self.assertLess(commit_at, reset_at)
+        self.assertLess(update_at, lockout_reset_at)
+        self.assertLess(lockout_reset_at, commit_at)
+        self.assertNotIn("reset_private_vault_failures(user_id)", source)
         self.assertIn("if cursor.rowcount != 1:", source)
         self.assertIn("connection.rollback()", source)
         self.assertIn("except sqlite3.Error:", source)
