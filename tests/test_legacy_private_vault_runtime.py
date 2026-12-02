@@ -273,6 +273,22 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             master_key,
         )
 
+    def test_unlock_fails_closed_when_persistent_lockout_reset_fails(self):
+        self.namespace["create_private_vault"]("482691")
+        self.namespace["reset_private_vault_failures"] = lambda _user_id: False
+
+        self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
+        state = self.session.session_state
+        self.assertFalse(state.get("private_unlocked", False))
+        self.assertNotIn("private_master_key", state)
+        self.assertNotIn("private_session_user_id", state)
+        self.assertNotIn("private_session_auth_id", state)
+        self.assertNotIn(
+            ("account-A", "private_vault_unlocked"),
+            self.audit_events,
+        )
+
+
     def test_invalid_recovery_code_does_not_change_pin_material(self):
         _, _, recovery_code = self.namespace["create_private_vault"]("482691")
         before = self.vault_row()
