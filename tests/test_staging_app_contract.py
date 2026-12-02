@@ -192,7 +192,7 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("private_vault_lockout_state(user_id", recovery)
         self.assertIn("record_private_vault_failure(user_id", recovery)
         self.assertIn("reset_private_vault_failures(user_id)", unlock)
-        self.assertIn("reset_private_vault_failures(user_id)", recovery)
+        self.assertIn('DELETE FROM private_vault_lockouts WHERE user_id = ?', recovery)
 
     def test_staff_assignment_requires_existing_user_and_owner(self):
         function = next(
