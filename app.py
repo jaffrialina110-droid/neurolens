@@ -16,7 +16,12 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import streamlit as st
-from modules.auth_session_guard import new_auth_session_id
+from modules.auth_session_guard import (
+    new_auth_session_id,
+    resolve_active_auth_session,
+    active_session_generation_matches,
+    AuthSessionError,
+)
 from modules.login_rate_limit import (
     login_lockout_state,
     record_login_failure,
@@ -449,7 +454,8 @@ def initialize_database():
         display_name TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'user',
         created_at TEXT NOT NULL,
-        active INTEGER NOT NULL DEFAULT 1
+        active INTEGER NOT NULL DEFAULT 1,
+        session_generation INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS user_settings (
@@ -534,6 +540,15 @@ def initialize_database():
         updated_at REAL NOT NULL
     );
     """)
+
+    # Backward-compatible migration for accounts created before session revocation.
+    user_columns = {
+        row[1] for row in cursor.execute("PRAGMA table_info(users)").fetchall()
+    }
+    if "session_generation" not in user_columns:
+        cursor.execute(
+            "ALTER TABLE users ADD COLUMN session_generation INTEGER NOT NULL DEFAULT 0"
+        )
 
     connection.commit()
     connection.close()
@@ -775,7 +790,8 @@ def authenticate_user(identifier, password):
         "username": user["username"],
         "email": user["email"],
         "display_name": user["display_name"],
-        "role": user["role"]
+        "role": user["role"],
+        "session_generation": user.get("session_generation", 0)
     }
 
 
@@ -844,9 +860,12 @@ def change_account_password(current_password, new_password, confirm_password):
         new_salt, new_hash = hash_secret(new_password)
         cursor = connection.execute(
             """UPDATE users
-               SET password_hash = ?, password_salt = ?
+               SET password_hash = ?, password_salt = ?,
+                   session_generation = session_generation + 1
                WHERE id = ? AND password_hash = ?
-                 AND password_salt = ? AND active = 1""",
+                 AND password_salt = ? AND active = 1
+                 AND typeof(session_generation) = 'integer'
+                 AND session_generation >= 0""",
             (new_hash, new_salt, user_id, old_hash, old_salt),
         )
         if cursor.rowcount != 1:
@@ -869,6 +888,7 @@ def change_account_password(current_password, new_password, confirm_password):
     create_audit_log(user_id, "password_changed")
     clear_private_session()
     st.session_state.pop("auth_session_id", None)
+    st.session_state.pop("auth_session_generation", None)
     st.session_state.authenticated = False
     st.session_state.user = None
     st.session_state.user_id = None
@@ -891,8 +911,63 @@ def current_user():
 
 
 def require_login():
-    if not st.session_state.authenticated:
+    """Revalidate this login against authoritative account state.
+
+    Incrementing the account generation on password change revokes all
+    previously issued browser sessions without persisting bearer tokens.
+    """
+    if st.session_state.get("authenticated") is not True:
         st.warning("Please login to access this feature.")
+        return False
+
+    def account_is_active(user_id):
+        row = db_fetch_one(
+            "SELECT active FROM users WHERE id = ?",
+            (user_id,),
+        )
+        return bool(
+            isinstance(row, dict)
+            and (row.get("active") is True
+                 or (type(row.get("active")) is int and row.get("active") == 1))
+        )
+
+    def current_session_generation(user_id):
+        row = db_fetch_one(
+            "SELECT session_generation FROM users WHERE id = ?",
+            (user_id,),
+        )
+        if not isinstance(row, dict):
+            raise AuthSessionError("Account session state is unavailable.")
+        value = row.get("session_generation")
+        if type(value) is not int or value < 0:
+            raise AuthSessionError("Account session state is invalid.")
+        return value
+
+    try:
+        active_session = resolve_active_auth_session(
+            current_user_fn=current_user,
+            auth_session_id_fn=lambda: st.session_state.get("auth_session_id"),
+            account_is_active_fn=account_is_active,
+            session_generation_fn=current_session_generation,
+        )
+        valid = active_session_generation_matches(
+            st.session_state.get("auth_session_generation"),
+            active_session,
+            authenticated_user_id=st.session_state.get("user_id"),
+            authenticated_session_id=st.session_state.get("auth_session_id"),
+        )
+    except Exception:
+        valid = False
+
+    if not valid:
+        clear_private_session()
+        st.session_state.pop("auth_session_id", None)
+        st.session_state.pop("auth_session_generation", None)
+        st.session_state.authenticated = False
+        st.session_state.user = None
+        st.session_state.user_id = None
+        st.session_state.ai_messages = []
+        st.warning("Your login session is no longer valid. Please log in again.")
         return False
 
     return True
@@ -987,6 +1062,7 @@ def page_account():
 
             clear_private_session()
             st.session_state.pop("auth_session_id", None)
+            st.session_state.pop("auth_session_generation", None)
 
             st.session_state.authenticated = False
             st.session_state.user = None
@@ -1030,6 +1106,7 @@ def page_account():
             if user:
                 clear_private_session()
                 st.session_state.auth_session_id = new_auth_session_id()
+                st.session_state.auth_session_generation = user["session_generation"]
                 st.session_state.authenticated = True
                 st.session_state.user = user
                 st.session_state.user_id = user["id"]
