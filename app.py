@@ -135,7 +135,6 @@ INTERNATIONAL_PAYMENT_URL = get_secret(
 # Never hardcode payment credentials or private API keys.
 
 supabase = None
-supabase_error = None
 
 if create_client and SUPABASE_URL and SUPABASE_KEY:
     try:
@@ -143,8 +142,9 @@ if create_client and SUPABASE_URL and SUPABASE_KEY:
             SUPABASE_URL,
             SUPABASE_KEY
         )
-    except Exception as exc:
-        supabase_error = str(exc)
+    except Exception:
+        # Keep provider diagnostics out of session state and user-facing output.
+        supabase = None
 
 
 def database_connected():
@@ -3733,8 +3733,8 @@ def search_europe_pmc(query, page_size=10):
 
         return data.get("resultList", {}).get("result", [])
 
-    except Exception as exc:
-        st.error(f"Research search failed: {exc}")
+    except Exception:
+        st.error("Research search is temporarily unavailable. Please try again.")
         return []
 
 
