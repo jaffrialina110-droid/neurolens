@@ -87,11 +87,11 @@ class AccountPasswordChangeTests(unittest.TestCase):
                 "sqlite3": sqlite3,
                 "create_audit_log": lambda user_id, action: self.audit.append((user_id, action)),
                 "clear_private_session": self.clear_private,
-                "clear_account_scoped_session_data": extract_function(
-                    "clear_account_scoped_session_data",
-                    {"st": type("Streamlit", (), {"session_state": self.session})()},
-                ),
             },
+        )
+        self.function.__globals__["clear_account_scoped_session_data"] = extract_function(
+            "clear_account_scoped_session_data",
+            {"st": type("Streamlit", (), {"session_state": self.session})()},
         )
 
     def tearDown(self):
