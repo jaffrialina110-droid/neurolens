@@ -17,6 +17,12 @@ from urllib.request import Request, urlopen
 
 import streamlit as st
 from modules.auth_session_guard import new_auth_session_id
+from modules.login_rate_limit import (
+    login_lockout_state,
+    record_login_failure,
+    clear_login_failures,
+    LoginRateLimitError,
+)
 from modules.legacy_private_session import (
     private_session_expired,
     private_timeout_seconds,
@@ -520,6 +526,13 @@ def initialize_database():
         action TEXT NOT NULL,
         created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS login_rate_limits (
+        identifier_digest TEXT PRIMARY KEY,
+        failed_attempts INTEGER NOT NULL,
+        locked_until REAL,
+        updated_at REAL NOT NULL
+    );
     """)
 
     connection.commit()
@@ -708,6 +721,18 @@ def authenticate_user(identifier, password):
     if not identifier:
         return None
 
+    connection_factory = get_local_db
+    try:
+        lockout = login_lockout_state(
+            connection_factory, identifier, time.time()
+        )
+    except (LoginRateLimitError, ValueError, TypeError):
+        # Authentication is unavailable if throttling state cannot be checked.
+        return None
+
+    if lockout["locked"]:
+        return None
+
     user = db_fetch_one(
         """
         SELECT * FROM users
@@ -718,16 +743,31 @@ def authenticate_user(identifier, password):
     )
 
     active = user.get("active") if user else None
-    if not user or not (active is True or (type(active) is int and active == 1)):
+    account_active = bool(
+        active is True or (type(active) is int and active == 1)
+    )
+    valid = False
+    if account_active:
+        valid = verify_secret(
+            password,
+            user.get("password_salt"),
+            user.get("password_hash")
+        )
+
+    if not account_active or not valid:
+        try:
+            record_login_failure(
+                connection_factory, identifier, time.time()
+            )
+        except (LoginRateLimitError, ValueError, TypeError):
+            # Do not permit repeated guesses when the failure counter is unavailable.
+            return None
         return None
 
-    valid = verify_secret(
-        password,
-        user.get("password_salt"),
-        user.get("password_hash")
-    )
-
-    if not valid:
+    try:
+        clear_login_failures(connection_factory, identifier)
+    except (LoginRateLimitError, ValueError, TypeError):
+        # Fail closed rather than issue a session while stale lockout state remains.
         return None
 
     return {
