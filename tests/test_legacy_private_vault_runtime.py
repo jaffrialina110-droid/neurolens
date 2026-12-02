@@ -12,7 +12,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
+import binascii
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
                 private_unlocked=False,
             ),
             error=lambda *_args, **_kwargs: None,
+            warning=lambda *_args, **_kwargs: None,
         )
         self.audit_events = []
 
@@ -65,6 +67,13 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             try:
                 row = connection.execute(query, values).fetchone()
                 return dict(row) if row else None
+            finally:
+                connection.close()
+
+        def db_fetch_all(query, values=()):
+            connection = get_local_db()
+            try:
+                return [dict(row) for row in connection.execute(query, values).fetchall()]
             finally:
                 connection.close()
 
@@ -108,7 +117,15 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "derive_encryption_key": derive_key,
             "get_local_db": get_local_db,
             "db_fetch_one": db_fetch_one,
+            "db_fetch_all": db_fetch_all,
             "db_execute": db_execute,
+            "encrypt_private_data": lambda value, key: Fernet(key).encrypt(value.encode("utf-8")).decode("utf-8"),
+            "decrypt_private_data": lambda value, key: Fernet(key).decrypt(value.encode("utf-8")).decode("utf-8"),
+            "InvalidToken": InvalidToken,
+            "binascii": binascii,
+            "re": re,
+            "private_timeout_seconds": lambda minutes: minutes * 60 if isinstance(minutes, (int, float)) and minutes > 0 else None,
+            "private_session_expired": lambda elapsed, timeout: elapsed >= timeout if isinstance(elapsed, (int, float)) and isinstance(timeout, (int, float)) and elapsed >= 0 and timeout > 0 else True,
             "create_audit_log": lambda user_id, event: self.audit_events.append((user_id, event)),
             "clear_private_session": None,
             "private_vault_lockout_state": None,
@@ -133,6 +150,13 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
                 recovery_wrapped_key TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE journal_entries (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                encrypted_content TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             CREATE TABLE private_vault_lockouts (
                 user_id TEXT PRIMARY KEY,
                 failed_attempts INTEGER NOT NULL,
@@ -151,6 +175,13 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "create_private_vault",
             "unlock_private_vault",
             "recover_private_vault",
+            "private_session_active",
+            "private_session_master_key",
+            "encrypt_private_data",
+            "decrypt_private_data",
+            "save_private_journal_entry",
+            "get_private_journal_entries",
+            "delete_private_journal_entry",
         )
         exec(extract_functions(names), self.namespace)
 
@@ -278,6 +309,54 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertEqual(after["pin_wrapped_key"], before["pin_wrapped_key"])
         self.assertTrue(state["private_unlocked"])
         self.assertEqual(state["private_master_key"], "still-present")
+
+
+    def test_complete_journal_lifecycle_survives_pin_recovery(self):
+        created, _, recovery_code = self.namespace["create_private_vault"]("482691")
+        self.assertTrue(created)
+
+        self.assertTrue(self.namespace["unlock_private_vault"]("482691"))
+        note = "Private reflection: attention and memory felt clearer today."
+        self.assertTrue(self.namespace["save_private_journal_entry"](note))
+
+        connection = self.namespace["get_local_db"]()
+        try:
+            stored = connection.execute(
+                "SELECT id, encrypted_content FROM journal_entries WHERE user_id = ?",
+                ("account-A",),
+            ).fetchone()
+        finally:
+            connection.close()
+        self.assertIsNotNone(stored)
+        self.assertNotEqual(stored["encrypted_content"], note)
+        self.assertNotIn(note, stored["encrypted_content"])
+
+        entries = self.namespace["get_private_journal_entries"]()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["content"], note)
+        entry_id = entries[0]["id"]
+
+        recovered, message = self.namespace["recover_private_vault"](
+            recovery_code, "935172"
+        )
+        self.assertTrue(recovered, message)
+        self.assertFalse(self.session.session_state.get("private_unlocked", False))
+        self.assertNotIn("private_master_key", self.session.session_state)
+        self.assertEqual(self.namespace["get_private_journal_entries"](), [])
+
+        self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
+        self.assertTrue(self.namespace["unlock_private_vault"]("935172"))
+        after_recovery = self.namespace["get_private_journal_entries"]()
+        self.assertEqual(len(after_recovery), 1)
+        self.assertEqual(after_recovery[0]["content"], note)
+
+        self.assertTrue(self.namespace["delete_private_journal_entry"](entry_id))
+        self.assertEqual(self.namespace["get_private_journal_entries"](), [])
+        remaining = self.namespace["db_fetch_one"](
+            "SELECT id FROM journal_entries WHERE user_id = ?",
+            ("account-A",),
+        )
+        self.assertIsNone(remaining)
 
 if __name__ == "__main__":
     unittest.main()
