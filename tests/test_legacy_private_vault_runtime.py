@@ -418,5 +418,59 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
         self.assertFalse(self.session.session_state.get("private_unlocked", False))
 
+    def _seed_unlocked_private_session(self, *, last_activity=None):
+        state = self.session.session_state
+        state.update({
+            "authenticated": True,
+            "user_id": "account-A",
+            "auth_session_id": "auth-A",
+            "private_unlocked": True,
+            "private_last_activity": last_activity or datetime.now(),
+            "private_session_user_id": "account-A",
+            "private_session_auth_id": "auth-A",
+            "private_master_key": Fernet.generate_key().decode("ascii"),
+        })
+        return state
+
+    def test_private_session_account_mismatch_clears_master_key(self):
+        state = self._seed_unlocked_private_session()
+        state["user_id"] = "account-B"
+        self.assertFalse(self.namespace["private_session_active"]())
+        self.assertFalse(state["private_unlocked"])
+        self.assertNotIn("private_master_key", state)
+        self.assertNotIn("private_session_user_id", state)
+        self.assertNotIn("private_session_auth_id", state)
+
+    def test_private_session_auth_rotation_clears_master_key(self):
+        state = self._seed_unlocked_private_session()
+        state["auth_session_id"] = "auth-B"
+        self.assertFalse(self.namespace["private_session_active"]())
+        self.assertFalse(state["private_unlocked"])
+        self.assertNotIn("private_master_key", state)
+
+    def test_private_session_timeout_clears_master_key_at_boundary(self):
+        state = self._seed_unlocked_private_session(
+            last_activity=datetime.now() - timedelta(minutes=10)
+        )
+        self.assertFalse(self.namespace["private_session_active"]())
+        self.assertFalse(state["private_unlocked"])
+        self.assertNotIn("private_master_key", state)
+
+    def test_private_session_clock_rollback_clears_master_key(self):
+        state = self._seed_unlocked_private_session(
+            last_activity=datetime.now() + timedelta(seconds=5)
+        )
+        self.assertFalse(self.namespace["private_session_active"]())
+        self.assertFalse(state["private_unlocked"])
+        self.assertNotIn("private_master_key", state)
+
+    def test_private_session_missing_master_key_fails_closed(self):
+        state = self._seed_unlocked_private_session()
+        state.pop("private_master_key")
+        self.assertFalse(self.namespace["private_session_active"]())
+        self.assertFalse(state["private_unlocked"])
+        self.assertNotIn("private_session_user_id", state)
+
+
 if __name__ == "__main__":
     unittest.main()
