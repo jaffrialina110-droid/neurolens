@@ -7138,7 +7138,8 @@ def neurolens_render_current_page():
     # catches password-change revocation and account deactivation even on
     # pages whose content is otherwise available to guests.
     if st.session_state.get("authenticated") is True:
-        require_login()
+        if not require_login():
+            return
 
     page_name = st.session_state.get("page", "Welcome")
 
