@@ -1,6 +1,6 @@
 # NeuroLens deployment storage audit
 
-**Status: staging storage configuration prepared; host persistence not verified.**
+**Status: SQLite path configuration prepared; Streamlit Community Cloud persistence is not guaranteed. External durable storage is required before real-user use.**
 
 This review covers the active legacy Streamlit application on
 `neurolens-staging-preview`. It does not certify production storage or change
@@ -19,9 +19,15 @@ the live deployment.
   `neurolens.sqlite3` database and a different integer-ID schema. It is not
   wired into the active legacy app. Its plain-text journal schema must not be
   substituted for the encrypted legacy Private Vault.
-- The repository does not identify the actual hosting provider or expose its
-  mounted-volume configuration. Therefore restart retention, backups, and
-  restore cannot be verified from source alone.
+- `docs/STAGING_PREVIEW_SETUP.md` identifies Streamlit Community Cloud as the
+  intended preview host, but no separate staging app has been deployed or
+  manually verified. Streamlit's official documentation explicitly says
+  Community Cloud does not guarantee persistence of local file storage and
+  may delete local SQLite data. The platform's documented local-SQLite
+  example is described as semi-persistent only.
+- No external managed database, object store, backup service, or mounted
+  durable volume is configured for the active legacy account database.
+  Therefore a path variable alone cannot make Community Cloud SQLite durable.
 
 ## Staging change
 
@@ -36,45 +42,60 @@ The active app now supports the server-side environment variable
   30-second busy timeout.
 
 This is a configuration hook only. It does not create persistent storage by
-itself. The path must point to a host-managed persistent volume or durable
-mounted filesystem. Do not point it at a temporary directory, container
-scratch space, or a shared folder accessible to untrusted users.
+itself. In particular, do not assume it makes SQLite durable on Streamlit
+Community Cloud: the official platform documentation says local file storage
+is not guaranteed to persist and may be deleted. A stable mount path is useful
+only on a hosting platform that explicitly supports a durable volume. For
+Community Cloud, the app needs an external managed database/storage design
+before any real-user records are accepted.
 
-## Required staging host verification
+## Required staging storage decision and verification
 
-1. Identify the actual staging hosting provider and its documented persistent
-   disk/volume feature. Confirm that the feature is available to this app and
-   that its data survives redeploys, container replacement, and host restart.
-2. Create a private, app-specific volume with restricted filesystem access.
-   Mount it at a stable absolute path, for example
-   `/var/lib/neurolens` (use the host's actual supported mount path).
-3. Set the server-side environment variable
-   `NEUROLENS_DB_PATH=/var/lib/neurolens/neurolens_data.db` (replace this
-   example with the real mount path). Do not put database contents or secrets
-   in Git, source files, or client-visible settings.
-4. Deploy only to the staging environment with synthetic test accounts and
-   synthetic journal/vault data. Confirm the runtime-reported database path
-   is on the mounted volume without exposing the path to ordinary users.
-5. Create a test account, a test journal entry, and a test vault. Verify
-   encrypted journal data remains encrypted at rest. Restart/redeploy the
-   staging app and verify the same account, journal entry, vault, and lockout
-   state remain available.
-6. Create a consistent SQLite backup using SQLite's online backup API or a
-   host-coordinated stopped-app snapshot. Do not copy only the main database
-   file while writes may be active; SQLite journal/WAL state may also matter.
-7. Restore the backup into a separate isolated staging database path. Verify
+1. Treat Streamlit Community Cloud local SQLite as non-durable. Its official
+   documentation says local file storage is not guaranteed to persist and
+   may be deleted. Do not use `NEUROLENS_DB_PATH` to imply otherwise.
+2. Select an external managed database/storage service for staging and
+   production separately. Define schema compatibility, account identity,
+   encryption/key handling for the Private Vault, connection security,
+   access controls, and migration/rollback before changing active data paths.
+3. Configure only staging credentials in the staging secret manager. Never
+   put database contents, passwords, tokens, or service-role keys in Git,
+   source files, screenshots, or chat.
+4. Use synthetic test accounts and synthetic journal/vault data. Verify
+   encrypted journal data remains encrypted at rest and account isolation
+   holds across all read/write paths.
+5. Restart/redeploy the staging app and verify the same synthetic accounts,
+   journal entries, vault records, and lockout state remain available.
+6. Create a consistent backup using the selected database provider's
+   supported backup/export mechanism. If SQLite is used on a host that truly
+   supports durable volumes, use SQLite's online backup API or a
+   host-coordinated stopped-app snapshot; do not copy only the main DB file
+   while writes may be active.
+7. Restore the backup into a separate isolated staging database. Verify
    schema integrity, login, account isolation, encrypted journal decryption,
-   vault unlock, and lockout behavior using test accounts.
+   vault unlock, and lockout behavior using synthetic accounts.
 8. Document backup frequency, retention, encryption, access control, restore
-   owner, and a tested recovery-point/recovery-time objective before release.
+   owner, and tested recovery-point/recovery-time objectives before release.
+
+## Platform evidence
+
+- Streamlit's data-connection documentation states that Community Cloud does
+  not guarantee persistence of local file storage and may delete SQLite data:
+  https://docs.streamlit.io/develop/concepts/connections/connecting-to-data
+- Streamlit's static-file documentation likewise says files generated while
+  an app runs are not guaranteed to persist across user sessions:
+  https://docs.streamlit.io/develop/concepts/configuration/serving-static-files
+
+These platform statements are why external durable storage is a release gate.
 
 ## Release blockers
 
-- Hosting provider and persistent-volume behavior not confirmed.
-- Restart/redeploy persistence test not run on the actual host.
+- External durable storage provider not selected or integrated.
+- Restart/redeploy persistence test not run on an actual staging deployment.
 - Backup and isolated restore test not run.
 - No production data migration or Supabase migration is authorized by this
-  audit.
+  audit. Existing Supabase client initialization is not an active database
+  migration.
 - Do not merge to `main`, deploy to production, or claim durable production
   storage until the above checks are completed and separately reviewed.
 
