@@ -62,6 +62,9 @@ class AccountPasswordChangeTests(unittest.TestCase):
             "private_unlocked": True,
             "private_master_key": "sensitive-key",
             "ai_messages": ["private conversation"],
+            "healing_checkins": [{"reflection": "temporary private note"}],
+            "healing_reflections": [{"answer": "temporary reflection"}],
+            "photo_original": b"temporary-image",
         })
         self.audit = []
         self.function = extract_function(
@@ -84,6 +87,10 @@ class AccountPasswordChangeTests(unittest.TestCase):
                 "sqlite3": sqlite3,
                 "create_audit_log": lambda user_id, action: self.audit.append((user_id, action)),
                 "clear_private_session": self.clear_private,
+                "clear_account_scoped_session_data": extract_function(
+                    "clear_account_scoped_session_data",
+                    {"st": type("Streamlit", (), {"session_state": self.session})()},
+                ),
             },
         )
 
@@ -125,6 +132,9 @@ class AccountPasswordChangeTests(unittest.TestCase):
         self.assertFalse(self.session["private_unlocked"])
         self.assertNotIn("private_master_key", self.session)
         self.assertEqual(self.session["ai_messages"], [])
+        self.assertNotIn("healing_checkins", self.session)
+        self.assertNotIn("healing_reflections", self.session)
+        self.assertNotIn("photo_original", self.session)
         self.assertEqual(self.audit, [("user-1", "password_changed")])
         with self.connect() as connection:
             generation = connection.execute("SELECT session_generation FROM users WHERE id = ?", ("user-1",)).fetchone()[0]
