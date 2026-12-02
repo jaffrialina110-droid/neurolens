@@ -220,5 +220,64 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertNotIn("account-b", repr(self.queries))
 
 
+    def test_account_transition_clears_temporary_personal_content_only(self):
+        session = Session({
+            "authenticated": True,
+            "user_id": "account-a",
+            "language": "Roman English",
+            "healing_checkins": [{"reflection": "private check-in"}],
+            "healing_reflections": [{"answer": "private reflection"}],
+            "healing_prompt_answer": "private answer",
+            "latest_self_reflection": {"attention": 2},
+            "photo_original": b"private-image",
+            "photo_edited": b"edited-image",
+        })
+        fake_st = type("Streamlit", (), {"session_state": session})()
+        clear_data = extract_function(
+            "clear_account_scoped_session_data",
+            {"st": fake_st},
+        )
+
+        clear_data()
+
+        for key in (
+            "healing_checkins",
+            "healing_reflections",
+            "healing_prompt_answer",
+            "latest_self_reflection",
+            "photo_original",
+            "photo_edited",
+        ):
+            self.assertNotIn(key, session)
+        self.assertTrue(session["authenticated"])
+        self.assertEqual(session["user_id"], "account-a")
+        self.assertEqual(session["language"], "Roman English")
+
+    def test_sensitive_session_cleanup_is_wired_to_account_security_events(self):
+        expected_functions = {
+            "change_account_password",
+            "require_login",
+            "page_account",
+        }
+        for function_name in expected_functions:
+            node = next(
+                item for item in TREE.body
+                if isinstance(item, ast.FunctionDef)
+                and item.name == function_name
+            )
+            calls = {
+                item.func.id
+                for item in ast.walk(node)
+                if isinstance(item, ast.Call)
+                and isinstance(item.func, ast.Name)
+            }
+            self.assertIn(
+                "clear_account_scoped_session_data",
+                calls,
+                msg=f"{function_name} must clear transient personal content",
+            )
+
+
+
 if __name__ == "__main__":
     unittest.main()
