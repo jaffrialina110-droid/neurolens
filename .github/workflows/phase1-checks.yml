@@ -35,7 +35,8 @@ jobs:
           test -f modules/account_adapter.py
           test -f modules/login_rate_limit.py
           test -f tests/test_login_rate_limit.py
-          test -f tests/test_account_password_change.py
+          test -f tests/test_account_password_change.py tests/test_app_session_revocation.py
+          test -f tests/test_app_session_revocation.py
           test -f tests/test_auth.py
           test -f tests/test_config.py
           test -f tests/test_storage.py
