@@ -175,6 +175,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "create_private_vault",
             "verify_private_vault_pin_attempt",
             "unlock_private_vault",
+            "verify_and_recover_private_vault_pin",
             "recover_private_vault",
             "private_session_active",
             "private_session_master_key",
@@ -354,6 +355,44 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertEqual(status, "locked")
         self.assertIsNone(vault)
 
+
+    def test_concurrent_wrong_recovery_codes_enforce_shared_lockout(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.namespace["create_private_vault"]("482691")
+
+        def attempt(_index):
+            return self.namespace["verify_and_recover_private_vault_pin"](
+                "account-A", "invalid-recovery-code", "935172", datetime.now()
+            )
+
+        with ThreadPoolExecutor(max_workers=10) as executor:
+            results = list(executor.map(attempt, range(10)))
+
+        lockout = self.namespace["db_fetch_one"](
+            "SELECT failed_attempts, locked_until FROM private_vault_lockouts WHERE user_id = ?",
+            ("account-A",),
+        )
+        self.assertEqual(lockout["failed_attempts"], 5)
+        self.assertIsNotNone(lockout["locked_until"])
+        self.assertEqual(results.count("incorrect"), 4)
+        self.assertEqual(results.count("locked"), 6)
+        self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
+
+    def test_correct_recovery_code_is_blocked_after_failed_attempt_threshold(self):
+        _, _, recovery_code = self.namespace["create_private_vault"]("482691")
+        for _ in range(5):
+            status = self.namespace["verify_and_recover_private_vault_pin"](
+                "account-A", "invalid-recovery-code", "935172", datetime.now()
+            )
+        self.assertEqual(status, "locked")
+        self.assertEqual(
+            self.namespace["verify_and_recover_private_vault_pin"](
+                "account-A", recovery_code, "935172", datetime.now()
+            ),
+            "locked",
+        )
+        self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
 
     def test_invalid_recovery_code_does_not_change_pin_material(self):
         _, _, recovery_code = self.namespace["create_private_vault"]("482691")
