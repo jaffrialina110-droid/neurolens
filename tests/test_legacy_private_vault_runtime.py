@@ -256,9 +256,23 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         master_key = Fernet(
             self.namespace["derive_encryption_key"]("482691", old_row["pin_salt"])
         ).decrypt(old_row["pin_wrapped_key"].encode("utf-8"))
+        self.namespace["db_execute"](
+            """
+            INSERT INTO private_vault_lockouts
+            (user_id, failed_attempts, locked_until, updated_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            ("account-A", 3, None, datetime.now().isoformat()),
+        )
 
         ok, message = self.namespace["recover_private_vault"](recovery_code, "935172")
         self.assertTrue(ok, message)
+        self.assertIsNone(
+            self.namespace["db_fetch_one"](
+                "SELECT user_id FROM private_vault_lockouts WHERE user_id = ?",
+                ("account-A",),
+            )
+        )
         updated = self.vault_row()
         recovered_master = Fernet(
             self.namespace["derive_encryption_key"](recovery_code, updated["recovery_salt"])
@@ -326,6 +340,41 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertTrue(state["private_unlocked"])
         self.assertEqual(state["private_master_key"], "still-present")
 
+
+    def test_recovery_lockout_reset_failure_rolls_back_pin_update(self):
+        _, _, recovery_code = self.namespace["create_private_vault"]("482691")
+        before = self.vault_row()
+        self.namespace["db_execute"](
+            """
+            INSERT INTO private_vault_lockouts
+            (user_id, failed_attempts, locked_until, updated_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            ("account-A", 2, None, datetime.now().isoformat()),
+        )
+        connection = self.namespace["get_local_db"]()
+        connection.execute("""
+            CREATE TRIGGER reject_lockout_reset
+            BEFORE DELETE ON private_vault_lockouts
+            BEGIN SELECT RAISE(ABORT, 'simulated lockout reset failure'); END;
+        """)
+        connection.commit()
+        connection.close()
+
+        ok, message = self.namespace["recover_private_vault"](
+            recovery_code, "935172"
+        )
+        after = self.vault_row()
+        lockout = self.namespace["db_fetch_one"](
+            "SELECT failed_attempts FROM private_vault_lockouts WHERE user_id = ?",
+            ("account-A",),
+        )
+        self.assertFalse(ok)
+        self.assertEqual(message, "PIN could not be changed. Please try again.")
+        self.assertEqual(after["pin_salt"], before["pin_salt"])
+        self.assertEqual(after["pin_hash"], before["pin_hash"])
+        self.assertEqual(after["pin_wrapped_key"], before["pin_wrapped_key"])
+        self.assertEqual(lockout["failed_attempts"], 2)
 
     def test_complete_journal_lifecycle_survives_pin_recovery(self):
         created, _, recovery_code = self.namespace["create_private_vault"]("482691")
