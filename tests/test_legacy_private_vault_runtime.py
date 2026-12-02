@@ -173,6 +173,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "record_private_vault_failure",
             "reset_private_vault_failures",
             "create_private_vault",
+            "verify_private_vault_pin_attempt",
             "unlock_private_vault",
             "recover_private_vault",
             "private_session_active",
@@ -287,9 +288,24 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             master_key,
         )
 
-    def test_unlock_fails_closed_when_persistent_lockout_reset_fails(self):
+    def test_unlock_fails_closed_when_atomic_lockout_reset_fails(self):
         self.namespace["create_private_vault"]("482691")
-        self.namespace["reset_private_vault_failures"] = lambda _user_id: False
+        self.namespace["db_execute"](
+            """
+            INSERT INTO private_vault_lockouts
+            (user_id, failed_attempts, locked_until, updated_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            ("account-A", 2, None, datetime.now().isoformat()),
+        )
+        connection = self.namespace["get_local_db"]()
+        connection.execute("""
+            CREATE TRIGGER reject_unlock_lockout_reset
+            BEFORE DELETE ON private_vault_lockouts
+            BEGIN SELECT RAISE(ABORT, 'simulated lockout reset failure'); END;
+        """)
+        connection.commit()
+        connection.close()
 
         self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
         state = self.session.session_state
@@ -301,6 +317,42 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             ("account-A", "private_vault_unlocked"),
             self.audit_events,
         )
+
+    def test_concurrent_wrong_pin_attempts_enforce_five_attempt_lockout(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.namespace["create_private_vault"]("482691")
+
+        def attempt(_index):
+            return self.namespace["verify_private_vault_pin_attempt"](
+                "account-A", "111111", datetime.now()
+            )[0]
+
+        with ThreadPoolExecutor(max_workers=10) as executor:
+            results = list(executor.map(attempt, range(10)))
+
+        lockout = self.namespace["db_fetch_one"](
+            "SELECT failed_attempts, locked_until FROM private_vault_lockouts WHERE user_id = ?",
+            ("account-A",),
+        )
+        self.assertEqual(lockout["failed_attempts"], 5)
+        self.assertIsNotNone(lockout["locked_until"])
+        self.assertEqual(results.count("incorrect"), 4)
+        self.assertEqual(results.count("locked"), 6)
+        self.assertFalse(self.session.session_state.get("private_unlocked", False))
+
+    def test_correct_pin_is_blocked_after_concurrent_failures_reach_threshold(self):
+        self.namespace["create_private_vault"]("482691")
+        for _ in range(5):
+            status, _ = self.namespace["verify_private_vault_pin_attempt"](
+                "account-A", "111111", datetime.now()
+            )
+        self.assertEqual(status, "locked")
+        status, vault = self.namespace["verify_private_vault_pin_attempt"](
+            "account-A", "482691", datetime.now()
+        )
+        self.assertEqual(status, "locked")
+        self.assertIsNone(vault)
 
 
     def test_invalid_recovery_code_does_not_change_pin_material(self):
