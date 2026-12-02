@@ -3038,6 +3038,13 @@ def unlock_private_vault(pin):
         st.error("Vault could not be unlocked.")
         return False
 
+    # A successful PIN check is not enough: the persistent failure counter
+    # must also reset before any decryption key is exposed to the session.
+    if not reset_private_vault_failures(user_id):
+        clear_private_session()
+        st.error("Vault could not be unlocked. Please try again.")
+        return False
+
     st.session_state.private_master_key = (
         base64.urlsafe_b64encode(master_key).decode("utf-8")
     )
@@ -3047,7 +3054,6 @@ def unlock_private_vault(pin):
     st.session_state.private_session_user_id = user_id
     st.session_state.private_session_auth_id = auth_session_id
     st.session_state.private_failed_attempts = 0
-    reset_private_vault_failures(user_id)
 
     create_audit_log(
         user_id,
