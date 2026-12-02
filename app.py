@@ -442,12 +442,24 @@ def private_session_active(timeout_minutes=10):
 # NEUROLENS — DATABASE FOUNDATION
 # ============================================================
 
-DB_PATH = APP_DIR / "neurolens_data.db"
+# A host-mounted persistent volume can be selected with the server-side
+# NEUROLENS_DB_PATH environment variable. Keep the repository-local default
+# for development, but do not assume that path survives hosted restarts.
+_configured_db_path = os.environ.get("NEUROLENS_DB_PATH", "").strip()
+if _configured_db_path:
+    DB_PATH = Path(_configured_db_path).expanduser()
+    if not DB_PATH.is_absolute():
+        DB_PATH = APP_DIR / DB_PATH
+else:
+    DB_PATH = APP_DIR / "neurolens_data.db"
+
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
 def get_local_db():
     connection = sqlite3.connect(
         str(DB_PATH),
+        timeout=30,
         check_same_thread=False
     )
     # SQLite foreign-key constraints are disabled by default per connection.
