@@ -45,11 +45,20 @@ class AppAuthenticationValidationTests(unittest.TestCase):
         self.user["password_salt"], self.user["password_hash"] = make_hash(
             "correct-password", b"s" * 32
         )
+        self.lockout = {"failed_attempts": 0, "locked_until": None, "locked": False}
+        self.recorded_failures = []
+        self.cleared_identifiers = []
         self.authenticate = extract_function(
             "authenticate_user",
             {
                 "db_fetch_one": lambda query, params: self.lookups.append(params) or self.user,
                 "verify_secret": self.verify,
+                "get_local_db": lambda: object(),
+                "login_lockout_state": lambda factory, identifier, now: self.lockout,
+                "record_login_failure": lambda factory, identifier, now: self.recorded_failures.append(identifier),
+                "clear_login_failures": lambda factory, identifier: self.cleared_identifiers.append(identifier),
+                "LoginRateLimitError": RuntimeError,
+                "time": type("Clock", (), {"time": staticmethod(lambda: 100.0)})(),
             },
         )
 
@@ -109,6 +118,32 @@ class AppAuthenticationValidationTests(unittest.TestCase):
         self.assertEqual(set(result), {
             "id", "username", "email", "display_name", "role"
         })
+        self.assertEqual(self.cleared_identifiers, ["sample"])
+
+    def test_wrong_password_records_failure(self):
+        self.assertIsNone(self.authenticate("sample", "wrong-password"))
+        self.assertEqual(self.recorded_failures, ["sample"])
+        self.assertEqual(self.cleared_identifiers, [])
+
+    def test_active_lockout_blocks_before_account_lookup(self):
+        self.lockout["locked"] = True
+        self.assertIsNone(self.authenticate("sample", "correct-password"))
+        self.assertEqual(self.lookups, [])
+        self.assertEqual(self.recorded_failures, [])
+
+    def test_unavailable_lockout_state_fails_closed(self):
+        def unavailable(*args):
+            raise RuntimeError("database unavailable")
+        self.authenticate = extract_function(
+            "authenticate_user",
+            {
+                "get_local_db": lambda: object(),
+                "login_lockout_state": unavailable,
+                "LoginRateLimitError": RuntimeError,
+                "time": type("Clock", (), {"time": staticmethod(lambda: 100.0)})(),
+            },
+        )
+        self.assertIsNone(self.authenticate("sample", "correct-password"))
 
     def test_sqlite_integer_active_flag_allows_valid_account(self):
         self.user["active"] = 1
@@ -119,6 +154,7 @@ class AppAuthenticationValidationTests(unittest.TestCase):
             with self.subTest(active=active):
                 self.user["active"] = active
                 self.assertIsNone(self.authenticate("sample", "correct-password"))
+        self.assertEqual(self.recorded_failures, ["sample"] * 5)
 
 
 if __name__ == "__main__":
