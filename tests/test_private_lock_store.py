@@ -458,5 +458,33 @@ class SqlitePrivateLockAttemptStoreTests(unittest.TestCase):
         self.assertEqual(final_state["locked_until"], 0.0)
 
 
+    def test_wrong_pin_at_exact_lockout_deadline_starts_a_fresh_lockout(self):
+        encoded = hash_pin("123456")
+        for now in range(100, 105):
+            self.store.verify_and_record_attempt(
+                12, "000000", encoded, now=now,
+                max_attempts=5, lockout_seconds=60,
+            )
+
+        # The prior lockout ends at 164. A wrong PIN at that exact boundary
+        # is processed as a new failure and immediately starts another lockout.
+        result = self.store.verify_and_record_attempt(
+            12, "000000", encoded, now=164,
+            max_attempts=5, lockout_seconds=60,
+        )
+        self.assertFalse(result["verified"])
+        self.assertTrue(result["locked"])
+        self.assertEqual(result["failed_attempts"], 6)
+        self.assertEqual(result["locked_until"], 224.0)
+
+        correct = self.store.verify_and_record_attempt(
+            12, "123456", encoded, now=165,
+            max_attempts=5, lockout_seconds=60,
+        )
+        self.assertFalse(correct["verified"])
+        self.assertTrue(correct["locked"])
+        self.assertEqual(correct["locked_until"], 224.0)
+
+
 if __name__ == "__main__":
     unittest.main()
