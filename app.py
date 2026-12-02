@@ -7105,6 +7105,12 @@ def neurolens_render_sidebar():
 
 
 def neurolens_render_current_page():
+    # Revalidate any existing login before dispatching to any page. This
+    # catches password-change revocation and account deactivation even on
+    # pages whose content is otherwise available to guests.
+    if st.session_state.get("authenticated") is True:
+        require_login()
+
     page_name = st.session_state.get("page", "Welcome")
 
     page_function = neurolens_find_page_function(page_name)
