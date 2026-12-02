@@ -378,6 +378,23 @@ def clear_private_session():
     st.session_state.pop("private_session_auth_id", None)
 
 
+def clear_account_scoped_session_data():
+    """Discard transient personal content before logout or account changes.
+
+    Persistent records remain in the database; only browser-session copies and
+    temporary reflections/media are removed here.
+    """
+    for key in (
+        "healing_checkins",
+        "healing_reflections",
+        "healing_prompt_answer",
+        "latest_self_reflection",
+        "photo_original",
+        "photo_edited",
+    ):
+        st.session_state.pop(key, None)
+
+
 def private_session_active(timeout_minutes=10):
     last = st.session_state.get("private_last_activity")
     current_user_id = st.session_state.get("user_id")
@@ -884,8 +901,9 @@ def change_account_password(current_password, new_password, confirm_password):
         if connection is not None:
             connection.close()
 
-    # Close sensitive features and require fresh authentication after the change.
+    # Close sensitive features and discard transient personal session data.
     create_audit_log(user_id, "password_changed")
+    clear_account_scoped_session_data()
     clear_private_session()
     st.session_state.pop("auth_session_id", None)
     st.session_state.pop("auth_session_generation", None)
@@ -960,6 +978,7 @@ def require_login():
         valid = False
 
     if not valid:
+        clear_account_scoped_session_data()
         clear_private_session()
         st.session_state.pop("auth_session_id", None)
         st.session_state.pop("auth_session_generation", None)
@@ -1060,6 +1079,7 @@ def page_account():
                 "logout"
             )
 
+            clear_account_scoped_session_data()
             clear_private_session()
             st.session_state.pop("auth_session_id", None)
             st.session_state.pop("auth_session_generation", None)
@@ -1104,6 +1124,7 @@ def page_account():
             )
 
             if user:
+                clear_account_scoped_session_data()
                 clear_private_session()
                 st.session_state.auth_session_id = new_auth_session_id()
                 st.session_state.auth_session_generation = user["session_generation"]
