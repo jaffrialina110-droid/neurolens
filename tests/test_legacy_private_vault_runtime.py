@@ -448,6 +448,30 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         })
         return state
 
+    def test_clear_private_session_removes_all_unlock_material(self):
+        state = self._seed_unlocked_private_session()
+        self.namespace["clear_private_session"]()
+        self.assertFalse(state["private_unlocked"])
+        self.assertIsNone(state["private_last_activity"])
+        for key in (
+            "private_master_key",
+            "private_session_user_id",
+            "private_session_auth_id",
+        ):
+            self.assertNotIn(key, state)
+
+    def test_private_session_unauthenticated_state_clears_all_unlock_material(self):
+        state = self._seed_unlocked_private_session()
+        state["authenticated"] = False
+        self.assertFalse(self.namespace["private_session_active"]())
+        self.assertFalse(state["private_unlocked"])
+        for key in (
+            "private_master_key",
+            "private_session_user_id",
+            "private_session_auth_id",
+        ):
+            self.assertNotIn(key, state)
+
     def test_private_session_account_mismatch_clears_master_key(self):
         state = self._seed_unlocked_private_session()
         state["user_id"] = "account-B"
@@ -463,6 +487,8 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertFalse(self.namespace["private_session_active"]())
         self.assertFalse(state["private_unlocked"])
         self.assertNotIn("private_master_key", state)
+        self.assertNotIn("private_session_user_id", state)
+        self.assertNotIn("private_session_auth_id", state)
 
     def test_private_session_timeout_clears_master_key_at_boundary(self):
         state = self._seed_unlocked_private_session(
@@ -471,6 +497,8 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertFalse(self.namespace["private_session_active"]())
         self.assertFalse(state["private_unlocked"])
         self.assertNotIn("private_master_key", state)
+        self.assertNotIn("private_session_user_id", state)
+        self.assertNotIn("private_session_auth_id", state)
 
     def test_private_session_clock_rollback_clears_master_key(self):
         state = self._seed_unlocked_private_session(
