@@ -188,6 +188,7 @@ class StagingAppContractTests(unittest.TestCase):
         unlock = self._function_source("unlock_private_vault")
         attempt = self._function_source("verify_private_vault_pin_attempt")
         recovery = self._function_source("recover_private_vault")
+        recovery_attempt = self._function_source("verify_and_recover_private_vault_pin")
         self.assertIn("verify_private_vault_pin_attempt(", unlock)
         self.assertIn('connection.execute("BEGIN IMMEDIATE")', attempt)
         self.assertIn("SELECT failed_attempts, locked_until FROM private_vault_lockouts", attempt)
@@ -196,9 +197,12 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn('DELETE FROM private_vault_lockouts WHERE user_id = ?', attempt)
         self.assertNotIn("private_vault_lockout_state(", unlock)
         self.assertNotIn("record_private_vault_failure(", unlock)
-        self.assertIn("private_vault_lockout_state(user_id", recovery)
-        self.assertIn("record_private_vault_failure(user_id", recovery)
-        self.assertIn('DELETE FROM private_vault_lockouts WHERE user_id = ?', recovery)
+        self.assertIn("verify_and_recover_private_vault_pin(", recovery)
+        self.assertIn('connection.execute("BEGIN IMMEDIATE")', recovery_attempt)
+        self.assertIn("SELECT failed_attempts, locked_until FROM private_vault_lockouts", recovery_attempt)
+        self.assertIn("valid_private_recovery_code(recovery_code)", recovery_attempt)
+        self.assertIn("verify_secret(", recovery_attempt)
+        self.assertIn('DELETE FROM private_vault_lockouts WHERE user_id = ?', recovery_attempt)
 
     def test_staff_assignment_requires_existing_user_and_owner(self):
         function = next(
@@ -456,21 +460,22 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertLess(transaction, validation)
         self.assertLess(validation, secret_check)
 
-    def test_private_vault_recovery_commits_before_clearing_lockout(self):
-        source = self._function_source("recover_private_vault")
+    def test_private_vault_recovery_verification_and_pin_rotation_are_atomic(self):
+        source = self._function_source("verify_and_recover_private_vault_pin")
         update_at = source.index('UPDATE journal_vault')
         transaction_at = source.index('connection.execute("BEGIN IMMEDIATE")')
         lockout_reset_at = source.index(
             'DELETE FROM private_vault_lockouts WHERE user_id = ?'
         )
-        commit_at = source.index("connection.commit()", update_at)
-        self.assertLess(transaction_at, update_at)
+        commit_at = source.index("connection.commit()", lockout_reset_at)
+        recovery_check_at = source.index("verify_secret(")
+        self.assertLess(transaction_at, recovery_check_at)
+        self.assertLess(recovery_check_at, update_at)
         self.assertLess(update_at, lockout_reset_at)
         self.assertLess(lockout_reset_at, commit_at)
-        self.assertNotIn("reset_private_vault_failures(user_id)", source)
         self.assertIn("if cursor.rowcount != 1:", source)
         self.assertIn("connection.rollback()", source)
-        self.assertIn("except sqlite3.Error:", source)
+        self.assertIn("except (sqlite3.Error, KeyError, TypeError, ValueError):", source)
 
     def test_private_journal_crud_is_bound_to_authenticated_owner(self):
         save = self._function_source("save_private_journal_entry")
