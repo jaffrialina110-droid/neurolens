@@ -50,7 +50,7 @@ class AccountPasswordChangeTests(unittest.TestCase):
                 )
             """)
             connection.execute(
-                "INSERT INTO users VALUES (?, ?, ?, ?)",
+                "INSERT INTO users (id, password_hash, password_salt, active) VALUES (?, ?, ?, ?)",
                 ("user-1", digest, salt, 1),
             )
 
