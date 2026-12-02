@@ -170,6 +170,8 @@ class AppSessionRevocationTests(unittest.TestCase):
             {
                 "st": type("Streamlit", (), {
                     "session_state": {"authenticated": True, "page": "Welcome"},
+                    "warning": lambda *_args: None,
+                    "info": lambda *_args: None,
                 })(),
                 "require_login": lambda: events.append("session-check") or False,
                 "neurolens_find_page_function": lambda _name: lambda: events.append("page-render"),
@@ -185,6 +187,8 @@ class AppSessionRevocationTests(unittest.TestCase):
             {
                 "st": type("Streamlit", (), {
                     "session_state": {"authenticated": False, "page": "Welcome"},
+                    "warning": lambda *_args: None,
+                    "info": lambda *_args: None,
                 })(),
                 "require_login": lambda: events.append("unexpected-session-check") or False,
                 "neurolens_find_page_function": lambda _name: lambda: events.append("page-render"),
@@ -200,6 +204,8 @@ class AppSessionRevocationTests(unittest.TestCase):
             {
                 "st": type("Streamlit", (), {
                     "session_state": {"authenticated": True, "page": "Unavailable"},
+                    "warning": lambda *_args: None,
+                    "info": lambda *_args: None,
                 })(),
                 "require_login": lambda: events.append("session-check") or False,
                 "neurolens_find_page_function": lambda _name: None,
