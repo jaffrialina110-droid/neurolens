@@ -60,6 +60,14 @@ class StagingAppContractTests(unittest.TestCase):
             source.index("return connection"),
         )
 
+    def test_active_database_path_can_target_a_host_persistent_volume(self):
+        self.assertIn('os.environ.get("NEUROLENS_DB_PATH", "")', self.source)
+        self.assertIn('DB_PATH = APP_DIR / "neurolens_data.db"', self.source)
+        self.assertIn("DB_PATH.parent.mkdir(parents=True, exist_ok=True)", self.source)
+        source = self._function_source("get_local_db")
+        self.assertIn("str(DB_PATH)", source)
+        self.assertIn("timeout=30", source)
+
     def test_progress_dashboard_counts_journal_without_loading_ciphertext(self):
         functions = [
             node for node in self.tree.body
