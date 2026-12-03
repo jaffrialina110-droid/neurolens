@@ -47,7 +47,7 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
             "support-A": "Support Staff",
             "staff-B": "Researcher",
         }
-        self.session = SimpleNamespace(session_state={"user": {"id": "admin-A"}})
+        self.session = SimpleNamespace(session_state={"authenticated": True, "user_id": "admin-A", "user": {"id": "admin-A"}})
 
         def execute(query, values=()):
             self.calls.append(("write", " ".join(query.split()), values))
@@ -81,7 +81,7 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
         load_production_helpers(self.namespace)
 
     def login(self, user_id):
-        self.session.session_state["user"] = {"id": user_id}
+        self.session.session_state.update({"authenticated": True, "user_id": user_id, "user": {"id": user_id}})
 
     def test_only_admin_has_management_permissions(self):
         roles = self.namespace["STAFF_ROLES"]
@@ -89,6 +89,18 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
             self.assertIn(permission, roles["Admin"])
             for role in ("Researcher", "Moderator", "Support Staff"):
                 self.assertNotIn(permission, roles[role])
+
+    def test_stale_user_object_without_authenticated_session_has_no_permissions(self):
+        self.session.session_state["authenticated"] = False
+        self.assertFalse(self.namespace["staff_has_permission"]("admin-A", "manage_tasks"))
+        self.assertFalse(self.namespace["get_staff_tasks"]("admin-A"))
+        self.assertFalse(self.calls)
+
+    def test_mismatched_session_user_id_has_no_permissions_or_task_reads(self):
+        self.session.session_state["user_id"] = "staff-B"
+        self.assertFalse(self.namespace["staff_has_permission"]("admin-A", "manage_tasks"))
+        self.assertFalse(self.namespace["get_staff_tasks"]("admin-A"))
+        self.assertFalse(self.calls)
 
     def test_researcher_cannot_create_task(self):
         self.login("researcher-A")
