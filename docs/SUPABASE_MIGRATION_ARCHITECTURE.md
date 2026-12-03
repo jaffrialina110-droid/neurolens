@@ -31,7 +31,7 @@ The following active legacy SQLite tables are created or used in `app.py`:
 | Research | `research_bookmarks` | User-owned saved article metadata. |
 | Consultation | `appointment_requests` | Contains contact/purpose/message/payment/appointment metadata. A second initializer declares a different integer-ID schema; reconcile before migration. |
 | Security/audit | `audit_logs`, `login_rate_limits` | Keep rate-limit state server-side and atomic. Do not migrate raw login identifiers; current table stores identifier digests. |
-| Staff/operations | `staff_members`, `staff_tasks`, `research_projects` | Current declarations use integer user references while legacy account IDs are text. Resolve identity mismatch before migrating. |
+| Staff/operations | `staff_members`, `staff_tasks`, `research_projects` | New staging-created schemas use TEXT account references; older SQLite tables may retain INTEGER affinity. Verify actual legacy schema and preserve opaque text IDs during migration. |
 | App configuration | `extension_registry`, `schema_migrations`, `ebook_chapters` | Determine whether each table is global configuration, user-owned, or content catalog before assigning access policies. |
 
 This is a source inventory, not a guarantee that every feature currently writes successfully. The legacy code has schema drift that must be resolved before data movement.
@@ -52,7 +52,7 @@ This is a source inventory, not a guarantee that every feature currently writes 
 
 ### C. Schema inconsistencies
 - The main `appointment_requests` definition uses TEXT IDs/user IDs and a narrow set of columns; a later initializer expected INTEGER IDs/user IDs and consultation/payment columns. SQLite `CREATE TABLE IF NOT EXISTS` does not reconcile the existing table. The staging app now adds missing consultation/payment columns without rebuilding or deleting existing rows, preserves compatibility with either TEXT or INTEGER primary-key layouts, generates IDs for TEXT-key tables, and binds create/read operations to the authenticated account. Runtime tests cover both historical layouts and account isolation. Existing database copies still need the read-only schema audit before any external migration.
-- `staff_members`, `staff_tasks`, and `research_projects` declarations use integer account references, while the legacy account ID is text.
+- `staff_members`, `staff_tasks`, and `research_projects` previously declared INTEGER account references although legacy account IDs are opaque TEXT tokens. New staging-created tables now use TEXT for `user_id`, `assigned_to`, and `created_by`. Existing SQLite tables are intentionally not rebuilt automatically: regression tests verify old INTEGER-affinity layouts retain their rows and preserve non-numeric TEXT tokens under SQLite dynamic typing. A future external migration must inspect the real database and use a backed-up, explicit table migration if canonical SQL types are required.
 - `ai_messages` is declared with required `id` and `user_id`; the previous save helper omitted both. `ai_conversations` requires `id` and `updated_at`; the previous create helper omitted them. These write-path mismatches have now been corrected on `neurolens-staging-preview`: conversation/message IDs and timestamps are supplied, message ownership comes from the authenticated session, and message save/load checks conversation ownership. Regression tests cover persistence and cross-account denial. Existing database contents still require a disposable schema/data audit; this code fix does not repair old records or prove production history.
 - Build a schema reconciliation report from a disposable copy of the staging database before writing conversion SQL.
 
@@ -90,7 +90,7 @@ This is a source inventory, not a guarantee that every feature currently writes 
 ## 5. Staged rollout
 
 1. **Freeze and inspect:** create a protected, synthetic-data copy of the staging SQLite database; record schema, row counts, foreign-key violations, and table definitions. Do not access production data.
-2. **Reconcile:** resolve the appointment, staff identity, and AI message schema mismatches; document ownership for every table.
+2. **Reconcile:** resolve the appointment and AI message schema mismatches, and inspect legacy staff identity column types; document ownership for every table.
 3. **Design migrations:** add versioned Supabase SQL migrations for schema, indexes, grants, RLS policies, and policy tests. Review SQL before applying it to any hosted project.
 4. **Create staging project:** owner creates a separate Supabase staging project and adds only staging secrets to the staging host. No credentials in Git or chat.
 5. **Test identity:** implement verified account linking and password migration/reset path with synthetic accounts. Confirm session revocation and login throttling behavior.
