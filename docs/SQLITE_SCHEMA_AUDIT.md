@@ -2,8 +2,10 @@
 
 Use this tool only against a **disposable copy** of the staging SQLite database.
 It opens the database in SQLite read-only mode and reports schema metadata:
-table definitions, columns, indexes, foreign keys, views, triggers,
-integrity-check status, and foreign-key violations.
+table definitions, ordinary and generated/hidden columns, indexes, foreign
+keys, views, triggers, integrity-check status, and foreign-key violations.
+Generated/hidden column metadata is collected with SQLite's `table_xinfo`
+pragma rather than the narrower `table_info` pragma.
 
 It does not select application row values, export user records, or modify the
 source database. The report may still reveal internal schema names, so keep it
