@@ -8,10 +8,11 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
 FUNCTIONS = {
-    "staff_has_permission", "create_staff_task", "get_staff_tasks",
-    "update_staff_task", "delete_staff_task", "get_staff_projects",
-    "create_research_project", "update_research_project",
-    "delete_research_project", "get_staff_directory",
+    "get_staff_record", "get_staff_role", "staff_has_permission",
+    "create_staff_task", "get_staff_tasks", "update_staff_task",
+    "delete_staff_task", "get_staff_projects", "create_research_project",
+    "update_research_project", "delete_research_project",
+    "get_staff_directory",
 }
 
 
@@ -47,6 +48,7 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
             "support-A": "Support Staff",
             "staff-B": "Researcher",
         }
+        self.staff_status = {user_id: "active" for user_id in self.roles}
         self.session = SimpleNamespace(session_state={"authenticated": True, "user_id": "admin-A", "user": {"id": "admin-A"}})
 
         def execute(query, values=()):
@@ -62,7 +64,8 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
             if "FROM staff_members" in query:
                 uid = values[0]
                 role = self.roles.get(uid)
-                return {"user_id": uid, "role": role, "status": "active"} if role else None
+                status = self.staff_status.get(uid)
+                return {"user_id": uid, "role": role, "status": status} if role and status == "active" else None
             return {"id": values[0]} if values and values[0] in self.roles else None
 
         self.namespace = {
@@ -72,11 +75,6 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
             "db_fetch_all": fetch_all,
             "db_fetch_one": fetch_one,
             "initialize_staff_tables": lambda: None,
-            "get_staff_role": lambda uid: self.roles.get(uid),
-            "get_staff_record": lambda uid: (
-                {"user_id": uid, "role": self.roles[uid], "status": "active"}
-                if uid in self.roles else None
-            ),
         }
         load_production_helpers(self.namespace)
 
@@ -101,6 +99,14 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
         self.assertFalse(self.namespace["staff_has_permission"]("admin-A", "manage_tasks"))
         self.assertFalse(self.namespace["get_staff_tasks"]("admin-A"))
         self.assertFalse(self.calls)
+
+    def test_inactive_staff_record_revokes_persisted_role_and_permissions(self):
+        self.login("researcher-A")
+        self.staff_status["researcher-A"] = "inactive"
+        self.assertIsNone(self.namespace["get_staff_role"]("researcher-A"))
+        self.assertFalse(self.namespace["staff_has_permission"]("researcher-A", "view_tasks"))
+        self.assertEqual(self.namespace["get_staff_tasks"]("researcher-A"), [])
+        self.assertFalse(any(call[0] == "read" for call in self.calls if "FROM staff_tasks" in call[1]))
 
     def test_researcher_cannot_create_task(self):
         self.login("researcher-A")
@@ -163,7 +169,7 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
         self.assertIn("WHERE assigned_to = ?", reads[0][1])
         self.assertEqual(reads[0][2], ("researcher-A",))
 
-    def test_non_admin_cannot_update_unassigned_task(self):
+    def test_non_admin_update_query_is_assignee_scoped_even_if_role_is_spoofed(self):
         self.login("researcher-A")
         self.assertTrue(self.namespace["update_staff_task"](
             9, "Completed", "researcher-A", role="Admin"
