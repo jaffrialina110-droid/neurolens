@@ -180,6 +180,40 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
 
             self.assertEqual(database.read_bytes(), before)
 
+    def test_report_output_refuses_dangling_and_existing_target_symlinks(self):
+        from scripts.audit_sqlite_schema import write_report
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "source.sqlite3"
+            output = Path(directory) / "schema.json"
+            existing_target = Path(directory) / "keep.json"
+            dangling_target = Path(directory) / "not-created.json"
+            connection = sqlite3.connect(database)
+            connection.execute("CREATE TABLE safe_table (id INTEGER)")
+            connection.commit()
+            connection.close()
+            existing_target.write_text("keep-existing", encoding="utf-8")
+
+            try:
+                output.symlink_to(existing_target)
+            except (NotImplementedError, OSError) as exc:
+                self.skipTest(f"Symlinks are unavailable: {exc}")
+
+            with self.assertRaises(FileExistsError):
+                write_report({"safe": True}, output, database)
+            self.assertTrue(output.is_symlink())
+            self.assertEqual(existing_target.read_text(encoding="utf-8"), "keep-existing")
+
+            output.unlink()
+            output.symlink_to(dangling_target)
+            with self.assertRaises(FileExistsError):
+                write_report({"safe": True}, output, database)
+
+            self.assertTrue(output.is_symlink())
+            self.assertEqual(output.readlink(), dangling_target)
+            self.assertFalse(dangling_target.exists())
+
+
     def test_report_output_refuses_source_symlink_alias(self):
         from scripts.audit_sqlite_schema import write_report
 
