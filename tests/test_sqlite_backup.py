@@ -72,7 +72,7 @@ class SQLiteBackupTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     connection.execute("SELECT encrypted_content FROM notes").fetchone()[0],
-                    b"\\x01\\x02\\x03\\x04",
+                    b"\x01\x02\x03\x04",
                 )
             finally:
                 connection.close()
