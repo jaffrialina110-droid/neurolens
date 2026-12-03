@@ -86,3 +86,52 @@ class SQLiteBackupTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_backup_includes_committed_wal_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "wal-source.sqlite3"
+            destination = Path(directory) / "wal-backup.sqlite3"
+            writer = sqlite3.connect(source)
+            try:
+                writer.execute("PRAGMA journal_mode=WAL")
+                writer.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, value TEXT)")
+                writer.commit()
+                writer.execute("INSERT INTO events(value) VALUES ('committed-in-wal')")
+                writer.commit()
+
+                report = create_backup(source, destination)
+
+                self.assertEqual(report["integrity_check"], "ok")
+                backup = sqlite3.connect(destination)
+                try:
+                    self.assertEqual(
+                        backup.execute("SELECT value FROM events").fetchone()[0],
+                        "committed-in-wal",
+                    )
+                finally:
+                    backup.close()
+            finally:
+                writer.close()
+
+    def test_foreign_key_violation_prevents_publishing_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "invalid-source.sqlite3"
+            destination = Path(directory) / "invalid-backup.sqlite3"
+            connection = sqlite3.connect(source)
+            connection.executescript(
+                """
+                CREATE TABLE parents (id INTEGER PRIMARY KEY);
+                CREATE TABLE children (
+                    parent_id INTEGER REFERENCES parents(id)
+                );
+                INSERT INTO children(parent_id) VALUES (999);
+                """
+            )
+            connection.commit()
+            connection.close()
+
+            with self.assertRaises(sqlite3.DatabaseError):
+                create_backup(source, destination)
+
+            self.assertFalse(destination.exists())
+            self.assertEqual(list(Path(directory).glob(".invalid-backup.sqlite3.*.tmp")), [])
