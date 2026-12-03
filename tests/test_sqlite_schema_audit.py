@@ -114,6 +114,35 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
                 any(column["name"] == "rank" for column in hidden_columns)
             )
 
+
+    def test_report_output_writes_valid_json_without_changing_source(self):
+        import json
+        from scripts.audit_sqlite_schema import write_report
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "source.sqlite3"
+            output = Path(directory) / "schema.json"
+            connection = sqlite3.connect(database)
+            connection.executescript(
+                """
+                CREATE TABLE accounts (id INTEGER PRIMARY KEY, label TEXT NOT NULL);
+                INSERT INTO accounts(label) VALUES ('PRIVATE_ROW_VALUE');
+                """
+            )
+            connection.commit()
+            connection.close()
+
+            source_before = database.read_bytes()
+            report = inspect_database(database)
+            written_path = write_report(report, output, database)
+
+            self.assertEqual(written_path, output.resolve())
+            self.assertTrue(output.read_bytes().endswith(b"\\n"))
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), report)
+            self.assertNotIn("PRIVATE_ROW_VALUE", output.read_text(encoding="utf-8"))
+            self.assertEqual(database.read_bytes(), source_before)
+
+
     def test_report_output_refuses_to_overwrite_source_database(self):
         from scripts.audit_sqlite_schema import write_report
 
