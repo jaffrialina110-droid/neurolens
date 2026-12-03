@@ -135,9 +135,17 @@ def inspect_database(database_path: str | Path) -> dict[str, Any]:
             dict(row)
             for row in connection.execute("PRAGMA foreign_key_check").fetchall()
         ]
+        # These database-level markers are useful when planning ordered,
+        # versioned migrations; they contain no application row data.
+        database_metadata = {
+            "user_version": connection.execute("PRAGMA user_version").fetchone()[0],
+            "application_id": connection.execute("PRAGMA application_id").fetchone()[0],
+            "encoding": connection.execute("PRAGMA encoding").fetchone()[0],
+        }
         return {
             "database": path.name,
             "mode": "read_only_schema_metadata",
+            "database_metadata": database_metadata,
             "integrity_check": integrity,
             "foreign_key_violations": foreign_key_violations,
             "schema_objects": schema_objects,
