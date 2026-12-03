@@ -298,5 +298,30 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             self.assertTrue(disposable.exists())
 
 
+    def test_quotes_unusual_table_and_index_identifiers_safely(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "quoted-identifiers.sqlite3"
+            connection = sqlite3.connect(database)
+            connection.execute(
+                'CREATE TABLE "odd "" table" (id INTEGER PRIMARY KEY, value TEXT)'
+            )
+            connection.execute(
+                'CREATE INDEX "idx "" odd" ON "odd "" table"(value)'
+            )
+            connection.commit()
+            connection.close()
+
+            report = inspect_database(database)
+
+            table = next(
+                item for item in report["tables"]
+                if item["name"] == 'odd " table'
+            )
+            self.assertIn(
+                'idx " odd',
+                [index["name"] for index in table["indexes"]],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
