@@ -265,20 +265,23 @@ class StagingAppContractTests(unittest.TestCase):
         projects_tab = source.index("with tab_projects:")
         project_read = source.index("projects = get_staff_projects(user_id)", projects_tab)
         team_gate = source.index('if "view_staff" in permissions:')
-        team_read = source.index("FROM staff_members", team_gate)
+        team_read = source.index("members = get_staff_directory(user_id)", team_gate)
         self.assertLess(projects_tab, project_read)
         self.assertLess(team_gate, team_read)
-        self.assertNotIn("SELECT *", source[team_gate:team_read])
+        self.assertNotIn("db_fetch_all(", source[team_gate:])
+        self.assertNotIn("SELECT *", source[team_gate:])
     def test_staff_team_directory_omits_personal_email_addresses(self):
         source = self._function_source("page_staff_workspace")
         team_start = source.index('if "view_staff" in permissions:')
         team_end = source.index('else:', team_start)
-        team_query = source[team_start:team_end]
-        self.assertIn("SELECT staff_members.id,", team_query)
-        self.assertIn("staff_members.role", team_query)
-        self.assertIn("staff_members.status", team_query)
-        self.assertNotIn("users.email", team_query)
-        self.assertNotIn("JOIN users", team_query)
+        team_block = source[team_start:team_end]
+        directory_source = self._function_source("get_staff_directory")
+        self.assertIn("get_staff_directory(user_id)", team_block)
+        self.assertIn("SELECT staff_members.id,", directory_source)
+        self.assertIn("staff_members.role", directory_source)
+        self.assertIn("staff_members.status", directory_source)
+        self.assertNotIn("users.email", directory_source)
+        self.assertNotIn("JOIN users", directory_source)
 
     def test_staff_project_reads_require_authenticated_project_permission(self):
         source = self._function_source("get_staff_projects")
@@ -398,7 +401,7 @@ class StagingAppContractTests(unittest.TestCase):
     def test_staff_task_reads_resolve_role_from_persisted_staff_record(self):
         source = self._function_source("get_staff_tasks")
         self.assertIn("trusted_role = get_staff_role(user_id)", source)
-        self.assertIn("if not trusted_role:", source)
+        self.assertIn('if not trusted_role or not staff_has_permission(user_id, "view_tasks"):', source)
         self.assertIn('if trusted_role == "Admin":', source)
         self.assertNotIn('if role == "Admin":', source)
         self.assertIn("WHERE assigned_to = ?", source)
