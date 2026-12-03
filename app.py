@@ -6534,7 +6534,7 @@ def get_staff_tasks(user_id, role=None):
 
     # Never trust a role supplied by the caller; resolve it from stored staff data.
     trusted_role = get_staff_role(user_id)
-    if not trusted_role:
+    if not trusted_role or not staff_has_permission(user_id, "view_tasks"):
         return []
 
     initialize_staff_tables()
@@ -6750,6 +6750,11 @@ def get_staff_directory(user_id):
 def page_staff_workspace():
     st.title("👥 NeuroLens Staff Workspace")
     st.caption("Role-based workspace for platform operations")
+
+    # Revalidate account status and session generation before rendering any
+    # staff workspace data; a stale browser session must fail closed.
+    if not require_login():
+        return
 
     user = st.session_state.get("user")
 
@@ -6971,16 +6976,7 @@ def page_staff_workspace():
         st.subheader("Team Directory")
 
         if "view_staff" in permissions:
-            members = db_fetch_all(
-                """
-                SELECT staff_members.id,
-                       staff_members.role,
-                       staff_members.status,
-                       staff_members.created_at
-                FROM staff_members
-                ORDER BY staff_members.id DESC
-                """
-            ) or []
+            members = get_staff_directory(user_id)
             if members:
                 st.dataframe(
                     pd.DataFrame(members),
