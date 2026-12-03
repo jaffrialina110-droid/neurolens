@@ -65,6 +65,29 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             self.assertNotIn("DO_NOT_EXPORT", repr(report))
             self.assertNotIn("legacy-001", repr(report))
 
+    def test_reports_hidden_columns_for_virtual_tables_when_fts5_is_available(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "virtual.sqlite3"
+            connection = sqlite3.connect(database)
+            try:
+                connection.execute("CREATE VIRTUAL TABLE search USING fts5(body)")
+            except sqlite3.OperationalError as exc:
+                connection.close()
+                self.skipTest(f"SQLite FTS5 is unavailable: {exc}")
+            connection.close()
+
+            report = inspect_database(database)
+            search_table = next(
+                table for table in report["tables"] if table["name"] == "search"
+            )
+            hidden_columns = [
+                column for column in search_table["columns"] if column["hidden"]
+            ]
+            self.assertTrue(hidden_columns)
+            self.assertTrue(
+                any(column["name"] == "rank" for column in hidden_columns)
+            )
+
     def test_report_output_refuses_to_overwrite_source_database(self):
         from scripts.audit_sqlite_schema import write_report
 
