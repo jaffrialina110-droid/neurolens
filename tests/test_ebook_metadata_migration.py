@@ -70,6 +70,36 @@ class EbookMetadataMigrationTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(bob, ("Bob private title", "Personal Writing"))
 
+    def test_encrypted_only_new_row_fits_legacy_not_null_schema(self):
+        migrate_user_ebook_metadata(
+            self.connection, "alice", self.encrypt
+        )
+        self.connection.execute(
+            """
+            INSERT INTO ebook_chapters (
+                id, user_id, chapter_title, category,
+                encrypted_title, encrypted_category, encrypted_content,
+                created_at, updated_at
+            )
+            VALUES (?, ?, '', '', ?, ?, ?, ?, ?)
+            """,
+            (
+                "a2", "alice",
+                self.encrypt("New private title"),
+                self.encrypt("Private Category"),
+                "content-cipher", "2026-01-02", "2026-01-02",
+            ),
+        )
+        row = self.connection.execute(
+            """
+            SELECT chapter_title, category, encrypted_title, encrypted_category
+            FROM ebook_chapters WHERE id = 'a2'
+            """
+        ).fetchone()
+        self.assertEqual(row[:2], ("", ""))
+        self.assertEqual(self.decrypt(row[2]), "New private title")
+        self.assertEqual(self.decrypt(row[3]), "Private Category")
+
     def test_migration_is_idempotent(self):
         self.assertEqual(
             migrate_user_ebook_metadata(self.connection, "alice", self.encrypt), 1
