@@ -1,5 +1,7 @@
 """Tests for the disposable SQLite backup utility."""
+import os
 import sqlite3
+import stat
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -46,6 +48,21 @@ class SQLiteBackupTests(unittest.TestCase):
                 )
             finally:
                 connection.close()
+
+
+    def test_backup_file_is_private_to_current_user(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "disposable.sqlite3"
+            destination = Path(directory) / "private-backup.sqlite3"
+            self._make_database(source)
+
+            create_backup(source, destination)
+
+            if os.name == "nt":
+                self.skipTest("POSIX file permission bits are not enforced on Windows")
+            permissions = stat.S_IMODE(destination.stat().st_mode)
+            self.assertEqual(permissions & 0o077, 0)
+            self.assertEqual(permissions & 0o600, 0o600)
 
 
     def test_backup_is_consistent_and_preserves_rows(self):
