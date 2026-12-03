@@ -15,6 +15,8 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             connection.executescript(
                 '''
                 PRAGMA foreign_keys = ON;
+                PRAGMA user_version = 7;
+                PRAGMA application_id = 1313167180;
                 CREATE TABLE "account records" (
                     id TEXT PRIMARY KEY,
                     secret TEXT NOT NULL,
@@ -49,6 +51,14 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             self.assertEqual(before, after)
             self.assertEqual(report["mode"], "read_only_schema_metadata")
             self.assertEqual(report["integrity_check"], "ok")
+            self.assertEqual(
+                report["database_metadata"],
+                {
+                    "user_version": 7,
+                    "application_id": 1313167180,
+                    "encoding": "UTF-8",
+                },
+            )
             self.assertEqual(report["foreign_key_violations"], [])
             self.assertEqual(
                 [table["name"] for table in report["tables"]],
