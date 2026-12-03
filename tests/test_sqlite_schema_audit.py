@@ -66,6 +66,8 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
                 index for index in child["indexes"] if index["name"] == "child_expr_idx"
             )
             self.assertTrue(expression_index["partial"])
+            self.assertIn("lower(account_id)", expression_index["create_sql"])
+            self.assertIn("WHERE account_id IS NOT NULL", expression_index["create_sql"])
             expression_term = next(
                 item for item in expression_index["key_columns"] if item["is_key"]
             )
