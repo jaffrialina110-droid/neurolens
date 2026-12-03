@@ -171,9 +171,14 @@ def write_report(report: dict[str, Any], output_path: str | Path, database_path:
         raise ValueError("Report output must not be the source database path.")
 
     rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
-    # Exclusive creation prevents accidental overwrite, including a file that
-    # appears after validation or a pre-existing destination.
-    with output.open("x", encoding="utf-8") as handle:
+    # O_EXCL prevents overwrites (including a final-component symlink race),
+    # while 0o600 keeps schema details private from other local users.
+    descriptor = os.open(
+        output,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+        0o600,
+    )
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         handle.write(rendered)
     return output
 
