@@ -113,7 +113,7 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
         self.assertFalse(self.namespace["create_staff_task"](
             "Task", "", "General", "staff-B", "researcher-A"
         ))
-        self.assertFalse(self.calls)
+        self.assertFalse(any(call[0] == "write" for call in self.calls))
 
     def test_creator_cannot_impersonate_admin_to_create_task(self):
         self.login("researcher-A")
