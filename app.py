@@ -5670,12 +5670,12 @@ def page_ayna_ai():
 def initialize_appointment_table():
     db_execute("""
         CREATE TABLE IF NOT EXISTS appointment_requests (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
             purpose TEXT NOT NULL,
-            preferred_date TEXT NOT NULL,
-            preferred_time TEXT NOT NULL,
-            contact_method TEXT NOT NULL,
+            preferred_date TEXT,
+            preferred_time TEXT,
+            contact_method TEXT,
             message TEXT,
             fee TEXT,
             payment_status TEXT DEFAULT 'Not paid',
@@ -5683,6 +5683,25 @@ def initialize_appointment_table():
             created_at TEXT NOT NULL
         )
     """)
+
+    # Older app versions created a narrower table before consultation fields
+    # were added. Add only known columns; never rebuild or discard user rows.
+    existing_columns = {
+        row["name"]
+        for row in db_fetch_all("PRAGMA table_info(appointment_requests)")
+    }
+    additive_columns = {
+        "message": "TEXT",
+        "fee": "TEXT",
+        "payment_status": "TEXT DEFAULT 'Not paid'",
+        "appointment_status": "TEXT DEFAULT 'Pending'",
+    }
+    for column_name, column_definition in additive_columns.items():
+        if column_name not in existing_columns:
+            db_execute(
+                f"ALTER TABLE appointment_requests "
+                f"ADD COLUMN {column_name} {column_definition}"
+            )
 
 
 def create_appointment_request(
@@ -5694,45 +5713,89 @@ def create_appointment_request(
     message,
     fee
 ):
+    if not require_login():
+        return False
+
+    authenticated_user_id = st.session_state.get("user_id")
+    if (
+        type(authenticated_user_id) is not str
+        or not authenticated_user_id.strip()
+        or type(user_id) is not str
+        or user_id != authenticated_user_id
+    ):
+        return False
+
     try:
-        db_execute(
+        initialize_appointment_table()
+        columns = db_fetch_all("PRAGMA table_info(appointment_requests)")
+        id_column = next(
+            (column for column in columns if column["name"] == "id"),
+            None,
+        )
+        if not id_column:
+            return False
+
+        values = (
+            user_id,
+            purpose,
+            preferred_date,
+            preferred_time,
+            contact_method,
+            message,
+            fee,
+            "Not paid",
+            "Pending",
+            datetime.now().isoformat()
+        )
+        if (
+            str(id_column.get("type", "")).upper() == "INTEGER"
+            and id_column.get("pk") == 1
+        ):
+            # Preserve compatibility with an older INTEGER PRIMARY KEY table.
+            return db_execute(
+                """
+                INSERT INTO appointment_requests
+                (
+                    user_id, purpose, preferred_date, preferred_time,
+                    contact_method, message, fee, payment_status,
+                    appointment_status, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                values
+            )
+
+        return db_execute(
             """
             INSERT INTO appointment_requests
             (
-                user_id,
-                purpose,
-                preferred_date,
-                preferred_time,
-                contact_method,
-                message,
-                fee,
-                payment_status,
-                appointment_status,
-                created_at
+                id, user_id, purpose, preferred_date, preferred_time,
+                contact_method, message, fee, payment_status,
+                appointment_status, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (
-                user_id,
-                purpose,
-                preferred_date,
-                preferred_time,
-                contact_method,
-                message,
-                fee,
-                "Not paid",
-                "Pending",
-                datetime.now().isoformat()
-            )
+            (secrets.token_hex(16),) + values
         )
-        return True
-
     except Exception:
         return False
 
 
 def get_user_appointments(user_id):
+    if not require_login():
+        return []
+
+    authenticated_user_id = st.session_state.get("user_id")
+    if (
+        type(authenticated_user_id) is not str
+        or not authenticated_user_id.strip()
+        or type(user_id) is not str
+        or user_id != authenticated_user_id
+    ):
+        return []
+
     try:
+        initialize_appointment_table()
         return db_fetch_all(
             """
             SELECT *
@@ -5740,7 +5803,7 @@ def get_user_appointments(user_id):
             WHERE user_id = ?
             ORDER BY created_at DESC
             """,
-            (user_id,)
+            (authenticated_user_id,)
         )
     except Exception:
         return []
