@@ -24,6 +24,13 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
                     account_id TEXT REFERENCES "account records"(id)
                 );
                 CREATE INDEX child_account_idx ON child(account_id);
+                CREATE VIEW child_view AS SELECT id, account_id FROM child;
+                CREATE TRIGGER child_insert_guard
+                BEFORE INSERT ON child
+                BEGIN
+                    SELECT CASE WHEN NEW.account_id IS NULL
+                    THEN RAISE(ABORT, 'account required') END;
+                END;
                 INSERT INTO "account records" VALUES ('legacy-001', 'DO_NOT_EXPORT');
                 INSERT INTO child VALUES (1, 'legacy-001');
                 '''
@@ -46,6 +53,9 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             child = report["tables"][1]
             self.assertEqual(child["foreign_keys"][0]["referenced_table"], "account records")
             self.assertIn("child_account_idx", [index["name"] for index in child["indexes"]])
+            objects = {(item["type"], item["name"]) for item in report["schema_objects"]}
+            self.assertIn(("view", "child_view"), objects)
+            self.assertIn(("trigger", "child_insert_guard"), objects)
             self.assertNotIn("DO_NOT_EXPORT", repr(report))
             self.assertNotIn("legacy-001", repr(report))
 
