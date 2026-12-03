@@ -16,12 +16,18 @@ from pathlib import Path
 def create_backup(source_path: str | Path, destination_path: str | Path) -> dict[str, object]:
     """Back up a disposable SQLite database and validate the resulting file."""
     source = Path(source_path).expanduser().resolve()
-    destination = Path(destination_path).expanduser().resolve()
+    # Keep the destination's lexical path: resolve() follows symlinks, including
+    # dangling ones, and would otherwise hide an already-occupied link path.
+    destination = Path(os.path.abspath(Path(destination_path).expanduser()))
 
-    if source == destination:
-        raise ValueError("Source and destination must be different files.")
     if not source.is_file():
         raise FileNotFoundError("Source SQLite database does not exist.")
+    if destination.is_symlink():
+        if destination.resolve() == source:
+            raise ValueError("Source and destination must be different files.")
+        raise FileExistsError("Backup destination already exists; choose a new path.")
+    if destination.resolve() == source:
+        raise ValueError("Source and destination must be different files.")
     if destination.exists():
         raise FileExistsError("Backup destination already exists; choose a new path.")
     if not destination.parent.is_dir():
