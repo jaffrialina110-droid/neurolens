@@ -106,3 +106,18 @@ The staging branch now also contains `modules/ebook_metadata_migration.py` and `
 The synthetic in-memory SQLite tests cover per-user isolation, successful migration, repeat calls, partial ciphertext, empty legacy title, and rollback after an encryption failure.
 
 **Integration status remains unchanged:** this migration helper is not called by `app.py`, no production or staging database has been migrated, and current app reads/writes still use the existing schema. The tests validate the isolated helper only; app-level unlock sequencing, dual-read, new-write behavior, export compatibility, and rollback against a disposable copy remain to be implemented and verified before integration.
+
+
+## Staging application integration update
+
+The staging `app.py` now wires the migration helper into the eBook save/load paths:
+
+- The eBook schema for newly created databases includes nullable `encrypted_title` and `encrypted_category` columns. Existing databases receive those columns additively when the eBook feature is used after vault unlock.
+- `save_ebook_chapter` validates the account-bound unlocked vault session, encrypts title, category, and body with the existing private master key, then migrates that user's legacy rows and inserts the new chapter in the same SQLite transaction. New rows store empty strings in the legacy `NOT NULL` title field and legacy category field, with metadata only in ciphertext columns.
+- `load_ebook_chapters` runs the idempotent per-user migration only after the vault session is validated. It decrypts encrypted metadata when present and supports legacy plaintext metadata only for rows without ciphertext, within the authenticated owner's unlocked session.
+- Partial or corrupt encrypted metadata fails closed; it is not used as a reason to fall back to plaintext. A failed migration rolls back and leaves valid legacy rows available through the compatibility read path.
+- PDF export continues to receive the decrypted chapter objects only after the eBook load path has validated the unlocked vault session.
+
+The CI test suite now also checks that encrypted-only rows can be inserted while preserving compatibility with the old schema's `chapter_title TEXT NOT NULL` constraint.
+
+**Verification boundary:** this is staging code, not a migration of any actual app database. CI validates syntax and isolated helper/SQLite behavior; it does not import the full Streamlit app or exercise a real account/vault session. A disposable-copy end-to-end check and review of the hosting database path are still required before production use. No live database was accessed or modified.
