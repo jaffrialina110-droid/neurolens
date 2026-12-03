@@ -84,9 +84,6 @@ class SQLiteBackupTests(unittest.TestCase):
             self.assertFalse(destination.exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_backup_includes_committed_wal_data(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "wal-source.sqlite3"
@@ -135,3 +132,8 @@ if __name__ == "__main__":
 
             self.assertFalse(destination.exists())
             self.assertEqual(list(Path(directory).glob(".invalid-backup.sqlite3.*.tmp")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
