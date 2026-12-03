@@ -426,6 +426,27 @@ class SQLiteBackupTests(unittest.TestCase):
             self.assertTrue(alias.is_symlink())
 
 
+    def test_backup_does_not_replace_dangling_destination_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.sqlite3"
+            destination = Path(directory) / "backup.sqlite3"
+            missing_target = Path(directory) / "not-created.sqlite3"
+            self._make_database(source)
+
+            try:
+                destination.symlink_to(missing_target)
+            except (NotImplementedError, OSError) as exc:
+                self.skipTest(f"Symlinks are unavailable: {exc}")
+
+            with self.assertRaises(FileExistsError):
+                create_backup(source, destination)
+
+            self.assertTrue(destination.is_symlink())
+            self.assertEqual(destination.readlink(), missing_target)
+            self.assertFalse(missing_target.exists())
+            self.assertEqual(list(Path(directory).glob(".backup.sqlite3.*.tmp")), [])
+
+
 if __name__ == "__main__":
     unittest.main()
 
