@@ -1,0 +1,61 @@
+"""Tests for the read-only SQLite schema audit utility."""
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.audit_sqlite_schema import inspect_database
+
+
+class SQLiteSchemaAuditTests(unittest.TestCase):
+    def test_reports_schema_and_foreign_keys_without_exposing_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "fixture.sqlite3"
+            connection = sqlite3.connect(database)
+            connection.executescript(
+                '''
+                PRAGMA foreign_keys = ON;
+                CREATE TABLE "account records" (
+                    id TEXT PRIMARY KEY,
+                    secret TEXT NOT NULL
+                );
+                CREATE TABLE child (
+                    id INTEGER PRIMARY KEY,
+                    account_id TEXT REFERENCES "account records"(id)
+                );
+                CREATE INDEX child_account_idx ON child(account_id);
+                INSERT INTO "account records" VALUES ('legacy-001', 'DO_NOT_EXPORT');
+                INSERT INTO child VALUES (1, 'legacy-001');
+                '''
+            )
+            connection.commit()
+            connection.close()
+
+            before = database.read_bytes()
+            report = inspect_database(database)
+            after = database.read_bytes()
+
+            self.assertEqual(before, after)
+            self.assertEqual(report["mode"], "read_only_schema_metadata")
+            self.assertEqual(report["integrity_check"], "ok")
+            self.assertEqual(report["foreign_key_violations"], [])
+            self.assertEqual(
+                [table["name"] for table in report["tables"]],
+                ["account records", "child"],
+            )
+            child = report["tables"][1]
+            self.assertEqual(child["foreign_keys"][0]["referenced_table"], "account records")
+            self.assertIn("child_account_idx", [index["name"] for index in child["indexes"]])
+            self.assertNotIn("DO_NOT_EXPORT", repr(report))
+            self.assertNotIn("legacy-001", repr(report))
+
+    def test_missing_database_fails_without_creating_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing.sqlite3"
+            with self.assertRaises(FileNotFoundError):
+                inspect_database(missing)
+            self.assertFalse(missing.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
