@@ -6,11 +6,12 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "modules/auth.py"
-      - "modules/storage.py"
-      - "modules/config.py"
-      - "modules/core.py"
+      - "app.py"
+      - "modules/**"
+      - "scripts/**"
+      - "docs/**"
       - "tests/**"
+      - "requirements.txt"
       - ".github/workflows/phase1-checks.yml"
 
 permissions:
