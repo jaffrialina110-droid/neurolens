@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -159,8 +160,14 @@ def inspect_database(database_path: str | Path) -> dict[str, Any]:
 def write_report(report: dict[str, Any], output_path: str | Path, database_path: str | Path) -> Path:
     """Create a new JSON report without ever replacing the source or an existing file."""
     source = Path(database_path).expanduser().resolve()
-    output = Path(output_path).expanduser().resolve()
-    if source == output:
+    # Preserve the lexical output path so dangling symlinks remain visible.
+    # Opening a dangling symlink with mode "x" can otherwise create its target.
+    output = Path(os.path.abspath(Path(output_path).expanduser()))
+    if output.is_symlink():
+        if output.resolve() == source:
+            raise ValueError("Report output must not be the source database path.")
+        raise FileExistsError("Report output already exists; choose a new path.")
+    if output.resolve() == source:
         raise ValueError("Report output must not be the source database path.")
 
     rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
