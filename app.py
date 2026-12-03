@@ -6301,7 +6301,9 @@ STAFF_ROLES = {
         "view_tasks",
         "create_tasks",
         "update_tasks",
+        "manage_tasks",
         "view_projects",
+        "manage_projects",
     ],
     "Researcher": [
         "view_tasks",
@@ -6579,7 +6581,10 @@ def update_staff_task(task_id, status, user_id, role=None):
     if not isinstance(session_user, dict) or session_user.get("id") != user_id:
         return False
 
-    # Re-check the stored role here so a caller cannot self-assign Admin.
+    # Enforce the persisted update permission, not merely an active role.
+    if not staff_has_permission(user_id, "update_tasks"):
+        return False
+
     trusted_role = get_staff_role(user_id)
     if not trusted_role:
         return False
@@ -6631,6 +6636,112 @@ def get_staff_projects(user_id):
         ORDER BY id DESC
         """
     ) or []
+
+def delete_staff_task(task_id, user_id):
+    if type(task_id) is not int or task_id <= 0:
+        return False
+    if type(user_id) is not str or not user_id.strip():
+        return False
+
+    session_user = st.session_state.get("user")
+    if not isinstance(session_user, dict) or session_user.get("id") != user_id:
+        return False
+    if not staff_has_permission(user_id, "manage_tasks"):
+        return False
+
+    initialize_staff_tables()
+    return db_execute("DELETE FROM staff_tasks WHERE id = ?", (task_id,))
+
+
+def create_research_project(title, description, status, created_by):
+    allowed_statuses = ["Planning", "Active", "On Hold", "Completed"]
+    if (
+        type(title) is not str or not title.strip()
+        or type(description) is not str
+        or type(status) is not str or status not in allowed_statuses
+        or type(created_by) is not str or not created_by.strip()
+    ):
+        return False
+
+    session_user = st.session_state.get("user")
+    if not isinstance(session_user, dict) or session_user.get("id") != created_by:
+        return False
+    if not staff_has_permission(created_by, "manage_projects"):
+        return False
+
+    initialize_staff_tables()
+    return db_execute(
+        """
+        INSERT INTO research_projects
+        (title, description, status, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (title.strip(), description.strip(), status, created_by, datetime.now().isoformat())
+    )
+
+
+def update_research_project(project_id, title, description, status, user_id):
+    allowed_statuses = ["Planning", "Active", "On Hold", "Completed"]
+    if (
+        type(project_id) is not int or project_id <= 0
+        or type(title) is not str or not title.strip()
+        or type(description) is not str
+        or type(status) is not str or status not in allowed_statuses
+        or type(user_id) is not str or not user_id.strip()
+    ):
+        return False
+
+    session_user = st.session_state.get("user")
+    if not isinstance(session_user, dict) or session_user.get("id") != user_id:
+        return False
+    if not staff_has_permission(user_id, "manage_projects"):
+        return False
+
+    initialize_staff_tables()
+    return db_execute(
+        """
+        UPDATE research_projects
+        SET title = ?, description = ?, status = ?
+        WHERE id = ?
+        """,
+        (title.strip(), description.strip(), status, project_id)
+    )
+
+
+def delete_research_project(project_id, user_id):
+    if type(project_id) is not int or project_id <= 0:
+        return False
+    if type(user_id) is not str or not user_id.strip():
+        return False
+
+    session_user = st.session_state.get("user")
+    if not isinstance(session_user, dict) or session_user.get("id") != user_id:
+        return False
+    if not staff_has_permission(user_id, "manage_projects"):
+        return False
+
+    initialize_staff_tables()
+    return db_execute("DELETE FROM research_projects WHERE id = ?", (project_id,))
+
+
+def get_staff_directory(user_id):
+    if type(user_id) is not str or not user_id.strip():
+        return []
+    session_user = st.session_state.get("user")
+    if not isinstance(session_user, dict) or session_user.get("id") != user_id:
+        return []
+    if not staff_has_permission(user_id, "view_staff"):
+        return []
+
+    initialize_staff_tables()
+    return db_fetch_all(
+        """
+        SELECT id, role, status, created_at
+        FROM staff_members
+        ORDER BY id DESC
+        """
+    ) or []
+
 
 def page_staff_workspace():
     st.title("👥 NeuroLens Staff Workspace")
@@ -6755,17 +6866,8 @@ def page_staff_workspace():
     with tab_team:
         st.subheader("Team Directory")
 
+        members = get_staff_directory(user_id)
         if "view_staff" in permissions:
-            members = db_fetch_all(
-                """
-                SELECT staff_members.id,
-                       staff_members.role,
-                       staff_members.status,
-                       staff_members.created_at
-                FROM staff_members
-                ORDER BY staff_members.id DESC
-                """
-            ) or []
 
             if members:
                 st.dataframe(
