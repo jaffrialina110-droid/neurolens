@@ -133,6 +133,28 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
         ))
         self.assertFalse(any(call[0] == "write" for call in self.calls))
 
+    def test_task_list_requires_explicit_view_tasks_permission(self):
+        self.login("researcher-A")
+        self.namespace["STAFF_ROLES"]["Researcher"].remove("view_tasks")
+        self.assertEqual(self.namespace["get_staff_tasks"]("researcher-A"), [])
+        self.assertFalse(any(call[0] == "read" for call in self.calls))
+
+    def test_stale_session_cannot_update_or_delete_tasks_or_projects(self):
+        self.login("admin-A")
+        self.session.session_state["authenticated"] = False
+        self.assertFalse(self.namespace["update_staff_task"](
+            4, "Completed", "admin-A"
+        ))
+        self.assertFalse(self.namespace["delete_staff_task"](4, "admin-A"))
+        self.assertFalse(self.namespace["create_research_project"](
+            "Project", "", "Planning", "admin-A"
+        ))
+        self.assertFalse(self.namespace["update_research_project"](
+            2, "Project", "", "Active", "admin-A"
+        ))
+        self.assertFalse(self.namespace["delete_research_project"](2, "admin-A"))
+        self.assertFalse(any(call[0] == "write" for call in self.calls))
+
     def test_researcher_task_list_is_assignee_scoped_even_if_role_spoofed(self):
         self.login("researcher-A")
         self.namespace["get_staff_tasks"]("researcher-A", role="Admin")
