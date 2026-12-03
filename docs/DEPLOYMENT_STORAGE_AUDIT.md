@@ -69,8 +69,10 @@ python scripts/backup_sqlite.py /path/to/disposable-copy.sqlite3 /path/to/new-ba
 The utility does not encrypt the backup, upload it off-site, configure
 retention, or make a hosting volume durable. Protect the destination with
 appropriate filesystem permissions and encryption, and do not commit backups
-to Git. It has only been covered by synthetic fixture tests; it has **not**
-been run against any actual NeuroLens database.
+to Git. Synthetic fixture tests cover backup validation and a backup-to-isolated-database
+restore round trip, including preservation of a synthetic encrypted-content
+blob. This verifies the utility workflow only; it has **not** been run against
+any actual NeuroLens database or real deployment backup.
 
 ## External database migration plan
 
