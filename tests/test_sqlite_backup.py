@@ -354,6 +354,59 @@ class SQLiteBackupTests(unittest.TestCase):
             self.assertEqual(list(Path(directory).glob(".invalid-backup.sqlite3.*.tmp")), [])
 
 
+    def test_schema_audit_detects_view_and_trigger_drift_in_isolated_restore(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "disposable.sqlite3"
+            backup = Path(directory) / "backup.sqlite3"
+            restored = Path(directory) / "isolated-restore.sqlite3"
+            self._make_database(source)
+
+            connection = sqlite3.connect(source)
+            connection.executescript(
+                """
+                CREATE VIEW note_accounts AS
+                    SELECT notes.id, accounts.label
+                    FROM notes JOIN accounts ON notes.account_id = accounts.id;
+                CREATE TRIGGER notes_content_guard
+                BEFORE UPDATE OF encrypted_content ON notes
+                WHEN length(NEW.encrypted_content) = 0
+                BEGIN
+                    SELECT RAISE(ABORT, 'empty encrypted content');
+                END;
+                """
+            )
+            connection.commit()
+            connection.close()
+
+            create_backup(source, backup)
+            create_backup(backup, restored)
+            source_report = inspect_database(source)
+            restored_before = inspect_database(restored)
+            self.assertEqual(source_report["schema_objects"], restored_before["schema_objects"])
+
+            # Simulate missing programmable schema objects only in the isolated copy.
+            connection = sqlite3.connect(restored)
+            connection.execute("DROP VIEW note_accounts")
+            connection.execute("DROP TRIGGER notes_content_guard")
+            connection.commit()
+            connection.close()
+
+            restored_after = inspect_database(restored)
+            self.assertNotEqual(
+                source_report["schema_objects"],
+                restored_after["schema_objects"],
+            )
+            self.assertEqual(
+                {item["name"] for item in source_report["schema_objects"]},
+                {"note_accounts", "notes_content_guard"},
+            )
+            self.assertEqual(restored_after["schema_objects"], [])
+            self.assertEqual(
+                {item["name"] for item in inspect_database(source)["schema_objects"]},
+                {"note_accounts", "notes_content_guard"},
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
 
