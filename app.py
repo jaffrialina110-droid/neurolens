@@ -6320,10 +6320,16 @@ STAFF_ROLES = {
 
 
 def initialize_staff_tables():
+    # Application account IDs are opaque TEXT tokens, never integer IDs.
+    # New databases therefore use TEXT for every user-identity reference.
+    # Existing SQLite tables are intentionally not rebuilt here: SQLite's
+    # dynamic typing preserves non-numeric legacy account tokens in INTEGER-
+    # affinity columns, and a destructive table rebuild needs a separate,
+    # verified data migration with backups and foreign-key checks.
     db_execute("""
         CREATE TABLE IF NOT EXISTS staff_members (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL UNIQUE,
+            user_id TEXT NOT NULL UNIQUE,
             role TEXT NOT NULL,
             status TEXT DEFAULT 'active',
             created_at TEXT NOT NULL
@@ -6336,9 +6342,9 @@ def initialize_staff_tables():
             title TEXT NOT NULL,
             description TEXT DEFAULT '',
             category TEXT DEFAULT 'General',
-            assigned_to INTEGER,
+            assigned_to TEXT,
             status TEXT DEFAULT 'Pending',
-            created_by INTEGER,
+            created_by TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )
@@ -6350,7 +6356,7 @@ def initialize_staff_tables():
             title TEXT NOT NULL,
             description TEXT DEFAULT '',
             status TEXT DEFAULT 'Planning',
-            created_by INTEGER,
+            created_by TEXT,
             created_at TEXT NOT NULL
         )
     """)
