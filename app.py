@@ -6794,6 +6794,32 @@ def page_staff_workspace():
     with tab_tasks:
         st.subheader("Assigned Tasks")
 
+        if staff_has_permission(user_id, "create_tasks"):
+            active_staff = db_fetch_all(
+                "SELECT user_id FROM staff_members WHERE status = 'active' ORDER BY user_id"
+            ) or []
+            assignee_ids = [
+                item.get("user_id") for item in active_staff
+                if isinstance(item, dict) and isinstance(item.get("user_id"), str)
+            ]
+            if assignee_ids:
+                with st.expander("Create Staff Task"):
+                    with st.form("create_staff_task_form"):
+                        task_title = st.text_input("Task title")
+                        task_description = st.text_area("Task description")
+                        task_category = st.text_input("Task category", value="General")
+                        task_assignee = st.selectbox("Assign to staff account", assignee_ids)
+                        create_task_clicked = st.form_submit_button("Create Task")
+                    if create_task_clicked:
+                        if create_staff_task(
+                            task_title, task_description, task_category,
+                            task_assignee, user_id
+                        ):
+                            st.success("Task created.")
+                            st.rerun()
+                        else:
+                            st.error("Task could not be created. Check the details and staff assignment.")
+
         tasks = get_staff_tasks(user_id, role)
 
         if tasks:
@@ -6844,11 +6870,37 @@ def page_staff_workspace():
                                 st.error("Task status could not be updated. Please try again.")
                         else:
                             st.error("You do not have permission.")
+
+                    if staff_has_permission(user_id, "manage_tasks"):
+                        if st.button("Delete Task", key=f"delete_staff_task_{task.get('id')}"):
+                            if delete_staff_task(task.get("id"), user_id):
+                                st.success("Task deleted.")
+                                st.rerun()
+                            else:
+                                st.error("Task could not be deleted.")
         else:
             st.info("No tasks assigned yet.")
 
     with tab_projects:
         st.subheader("Research Projects")
+
+        if staff_has_permission(user_id, "manage_projects"):
+            with st.expander("Create Research Project"):
+                with st.form("create_research_project_form"):
+                    project_title = st.text_input("Project title")
+                    project_description = st.text_area("Project description")
+                    project_status = st.selectbox(
+                        "Project status", ["Planning", "Active", "On Hold", "Completed"]
+                    )
+                    create_project_clicked = st.form_submit_button("Create Project")
+                if create_project_clicked:
+                    if create_research_project(
+                        project_title, project_description, project_status, user_id
+                    ):
+                        st.success("Project created.")
+                        st.rerun()
+                    else:
+                        st.error("Project could not be created. Check the details.")
 
         projects = get_staff_projects(user_id)
 
@@ -6860,6 +6912,54 @@ def page_staff_workspace():
                 use_container_width=True,
                 hide_index=True
             )
+            if staff_has_permission(user_id, "manage_projects"):
+                project_by_id = {
+                    item.get("id"): item for item in projects
+                    if isinstance(item, dict) and type(item.get("id")) is int
+                }
+                if project_by_id:
+                    selected_project_id = st.selectbox(
+                        "Select project to manage",
+                        list(project_by_id.keys()),
+                        format_func=lambda project_id: project_by_id[project_id].get("title", f"Project {project_id}"),
+                        key="manage_research_project_id"
+                    )
+                    selected_project = project_by_id[selected_project_id]
+                    with st.form("update_research_project_form"):
+                        edited_title = st.text_input(
+                            "Edit project title", value=selected_project.get("title", "")
+                        )
+                        edited_description = st.text_area(
+                            "Edit project description",
+                            value=selected_project.get("description", "")
+                        )
+                        project_statuses = ["Planning", "Active", "On Hold", "Completed"]
+                        current_project_status = selected_project.get("status", "Planning")
+                        edited_status = st.selectbox(
+                            "Edit project status",
+                            project_statuses,
+                            index=project_statuses.index(current_project_status)
+                            if current_project_status in project_statuses else 0
+                        )
+                        update_project_clicked = st.form_submit_button("Save Project Changes")
+                    if update_project_clicked:
+                        if update_research_project(
+                            selected_project_id, edited_title, edited_description,
+                            edited_status, user_id
+                        ):
+                            st.success("Project updated.")
+                            st.rerun()
+                        else:
+                            st.error("Project could not be updated.")
+                    if st.button(
+                        "Delete Selected Project",
+                        key=f"delete_research_project_{selected_project_id}"
+                    ):
+                        if delete_research_project(selected_project_id, user_id):
+                            st.success("Project deleted.")
+                            st.rerun()
+                        else:
+                            st.error("Project could not be deleted.")
         else:
             st.info("No research projects available.")
 
