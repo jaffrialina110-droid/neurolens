@@ -1,0 +1,205 @@
+"""Runtime authorization tests for staff task and research-project operations."""
+import ast
+import unittest
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
+FUNCTIONS = {
+    "staff_has_permission", "create_staff_task", "get_staff_tasks",
+    "update_staff_task", "delete_staff_task", "get_staff_projects",
+    "create_research_project", "update_research_project",
+    "delete_research_project", "get_staff_directory",
+}
+
+
+def load_production_helpers(namespace):
+    tree = ast.parse(APP_SOURCE, filename="app.py")
+    selected = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "STAFF_ROLES"
+            for target in node.targets
+        ):
+            selected.append(node)
+        elif isinstance(node, ast.FunctionDef) and node.name in FUNCTIONS:
+            selected.append(node)
+    found = {
+        node.name for node in selected if isinstance(node, ast.FunctionDef)
+    }
+    if found != FUNCTIONS:
+        raise AssertionError(f"Missing functions: {FUNCTIONS - found}")
+    module = ast.Module(body=selected, type_ignores=[])
+    ast.fix_missing_locations(module)
+    exec(compile(module, "app.py", "exec"), namespace)
+
+
+class StaffAuthorizationRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.rows = []
+        self.roles = {
+            "admin-A": "Admin",
+            "researcher-A": "Researcher",
+            "moderator-A": "Moderator",
+            "support-A": "Support Staff",
+            "staff-B": "Researcher",
+        }
+        self.session = SimpleNamespace(session_state={"user": {"id": "admin-A"}})
+
+        def execute(query, values=()):
+            self.calls.append(("write", " ".join(query.split()), values))
+            return True
+
+        def fetch_all(query, values=()):
+            self.calls.append(("read", " ".join(query.split()), values))
+            return list(self.rows)
+
+        def fetch_one(query, values=()):
+            self.calls.append(("one", " ".join(query.split()), values))
+            if "FROM staff_members" in query:
+                uid = values[0]
+                role = self.roles.get(uid)
+                return {"user_id": uid, "role": role, "status": "active"} if role else None
+            return {"id": values[0]} if values and values[0] in self.roles else None
+
+        self.namespace = {
+            "st": self.session,
+            "datetime": datetime,
+            "db_execute": execute,
+            "db_fetch_all": fetch_all,
+            "db_fetch_one": fetch_one,
+            "initialize_staff_tables": lambda: None,
+            "get_staff_role": lambda uid: self.roles.get(uid),
+            "get_staff_record": lambda uid: (
+                {"user_id": uid, "role": self.roles[uid], "status": "active"}
+                if uid in self.roles else None
+            ),
+        }
+        load_production_helpers(self.namespace)
+
+    def login(self, user_id):
+        self.session.session_state["user"] = {"id": user_id}
+
+    def test_only_admin_has_management_permissions(self):
+        roles = self.namespace["STAFF_ROLES"]
+        for permission in ("manage_tasks", "manage_projects"):
+            self.assertIn(permission, roles["Admin"])
+            for role in ("Researcher", "Moderator", "Support Staff"):
+                self.assertNotIn(permission, roles[role])
+
+    def test_researcher_cannot_create_task(self):
+        self.login("researcher-A")
+        self.assertFalse(self.namespace["create_staff_task"](
+            "Task", "", "General", "staff-B", "researcher-A"
+        ))
+        self.assertFalse(self.calls)
+
+    def test_creator_cannot_impersonate_admin_to_create_task(self):
+        self.login("researcher-A")
+        self.assertFalse(self.namespace["create_staff_task"](
+            "Task", "", "General", "staff-B", "admin-A"
+        ))
+        self.assertFalse(self.calls)
+
+    def test_admin_can_create_task_for_active_staff(self):
+        self.login("admin-A")
+        self.assertTrue(self.namespace["create_staff_task"](
+            "Task", "Description", "Research", "staff-B", "admin-A"
+        ))
+        write = [call for call in self.calls if call[0] == "write"]
+        self.assertEqual(len(write), 1)
+        self.assertIn("INSERT INTO staff_tasks", write[0][1])
+        self.assertEqual(write[0][2][3:5], ("staff-B", "admin-A"))
+
+    def test_admin_cannot_assign_task_to_non_staff_account(self):
+        self.login("admin-A")
+        self.assertFalse(self.namespace["create_staff_task"](
+            "Task", "", "General", "ordinary-user", "admin-A"
+        ))
+        self.assertFalse(any(call[0] == "write" for call in self.calls))
+
+    def test_researcher_task_list_is_assignee_scoped_even_if_role_spoofed(self):
+        self.login("researcher-A")
+        self.namespace["get_staff_tasks"]("researcher-A", role="Admin")
+        reads = [call for call in self.calls if call[0] == "read"]
+        self.assertEqual(len(reads), 1)
+        self.assertIn("WHERE assigned_to = ?", reads[0][1])
+        self.assertEqual(reads[0][2], ("researcher-A",))
+
+    def test_non_admin_cannot_update_unassigned_task(self):
+        self.login("researcher-A")
+        self.assertTrue(self.namespace["update_staff_task"](
+            9, "Completed", "researcher-A", role="Admin"
+        ))
+        write = [call for call in self.calls if call[0] == "write"][-1]
+        self.assertIn("AND assigned_to = ?", write[1])
+        self.assertEqual(write[2][-1], "researcher-A")
+
+    def test_non_admin_cannot_delete_task(self):
+        self.login("moderator-A")
+        self.assertFalse(self.namespace["delete_staff_task"](9, "moderator-A"))
+        self.assertFalse(any(call[0] == "write" for call in self.calls))
+
+    def test_admin_can_delete_task(self):
+        self.login("admin-A")
+        self.assertTrue(self.namespace["delete_staff_task"](9, "admin-A"))
+        self.assertIn("DELETE FROM staff_tasks", self.calls[-1][1])
+
+    def test_only_admin_can_create_project(self):
+        self.login("researcher-A")
+        self.assertFalse(self.namespace["create_research_project"](
+            "Project", "", "Planning", "researcher-A"
+        ))
+        self.assertFalse(any(call[0] == "write" for call in self.calls))
+        self.login("admin-A")
+        self.assertTrue(self.namespace["create_research_project"](
+            "Project", "Description", "Planning", "admin-A"
+        ))
+        self.assertIn("INSERT INTO research_projects", self.calls[-1][1])
+        self.assertEqual(self.calls[-1][2][3], "admin-A")
+
+    def test_only_admin_can_update_or_delete_project(self):
+        self.login("support-A")
+        self.assertFalse(self.namespace["update_research_project"](
+            3, "Changed", "", "Active", "support-A"
+        ))
+        self.assertFalse(self.namespace["delete_research_project"](3, "support-A"))
+        self.assertFalse(any(call[0] == "write" for call in self.calls))
+        self.login("admin-A")
+        self.assertTrue(self.namespace["update_research_project"](
+            3, "Changed", "", "Active", "admin-A"
+        ))
+        self.assertTrue(self.namespace["delete_research_project"](3, "admin-A"))
+
+    def test_project_management_rejects_session_identity_spoofing(self):
+        self.login("researcher-A")
+        self.assertFalse(self.namespace["create_research_project"](
+            "Project", "", "Planning", "admin-A"
+        ))
+        self.assertFalse(self.namespace["update_research_project"](
+            1, "Project", "", "Planning", "admin-A"
+        ))
+        self.assertFalse(self.namespace["delete_research_project"](1, "admin-A"))
+        self.assertFalse(any(call[0] == "write" for call in self.calls))
+
+    def test_moderator_and_support_cannot_view_projects(self):
+        for user_id in ("moderator-A", "support-A"):
+            self.login(user_id)
+            self.assertIsNone(self.namespace["get_staff_projects"](user_id))
+        self.assertFalse(any(call[0] == "read" for call in self.calls))
+
+    def test_team_directory_is_permission_gated_and_session_scoped(self):
+        self.login("researcher-A")
+        self.assertEqual(self.namespace["get_staff_directory"]("researcher-A"), [])
+        self.assertFalse(any(call[0] == "read" for call in self.calls))
+        self.login("admin-A")
+        self.namespace["get_staff_directory"]("admin-A")
+        reads = [call for call in self.calls if call[0] == "read"]
+        self.assertEqual(len(reads), 1)
+        self.assertIn("FROM staff_members", reads[0][1])
+
+if __name__ == "__main__":
+    unittest.main()
