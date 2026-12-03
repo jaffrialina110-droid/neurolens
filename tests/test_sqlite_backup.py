@@ -190,6 +190,56 @@ class SQLiteBackupTests(unittest.TestCase):
             self.assertEqual(source_report["database_metadata"]["user_version"], 4)
 
 
+
+    def test_schema_audit_detects_index_drift_in_isolated_restore(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "disposable.sqlite3"
+            backup = Path(directory) / "backup.sqlite3"
+            restored = Path(directory) / "isolated-restore.sqlite3"
+            self._make_database(source)
+
+            connection = sqlite3.connect(source)
+            connection.execute(
+                "CREATE INDEX notes_account_idx ON notes(account_id)"
+            )
+            connection.commit()
+            connection.close()
+
+            create_backup(source, backup)
+            create_backup(backup, restored)
+            source_report = inspect_database(source)
+            restored_before = inspect_database(restored)
+            self.assertEqual(source_report, {
+                **restored_before,
+                "database": source.name,
+            })
+
+            # Simulate an unintended schema change in the isolated target.
+            connection = sqlite3.connect(restored)
+            connection.execute("DROP INDEX notes_account_idx")
+            connection.commit()
+            connection.close()
+
+            restored_after = inspect_database(restored)
+            self.assertNotEqual(source_report["tables"], restored_after["tables"])
+            self.assertIn(
+                "notes_account_idx",
+                [
+                    index["name"]
+                    for table in source_report["tables"]
+                    for index in table["indexes"]
+                ],
+            )
+            self.assertNotIn(
+                "notes_account_idx",
+                [
+                    index["name"]
+                    for table in restored_after["tables"]
+                    for index in table["indexes"]
+                ],
+            )
+
+
     def test_refuses_to_overwrite_existing_destination(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.sqlite3"
