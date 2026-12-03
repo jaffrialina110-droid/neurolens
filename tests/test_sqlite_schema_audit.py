@@ -197,6 +197,46 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
 
             self.assertEqual(output.read_text(encoding="utf-8"), "keep-existing")
 
+
+    def test_cli_supports_stdout_and_exclusive_json_output(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        from scripts.audit_sqlite_schema import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "source.sqlite3"
+            output = Path(directory) / "report.json"
+            connection = sqlite3.connect(database)
+            connection.executescript(
+                """
+                CREATE TABLE accounts (id INTEGER PRIMARY KEY, display_name TEXT);
+                INSERT INTO accounts(display_name) VALUES ('PRIVATE_CLI_ROW');
+                """
+            )
+            connection.commit()
+            connection.close()
+
+            stdout = io.StringIO()
+            with patch("sys.argv", ["audit_sqlite_schema.py", str(database)]):
+                with redirect_stdout(stdout):
+                    self.assertEqual(main(), 0)
+            stdout_report = json.loads(stdout.getvalue())
+            self.assertEqual(stdout_report["mode"], "read_only_schema_metadata")
+            self.assertNotIn("PRIVATE_CLI_ROW", stdout.getvalue())
+            self.assertFalse(output.exists())
+
+            with patch(
+                "sys.argv",
+                ["audit_sqlite_schema.py", str(database), "--output", str(output)],
+            ):
+                self.assertEqual(main(), 0)
+            file_report = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(file_report, stdout_report)
+            self.assertNotIn("PRIVATE_CLI_ROW", output.read_text(encoding="utf-8"))
+
+
     def test_missing_database_fails_without_creating_it(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "missing.sqlite3"
