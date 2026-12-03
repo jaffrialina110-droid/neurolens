@@ -126,6 +126,22 @@ def inspect_database(database_path: str | Path) -> dict[str, Any]:
         connection.close()
 
 
+
+def write_report(report: dict[str, Any], output_path: str | Path, database_path: str | Path) -> Path:
+    """Create a new JSON report without ever replacing the source or an existing file."""
+    source = Path(database_path).expanduser().resolve()
+    output = Path(output_path).expanduser().resolve()
+    if source == output:
+        raise ValueError("Report output must not be the source database path.")
+
+    rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    # Exclusive creation prevents accidental overwrite, including a file that
+    # appears after validation or a pre-existing destination.
+    with output.open("x", encoding="utf-8") as handle:
+        handle.write(rendered)
+    return output
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Inspect SQLite schema metadata without exporting user data."
@@ -138,11 +154,10 @@ def main() -> int:
     args = parser.parse_args()
 
     report = inspect_database(args.database)
-    rendered = json.dumps(report, indent=2, sort_keys=True)
     if args.output:
-        Path(args.output).expanduser().write_text(rendered + "\n", encoding="utf-8")
+        write_report(report, args.output, args.database)
     else:
-        print(rendered)
+        print(json.dumps(report, indent=2, sort_keys=True))
     return 0
 
 
