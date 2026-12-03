@@ -6966,9 +6966,17 @@ def page_staff_workspace():
     with tab_team:
         st.subheader("Team Directory")
 
-        members = get_staff_directory(user_id)
         if "view_staff" in permissions:
-
+            members = db_fetch_all(
+                """
+                SELECT staff_members.id,
+                       staff_members.role,
+                       staff_members.status,
+                       staff_members.created_at
+                FROM staff_members
+                ORDER BY staff_members.id DESC
+                """
+            ) or []
             if members:
                 st.dataframe(
                     pd.DataFrame(members),
