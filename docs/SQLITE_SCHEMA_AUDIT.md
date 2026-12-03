@@ -6,7 +6,9 @@ table definitions, ordinary and generated/hidden columns (including
 virtual-table hidden columns where supported), indexes, foreign keys, views,
 triggers, integrity-check status, and foreign-key violations. Generated/hidden
 column metadata is collected with SQLite's `table_xinfo` pragma rather than
-the narrower `table_info` pragma. Index reporting includes expression-index
+the narrower `table_info` pragma. The report also records SQLite's
+`user_version`, `application_id`, and database encoding to support migration
+inventory and version planning. Index reporting includes expression-index
 terms, key/auxiliary column flags, sort direction, and collation from
 `index_xinfo`, in addition to uniqueness and partial-index metadata. Each
 index report also includes its original `CREATE INDEX` SQL when SQLite stores
