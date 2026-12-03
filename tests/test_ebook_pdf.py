@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from modules.ebook_pdf import build_ebook_pdf
 
@@ -24,6 +25,27 @@ class EbookPdfTests(unittest.TestCase):
         )
         self.assertTrue(result.startswith(b"%PDF-"))
         self.assertGreater(len(result), 500)
+
+    def test_user_text_is_escaped_before_reportlab_parses_it(self):
+        with (
+            patch("reportlab.platypus.Paragraph") as paragraph,
+            patch("reportlab.platypus.SimpleDocTemplate"),
+        ):
+            build_ebook_pdf(
+                "<script>Book</script>",
+                [{"title": "<b>Chapter</b>", "content": "<script>Body</script>"}],
+                "<img src=x>",
+            )
+
+        parsed_text = [call.args[0] for call in paragraph.call_args_list]
+        combined_text = "\n".join(parsed_text)
+
+        self.assertIn("&lt;script&gt;Book&lt;/script&gt;", combined_text)
+        self.assertIn("&lt;b&gt;Chapter&lt;/b&gt;", combined_text)
+        self.assertIn("&lt;script&gt;Body&lt;/script&gt;", combined_text)
+        self.assertIn("&lt;img src=x&gt;", combined_text)
+        self.assertNotIn("<script>", combined_text)
+        self.assertNotIn("<img", combined_text)
 
     def test_empty_chapter_list_still_builds_a_pdf(self):
         result = build_ebook_pdf("Empty Book", [], "NeuroLens")
