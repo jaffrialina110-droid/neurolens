@@ -86,9 +86,14 @@ def inspect_database(database_path: str | Path) -> dict[str, Any]:
                 f"PRAGMA index_list({quoted})"
             ).fetchall():
                 index_name = index["name"]
+                index_definition = connection.execute(
+                    "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+                    (index_name,),
+                ).fetchone()
                 indexes.append(
                     {
                         "name": index_name,
+                        "create_sql": index_definition["sql"] if index_definition else None,
                         "unique": bool(index["unique"]),
                         "origin": index["origin"],
                         "partial": bool(index["partial"]),
