@@ -1,5 +1,7 @@
 """Tests for the read-only SQLite schema audit utility."""
+import os
 import sqlite3
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -162,6 +164,26 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
 
             self.assertFalse(missing_parent.exists())
             self.assertEqual(database.read_bytes(), source_before)
+
+
+    def test_report_output_is_private_to_current_user(self):
+        from scripts.audit_sqlite_schema import write_report
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "source.sqlite3"
+            output = Path(directory) / "private-schema.json"
+            connection = sqlite3.connect(database)
+            connection.execute("CREATE TABLE private_table (id INTEGER)")
+            connection.commit()
+            connection.close()
+
+            write_report({"schema": "private"}, output, database)
+
+            if os.name == "nt":
+                self.skipTest("POSIX file permission bits are not enforced on Windows")
+            permissions = stat.S_IMODE(output.stat().st_mode)
+            self.assertEqual(permissions & 0o077, 0)
+            self.assertEqual(permissions & 0o600, 0o600)
 
 
     def test_report_output_refuses_to_overwrite_source_database(self):
