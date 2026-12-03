@@ -79,6 +79,71 @@ class SQLiteBackupTests(unittest.TestCase):
             self.assertNotEqual(source, restored)
             self.assertNotEqual(backup, restored)
 
+
+    def test_backup_preserves_schema_objects_and_database_version_markers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "disposable.sqlite3"
+            destination = Path(directory) / "backup.sqlite3"
+            connection = sqlite3.connect(source)
+            connection.executescript(
+                """
+                PRAGMA user_version = 12;
+                PRAGMA application_id = 1313167180;
+                CREATE TABLE accounts (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    name_length INTEGER GENERATED ALWAYS AS (length(name)) STORED
+                );
+                CREATE INDEX accounts_name_idx ON accounts(name);
+                CREATE VIEW account_names AS SELECT id, name FROM accounts;
+                CREATE TRIGGER accounts_name_guard
+                BEFORE UPDATE OF name ON accounts
+                BEGIN
+                    SELECT CASE WHEN NEW.name = '' THEN RAISE(ABORT, 'empty name') END;
+                END;
+                INSERT INTO accounts(name) VALUES ('Synthetic');
+                """
+            )
+            connection.commit()
+            connection.close()
+
+            report = create_backup(source, destination)
+            self.assertEqual(report["integrity_check"], "ok")
+
+            restored = sqlite3.connect(destination)
+            try:
+                self.assertEqual(restored.execute("PRAGMA user_version").fetchone()[0], 12)
+                self.assertEqual(
+                    restored.execute("PRAGMA application_id").fetchone()[0],
+                    1313167180,
+                )
+                self.assertEqual(
+                    restored.execute(
+                        "SELECT name, name_length FROM accounts"
+                    ).fetchone(),
+                    ("Synthetic", 9),
+                )
+                self.assertEqual(
+                    restored.execute("SELECT name FROM account_names").fetchone()[0],
+                    "Synthetic",
+                )
+                schema_names = {
+                    row[0]
+                    for row in restored.execute(
+                        "SELECT name FROM sqlite_master "
+                        "WHERE name IN ('accounts_name_idx', 'accounts_name_guard', 'account_names')"
+                    )
+                }
+                self.assertEqual(
+                    schema_names,
+                    {"accounts_name_idx", "accounts_name_guard", "account_names"},
+                )
+                with self.assertRaises(sqlite3.IntegrityError):
+                    restored.execute("UPDATE accounts SET name = '' WHERE id = 1")
+            finally:
+                restored.close()
+
+
     def test_refuses_to_overwrite_existing_destination(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.sqlite3"
