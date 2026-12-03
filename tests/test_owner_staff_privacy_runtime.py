@@ -94,7 +94,7 @@ class StaffPrivateDataBoundaryRuntimeTests(unittest.TestCase):
         self.database_reads = []
         self.initializations = []
         self.session = SimpleNamespace(
-            session_state={"user": {"id": "staff-A"}}
+            session_state={"authenticated": True, "user_id": "staff-A", "user": {"id": "staff-A"}}
         )
 
         def db_fetch_all(query, values=()):
