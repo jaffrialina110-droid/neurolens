@@ -85,6 +85,19 @@ class SQLiteBackupTests(unittest.TestCase):
             self.assertFalse(destination.exists())
 
 
+    def test_missing_destination_directory_fails_without_changing_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.sqlite3"
+            destination = Path(directory) / "missing" / "backup.sqlite3"
+            self._make_database(source)
+            before = source.read_bytes()
+
+            with self.assertRaises(FileNotFoundError):
+                create_backup(source, destination)
+
+            self.assertFalse(destination.parent.exists())
+            self.assertEqual(source.read_bytes(), before)
+
     def test_racing_destination_creation_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.sqlite3"
