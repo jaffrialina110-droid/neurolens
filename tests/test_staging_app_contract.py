@@ -277,9 +277,9 @@ class StagingAppContractTests(unittest.TestCase):
         team_block = source[team_start:team_end]
         directory_source = self._function_source("get_staff_directory")
         self.assertIn("get_staff_directory(user_id)", team_block)
-        self.assertIn("SELECT staff_members.id,", directory_source)
-        self.assertIn("staff_members.role", directory_source)
-        self.assertIn("staff_members.status", directory_source)
+        self.assertIn("SELECT id, role, status, created_at", directory_source)
+        self.assertIn("FROM staff_members", directory_source)
+        self.assertNotIn("users.email", directory_source)
         self.assertNotIn("users.email", directory_source)
         self.assertNotIn("JOIN users", directory_source)
 
