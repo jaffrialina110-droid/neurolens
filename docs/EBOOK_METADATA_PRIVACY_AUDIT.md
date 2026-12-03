@@ -84,3 +84,10 @@ Do not immediately rename/drop the current columns or rewrite existing rows at a
 ## Current disposition
 
 This commit records the finding and a safe migration plan only. It does **not** claim that eBook metadata is encrypted today, does not change the live app, and does not modify any database or user data.
+
+
+## Isolated implementation added on staging
+
+The staging branch now contains `modules/ebook_metadata.py`, a small helper layer that accepts the existing per-user encryption/decryption functions as injected callables. It encrypts both title and category and fails closed if ciphertext is missing or decryption fails. Unit tests are in `tests/test_ebook_metadata.py`, and the staging CI workflow compiles and runs these tests.
+
+**Important limitation:** this helper is not wired into `app.py` or the SQLite schema. It does not perform database migration, does not change current writes or reads, and does not make existing plaintext metadata private. Integration remains a separate task requiring additive schema changes, transactional per-user migration after vault unlock, dual-read compatibility, and verified rollback.
