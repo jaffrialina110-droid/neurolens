@@ -59,6 +59,39 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             self.assertNotIn("DO_NOT_EXPORT", repr(report))
             self.assertNotIn("legacy-001", repr(report))
 
+    def test_report_output_refuses_to_overwrite_source_database(self):
+        from scripts.audit_sqlite_schema import write_report
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "source.sqlite3"
+            connection = sqlite3.connect(database)
+            connection.execute("CREATE TABLE safe_table (id INTEGER)")
+            connection.commit()
+            connection.close()
+            before = database.read_bytes()
+
+            with self.assertRaises(ValueError):
+                write_report({"safe": True}, database, database)
+
+            self.assertEqual(database.read_bytes(), before)
+
+    def test_report_output_refuses_to_replace_existing_file(self):
+        from scripts.audit_sqlite_schema import write_report
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "source.sqlite3"
+            output = Path(directory) / "schema.json"
+            connection = sqlite3.connect(database)
+            connection.execute("CREATE TABLE safe_table (id INTEGER)")
+            connection.commit()
+            connection.close()
+            output.write_text("keep-existing", encoding="utf-8")
+
+            with self.assertRaises(FileExistsError):
+                write_report({"safe": True}, output, database)
+
+            self.assertEqual(output.read_text(encoding="utf-8"), "keep-existing")
+
     def test_missing_database_fails_without_creating_it(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "missing.sqlite3"
