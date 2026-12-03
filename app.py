@@ -6395,12 +6395,14 @@ def get_staff_role(user_id):
 
 
 def staff_has_permission(user_id, permission):
-    # Permission checks must be scoped to the authenticated session so this
-    # helper cannot be used to probe another account's stored staff role.
+    # Require a live authenticated session, not merely a leftover user object.
+    # Bind all three session identity fields to prevent stale-session access.
     session_user = st.session_state.get("user")
     if (
-        type(user_id) is not str
+        st.session_state.get("authenticated") is not True
+        or type(user_id) is not str
         or not user_id.strip()
+        or st.session_state.get("user_id") != user_id
         or not isinstance(session_user, dict)
         or session_user.get("id") != user_id
         or type(permission) is not str
@@ -6521,8 +6523,10 @@ def get_staff_tasks(user_id, role=None):
     # another staff member's task list by supplying their identifier.
     session_user = st.session_state.get("user")
     if (
-        type(user_id) is not str
+        st.session_state.get("authenticated") is not True
+        or type(user_id) is not str
         or not user_id.strip()
+        or st.session_state.get("user_id") != user_id
         or not isinstance(session_user, dict)
         or session_user.get("id") != user_id
     ):
