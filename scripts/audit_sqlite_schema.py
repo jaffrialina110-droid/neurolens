@@ -59,9 +59,10 @@ def inspect_database(database_path: str | Path) -> dict[str, Any]:
                     "not_null": bool(row["notnull"]),
                     "default": row["dflt_value"],
                     "primary_key_position": row["pk"],
+                    "hidden": row["hidden"],
                 }
                 for row in connection.execute(
-                    f"PRAGMA table_info({quoted})"
+                    f"PRAGMA table_xinfo({quoted})"
                 ).fetchall()
             ]
 
