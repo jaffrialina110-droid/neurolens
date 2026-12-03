@@ -401,7 +401,16 @@ class StagingAppContractTests(unittest.TestCase):
     def test_staff_task_reads_resolve_role_from_persisted_staff_record(self):
         source = self._function_source("get_staff_tasks")
         self.assertIn("trusted_role = get_staff_role(user_id)", source)
-        self.assertIn('if not trusted_role or not staff_has_permission(user_id, "view_tasks"):', source)
+        self.assertIn('if not staff_has_permission(user_id, "view_tasks"):', source)
+        self.assertIn("if not trusted_role:", source)
+        self.assertLess(
+            source.index('if not staff_has_permission(user_id, "view_tasks"):'),
+            source.index("trusted_role = get_staff_role(user_id)"),
+        )
+        self.assertLess(
+            source.index("trusted_role = get_staff_role(user_id)"),
+            source.index("if not trusted_role:"),
+        )
         self.assertIn('if trusted_role == "Admin":', source)
         self.assertNotIn('if role == "Admin":', source)
         self.assertIn("WHERE assigned_to = ?", source)
