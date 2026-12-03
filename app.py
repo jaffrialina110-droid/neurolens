@@ -6410,6 +6410,11 @@ def staff_has_permission(user_id, permission):
     ):
         return False
 
+    # Revalidate the browser session against authoritative account state.
+    # The session's boolean flag alone is not sufficient after revocation.
+    if not require_login():
+        return False
+
     role = get_staff_role(user_id)
     if not role:
         return False
