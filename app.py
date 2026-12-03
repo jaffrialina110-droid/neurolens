@@ -5362,68 +5362,110 @@ def ayna_speak_button(text_value, label="🔊 Listen to Ayna"):
 
 
 def ayna_save_message(conversation_id, role, content):
+    if not require_login():
+        return False
+
+    user_id = st.session_state.get("user_id")
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or type(conversation_id) is not str
+        or not conversation_id.strip()
+        or role not in ("user", "assistant")
+        or type(content) is not str
+    ):
+        return False
+
     try:
-        db_execute(
+        conversation = db_fetch_one(
+            """
+            SELECT id
+            FROM ai_conversations
+            WHERE id = ? AND user_id = ?
+            """,
+            (conversation_id, user_id)
+        )
+        if not conversation:
+            return False
+
+        return db_execute(
             """
             INSERT INTO ai_messages
-            (conversation_id, role, content, created_at)
-            VALUES (?, ?, ?, ?)
+            (id, conversation_id, user_id, role, content, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
+                secrets.token_hex(16),
                 conversation_id,
+                user_id,
                 role,
                 content,
                 datetime.now().isoformat()
             )
         )
-        return True
     except Exception:
         return False
 
 
 def ayna_load_messages(conversation_id):
+    if not require_login():
+        return []
+
+    user_id = st.session_state.get("user_id")
+    if (
+        type(user_id) is not str
+        or not user_id.strip()
+        or type(conversation_id) is not str
+        or not conversation_id.strip()
+    ):
+        return []
+
     try:
         return db_fetch_all(
             """
             SELECT role, content, created_at
             FROM ai_messages
-            WHERE conversation_id = ?
+            WHERE conversation_id = ? AND user_id = ?
             ORDER BY created_at ASC
             """,
-            (conversation_id,)
+            (conversation_id, user_id)
         )
     except Exception:
         return []
 
 
 def ayna_create_conversation(user_id, title):
+    if not require_login():
+        return None
+
+    authenticated_user_id = st.session_state.get("user_id")
+    if (
+        type(authenticated_user_id) is not str
+        or not authenticated_user_id.strip()
+        or type(user_id) is not str
+        or user_id != authenticated_user_id
+        or type(title) is not str
+    ):
+        return None
+
+    conversation_id = secrets.token_hex(16)
+    now = datetime.now().isoformat()
     try:
-        db_execute(
+        created = db_execute(
             """
             INSERT INTO ai_conversations
-            (user_id, title, created_at)
-            VALUES (?, ?, ?)
+            (id, user_id, title, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
-                user_id,
+                conversation_id,
+                authenticated_user_id,
                 title[:100],
-                datetime.now().isoformat()
+                now,
+                now
             )
         )
-
-        row = db_fetch_one(
-            """
-            SELECT id
-            FROM ai_conversations
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            LIMIT 1
-            """,
-            (user_id,)
-        )
-
-        return row["id"] if row else None
-
+        return conversation_id if created else None
     except Exception:
         return None
 
