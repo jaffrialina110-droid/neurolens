@@ -17,7 +17,8 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
                 PRAGMA foreign_keys = ON;
                 CREATE TABLE "account records" (
                     id TEXT PRIMARY KEY,
-                    secret TEXT NOT NULL
+                    secret TEXT NOT NULL,
+                    secret_length INTEGER GENERATED ALWAYS AS (length(secret)) STORED
                 );
                 CREATE TABLE child (
                     id INTEGER PRIMARY KEY,
@@ -50,6 +51,11 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
                 [table["name"] for table in report["tables"]],
                 ["account records", "child"],
             )
+            account_columns = {
+                column["name"]: column
+                for column in report["tables"][0]["columns"]
+            }
+            self.assertEqual(account_columns["secret_length"]["hidden"], 3)
             child = report["tables"][1]
             self.assertEqual(child["foreign_keys"][0]["referenced_table"], "account records")
             self.assertIn("child_account_idx", [index["name"] for index in child["indexes"]])
