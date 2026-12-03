@@ -8,7 +8,9 @@ triggers, integrity-check status, and foreign-key violations. Generated/hidden
 column metadata is collected with SQLite's `table_xinfo` pragma rather than
 the narrower `table_info` pragma. Index reporting includes expression-index
 terms, key/auxiliary column flags, sort direction, and collation from
-`index_xinfo`, in addition to uniqueness and partial-index metadata.
+`index_xinfo`, in addition to uniqueness and partial-index metadata. Each
+index report also includes its original `CREATE INDEX` SQL when SQLite stores
+a definition, preserving expression and partial-index clauses for review.
 
 It does not select application row values, export user records, or modify the
 source database. The report may still reveal internal schema names, so keep it
