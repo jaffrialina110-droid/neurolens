@@ -28,6 +28,19 @@ def inspect_database(database_path: str | Path) -> dict[str, Any]:
     connection.row_factory = sqlite3.Row
     try:
         integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+        schema_objects = [
+            {
+                "type": row["type"],
+                "name": row["name"],
+                "table_name": row["tbl_name"],
+                "create_sql": row["sql"],
+            }
+            for row in connection.execute(
+                "SELECT type, name, tbl_name, sql FROM sqlite_master "
+                "WHERE type IN ('view', 'trigger') "
+                "ORDER BY type, name"
+            ).fetchall()
+        ]
         tables = connection.execute(
             "SELECT name, sql FROM sqlite_master "
             "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
@@ -106,6 +119,7 @@ def inspect_database(database_path: str | Path) -> dict[str, Any]:
             "mode": "read_only_schema_metadata",
             "integrity_check": integrity,
             "foreign_key_violations": foreign_key_violations,
+            "schema_objects": schema_objects,
             "tables": table_reports,
         }
     finally:
