@@ -6,6 +6,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from scripts.backup_sqlite import create_backup
+from scripts.audit_sqlite_schema import inspect_database
 
 
 class SQLiteBackupTests(unittest.TestCase):
@@ -142,6 +143,51 @@ class SQLiteBackupTests(unittest.TestCase):
                     restored.execute("UPDATE accounts SET name = '' WHERE id = 1")
             finally:
                 restored.close()
+
+
+
+    def test_schema_audit_matches_source_after_backup_and_restore(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "disposable.sqlite3"
+            backup = Path(directory) / "backup.sqlite3"
+            restored = Path(directory) / "isolated-restore.sqlite3"
+            self._make_database(source)
+
+            connection = sqlite3.connect(source)
+            connection.executescript(
+                """
+                CREATE INDEX notes_account_idx ON notes(account_id);
+                CREATE VIEW note_accounts AS
+                    SELECT notes.id, accounts.label
+                    FROM notes JOIN accounts ON notes.account_id = accounts.id;
+                CREATE TRIGGER notes_content_guard
+                BEFORE UPDATE OF encrypted_content ON notes
+                WHEN length(NEW.encrypted_content) = 0
+                BEGIN
+                    SELECT RAISE(ABORT, 'empty encrypted content');
+                END;
+                PRAGMA user_version = 4;
+                PRAGMA application_id = 1313167180;
+                """
+            )
+            connection.commit()
+            connection.close()
+
+            create_backup(source, backup)
+            create_backup(backup, restored)
+
+            source_report = inspect_database(source)
+            backup_report = inspect_database(backup)
+            restored_report = inspect_database(restored)
+
+            # The report's filename is expected to differ; all schema and
+            # database metadata fields should otherwise remain identical.
+            for report in (source_report, backup_report, restored_report):
+                report.pop("database")
+            self.assertEqual(backup_report, source_report)
+            self.assertEqual(restored_report, source_report)
+            self.assertEqual(source_report["integrity_check"], "ok")
+            self.assertEqual(source_report["database_metadata"]["user_version"], 4)
 
 
     def test_refuses_to_overwrite_existing_destination(self):
