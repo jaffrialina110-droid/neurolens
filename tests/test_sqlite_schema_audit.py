@@ -25,6 +25,9 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
                     account_id TEXT REFERENCES "account records"(id)
                 );
                 CREATE INDEX child_account_idx ON child(account_id);
+                CREATE INDEX child_expr_idx
+                    ON child(lower(account_id) COLLATE NOCASE DESC)
+                    WHERE account_id IS NOT NULL;
                 CREATE VIEW child_view AS SELECT id, account_id FROM child;
                 CREATE TRIGGER child_insert_guard
                 BEFORE INSERT ON child
@@ -59,6 +62,17 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             child = report["tables"][1]
             self.assertEqual(child["foreign_keys"][0]["referenced_table"], "account records")
             self.assertIn("child_account_idx", [index["name"] for index in child["indexes"]])
+            expression_index = next(
+                index for index in child["indexes"] if index["name"] == "child_expr_idx"
+            )
+            self.assertTrue(expression_index["partial"])
+            expression_term = next(
+                item for item in expression_index["key_columns"] if item["is_key"]
+            )
+            self.assertEqual(expression_term["column_id"], -2)
+            self.assertIsNone(expression_term["name"])
+            self.assertTrue(expression_term["descending"])
+            self.assertEqual(expression_term["collation"], "NOCASE")
             objects = {(item["type"], item["name"]) for item in report["schema_objects"]}
             self.assertIn(("view", "child_view"), objects)
             self.assertIn(("trigger", "child_insert_guard"), objects)
