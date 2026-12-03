@@ -8,7 +8,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
 FUNCTIONS = {
-    "get_staff_record", "get_staff_role", "staff_has_permission",
+    "require_login", "get_staff_record", "get_staff_role", "staff_has_permission",
     "create_staff_task", "get_staff_tasks", "update_staff_task",
     "delete_staff_task", "get_staff_projects", "create_research_project",
     "update_research_project", "delete_research_project",
@@ -41,6 +41,7 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.calls = []
         self.rows = []
+        self.session_valid = True
         self.roles = {
             "admin-A": "Admin",
             "researcher-A": "Researcher",
@@ -77,6 +78,7 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
             "initialize_staff_tables": lambda: None,
         }
         load_production_helpers(self.namespace)
+        self.namespace["require_login"] = lambda: self.session_valid
 
     def login(self, user_id):
         self.session.session_state.update({"authenticated": True, "user_id": user_id, "user": {"id": user_id}})
@@ -107,6 +109,13 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
         self.assertFalse(self.namespace["staff_has_permission"]("researcher-A", "view_tasks"))
         self.assertEqual(self.namespace["get_staff_tasks"]("researcher-A"), [])
         self.assertFalse(any(call[0] == "read" for call in self.calls if "FROM staff_tasks" in call[1]))
+
+    def test_staff_permissions_revalidate_revoked_login_session(self):
+        self.login("researcher-A")
+        self.session_valid = False
+        self.assertFalse(self.namespace["staff_has_permission"]("researcher-A", "view_tasks"))
+        self.assertEqual(self.namespace["get_staff_tasks"]("researcher-A"), [])
+        self.assertFalse(self.calls)
 
     def test_researcher_cannot_create_task(self):
         self.login("researcher-A")
