@@ -180,6 +180,30 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
 
             self.assertEqual(database.read_bytes(), before)
 
+    def test_report_output_refuses_source_symlink_alias(self):
+        from scripts.audit_sqlite_schema import write_report
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "source.sqlite3"
+            alias = Path(directory) / "source-alias.sqlite3"
+            connection = sqlite3.connect(database)
+            connection.execute("CREATE TABLE safe_table (id INTEGER)")
+            connection.commit()
+            connection.close()
+            before = database.read_bytes()
+
+            try:
+                alias.symlink_to(database)
+            except (NotImplementedError, OSError) as exc:
+                self.skipTest(f"Symlinks are unavailable: {exc}")
+
+            with self.assertRaises(ValueError):
+                write_report({"safe": True}, alias, database)
+
+            self.assertEqual(database.read_bytes(), before)
+            self.assertTrue(alias.is_symlink())
+
+
     def test_report_output_refuses_to_replace_existing_file(self):
         from scripts.audit_sqlite_schema import write_report
 
