@@ -1,0 +1,88 @@
+"""Tests for the disposable SQLite backup utility."""
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.backup_sqlite import create_backup
+
+
+class SQLiteBackupTests(unittest.TestCase):
+    def _make_database(self, path: Path) -> None:
+        connection = sqlite3.connect(path)
+        connection.executescript(
+            """
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE accounts (id TEXT PRIMARY KEY, label TEXT NOT NULL);
+            CREATE TABLE notes (
+                id INTEGER PRIMARY KEY,
+                account_id TEXT NOT NULL REFERENCES accounts(id),
+                encrypted_content BLOB NOT NULL
+            );
+            INSERT INTO accounts VALUES ('synthetic-user', 'Synthetic account');
+            INSERT INTO notes VALUES (1, 'synthetic-user', X'01020304');
+            """
+        )
+        connection.commit()
+        connection.close()
+
+    def test_backup_is_consistent_and_preserves_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "disposable.sqlite3"
+            destination = Path(directory) / "backup.sqlite3"
+            self._make_database(source)
+
+            report = create_backup(source, destination)
+
+            self.assertEqual(report["status"], "validated")
+            self.assertEqual(report["integrity_check"], "ok")
+            self.assertEqual(report["foreign_key_violations"], 0)
+            connection = sqlite3.connect(destination)
+            try:
+                self.assertEqual(
+                    connection.execute("SELECT count(*) FROM accounts").fetchone()[0],
+                    1,
+                )
+                self.assertEqual(
+                    connection.execute("SELECT encrypted_content FROM notes").fetchone()[0],
+                    b"\x01\x02\x03\x04",
+                )
+            finally:
+                connection.close()
+
+    def test_refuses_to_overwrite_existing_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.sqlite3"
+            destination = Path(directory) / "existing.sqlite3"
+            self._make_database(source)
+            destination.write_bytes(b"keep-existing")
+
+            with self.assertRaises(FileExistsError):
+                create_backup(source, destination)
+
+            self.assertEqual(destination.read_bytes(), b"keep-existing")
+
+    def test_refuses_same_source_and_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.sqlite3"
+            self._make_database(source)
+            before = source.read_bytes()
+
+            with self.assertRaises(ValueError):
+                create_backup(source, source)
+
+            self.assertEqual(source.read_bytes(), before)
+
+    def test_missing_source_fails_without_creating_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "missing.sqlite3"
+            destination = Path(directory) / "backup.sqlite3"
+
+            with self.assertRaises(FileNotFoundError):
+                create_backup(source, destination)
+
+            self.assertFalse(destination.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
