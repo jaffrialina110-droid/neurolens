@@ -49,6 +49,27 @@ only on a hosting platform that explicitly supports a durable volume. For
 Community Cloud, the app needs an external managed database/storage design
 before any real-user records are accepted.
 
+## Disposable SQLite backup utility
+
+A guarded helper is available at `scripts/backup_sqlite.py`. It uses
+SQLite's online backup API rather than copying the live database file, opens
+the supplied source in read-only mode, validates the backup with
+`PRAGMA integrity_check` and `PRAGMA foreign_key_check`, and publishes the
+completed file atomically. It refuses identical source/destination paths,
+missing sources, missing destination directories, and existing destinations.
+
+Example (run only after making a protected disposable copy of the database):
+
+```bash
+python scripts/backup_sqlite.py /path/to/disposable-copy.sqlite3 /path/to/new-backup.sqlite3
+```
+
+The utility does not encrypt the backup, upload it off-site, configure
+retention, or make a hosting volume durable. Protect the destination with
+appropriate filesystem permissions and encryption, and do not commit backups
+to Git. It has only been covered by synthetic fixture tests; it has **not**
+been run against any actual NeuroLens database.
+
 ## External database migration plan
 
 The source-level architecture, table inventory, identity mapping, schema mismatches, Private Vault safeguards, RLS requirements, staged rollout, and test gates are documented in [SUPABASE_MIGRATION_ARCHITECTURE.md](SUPABASE_MIGRATION_ARCHITECTURE.md). This is a design only; no remote project or migration has been applied.
