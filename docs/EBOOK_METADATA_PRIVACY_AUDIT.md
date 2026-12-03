@@ -1,0 +1,86 @@
+# Personal eBook Metadata Privacy Audit
+
+**Status:** Audit and migration design only — no schema or user-data migration has been applied.
+**Branch:** `neurolens-staging-preview`
+**Scope:** `ebook_chapters` metadata at rest and the existing encrypted chapter body.
+
+## Finding
+
+The current `ebook_chapters` table stores:
+
+- `chapter_title` as plaintext (`TEXT NOT NULL`)
+- `category` as plaintext (`TEXT DEFAULT 'Personal Writing'`)
+- `encrypted_content` as encrypted text
+
+The save path in `app.py` obtains the unlocked private-vault master key from the Streamlit session and calls `encrypt_private_data(content, master_key)` for the chapter body. It inserts the title and category directly into their plaintext columns. The load path scopes rows by the current `user_id`, decrypts the body, and returns the title and category directly from those columns.
+
+This means the body is protected at rest by the existing application encryption flow, but chapter titles and categories are visible to anyone who can read the SQLite database file or a raw database backup. User-scoped SQL queries are useful application-level isolation; they do not encrypt metadata inside the database file.
+
+## Other relevant exposure
+
+- The eBook PDF is deliberately exported as a readable document. A downloaded PDF is not encrypted by this feature.
+- The PDF creator display name is read from the account profile and placed in the PDF.
+- The full-book export title is supplied at export time; it is not part of the chapter-row schema shown in this audit.
+- This audit did not inspect a production database, backups, host filesystem permissions, or real user records.
+
+## Recommended backward-compatible migration
+
+Do not immediately rename/drop the current columns or rewrite existing rows at application startup. Existing chapters must remain readable if a user has not yet unlocked their private vault.
+
+### Phase A — additive schema
+
+1. Add nullable columns such as `encrypted_title` and `encrypted_category` using an additive migration.
+2. Keep the old columns temporarily so older application versions and not-yet-migrated rows remain readable.
+3. Do not put the private master key, decrypted metadata, or plaintext metadata into logs, analytics, error messages, or owner/staff dashboards.
+
+### Phase B — new writes
+
+1. Require the existing authenticated account and active private-vault session, as the current save path does.
+2. Encrypt title and category with the same per-user private master key and established `encrypt_private_data` primitive used for the body.
+3. Write encrypted metadata and encrypted body in one database transaction.
+4. For newly written rows, avoid storing user-supplied title/category in the legacy plaintext columns. A schema transition must first resolve the current NOT NULL title constraint; do not insert fake display metadata that could leak or confuse old code.
+
+### Phase C — per-user migration on unlock
+
+1. Migrate only the authenticated user's rows after their private vault has been successfully unlocked.
+2. For each row, encrypt the legacy title/category with that user's unlocked master key and update the encrypted columns in a transaction.
+3. Make the operation idempotent: rows already carrying valid encrypted metadata are skipped.
+4. Preserve row IDs, `user_id`, body ciphertext, and timestamps unless a specific migration requirement demands a change.
+5. If any row fails, roll back that user's migration batch and keep the old application behavior available. Do not silently replace unreadable metadata with blank values.
+6. Never attempt to migrate all users at once at startup: the server does not have every user's private master key.
+
+### Phase D — dual-read and verification
+
+1. Prefer decrypting encrypted metadata when present.
+2. Use legacy plaintext columns only for rows not yet migrated, and only after the correct account and private vault have been verified.
+3. Add tests for two-user isolation, missing/wrong keys, corrupted ciphertext, partial migration, repeat migration, transaction rollback, legacy-row compatibility, and encrypted-only new writes.
+4. Verify export still receives decrypted metadata only after the current private-session checks pass.
+
+### Phase E — retirement of plaintext metadata
+
+1. Measure migration coverage without recording metadata values.
+2. Keep a documented rollback window and a tested backup/restore procedure.
+3. Only after all supported users' rows have been migrated and compatibility is proven, plan a separate migration to remove legacy plaintext columns.
+4. Do not drop old columns as part of the first additive migration.
+
+## Security and product decisions still required
+
+- Confirm whether category is sensitive enough to encrypt; recommended default is to encrypt both title and category consistently.
+- Confirm the key lifecycle and recovery behavior for existing vaults. Metadata must use the same user's vault key; a global application key is not an acceptable substitute.
+- Define how legacy rows are handled if a user never unlocks again. Their existing plaintext metadata remains exposed until migrated.
+- Decide whether PDF exports should offer optional password protection. Until then, clearly warn users that downloaded PDFs are readable files.
+- Review account display names and any other metadata separately; encrypting the chapter title/category alone does not hide the user's identity or timestamps.
+
+## Acceptance criteria before production use
+
+- New rows store no user-provided title/category in plaintext.
+- Existing rows are migrated only with the owning user's unlocked key.
+- Migration is atomic, repeatable, user-scoped, and recoverable.
+- A wrong key or corrupt ciphertext fails closed without destroying legacy data.
+- No private eBook metadata is exposed in logs, staff tools, or owner dashboards by default.
+- Tests cover legacy compatibility and two-account isolation.
+- Backup and restore have been verified on a disposable copy before any real database migration.
+
+## Current disposition
+
+This commit records the finding and a safe migration plan only. It does **not** claim that eBook metadata is encrypted today, does not change the live app, and does not modify any database or user data.
