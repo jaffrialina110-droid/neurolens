@@ -407,6 +407,25 @@ class SQLiteBackupTests(unittest.TestCase):
             )
 
 
+    def test_backup_refuses_destination_symlink_alias_to_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.sqlite3"
+            alias = Path(directory) / "source-alias.sqlite3"
+            self._make_database(source)
+            before = source.read_bytes()
+
+            try:
+                alias.symlink_to(source)
+            except (NotImplementedError, OSError) as exc:
+                self.skipTest(f"Symlinks are unavailable: {exc}")
+
+            with self.assertRaises(ValueError):
+                create_backup(source, alias)
+
+            self.assertEqual(source.read_bytes(), before)
+            self.assertTrue(alias.is_symlink())
+
+
 if __name__ == "__main__":
     unittest.main()
 
