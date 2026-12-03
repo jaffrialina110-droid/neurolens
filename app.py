@@ -6537,9 +6537,12 @@ def get_staff_tasks(user_id, role=None):
     ):
         return []
 
-    # Never trust a role supplied by the caller; resolve it from stored staff data.
+    # Revalidate the login and explicit permission before reading staff-role
+    # records or task data. Never trust a role supplied by the caller.
+    if not staff_has_permission(user_id, "view_tasks"):
+        return []
     trusted_role = get_staff_role(user_id)
-    if not trusted_role or not staff_has_permission(user_id, "view_tasks"):
+    if not trusted_role:
         return []
 
     initialize_staff_tables()
