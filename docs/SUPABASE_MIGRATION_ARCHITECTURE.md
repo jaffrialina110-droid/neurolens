@@ -53,7 +53,7 @@ This is a source inventory, not a guarantee that every feature currently writes 
 ### C. Schema inconsistencies
 - The main `appointment_requests` definition uses TEXT user IDs and nullable fields; a later initializer attempts to create the same table with INTEGER user IDs and different required columns. SQLite `CREATE TABLE IF NOT EXISTS` does not reconcile the existing table.
 - `staff_members`, `staff_tasks`, and `research_projects` declarations use integer account references, while the legacy account ID is text.
-- `ai_messages` is declared with a required `user_id`; the reviewed save helper inserts without that column. Audit the actual runtime behavior and correct the contract before migration.
+- `ai_messages` is declared with required `id` and `user_id`; the previous save helper omitted both. `ai_conversations` requires `id` and `updated_at`; the previous create helper omitted them. These write-path mismatches have now been corrected on `neurolens-staging-preview`: conversation/message IDs and timestamps are supplied, message ownership comes from the authenticated session, and message save/load checks conversation ownership. Regression tests cover persistence and cross-account denial. Existing database contents still require a disposable schema/data audit; this code fix does not repair old records or prove production history.
 - Build a schema reconciliation report from a disposable copy of the staging database before writing conversion SQL.
 
 ### D. Private Vault key lifecycle
