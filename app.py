@@ -4127,76 +4127,12 @@ def delete_ebook_chapter(chapter_id):
 def create_ebook_pdf(title, chapters):
 
     try:
-        from reportlab.lib.pagesizes import A4
-        from reportlab.platypus import (
-            SimpleDocTemplate,
-            Paragraph,
-            Spacer,
-            PageBreak
-        )
-        from reportlab.lib.styles import getSampleStyleSheet
-        from reportlab.lib.units import inch
-
+        from modules.ebook_pdf import build_ebook_pdf
     except ImportError:
         return None
 
-    output = io.BytesIO()
-
-    document = SimpleDocTemplate(
-        output,
-        pagesize=A4,
-        rightMargin=0.7 * inch,
-        leftMargin=0.7 * inch,
-        topMargin=0.7 * inch,
-        bottomMargin=0.7 * inch
-    )
-
-    styles = getSampleStyleSheet()
-
-    story = [
-        Paragraph(title, styles["Title"]),
-        Spacer(1, 20),
-        Paragraph(
-            f"Created in NeuroLens by "
-            f"{st.session_state.user['display_name']}",
-            styles["Normal"]
-        ),
-        Spacer(1, 30)
-    ]
-
-    for chapter in chapters:
-
-        story.append(
-            Paragraph(
-                chapter["title"],
-                styles["Heading1"]
-            )
-        )
-
-        story.append(Spacer(1, 12))
-
-        safe_content = (
-            chapter["content"]
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\n", "<br/>")
-        )
-
-        story.append(
-            Paragraph(
-                safe_content,
-                styles["BodyText"]
-            )
-        )
-
-        story.append(Spacer(1, 25))
-
-    document.build(story)
-
-    output.seek(0)
-
-    return output.getvalue()
+    display_name = st.session_state.user.get("display_name", "NeuroLens user")
+    return build_ebook_pdf(title, chapters, display_name)
 
 
 # ============================================================
