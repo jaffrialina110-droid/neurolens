@@ -49,6 +49,10 @@ only on a hosting platform that explicitly supports a durable volume. For
 Community Cloud, the app needs an external managed database/storage design
 before any real-user records are accepted.
 
+## External database migration plan
+
+The source-level architecture, table inventory, identity mapping, schema mismatches, Private Vault safeguards, RLS requirements, staged rollout, and test gates are documented in [SUPABASE_MIGRATION_ARCHITECTURE.md](SUPABASE_MIGRATION_ARCHITECTURE.md). This is a design only; no remote project or migration has been applied.
+
 ## Required staging storage decision and verification
 
 1. Treat Streamlit Community Cloud local SQLite as non-durable. Its official
