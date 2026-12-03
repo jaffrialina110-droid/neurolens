@@ -137,7 +137,7 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             written_path = write_report(report, output, database)
 
             self.assertEqual(written_path, output.resolve())
-            self.assertTrue(output.read_bytes().endswith(b"\\n"))
+            self.assertTrue(output.read_bytes().endswith(b"\n"))
             self.assertEqual(json.loads(output.read_text(encoding="utf-8")), report)
             self.assertNotIn("PRIVATE_ROW_VALUE", output.read_text(encoding="utf-8"))
             self.assertEqual(database.read_bytes(), source_before)
