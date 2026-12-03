@@ -39,6 +39,15 @@ from modules.legacy_private_session import (
 import streamlit.components.v1 as components
 import pandas as pd
 
+from modules.ebook_metadata import (
+    EbookMetadataError,
+    decrypt_ebook_metadata,
+)
+from modules.ebook_metadata_migration import (
+    EbookMetadataMigrationError,
+    migrate_user_ebook_metadata,
+)
+
 from PIL import (
     Image,
     ImageEnhance,
@@ -3972,24 +3981,36 @@ def initialize_ebook_database():
 
     connection = get_local_db()
 
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS ebook_chapters (
-            id TEXT PRIMARY KEY,
-            user_id TEXT NOT NULL,
-            chapter_title TEXT NOT NULL,
-            category TEXT DEFAULT 'Personal Writing',
-            encrypted_content TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            FOREIGN KEY(user_id) REFERENCES users(id)
-        )
-    """)
-
-    connection.commit()
-    connection.close()
+    try:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS ebook_chapters (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                chapter_title TEXT NOT NULL,
+                category TEXT DEFAULT 'Personal Writing',
+                encrypted_title TEXT,
+                encrypted_category TEXT,
+                encrypted_content TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            )
+        """)
+        connection.commit()
+    finally:
+        connection.close()
 
 
 initialize_ebook_database()
+
+
+def _migrate_ebook_metadata(connection, user_id, master_key):
+    """Migrate only this unlocked account's legacy metadata in the caller's transaction."""
+    return migrate_user_ebook_metadata(
+        connection,
+        user_id,
+        lambda value: encrypt_private_data(value, master_key),
+    )
 
 
 # ============================================================
@@ -4001,49 +4022,80 @@ def save_ebook_chapter(title, category, content):
     if not require_login():
         return False
 
-    if not private_session_active():
+    master_key = private_session_master_key()
+    if master_key is None:
+        return False
+
+    if type(title) is not str or type(content) is not str:
         return False
 
     title = title.strip()
     content = content.strip()
+    category = (
+        category.strip()
+        if type(category) is str and category.strip()
+        else "Personal Writing"
+    )
 
     if not title or not content:
         return False
 
-    master_key = base64.urlsafe_b64decode(
-        st.session_state.private_master_key
-    )
-
-    encrypted_content = encrypt_private_data(
-        content,
-        master_key
-    )
-
-    now = datetime.now().isoformat()
-
-    return db_execute(
-        """
-        INSERT INTO ebook_chapters (
-            id,
-            user_id,
-            chapter_title,
-            category,
-            encrypted_content,
-            created_at,
-            updated_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            secrets.token_hex(16),
-            st.session_state.user_id,
+    try:
+        metadata = __import__(
+            "modules.ebook_metadata",
+            fromlist=["encrypt_ebook_metadata"],
+        ).encrypt_ebook_metadata(
             title,
             category,
-            encrypted_content,
-            now,
-            now
+            lambda value: encrypt_private_data(value, master_key),
         )
-    )
+        encrypted_content = encrypt_private_data(content, master_key)
+    except (EbookMetadataError, TypeError, ValueError, RuntimeError):
+        st.error("Chapter could not be encrypted. Please try again.")
+        return False
+
+    connection = get_local_db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        _migrate_ebook_metadata(
+            connection,
+            st.session_state.user_id,
+            master_key,
+        )
+        now = datetime.now().isoformat()
+        connection.execute(
+            """
+            INSERT INTO ebook_chapters (
+                id,
+                user_id,
+                chapter_title,
+                category,
+                encrypted_title,
+                encrypted_category,
+                encrypted_content,
+                created_at,
+                updated_at
+            )
+            VALUES (?, ?, '', '', ?, ?, ?, ?, ?)
+            """,
+            (
+                secrets.token_hex(16),
+                st.session_state.user_id,
+                metadata["encrypted_title"],
+                metadata["encrypted_category"],
+                encrypted_content,
+                now,
+                now,
+            ),
+        )
+        connection.commit()
+        return True
+    except (sqlite3.Error, EbookMetadataMigrationError, EbookMetadataError, ValueError, TypeError):
+        connection.rollback()
+        st.error("Chapter could not be saved. Please try again.")
+        return False
+    finally:
+        connection.close()
 
 
 # ============================================================
@@ -4055,42 +4107,76 @@ def load_ebook_chapters():
     if not require_login():
         return []
 
-    if not private_session_active():
+    master_key = private_session_master_key()
+    if master_key is None:
         return []
 
-    master_key = base64.urlsafe_b64decode(
-        st.session_state.private_master_key
-    )
+    user_id = st.session_state.user_id
+    connection = get_local_db()
 
-    chapters = db_fetch_all(
-        """
-        SELECT *
-        FROM ebook_chapters
-        WHERE user_id = ?
-        ORDER BY created_at DESC
-        """,
-        (st.session_state.user_id,)
-    )
+    try:
+        # Migration runs only after this account's vault has been unlocked.
+        # If a legacy row is malformed, rollback and retain dual-read access
+        # to untouched legacy rows rather than discarding user content.
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            _migrate_ebook_metadata(connection, user_id, master_key)
+            connection.commit()
+        except (sqlite3.Error, EbookMetadataMigrationError, ValueError, TypeError):
+            connection.rollback()
+
+        rows = connection.execute(
+            """
+            SELECT *
+            FROM ebook_chapters
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            """,
+            (user_id,),
+        ).fetchall()
+        chapters = [dict(row) for row in rows]
+    except sqlite3.Error:
+        st.error("Your eBook chapters could not be loaded.")
+        return []
+    finally:
+        connection.close()
 
     output = []
-
     for chapter in chapters:
-
         try:
+            encrypted_title = chapter.get("encrypted_title")
+            encrypted_category = chapter.get("encrypted_category")
+
+            if encrypted_title or encrypted_category:
+                # A partial or corrupt encrypted pair must never fall back to
+                # plaintext columns.
+                metadata = decrypt_ebook_metadata(
+                    chapter,
+                    lambda value: decrypt_private_data(value, master_key),
+                )
+                title = metadata["title"]
+                category = metadata["category"]
+            else:
+                # Backward compatibility for rows not yet migrated, available
+                # only within the authenticated, unlocked owner's session.
+                title = chapter.get("chapter_title")
+                category = chapter.get("category") or "Personal Writing"
+                if type(title) is not str or not title.strip():
+                    continue
+
             content = decrypt_private_data(
                 chapter["encrypted_content"],
-                master_key
+                master_key,
             )
-
             output.append({
                 "id": chapter["id"],
-                "title": chapter["chapter_title"],
-                "category": chapter["category"],
+                "title": title,
+                "category": category,
                 "content": content,
-                "created_at": chapter["created_at"]
+                "created_at": chapter["created_at"],
             })
-
         except Exception:
+            # Corrupt/wrong-key records fail closed without exposing metadata.
             continue
 
     return output
