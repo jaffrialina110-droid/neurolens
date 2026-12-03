@@ -98,6 +98,21 @@ def inspect_database(database_path: str | Path) -> dict[str, Any]:
                                 f"PRAGMA index_info({_quote_identifier(index_name)})"
                             ).fetchall()
                         ],
+                        # index_xinfo also reports expression-index terms,
+                        # sort direction, collation, and auxiliary rowid terms.
+                        "key_columns": [
+                            {
+                                "sequence": item["seqno"],
+                                "column_id": item["cid"],
+                                "name": item["name"],
+                                "descending": bool(item["desc"]),
+                                "collation": item["coll"],
+                                "is_key": bool(item["key"]),
+                            }
+                            for item in connection.execute(
+                                f"PRAGMA index_xinfo({_quote_identifier(index_name)})"
+                            ).fetchall()
+                        ],
                     }
                 )
 
