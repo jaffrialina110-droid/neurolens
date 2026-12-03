@@ -55,7 +55,10 @@ def create_backup(source_path: str | Path, destination_path: str | Path) -> dict
         target_connection = None
         source_connection.close()
         source_connection = None
-        os.replace(temporary_path, destination)
+        # A same-directory hard link publishes atomically without replacing
+        # a destination another process may have created during the backup.
+        os.link(temporary_path, destination)
+        temporary_path.unlink()
         temporary_path = None
 
         return {
