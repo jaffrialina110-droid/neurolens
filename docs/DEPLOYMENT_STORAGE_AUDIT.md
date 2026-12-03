@@ -55,8 +55,10 @@ A guarded helper is available at `scripts/backup_sqlite.py`. It uses
 SQLite's online backup API rather than copying the live database file, opens
 the supplied source in read-only mode, validates the backup with
 `PRAGMA integrity_check` and `PRAGMA foreign_key_check`, and publishes the
-completed file atomically. It refuses identical source/destination paths,
-missing sources, missing destination directories, and existing destinations.
+completed file atomically with a same-directory hard link. This publication
+fails rather than replacing a destination created concurrently by another
+process. It refuses identical source/destination paths, missing sources,
+missing destination directories, and existing destinations.
 
 Example (run only after making a protected disposable copy of the database):
 
