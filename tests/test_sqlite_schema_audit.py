@@ -143,6 +143,27 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             self.assertEqual(database.read_bytes(), source_before)
 
 
+
+    def test_report_output_does_not_create_missing_parent_directory(self):
+        from scripts.audit_sqlite_schema import write_report
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "source.sqlite3"
+            missing_parent = Path(directory) / "not-created"
+            output = missing_parent / "schema.json"
+            connection = sqlite3.connect(database)
+            connection.execute("CREATE TABLE safe_table (id INTEGER)")
+            connection.commit()
+            connection.close()
+            source_before = database.read_bytes()
+
+            with self.assertRaises(FileNotFoundError):
+                write_report({"safe": True}, output, database)
+
+            self.assertFalse(missing_parent.exists())
+            self.assertEqual(database.read_bytes(), source_before)
+
+
     def test_report_output_refuses_to_overwrite_source_database(self):
         from scripts.audit_sqlite_schema import write_report
 
