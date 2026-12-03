@@ -155,5 +155,58 @@ class SQLiteSchemaAuditTests(unittest.TestCase):
             self.assertFalse(missing.exists())
 
 
+    def test_schema_audit_runs_on_validated_disposable_backup(self):
+        from scripts.backup_sqlite import create_backup
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.sqlite3"
+            disposable = Path(directory) / "disposable-copy.sqlite3"
+            connection = sqlite3.connect(source)
+            connection.executescript(
+                """
+                CREATE TABLE accounts (
+                    id TEXT PRIMARY KEY,
+                    email TEXT NOT NULL
+                );
+                CREATE TABLE journal_entries (
+                    id INTEGER PRIMARY KEY,
+                    user_id TEXT NOT NULL REFERENCES accounts(id),
+                    encrypted_content BLOB NOT NULL
+                );
+                CREATE INDEX journal_user_idx ON journal_entries(user_id);
+                INSERT INTO accounts VALUES ('synthetic-account', 'synthetic@example.invalid');
+                INSERT INTO journal_entries VALUES (
+                    1, 'synthetic-account', X'01020304'
+                );
+                """
+            )
+            connection.commit()
+            connection.close()
+
+            backup_result = create_backup(source, disposable)
+            report = inspect_database(disposable)
+
+            self.assertEqual(backup_result["status"], "validated")
+            self.assertEqual(backup_result["integrity_check"], "ok")
+            self.assertEqual(report["integrity_check"], "ok")
+            self.assertEqual(report["foreign_key_violations"], [])
+            self.assertEqual(
+                [table["name"] for table in report["tables"]],
+                ["accounts", "journal_entries"],
+            )
+            journal = next(
+                table for table in report["tables"]
+                if table["name"] == "journal_entries"
+            )
+            self.assertEqual(
+                journal["foreign_keys"][0]["referenced_table"],
+                "accounts",
+            )
+            self.assertNotIn("synthetic@example.invalid", repr(report))
+            self.assertNotIn("01020304", repr(report))
+            self.assertTrue(source.exists())
+            self.assertTrue(disposable.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
