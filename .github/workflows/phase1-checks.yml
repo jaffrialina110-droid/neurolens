@@ -48,5 +48,7 @@ jobs:
         run: python -m py_compile modules/core.py
       - name: Compile staging application entry point
         run: python -m py_compile app.py
+      - name: Compile SQLite maintenance utilities
+        run: python -m py_compile scripts/backup_sqlite.py scripts/audit_sqlite_schema.py
       - name: Run isolated unit tests
         run: python -m unittest discover -s tests -v
