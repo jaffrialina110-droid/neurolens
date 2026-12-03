@@ -51,6 +51,34 @@ class SQLiteBackupTests(unittest.TestCase):
             finally:
                 connection.close()
 
+    def test_backup_restores_to_separate_isolated_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "disposable.sqlite3"
+            backup = Path(directory) / "backup.sqlite3"
+            restored = Path(directory) / "isolated-restore.sqlite3"
+            self._make_database(source)
+
+            backup_report = create_backup(source, backup)
+            restore_report = create_backup(backup, restored)
+
+            self.assertEqual(backup_report["integrity_check"], "ok")
+            self.assertEqual(restore_report["integrity_check"], "ok")
+            self.assertEqual(restore_report["foreign_key_violations"], 0)
+            connection = sqlite3.connect(restored)
+            try:
+                self.assertEqual(
+                    connection.execute("SELECT label FROM accounts").fetchone()[0],
+                    "Synthetic account",
+                )
+                self.assertEqual(
+                    connection.execute("SELECT encrypted_content FROM notes").fetchone()[0],
+                    b"\\x01\\x02\\x03\\x04",
+                )
+            finally:
+                connection.close()
+            self.assertNotEqual(source, restored)
+            self.assertNotEqual(backup, restored)
+
     def test_refuses_to_overwrite_existing_destination(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.sqlite3"
