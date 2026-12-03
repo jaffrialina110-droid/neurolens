@@ -42,6 +42,7 @@ import pandas as pd
 from modules.ebook_metadata import (
     EbookMetadataError,
     decrypt_ebook_metadata,
+    encrypt_ebook_metadata,
 )
 from modules.ebook_metadata_migration import (
     EbookMetadataMigrationError,
@@ -4041,10 +4042,7 @@ def save_ebook_chapter(title, category, content):
         return False
 
     try:
-        metadata = __import__(
-            "modules.ebook_metadata",
-            fromlist=["encrypt_ebook_metadata"],
-        ).encrypt_ebook_metadata(
+        metadata = encrypt_ebook_metadata(
             title,
             category,
             lambda value: encrypt_private_data(value, master_key),
