@@ -22,6 +22,9 @@ Write the JSON report to a local file:
 python scripts/audit_sqlite_schema.py /path/to/disposable/neurolens_data.db --output schema-audit.json
 ```
 
+The report writer refuses to use the source database as its output and creates
+reports exclusively, so an existing output file is never silently replaced.
+
 Run the isolated tests:
 
 ```bash
