@@ -1,0 +1,32 @@
+# SQLite schema audit utility
+
+Use this tool only against a **disposable copy** of the staging SQLite database.
+It opens the database in SQLite read-only mode and reports schema metadata:
+table definitions, columns, indexes, foreign keys, integrity-check status, and
+foreign-key violations.
+
+It does not select application row values, export user records, or modify the
+source database. The report may still reveal internal schema names, so keep it
+inside the private staging workflow and do not publish it with real deployment
+artifacts.
+
+Run from the repository root:
+
+```bash
+python scripts/audit_sqlite_schema.py /path/to/disposable/neurolens_data.db
+```
+
+Write the JSON report to a local file:
+
+```bash
+python scripts/audit_sqlite_schema.py /path/to/disposable/neurolens_data.db --output schema-audit.json
+```
+
+Run the isolated tests:
+
+```bash
+python -m unittest tests.test_sqlite_schema_audit -v
+```
+
+This is a preparation tool, not a migration script. It does not create a
+Supabase schema, map identities, migrate data, or change application storage.
