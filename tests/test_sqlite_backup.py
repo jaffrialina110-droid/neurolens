@@ -28,6 +28,26 @@ class SQLiteBackupTests(unittest.TestCase):
         connection.commit()
         connection.close()
 
+    def test_backup_supports_source_and_destination_paths_with_uri_characters(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source ?# ü.sqlite3"
+            destination = Path(directory) / "backup ?# ü.sqlite3"
+            self._make_database(source)
+
+            report = create_backup(source, destination)
+
+            self.assertEqual(report["status"], "validated")
+            self.assertEqual(report["integrity_check"], "ok")
+            connection = sqlite3.connect(destination)
+            try:
+                self.assertEqual(
+                    connection.execute("SELECT count(*) FROM accounts").fetchone()[0],
+                    1,
+                )
+            finally:
+                connection.close()
+
+
     def test_backup_is_consistent_and_preserves_rows(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "disposable.sqlite3"
