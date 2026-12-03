@@ -2,6 +2,7 @@
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from scripts.backup_sqlite import create_backup
@@ -83,6 +84,23 @@ class SQLiteBackupTests(unittest.TestCase):
 
             self.assertFalse(destination.exists())
 
+
+    def test_racing_destination_creation_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.sqlite3"
+            destination = Path(directory) / "backup.sqlite3"
+            self._make_database(source)
+
+            def create_competing_destination(_source, target):
+                Path(target).write_bytes(b"created-by-another-process")
+                raise FileExistsError("destination appeared during backup")
+
+            with patch("scripts.backup_sqlite.os.link", side_effect=create_competing_destination):
+                with self.assertRaises(FileExistsError):
+                    create_backup(source, destination)
+
+            self.assertEqual(destination.read_bytes(), b"created-by-another-process")
+            self.assertEqual(list(Path(directory).glob(".backup.sqlite3.*.tmp")), [])
 
     def test_backup_includes_committed_wal_data(self):
         with tempfile.TemporaryDirectory() as directory:
