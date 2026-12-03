@@ -91,3 +91,18 @@ This commit records the finding and a safe migration plan only. It does **not** 
 The staging branch now contains `modules/ebook_metadata.py`, a small helper layer that accepts the existing per-user encryption/decryption functions as injected callables. It encrypts both title and category and fails closed if ciphertext is missing or decryption fails. Unit tests are in `tests/test_ebook_metadata.py`, and the staging CI workflow compiles and runs these tests.
 
 **Important limitation:** this helper is not wired into `app.py` or the SQLite schema. It does not perform database migration, does not change current writes or reads, and does not make existing plaintext metadata private. Integration remains a separate task requiring additive schema changes, transactional per-user migration after vault unlock, dual-read compatibility, and verified rollback.
+
+
+## Isolated transactional migration helper added on staging
+
+The staging branch now also contains `modules/ebook_metadata_migration.py` and `tests/test_ebook_metadata_migration.py`. The helper:
+
+- Adds nullable encrypted metadata columns inside a SQLite savepoint when they are absent.
+- Migrates only the supplied account's rows using a caller-supplied encryption function (the intended caller must supply the already-unlocked owner's existing vault key).
+- Writes both ciphertext values before clearing legacy plaintext title/category fields.
+- Rejects partial ciphertext and invalid legacy titles rather than overwriting or guessing.
+- Rolls back schema and data changes together on failure, and is idempotent on repeated calls.
+
+The synthetic in-memory SQLite tests cover per-user isolation, successful migration, repeat calls, partial ciphertext, empty legacy title, and rollback after an encryption failure.
+
+**Integration status remains unchanged:** this migration helper is not called by `app.py`, no production or staging database has been migrated, and current app reads/writes still use the existing schema. The tests validate the isolated helper only; app-level unlock sequencing, dual-read, new-write behavior, export compatibility, and rollback against a disposable copy remain to be implemented and verified before integration.
