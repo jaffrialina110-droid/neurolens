@@ -103,6 +103,7 @@ class StaffPrivateDataBoundaryRuntimeTests(unittest.TestCase):
 
         self.namespace = {
             "st": self.session,
+            "require_login": lambda: True,
             "STAFF_ROLES": {
                 "Admin": ["view_staff", "manage_staff", "view_tasks",
                           "create_tasks", "update_tasks", "view_projects"],
