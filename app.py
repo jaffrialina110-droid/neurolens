@@ -1527,11 +1527,10 @@ def page_welcome():
         <div class="neuro-hero">
             <h1>{html.escape(translate_text("Welcome to NeuroLens", language))}</h1>
             <h3>{html.escape(translate_text("Explore the science behind your mind.", language))}</h3>
-            <p>
-                Discover cognition, behavior, brain circuits,
-                learning, memory and artificial intelligence
-                through interactive neuroscience experiences.
-            </p>
+            <p>{html.escape(translate_text(
+                "Explore cognition, behavior, brain circuits, learning, memory and artificial intelligence through interactive neuroscience experiences.",
+                language,
+            ))}</p>
         </div>
         """,
         unsafe_allow_html=True
