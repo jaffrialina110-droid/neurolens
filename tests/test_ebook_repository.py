@@ -96,6 +96,9 @@ class EbookRepositoryIntegrationTests(unittest.TestCase):
         self.assertEqual(results, [])
 
     def test_partial_or_corrupt_encrypted_metadata_never_falls_back_to_plaintext(self):
+        # Add the encrypted columns without migrating this legacy row; the test
+        # then simulates a partially written/corrupted encrypted record.
+        initialize_ebook_schema(self.db)
         self.db.execute(
             """
             UPDATE ebook_chapters
