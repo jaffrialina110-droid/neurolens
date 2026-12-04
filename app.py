@@ -5280,7 +5280,16 @@ when relevant. Do not pretend that an abstract is a full paper.
 
 
 def ayna_speak_button(text_value, label="🔊 Listen to Ayna"):
-    safe_value = json.dumps(str(text_value))
+    # JSON quoting alone does not protect a value embedded in an HTML script:
+    # escape HTML-significant characters so text cannot close the script element.
+    safe_value = (
+        json.dumps(str(text_value))
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
 
     components.html(
         f"""
