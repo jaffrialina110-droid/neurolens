@@ -5402,7 +5402,15 @@ def page_ayna_ai():
             translate_text("Send voice question to Ayna", language),
             use_container_width=True
         ):
-            if genai is None or not GEMINI_API_KEY:
+            limit = int(globals().get("AI_SESSION_LIMIT", 20))
+            if st.session_state.get("ai_requests", 0) >= limit:
+                st.warning(
+                    translate_text(
+                        "Your current AI request limit has been reached.",
+                        language,
+                    )
+                )
+            elif genai is None or not GEMINI_API_KEY:
                 st.error("Gemini API is not configured.")
             else:
                 try:
