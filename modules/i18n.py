@@ -37,6 +37,21 @@ ROMAN_ENGLISH = {
         "Zubaan ki preference aapke account mein save ho gayi.",
     "Full interface, Ayna AI and voice translation is being integrated.":
         "Puri app, Ayna AI aur voice ki translation par kaam jari hai.",
+    "🤖 Ask Ayna AI": "Ayna AI se baat karein",
+    "Explore cognition, behavior, neuroscience and research with Ayna.":
+        "Ayna ke saath cognition, behavior, neuroscience aur research explore karein.",
+    "Your AI Research Companion": "Aapki AI Research Companion",
+    "🔊 Listen to this answer": "Yeh jawab sunein",
+    "Ask Ayna about the brain, cognition or research...":
+        "Ayna se dimagh, cognition ya research ke bare mein poochein...",
+    "Ayna is thinking...": "Ayna soch rahi hai...",
+    "Ask Ayna using your voice": "Apni awaaz se Ayna se poochein",
+    "Record your question": "Apna sawal record karein",
+    "Send voice question to Ayna": "Voice sawal Ayna ko bhejein",
+    "Ayna has processed your voice question.":
+        "Ayna ne aapka voice sawal process kar liya hai.",
+    "Your current AI request limit has been reached.":
+        "Aapki is session ki AI request limit poori ho gayi hai.",
 }
 
 
