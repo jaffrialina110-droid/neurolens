@@ -85,6 +85,42 @@ class MainPageTranslationTests(unittest.TestCase):
             "translate_text(TAGLINE, ayna_active_language())", SOURCE
         )
 
+    def test_neuroscience_learning_pages_localize_controls_and_explanations(self):
+        expected_source = (
+            'def page_brain_explorer():',
+            'translate_text("Select a brain region", language)',
+            'translate_text("Main functions", language)',
+            'translate_text(data["explanation"], language)',
+            'def render_cstc_pathway(pathway_name):',
+            'translate_text(pathway["summary"], language)',
+            'translate_text("Circuit direction:", language)',
+            'translate_text(description, language)',
+            'def page_lab():',
+            'translate_text("Select your experiment", language)',
+            'def page_cognitive_challenges():',
+            'format_func=lambda challenge: translate_text(challenge, language)',
+        )
+        for source in expected_source:
+            with self.subTest(source=source):
+                self.assertIn(source, SOURCE)
+
+        translated_copy = (
+            "These experiments measure task performance, such as response "
+            "accuracy and completion time. They do not directly measure brain activity."
+        )
+        self.assertNotEqual(
+            translate_text(translated_copy, "Roman English"),
+            translated_copy,
+        )
+        cstc_summary = (
+            "The direct pathway is commonly described as facilitating selected "
+            "actions through reduced inhibitory output from basal ganglia output nuclei."
+        )
+        self.assertNotEqual(
+            translate_text(cstc_summary, "Roman English"),
+            cstc_summary,
+        )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
