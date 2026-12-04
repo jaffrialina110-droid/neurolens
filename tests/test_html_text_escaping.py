@@ -26,11 +26,11 @@ class HtmlTextEscapingTests(unittest.TestCase):
         self.assertIn("{html.escape(str(prompt))}", SOURCE)
 
     def test_speech_text_is_safe_inside_embedded_script(self):
-        self.assertIn(".replace(\"<\", \"\\\\\\\\u003c\")", SOURCE)
-        self.assertIn(".replace(\"&\", \"\\\\\\\\u0026\")", SOURCE)
-        self.assertIn(".replace(\">\", \"\\\\\\\\u003e\")", SOURCE)
-        self.assertIn(".replace(\"\\\\u2028\", \"\\\\\\\\u2028\")", SOURCE)
-        self.assertIn(".replace(\"\\\\u2029\", \"\\\\\\\\u2029\")", SOURCE)
+        self.assertIn(r'.replace("<", "\\u003c")', SOURCE)
+        self.assertIn(r'.replace("&", "\\u0026")', SOURCE)
+        self.assertIn(r'.replace(">", "\\u003e")', SOURCE)
+        self.assertIn(r'.replace("\u2028", "\\u2028")', SOURCE)
+        self.assertIn(r'.replace("\u2029", "\\u2029")', SOURCE)
 
     def test_speech_button_label_is_escaped(self):
         self.assertIn("{html.escape(str(label))}", SOURCE)
