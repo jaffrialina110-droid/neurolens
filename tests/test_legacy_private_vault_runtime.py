@@ -137,6 +137,11 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
 
         connection = get_local_db()
         connection.executescript("""
+            CREATE TABLE users (
+                id TEXT PRIMARY KEY,
+                session_generation INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT INTO users (id, session_generation) VALUES ('account-A', 0);
             CREATE TABLE journal_vault (
                 user_id TEXT PRIMARY KEY,
                 pin_salt TEXT NOT NULL,
@@ -263,6 +268,11 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
 
         ok, message = self.namespace["recover_private_vault"](recovery_code, "935172")
         self.assertTrue(ok, message)
+        generation = self.namespace["db_fetch_one"](
+            "SELECT session_generation FROM users WHERE id = ?",
+            ("account-A",),
+        )
+        self.assertEqual(generation["session_generation"], 1)
         self.assertIsNone(
             self.namespace["db_fetch_one"](
                 "SELECT user_id FROM private_vault_lockouts WHERE user_id = ?",
