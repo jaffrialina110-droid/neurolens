@@ -507,7 +507,8 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("delete_ebook_chapter_record(", delete)
         self.assertIn("encrypt_private_data(value, master_key)", save)
         self.assertIn("decrypt_private_data(value, master_key)", read)
-        self.assertIn("WHERE id = ? AND user_id = ?", self.source)
+        repository_source = (ROOT / "modules" / "ebook_repository.py").read_text(encoding="utf-8")
+        self.assertIn("WHERE id = ? AND user_id = ?", repository_source)
         self.assertIn("initialize_ebook_schema(connection)", self._function_source(
             "initialize_ebook_database"
         ))
