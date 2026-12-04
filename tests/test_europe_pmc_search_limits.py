@@ -2,6 +2,7 @@
 import ast
 import json
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request
@@ -40,15 +41,10 @@ class EuropePmcSearchLimitTests(unittest.TestCase):
             json.dumps({"resultList": {"result": [{"title": "Paper"}]}}).encode()
         )
 
-        def fake_urlopen(request, timeout):
-            self.calls.append((request, timeout))
-            return self.response
-
         namespace = {
             "json": json,
             "urlencode": urlencode,
             "Request": Request,
-            "urlopen": fake_urlopen,
             "st": type("Streamlit", (), {
                 "error": staticmethod(self.errors.append)
             })(),
@@ -59,7 +55,14 @@ class EuropePmcSearchLimitTests(unittest.TestCase):
         self.search = namespace["search_europe_pmc"]
 
     def run_search(self, query, page_size):
-        return self.search(query, page_size)
+        # The production function imports urlopen inside its body, so patch
+        # the urllib.request module attribute at call time.
+        with patch("urllib.request.urlopen", side_effect=lambda request, timeout: self._fake_urlopen(request, timeout)):
+            return self.search(query, page_size)
+
+    def _fake_urlopen(self, request, timeout):
+        self.calls.append((request, timeout))
+        return self.response
 
     def test_rejects_invalid_or_oversized_inputs_without_network(self):
         for query, size in (
