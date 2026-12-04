@@ -5293,7 +5293,7 @@ def ayna_speak_button(text_value, label="🔊 Listen to Ayna"):
             background:#29234b;
             color:white;
             font-size:15px;">
-            {label}
+            {html.escape(str(label))}
         </button>
 
         <script>
