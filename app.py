@@ -6833,13 +6833,13 @@ def page_staff_workspace():
                 if not isinstance(task, dict):
                     continue
 
-                with st.expander(
-                    f"{task.get('title', 'Task')} — {task.get('status', 'Pending')}"
-                ):
-                    st.write(task.get("description", ""))
-                    st.caption(
-                        f"Category: {task.get('category', 'General')}"
-                    )
+                # Task fields may be user-supplied. Keep them out of
+                # Markdown-capable widget labels and render them as plain text.
+                with st.expander("Staff task"):
+                    st.write("**Title:**", task.get("title", "Task"))
+                    st.write("**Status:**", task.get("status", "Pending"))
+                    st.write("**Description:**", task.get("description", ""))
+                    st.write("**Category:**", task.get("category", "General"))
 
                     current_status = task.get("status", "Pending")
 
