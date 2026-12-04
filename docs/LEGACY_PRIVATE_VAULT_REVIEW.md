@@ -29,6 +29,10 @@ The reviewed vault-creation path and selected database/Supabase/Europe PMC integ
 - This review does not establish that the live deployment has changed. The production `main` branch and live app remain untouched.
 
 
+### Resolved staging hardening: recovery revokes prior account sessions
+
+Successful recovery-code PIN rotation now increments the account's authoritative `users.session_generation` in the same SQLite transaction as the new PIN material and lockout reset. If the account generation cannot be updated exactly once, the entire recovery transaction rolls back. Existing browser sessions—including previously unlocked private-vault sessions—fail the normal `require_login()` generation check on their next protected request and are cleared. The recovery operation itself does not immediately reach into other browser processes; revocation takes effect at their next protected request. Runtime regression coverage verifies that successful recovery increments the generation exactly once.
+
 ### Resolved staging hardening: inclusive inactivity expiry
 
 The legacy `private_session_active()` path now uses `modules.legacy_private_session.private_session_expired()` and expires the private session at the configured ten-minute boundary (`elapsed >= timeout`). Timeout validation fails closed; clock rollback also expires the session. The app clears the in-memory master key and private-session bindings when expiry is detected.
