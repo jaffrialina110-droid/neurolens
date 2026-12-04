@@ -12,7 +12,7 @@ import random
 import sqlite3
 from datetime import datetime, date, timedelta
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import streamlit as st
@@ -1269,8 +1269,38 @@ def save_challenge_result(
     )
 
 
+def safe_external_http_url(value):
+    """Accept only bounded absolute HTTP(S) URLs suitable for external links."""
+    if type(value) is not str or not value or len(value) > 2048:
+        return None
+    if any(ord(char) < 32 or ord(char) == 127 for char in value):
+        return None
+    try:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            return None
+        # Accessing port validates malformed port syntax.
+        if parsed.port is not None and not (1 <= parsed.port <= 65535):
+            return None
+    except (TypeError, ValueError):
+        return None
+    return value
+
+
 def save_research_bookmark(title, article_url=""):
     if not require_login():
+        return False
+    if type(title) is not str or not title.strip() or len(title) > 300:
+        return False
+    if type(article_url) is not str:
+        return False
+    article_url = article_url.strip()
+    if article_url and safe_external_http_url(article_url) is None:
         return False
 
     return db_execute(
@@ -3983,14 +4013,13 @@ def page_research_library():
 
             for item in bookmarks:
 
-                st.markdown(
-                    f"**{item['title']}**"
-                )
+                st.write(item.get("title", "Saved publication"))
 
-                if item.get("article_url"):
-                    st.markdown(
-                        f"[Open article]({item['article_url']})"
-                    )
+                safe_article_url = safe_external_http_url(
+                    item.get("article_url", "")
+                )
+                if safe_article_url:
+                    st.write(f"Article link: {safe_article_url}")
 
                 st.caption(item["created_at"])
 
