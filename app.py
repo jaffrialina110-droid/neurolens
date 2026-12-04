@@ -7379,7 +7379,7 @@ def neurolens_render_sidebar():
 
         st.caption(
             translate_text(
-                "Full interface, Ayna AI and voice translation is being integrated.",
+                "Some interface sections are still being translated.",
                 selected_language,
             )
         )
