@@ -121,3 +121,26 @@ The staging `app.py` now wires the migration helper into the eBook save/load pat
 The CI test suite now also checks that encrypted-only rows can be inserted while preserving compatibility with the old schema's `chapter_title TEXT NOT NULL` constraint.
 
 **Verification boundary:** this is staging code, not a migration of any actual app database. CI validates syntax and isolated helper/SQLite behavior; it does not import the full Streamlit app or exercise a real account/vault session. A disposable-copy end-to-end check and review of the hosting database path are still required before production use. No live database was accessed or modified.
+
+
+## Testable repository integration on staging
+
+The staging app now delegates its eBook SQLite operations to
+`modules/ebook_repository.py`. The Streamlit layer remains responsible for
+login and unlocked-vault checks, and injects the current account's encryption
+and decryption functions. The repository layer provides schema initialization,
+transactional save, per-user migration and load, and account-scoped deletion.
+
+New disposable in-memory SQLite integration tests in
+`tests/test_ebook_repository.py` exercise the repository against the legacy
+`chapter_title TEXT NOT NULL` schema. They cover owner-only migration, encrypted
+new writes, decrypted reads, repeated-load idempotence, wrong-key fail-closed
+behavior, account-scoped deletion, and fresh-schema initialization. The schema
+initializer retains the user foreign-key constraint.
+
+**Verification boundary:** these tests do not import Streamlit or authenticate
+against a real user account. The tests use injected deterministic test
+encryptors, not production vault keys. They do not validate hosting persistence,
+real vault unlock/session behavior, or actual PDF download delivery. No real
+database has been opened or migrated, and no live deployment or `main` branch
+has been changed.
