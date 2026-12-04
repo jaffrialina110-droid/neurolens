@@ -39,15 +39,6 @@ from modules.legacy_private_session import (
 import streamlit.components.v1 as components
 import pandas as pd
 
-from modules.ebook_metadata import (
-    EbookMetadataError,
-    decrypt_ebook_metadata,
-    encrypt_ebook_metadata,
-)
-from modules.ebook_metadata_migration import (
-    EbookMetadataMigrationError,
-    migrate_user_ebook_metadata,
-)
 from modules.ebook_repository import (
     EbookRepositoryError,
     delete_chapter as delete_ebook_chapter_record,
