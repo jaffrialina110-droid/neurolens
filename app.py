@@ -5877,6 +5877,10 @@ def is_neurolens_owner():
 
 
 def owner_safe_count(table_name):
+    # Enforce authorization at the data-access boundary, not only in the page.
+    if not require_login() or not is_neurolens_owner():
+        return 0
+
     allowed_tables = {
         "users",
         "ai_conversations",
@@ -5907,6 +5911,10 @@ def owner_safe_count(table_name):
 
 
 def owner_recent_records(table_name, limit=10):
+    # Enforce authorization at the data-access boundary, not only in the page.
+    if not require_login() or not is_neurolens_owner():
+        return []
+
     allowed_queries = {
         "users": """
             SELECT id, email, created_at
