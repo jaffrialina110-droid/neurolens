@@ -4264,10 +4264,12 @@ def page_personal_ebook():
 
     for chapter in chapters:
 
+        # Chapter titles are user-provided data; keep them out of widget labels.
         with st.expander(
-            chapter["title"]
+            f"Chapter {chapter.get('id', 'saved')}"
         ):
 
+            st.write(chapter.get("title", "Untitled chapter"))
             st.caption(chapter["category"])
             st.write(chapter["content"])
 
