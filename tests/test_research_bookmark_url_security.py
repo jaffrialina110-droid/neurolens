@@ -82,6 +82,17 @@ class SafeExternalBookmarkUrlTests(unittest.TestCase):
         self.assertIsNone(validate("https://example.org/" + "x" * 2048))
         self.assertIsNone(validate(None))
 
+    def test_research_library_uses_validated_link_button(self):
+        page = next(
+            node for node in TREE.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "page_research_library"
+        )
+        page_source = ast.get_source_segment(SOURCE, page)
+        self.assertIn("safe_external_http_url(article_url)", page_source)
+        self.assertIn("st.link_button(", page_source)
+        self.assertNotIn('f"[Open publication]({article_url})"', page_source)
+
     def test_bookmark_save_rejects_unsafe_url_before_database_write(self):
         save = self.namespace["save_research_bookmark"]
         for value in ("javascript:alert(1)", "https://user:pass@example.org/"):
