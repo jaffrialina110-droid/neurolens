@@ -1022,17 +1022,24 @@ def user_data_query(table, columns="*"):
         "appointment_requests"
     }
 
-    if table not in allowed_tables:
-        raise ValueError("Table is not permitted.")
+    # SQL identifiers cannot be bound as query parameters. Keep both the
+    # table and projection fixed to known-safe values instead of interpolating
+    # caller-controlled SQL fragments.
+    if type(table) is not str or table not in allowed_tables:
+        return []
+    if type(columns) is not str or columns != "*":
+        return []
 
     if not require_login():
         return []
 
     user_id = st.session_state.user_id
+    if type(user_id) is not str or not user_id.strip():
+        return []
 
     return db_fetch_all(
         f"""
-        SELECT {columns}
+        SELECT *
         FROM {table}
         WHERE user_id = ?
         ORDER BY created_at DESC
