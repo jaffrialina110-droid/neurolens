@@ -82,16 +82,10 @@ def migrate_user_ebook_metadata(
                 )
 
             if has_title_cipher and has_category_cipher:
-                # A previous completed migration may be encountered again.
-                if title or category:
-                    connection.execute(
-                        """
-                        UPDATE ebook_chapters
-                        SET chapter_title = '', category = ''
-                        WHERE id = ? AND user_id = ?
-                        """,
-                        (row_id, user_id),
-                    )
+                # Do not erase any remaining plaintext merely because two
+                # ciphertext fields are populated. Without verifying those
+                # ciphertexts with the owner's decryptor, they may be corrupt;
+                # preserving legacy values avoids irreversible data loss.
                 continue
 
             if type(title) is not str or not title.strip():
