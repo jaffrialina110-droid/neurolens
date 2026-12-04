@@ -86,6 +86,7 @@ ROMAN_ENGLISH = {
     "🚀 NeuroLens Advanced Stage": "🚀 NeuroLens Advanced Stage",
     "NeuroLens — Staging Feature Status": "NeuroLens — Staging Features ki Soorat-e-Haal",
     "Welcome to NeuroLens": "NeuroLens mein Khush Aamdeed",
+    "Explore cognition, behavior & the brain": "Cognition, behavior aur dimagh ko explore karein",
     "Explore the science behind your mind.": "Apne zehan ke peeche science ko explore karein.",
     "Meet Ayna AI": "Ayna AI se milein",
     "Start Exploring": "Explore karna shuru karein",
