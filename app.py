@@ -1061,9 +1061,10 @@ def user_data_query(table, columns="*"):
 # ============================================================
 
 def page_account():
+    language = ayna_active_language()
     render_brand_header()
 
-    st.title(translate_text("Your NeuroLens Account", ayna_active_language()))
+    st.title(translate_text("Your NeuroLens Account", language))
 
     if st.session_state.authenticated:
         user = current_user()
@@ -1076,25 +1077,25 @@ def page_account():
         st.write(f"Email: {user['email']}")
         st.write(f"Account role: {user['role']}")
 
-        with st.expander("Change password"):
+        with st.expander(translate_text("Change password", language)):
             with st.form("account_password_change_form", clear_on_submit=True):
                 current_password = st.text_input(
-                    "Current password",
+                    translate_text("Current password", language),
                     type="password",
                     key="account_current_password",
                 )
                 new_password = st.text_input(
-                    "New password",
+                    translate_text("New password", language),
                     type="password",
                     key="account_new_password",
                 )
                 confirm_password = st.text_input(
-                    "Confirm new password",
+                    translate_text("Confirm new password", language),
                     type="password",
                     key="account_confirm_new_password",
                 )
                 password_change_submitted = st.form_submit_button(
-                    "Update password",
+                    translate_text("Update password", language),
                     use_container_width=True,
                 )
 
@@ -1110,7 +1111,7 @@ def page_account():
                 else:
                     st.error(message)
 
-        if st.button("Logout", use_container_width=True):
+        if st.button(translate_text("Logout", language), use_container_width=True):
             create_audit_log(
                 st.session_state.user_id,
                 "logout"
@@ -1132,26 +1133,26 @@ def page_account():
         return
 
     login_tab, signup_tab = st.tabs([
-        "Login",
-        "Create Account"
+        translate_text("Login", language),
+        translate_text("Create Account", language)
     ])
 
     with login_tab:
-        st.subheader("Login to NeuroLens")
+        st.subheader(translate_text("Login to NeuroLens", language))
 
         identifier = st.text_input(
-            "Username or email",
+            translate_text("Username or email", language),
             key="account_login_identifier"
         )
 
         password = st.text_input(
-            "Password",
+            translate_text("Password", language),
             type="password",
             key="account_login_password"
         )
 
         if st.button(
-            "Login",
+            translate_text("Login", language),
             key="account_login_button",
             use_container_width=True
         ):
@@ -1182,42 +1183,44 @@ def page_account():
                 )
 
     with signup_tab:
-        st.subheader("Create your account")
+        st.subheader(translate_text("Create your account", language))
 
         display_name = st.text_input(
-            "Display name",
+            translate_text("Display name", language),
             key="signup_display_name"
         )
 
         username = st.text_input(
-            "Username",
+            translate_text("Username", language),
             key="signup_username"
         )
 
         email = st.text_input(
-            "Email address",
+            translate_text("Email address", language),
             key="signup_email"
         )
 
         new_password = st.text_input(
-            "Password",
+            translate_text("Password", language),
             type="password",
             key="signup_password"
         )
 
         confirm_password = st.text_input(
-            "Confirm password",
+            translate_text("Confirm password", language),
             type="password",
             key="signup_confirm_password"
         )
 
         st.caption(
-            "Use at least 10 characters with uppercase, "
-            "lowercase and a number."
+            translate_text(
+                "Use at least 10 characters with uppercase, lowercase and a number.",
+                language,
+            )
         )
 
         if st.button(
-            "Create Account",
+            translate_text("Create Account", language),
             key="signup_button",
             use_container_width=True
         ):
