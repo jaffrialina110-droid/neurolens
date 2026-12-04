@@ -7449,17 +7449,21 @@ def neurolens_render_current_page():
     try:
         page_function()
 
-    except Exception as error:
+    except Exception:
+        # Never expose raw exception text: database paths, SQL details,
+        # provider responses, or other internal data may be included.
         st.error(
             f"The '{page_name}' page encountered an error."
         )
 
         st.caption(
             "The error has been isolated to this page. "
-            "Other pages may still be available."
+            "Other pages may still be available. "
+            "Please try again later."
         )
 
-        st.session_state["last_error"] = str(error)[:1000]
+        safe_error_message = "Page execution failed."
+        st.session_state["last_error"] = safe_error_message
 
         try:
             if "health_log" in st.session_state:
@@ -7467,13 +7471,10 @@ def neurolens_render_current_page():
                     "time": datetime.now().strftime("%H:%M:%S"),
                     "kind": "ERROR",
                     "feature": page_name,
-                    "message": str(error)[:500],
+                    "message": safe_error_message,
                 })
         except Exception:
             pass
-
-        with st.expander("Technical error details"):
-            st.code(str(error))
 
 
 def run_neurolens():
