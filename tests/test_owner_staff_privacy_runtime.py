@@ -242,3 +242,23 @@ class OwnerStaffMutationBoundaryTests(unittest.TestCase):
     def test_active_owner_can_deactivate_staff_member(self):
         self.assertTrue(self.namespace["deactivate_staff_member"]("staff-A"))
         self.assertTrue(any(call[0] == "write" for call in self.database_calls))
+
+
+class OwnerControlCenterPageGuardTests(unittest.TestCase):
+    def test_owner_page_revalidates_login_before_owner_check(self):
+        calls = []
+        session = SimpleNamespace(
+            session_state={"user": {"id": "owner-A"}},
+            title=lambda *args, **kwargs: None,
+            caption=lambda *args, **kwargs: None,
+            warning=lambda *args, **kwargs: calls.append("warning"),
+            error=lambda *args, **kwargs: calls.append("error"),
+        )
+        namespace = {
+            "st": session,
+            "require_login": lambda: calls.append("login") or False,
+            "is_neurolens_owner": lambda: calls.append("owner") or True,
+        }
+        exec(extract_functions(("page_owner_control_center",)), namespace)
+        namespace["page_owner_control_center"]()
+        self.assertEqual(calls, ["login"])
