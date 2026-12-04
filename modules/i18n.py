@@ -52,6 +52,28 @@ ROMAN_ENGLISH = {
         "Ayna ne aapka voice sawal process kar liya hai.",
     "Your current AI request limit has been reached.":
         "Aapki is session ki AI request limit poori ho gayi hai.",
+    "Your NeuroLens Account": "Aapka NeuroLens Account",
+    "Interactive Brain Explorer": "Interactive Brain Explorer",
+    "CSTC Circuit Learning": "CSTC Circuit Learning",
+    "Interactive Neuroscience Lab": "Interactive Neuroscience Lab",
+    "Private Journal": "Private Journal",
+    "Personal Healing Journey": "Zaati Behtari ka Safar",
+    "NeuroLens Research Library": "NeuroLens Research Library",
+    "Personal eBook Studio": "Personal eBook Studio",
+    "✨ Cute Studio": "✨ Cute Studio",
+    "📊 My Progress": "📊 Meri Progress",
+    "📅 Appointments & Consultation": "📅 Appointments aur Consultation",
+    "🛡️ NeuroLens Owner Control Center": "🛡️ NeuroLens Owner Control Center",
+    "👥 NeuroLens Staff Workspace": "👥 NeuroLens Staff Workspace",
+    "🚀 NeuroLens Advanced Stage": "🚀 NeuroLens Advanced Stage",
+    "NeuroLens — Staging Feature Status": "NeuroLens — Staging Features ki Soorat-e-Haal",
+    "Welcome to NeuroLens": "NeuroLens mein Khush Aamdeed",
+    "Explore the science behind your mind.": "Apne zehan ke peeche science ko explore karein.",
+    "Meet Ayna AI": "Ayna AI se milein",
+    "Start Exploring": "Explore karna shuru karein",
+    "Talk to Ayna AI": "Ayna AI se baat karein",
+    "Explore NeuroLens": "NeuroLens explore karein",
+    "Your Learning Journey": "Aapka Learning Journey",
 }
 
 
