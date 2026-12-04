@@ -25,6 +25,9 @@ class HtmlTextEscapingTests(unittest.TestCase):
         )
         self.assertIn("{html.escape(str(prompt))}", SOURCE)
 
+    def test_speech_button_label_is_escaped(self):
+        self.assertIn("{html.escape(str(label))}", SOURCE)
+
     def test_dynamic_brand_text_is_escaped_in_html(self):
         self.assertIn("{html.escape(str(APP_NAME))}", SOURCE)
         self.assertIn("{html.escape(str(TAGLINE))}", SOURCE)
