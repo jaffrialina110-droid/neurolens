@@ -68,6 +68,12 @@ ROMAN_ENGLISH = {
     "Display name": "Display name",
     "Username": "Username",
     "Email address": "Email address",
+    "Email": "Email",
+    "Account role": "Account ka role",
+    "Login successful.": "Login kamyab raha.",
+    "Login failed. Check your details.": "Login nahi ho saka. Apni details check karein.",
+    "Passwords do not match.": "Passwords match nahi karte.",
+    "Welcome": "Khush Aamdeed",
     "Confirm password": "Password ki tasdeeq karein",
     "Use at least 10 characters with uppercase, lowercase and a number.":
         "Kam az kam 10 characters use karein, jin mein uppercase, lowercase aur number ho.",
