@@ -2425,9 +2425,12 @@ def stroop_experiment():
         st.session_state.stroop_ink = None
 
     # Session state can be stale or malformed; only render known color keys.
-    if st.session_state.stroop_word not in colors:
+    if (
+        st.session_state.stroop_word not in colors
+        or st.session_state.stroop_ink not in colors
+    ):
+        # Treat the trial as one pair; never render a valid word with an invalid ink.
         st.session_state.stroop_word = None
-    if st.session_state.stroop_ink not in colors:
         st.session_state.stroop_ink = None
 
     if st.button("Start Stroop Trial"):
