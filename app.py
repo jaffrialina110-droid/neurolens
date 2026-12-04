@@ -3805,9 +3805,12 @@ def page_personal_healing():
 
 def search_europe_pmc(query, page_size=10):
 
+    if type(query) is not str:
+        return []
     query = query.strip()
-
-    if not query:
+    if not query or len(query) > 500:
+        return []
+    if type(page_size) is not int or page_size not in {5, 10, 20}:
         return []
 
     from urllib.parse import urlencode
@@ -3833,12 +3836,22 @@ def search_europe_pmc(query, page_size=10):
     )
 
     try:
+        # Bound upstream response memory use even if the provider misbehaves.
         with urlopen(request, timeout=20) as response:
-            data = json.loads(
-                response.read().decode("utf-8")
-            )
+            raw_data = response.read(2_000_001)
+        if len(raw_data) > 2_000_000:
+            raise ValueError("Research response exceeded size limit.")
 
-        return data.get("resultList", {}).get("result", [])
+        data = json.loads(raw_data.decode("utf-8"))
+        if type(data) is not dict:
+            raise ValueError("Unexpected research response.")
+        result_list = data.get("resultList")
+        if type(result_list) is not dict:
+            return []
+        results = result_list.get("result", [])
+        if type(results) is not list:
+            return []
+        return [item for item in results[:page_size] if type(item) is dict]
 
     except Exception:
         st.error("Research search is temporarily unavailable. Please try again.")
