@@ -3958,10 +3958,12 @@ def page_research_library():
 
             article_url = research_article_url(article)
 
+            # Keep untrusted provider titles out of Markdown-capable widget labels.
             with st.expander(
-                f"{index + 1}. {title}"
+                f"Publication {index + 1}"
             ):
 
+                st.write(title)
                 st.write(f"**Authors:** {authors}")
                 st.write(f"**Journal:** {journal}")
                 st.write(f"**Publication date:** {year}")
