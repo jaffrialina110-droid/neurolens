@@ -51,8 +51,12 @@ class MainPageTranslationTests(unittest.TestCase):
         )
         for title in titles:
             with self.subTest(title=title):
+                language_expression = (
+                    "language" if title == "Your NeuroLens Account"
+                    else "ayna_active_language()"
+                )
                 self.assertIn(
-                    f'st.title(translate_text("{title}", ayna_active_language()))',
+                    f'st.title(translate_text("{title}", {language_expression}))',
                     SOURCE,
                 )
                 self.assertIsInstance(
