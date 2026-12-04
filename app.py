@@ -1894,17 +1894,19 @@ BRAIN_REGIONS = {
 def page_brain_explorer():
 
     render_brand_header()
+    language = ayna_active_language()
 
     st.title(translate_text("Interactive Brain Explorer", ayna_active_language()))
 
-    st.write(
-        "Explore selected brain structures, their functions "
-        "and their connections with cognitive processes."
-    )
+    st.write(translate_text(
+        "Explore selected brain structures, their functions and their connections with cognitive processes.",
+        language,
+    ))
 
     selected_region = st.selectbox(
-        "Select a brain region",
-        list(BRAIN_REGIONS.keys())
+        translate_text("Select a brain region", language),
+        list(BRAIN_REGIONS.keys()),
+        format_func=lambda region: translate_text(region, language)
     )
 
     data = BRAIN_REGIONS[selected_region]
@@ -1913,7 +1915,7 @@ def page_brain_explorer():
         f"""
         <div class="neuro-card">
             <h2>{html.escape(str(selected_region))}</h2>
-            <p><b>Location:</b> {html.escape(str(data['location']))}</p>
+            <p><b>{html.escape(translate_text("Location:", language))}</b> {html.escape(str(data['location']))}</p>
         </div>
         """,
         unsafe_allow_html=True
@@ -1922,35 +1924,33 @@ def page_brain_explorer():
     left, right = st.columns(2)
 
     with left:
-        st.subheader("Main functions")
+        st.subheader(translate_text("Main functions", language))
 
         for function in data["functions"]:
             st.markdown(f"- {function}")
 
     with right:
-        st.subheader("Scientific explanation")
-        st.write(data["explanation"])
+        st.subheader(translate_text("Scientific explanation", language))
+        st.write(translate_text(data["explanation"], language))
 
-        st.subheader("Neural connections")
-        st.write(data["connection"])
+        st.subheader(translate_text("Neural connections", language))
+        st.write(translate_text(data["connection"], language))
 
     st.divider()
 
-    st.subheader("Explore cognitive roles")
+    st.subheader(translate_text("Explore cognitive roles", language))
 
     for function in data["functions"]:
         with st.expander(function):
-            st.write(
-                f"{function} is one of the processes "
-                f"associated with the {selected_region}. "
-                "Its performance depends on distributed "
-                "brain networks rather than one isolated region."
-            )
+            st.write(translate_text(
+                "This function is one of the processes associated with the selected brain region. Its performance depends on distributed brain networks rather than one isolated region.",
+                language,
+            ))
 
-    st.caption(
-        "Educational overview. Brain functions are distributed "
-        "and should not be interpreted as one-region-one-function."
-    )
+    st.caption(translate_text(
+        "Educational overview. Brain functions are distributed and should not be interpreted as one-region-one-function.",
+        language,
+    ))
 
 
 # ============================================================
@@ -2026,20 +2026,21 @@ CSTC_PATHWAYS = {
 
 def render_cstc_pathway(pathway_name):
 
+    language = ayna_active_language()
     pathway = CSTC_PATHWAYS[pathway_name]
 
-    st.markdown(f"### {pathway_name}")
+    st.markdown(f"### {translate_text(pathway_name, language)}")
 
-    st.write(pathway["summary"])
+    st.write(translate_text(pathway["summary"], language))
 
-    st.markdown("**Circuit direction:**")
+    st.markdown(f"**{translate_text('Circuit direction:', language)}**")
 
     st.code(
         pathway["direction"],
         language="text"
     )
 
-    st.markdown("**Step-by-step circuit nodes:**")
+    st.markdown(f"**{translate_text('Step-by-step circuit nodes:', language)}**")
 
     for index, step in enumerate(pathway["steps"]):
 
@@ -2048,8 +2049,8 @@ def render_cstc_pathway(pathway_name):
         st.markdown(
             f"""
             <div class="neuro-card">
-                <h4>{index + 1}. {html.escape(str(node))}</h4>
-                <p>{html.escape(str(explanation))}</p>
+                <h4>{index + 1}. {html.escape(translate_text(str(node), language))}</h4>
+                <p>{html.escape(translate_text(str(explanation), language))}</p>
             </div>
             """,
             unsafe_allow_html=True
@@ -2066,23 +2067,22 @@ def render_cstc_pathway(pathway_name):
 def page_cstc_learning():
 
     render_brand_header()
+    language = ayna_active_language()
 
     st.title(translate_text("CSTC Circuit Learning", ayna_active_language()))
 
-    st.write(
-        "Cortico-Striato-Thalamo-Cortical circuits "
-        "connect cortical regions, basal ganglia structures "
-        "and thalamic nuclei."
-    )
+    st.write(translate_text(
+        "Cortico-Striato-Thalamo-Cortical circuits connect cortical regions, basal ganglia structures and thalamic nuclei.",
+        language,
+    ))
 
-    st.info(
-        "This section focuses on structural circuit organization. "
-        "Functional and molecular explanations can be explored "
-        "as separate learning layers."
-    )
+    st.info(translate_text(
+        "This section focuses on structural circuit organization. Functional and molecular explanations can be explored as separate learning layers.",
+        language,
+    ))
 
     selected_pathway = st.radio(
-        "Choose a circuit",
+        translate_text("Choose a circuit", language),
         [
             "Direct Pathway",
             "Indirect Pathway",
@@ -2095,7 +2095,7 @@ def page_cstc_learning():
 
     st.divider()
 
-    st.subheader("Important structures")
+    st.subheader(translate_text("Important structures", language))
 
     structures = {
         "Striatum": (
@@ -2139,13 +2139,12 @@ def page_cstc_learning():
 
         with st.expander(structure):
 
-            st.write(description)
+            st.write(translate_text(description, language))
 
-    st.warning(
-        "Simplified teaching diagrams do not represent every "
-        "collateral projection, feedback connection or "
-        "cell-type-specific pathway."
-    )
+    st.warning(translate_text(
+        "Simplified teaching diagrams do not represent every collateral projection, feedback connection or cell-type-specific pathway.",
+        language,
+    ))
 # ============================================================
 # REGISTER PART 4 PAGES
 # ============================================================
@@ -2176,30 +2175,27 @@ def save_experiment_result(name, score, details=None):
 def page_lab():
 
     render_brand_header()
+    language = ayna_active_language()
 
     st.title(translate_text("Interactive Neuroscience Lab", ayna_active_language()))
 
-    st.write(
-        "Welcome to your interactive cognitive learning lab. "
-        "Choose an experiment and explore your task performance."
-    )
+    st.write(translate_text(
+        "Welcome to your interactive cognitive learning lab. Choose an experiment and explore your task performance.",
+        language,
+    ))
 
     st.markdown(
         """
         <div class="neuro-card">
-            <h3>Neuroscience Learning Environment</h3>
-            <p>
-                These experiments measure task performance,
-                such as response accuracy and completion time.
-                They do not directly measure brain activity.
-            </p>
+            <h3>{html.escape(translate_text("Neuroscience Learning Environment", language))}</h3>
+            <p>{html.escape(translate_text("These experiments measure task performance, such as response accuracy and completion time. They do not directly measure brain activity.", language))}</p>
         </div>
         """,
         unsafe_allow_html=True
     )
 
     experiment = st.selectbox(
-        "Select your experiment",
+        translate_text("Select your experiment", language),
         [
             "Memory Sequence",
             "Attention Detection",
@@ -2668,23 +2664,20 @@ def pattern_experiment():
 def page_cognitive_challenges():
 
     render_brand_header()
+    language = ayna_active_language()
 
     st.title(translate_text("Cognitive Challenges", ayna_active_language()))
 
-    st.write(
-        "Practice five cognitive task categories and "
-        "review your task performance."
-    )
+    st.write(translate_text(
+        "Practice five cognitive task categories and review your task performance.",
+        language,
+    ))
 
     st.markdown(
         """
         <div class="neuro-card">
-            <h3>Learning and Self-Observation</h3>
-            <p>
-                Results describe performance on these specific
-                tasks only. They are not clinical assessments,
-                IQ tests or direct measurements of brain activity.
-            </p>
+            <h3>{html.escape(translate_text("Learning and Self-Observation", language))}</h3>
+            <p>{html.escape(translate_text("Results describe performance on these specific tasks only. They are not clinical assessments, IQ tests or direct measurements of brain activity.", language))}</p>
         </div>
         """,
         unsafe_allow_html=True
@@ -2699,8 +2692,9 @@ def page_cognitive_challenges():
     ]
 
     selected = st.selectbox(
-        "Choose a cognitive challenge",
-        challenge_names
+        translate_text("Choose a cognitive challenge", language),
+        challenge_names,
+        format_func=lambda challenge: translate_text(challenge, language),
     )
 
     if selected == "Memory Sequence":
