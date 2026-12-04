@@ -48,6 +48,13 @@ from modules.ebook_metadata_migration import (
     EbookMetadataMigrationError,
     migrate_user_ebook_metadata,
 )
+from modules.ebook_repository import (
+    EbookRepositoryError,
+    delete_chapter as delete_ebook_chapter_record,
+    initialize_ebook_schema,
+    load_chapters as load_ebook_chapter_records,
+    save_chapter as save_ebook_chapter_record,
+)
 
 from PIL import (
     Image,
@@ -3979,25 +3986,9 @@ def page_research_library():
 # ============================================================
 
 def initialize_ebook_database():
-
     connection = get_local_db()
-
     try:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS ebook_chapters (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                chapter_title TEXT NOT NULL,
-                category TEXT DEFAULT 'Personal Writing',
-                encrypted_title TEXT,
-                encrypted_category TEXT,
-                encrypted_content TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                FOREIGN KEY(user_id) REFERENCES users(id)
-            )
-        """)
-        connection.commit()
+        initialize_ebook_schema(connection)
     finally:
         connection.close()
 
@@ -4005,21 +3996,11 @@ def initialize_ebook_database():
 initialize_ebook_database()
 
 
-def _migrate_ebook_metadata(connection, user_id, master_key):
-    """Migrate only this unlocked account's legacy metadata in the caller's transaction."""
-    return migrate_user_ebook_metadata(
-        connection,
-        user_id,
-        lambda value: encrypt_private_data(value, master_key),
-    )
-
-
 # ============================================================
 # SAVE PRIVATE EBOOK CHAPTER
 # ============================================================
 
 def save_ebook_chapter(title, category, content):
-
     if not require_login():
         return False
 
@@ -4027,69 +4008,18 @@ def save_ebook_chapter(title, category, content):
     if master_key is None:
         return False
 
-    if type(title) is not str or type(content) is not str:
-        return False
-
-    title = title.strip()
-    content = content.strip()
-    category = (
-        category.strip()
-        if type(category) is str and category.strip()
-        else "Personal Writing"
-    )
-
-    if not title or not content:
-        return False
-
-    try:
-        metadata = encrypt_ebook_metadata(
-            title,
-            category,
-            lambda value: encrypt_private_data(value, master_key),
-        )
-        encrypted_content = encrypt_private_data(content, master_key)
-    except (EbookMetadataError, TypeError, ValueError, RuntimeError):
-        st.error("Chapter could not be encrypted. Please try again.")
-        return False
-
     connection = get_local_db()
     try:
-        connection.execute("BEGIN IMMEDIATE")
-        _migrate_ebook_metadata(
+        save_ebook_chapter_record(
             connection,
             st.session_state.user_id,
-            master_key,
+            title,
+            category,
+            content,
+            lambda value: encrypt_private_data(value, master_key),
         )
-        now = datetime.now().isoformat()
-        connection.execute(
-            """
-            INSERT INTO ebook_chapters (
-                id,
-                user_id,
-                chapter_title,
-                category,
-                encrypted_title,
-                encrypted_category,
-                encrypted_content,
-                created_at,
-                updated_at
-            )
-            VALUES (?, ?, '', '', ?, ?, ?, ?, ?)
-            """,
-            (
-                secrets.token_hex(16),
-                st.session_state.user_id,
-                metadata["encrypted_title"],
-                metadata["encrypted_category"],
-                encrypted_content,
-                now,
-                now,
-            ),
-        )
-        connection.commit()
         return True
-    except (sqlite3.Error, EbookMetadataMigrationError, EbookMetadataError, ValueError, TypeError):
-        connection.rollback()
+    except (EbookRepositoryError, ValueError, TypeError, RuntimeError):
         st.error("Chapter could not be saved. Please try again.")
         return False
     finally:
@@ -4101,7 +4031,6 @@ def save_ebook_chapter(title, category, content):
 # ============================================================
 
 def load_ebook_chapters():
-
     if not require_login():
         return []
 
@@ -4109,75 +4038,19 @@ def load_ebook_chapters():
     if master_key is None:
         return []
 
-    user_id = st.session_state.user_id
     connection = get_local_db()
-
     try:
-        # Migration runs only after this account's vault has been unlocked.
-        # If a legacy row is malformed, rollback and retain dual-read access
-        # to untouched legacy rows rather than discarding user content.
-        try:
-            connection.execute("BEGIN IMMEDIATE")
-            _migrate_ebook_metadata(connection, user_id, master_key)
-            connection.commit()
-        except (sqlite3.Error, EbookMetadataMigrationError, ValueError, TypeError):
-            connection.rollback()
-
-        rows = connection.execute(
-            """
-            SELECT *
-            FROM ebook_chapters
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            """,
-            (user_id,),
-        ).fetchall()
-        chapters = [dict(row) for row in rows]
-    except sqlite3.Error:
+        return load_ebook_chapter_records(
+            connection,
+            st.session_state.user_id,
+            lambda value: encrypt_private_data(value, master_key),
+            lambda value: decrypt_private_data(value, master_key),
+        )
+    except EbookRepositoryError:
         st.error("Your eBook chapters could not be loaded.")
         return []
     finally:
         connection.close()
-
-    output = []
-    for chapter in chapters:
-        try:
-            encrypted_title = chapter.get("encrypted_title")
-            encrypted_category = chapter.get("encrypted_category")
-
-            if encrypted_title or encrypted_category:
-                # A partial or corrupt encrypted pair must never fall back to
-                # plaintext columns.
-                metadata = decrypt_ebook_metadata(
-                    chapter,
-                    lambda value: decrypt_private_data(value, master_key),
-                )
-                title = metadata["title"]
-                category = metadata["category"]
-            else:
-                # Backward compatibility for rows not yet migrated, available
-                # only within the authenticated, unlocked owner's session.
-                title = chapter.get("chapter_title")
-                category = chapter.get("category") or "Personal Writing"
-                if type(title) is not str or not title.strip():
-                    continue
-
-            content = decrypt_private_data(
-                chapter["encrypted_content"],
-                master_key,
-            )
-            output.append({
-                "id": chapter["id"],
-                "title": title,
-                "category": category,
-                "content": content,
-                "created_at": chapter["created_at"],
-            })
-        except Exception:
-            # Corrupt/wrong-key records fail closed without exposing metadata.
-            continue
-
-    return output
 
 
 # ============================================================
@@ -4185,23 +4058,24 @@ def load_ebook_chapters():
 # ============================================================
 
 def delete_ebook_chapter(chapter_id):
-
     if not require_login():
         return False
 
-    if not private_session_active():
+    if private_session_master_key() is None:
         return False
 
-    return db_execute(
-        """
-        DELETE FROM ebook_chapters
-        WHERE id = ? AND user_id = ?
-        """,
-        (
+    connection = get_local_db()
+    try:
+        return delete_ebook_chapter_record(
+            connection,
+            st.session_state.user_id,
             chapter_id,
-            st.session_state.user_id
         )
-    )
+    except EbookRepositoryError:
+        st.error("Chapter could not be deleted. Please try again.")
+        return False
+    finally:
+        connection.close()
 
 
 # ============================================================
