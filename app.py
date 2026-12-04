@@ -3957,9 +3957,11 @@ def page_research_library():
                 st.markdown("**Abstract**")
                 st.write(abstract)
 
-                if article_url:
-                    st.markdown(
-                        f"[Open publication]({article_url})"
+                safe_article_url = safe_external_http_url(article_url)
+                if safe_article_url:
+                    st.link_button(
+                        "Open publication",
+                        safe_article_url
                     )
 
                 if st.button(
