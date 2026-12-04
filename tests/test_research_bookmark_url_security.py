@@ -27,6 +27,9 @@ class SafeExternalBookmarkUrlTests(unittest.TestCase):
     def setUp(self):
         self.writes = []
         self.namespace = {
+            "st": type("Streamlit", (), {
+                "session_state": type("SessionState", (), {"user_id": "test-user"})()
+            })(),
             "urlsplit": urlsplit,
             "require_login": lambda: True,
             "db_execute": lambda query, values=(): (
