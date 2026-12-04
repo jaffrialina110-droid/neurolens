@@ -14,7 +14,7 @@ class EbookChapterTitleRenderingTests(unittest.TestCase):
         page = next(
             node for node in TREE.body
             if isinstance(node, ast.FunctionDef)
-            and node.name == "page_ebook_studio"
+            and node.name == "page_personal_ebook"
         )
         page_source = ast.get_source_segment(SOURCE, page)
         self.assertIn('f"Chapter {chapter.get(\'id\', \'saved\')}"', page_source)
