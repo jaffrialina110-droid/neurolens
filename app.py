@@ -322,6 +322,7 @@ st.markdown(
 # ============================================================
 
 def render_brand_header():
+    language = ayna_active_language()
     left, right = st.columns([1, 5])
 
     with left:
@@ -334,7 +335,7 @@ def render_brand_header():
         )
 
         st.markdown(
-            f'<div class="neuro-subtitle">{html.escape(str(TAGLINE))}</div>',
+            f'<div class="neuro-subtitle">{html.escape(translate_text(TAGLINE, language))}</div>',
             unsafe_allow_html=True
         )
 
