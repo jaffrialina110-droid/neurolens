@@ -17,6 +17,11 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import streamlit as st
+from modules.language_preferences import (
+    SUPPORTED_LANGUAGES,
+    get_language_preference,
+    save_language_preference,
+)
 from modules.auth_session_guard import (
     new_auth_session_id,
     resolve_active_auth_session,
@@ -7246,6 +7251,56 @@ def neurolens_render_sidebar():
             unsafe_allow_html=True,
         )
 
+        st.divider()
+
+        # Resolve language settings only from the authenticated server-side
+        # account context. Guest selection remains session-local.
+        language_user_id = None
+        if st.session_state.get("authenticated") is True:
+            if require_login():
+                candidate_user_id = st.session_state.get("user_id")
+                if type(candidate_user_id) is str and candidate_user_id.strip():
+                    language_user_id = candidate_user_id
+
+        if language_user_id:
+            saved_language = get_language_preference(
+                language_user_id, get_local_db
+            )
+            language_widget_key = (
+                f"neurolens_language_{language_user_id}"
+            )
+        else:
+            saved_language = "English"
+            language_widget_key = "neurolens_language_guest"
+
+        if language_widget_key not in st.session_state:
+            st.session_state[language_widget_key] = saved_language
+
+        selected_language = st.selectbox(
+            "Language preference / Zubaan",
+            options=SUPPORTED_LANGUAGES,
+            key=language_widget_key,
+            help=(
+                "Choose Roman English or English. Signed-in preferences "
+                "are saved to your account."
+            ),
+        )
+
+        if language_user_id and selected_language != saved_language:
+            if not save_language_preference(
+                language_user_id, selected_language, get_local_db
+            ):
+                st.warning(
+                    "Language preference could not be saved. Please try again."
+                )
+            else:
+                st.caption("Language preference saved to your account.")
+        elif not language_user_id:
+            st.caption("Guest language choice lasts for this session.")
+
+        st.caption(
+            "Full interface, Ayna AI and voice translation is being integrated."
+        )
         st.divider()
 
         current_page = st.session_state.get("page", "Welcome")
