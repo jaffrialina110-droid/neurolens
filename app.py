@@ -5985,8 +5985,8 @@ def page_owner_control_center():
     st.title("🛡️ NeuroLens Owner Control Center")
     st.caption("Platform overview, operational monitoring and management")
 
-    if not st.session_state.get("user"):
-        st.warning("Please login first.")
+    # Validate the authoritative login/session generation before owner UI.
+    if not require_login():
         return
 
     if not is_neurolens_owner():
