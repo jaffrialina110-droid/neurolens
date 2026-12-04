@@ -22,9 +22,25 @@ def extract_page_dispatch():
     return compile(module, "app.py", "exec")
 
 
+class SessionState(dict):
+    """Match Streamlit's dictionary and attribute-style session access."""
+
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError as error:
+            raise AttributeError(name) from error
+
+    def __setattr__(self, name, value):
+        self[name] = value
+
+
 class FakeStreamlit:
     def __init__(self):
-        self.session_state = {"page": "Private Page", "health_log": []}
+        self.session_state = SessionState(
+            page="Private Page",
+            health_log=[],
+        )
         self.messages = []
 
     def error(self, value):
