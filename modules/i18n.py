@@ -74,6 +74,42 @@ ROMAN_ENGLISH = {
     "Talk to Ayna AI": "Ayna AI se baat karein",
     "Explore NeuroLens": "NeuroLens explore karein",
     "Your Learning Journey": "Aapka Learning Journey",
+    "Explore cognition, behavior, brain circuits, learning, memory and artificial intelligence through interactive neuroscience experiences.":
+        "Interactive neuroscience experiences ke zariye cognition, behavior, brain circuits, learning, memory aur artificial intelligence explore karein.",
+    "Hello! I am Ayna, your NeuroLens AI learning companion. Let's explore the brain, behavior and cognition together.":
+        "Assalam-o-alaikum! Main Ayna hoon, aapki NeuroLens AI learning companion. Aayein dimagh, behavior aur cognition explore karein.",
+    "Educational AI assistant — not a medical professional.":
+        "Yeh educational AI assistant hai, medical professional nahi.",
+    "Explore brain regions and their cognitive functions.":
+        "Dimagh ke regions aur unke cognitive functions explore karein.",
+    "Learn direct, indirect and hyperdirect pathways.":
+        "Direct, indirect aur hyperdirect pathways ke bare mein seekhein.",
+    "Try cognitive experiments and learning activities.":
+        "Cognitive experiments aur learning activities try karein.",
+    "Reconstruct brain images using interactive puzzles.":
+        "Interactive puzzles ke zariye brain images dobara arrange karein.",
+    "Practice memory, attention, Stroop and decision tasks.":
+        "Memory, attention, Stroop aur decision tasks ki practice karein.",
+    "Explore reflection and evidence-informed coping tools.":
+        "Reflection aur evidence-informed coping tools explore karein.",
+    "Keep personal reflections in a protected space.":
+        "Apni personal reflections mehfooz jagah par rakhein.",
+    "Discover neuroscience and research publications.":
+        "Neuroscience aur research publications daryaft karein.",
+    "Write and organize your own chapters and stories.":
+        "Apne chapters aur stories likhein aur organize karein.",
+    "Create portraits, effects and downloadable edits.":
+        "Portraits, effects aur downloadable edits banayein.",
+    "Review your learning activity and self-reports.":
+        "Apni learning activity aur self-reports review karein.",
+    "Submit a request for a discussion with the creator.":
+        "Creator ke saath discussion ke liye request bhejein.",
+    "Discover the brain": "Dimagh ko daryaft karein",
+    "Understand neural circuits": "Neural circuits ko samjhein",
+    "Explore cognitive processes": "Cognitive processes explore karein",
+    "Practice interactive challenges": "Interactive challenges ki practice karein",
+    "Read scientific research": "Scientific research parhein",
+    "Track your learning progress": "Apni learning progress track karein",
 }
 
 
