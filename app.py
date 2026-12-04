@@ -21,6 +21,7 @@ from modules.language_preferences import (
     SUPPORTED_LANGUAGES,
     get_language_preference,
     save_language_preference,
+    normalize_language,
 )
 from modules.i18n import translate_text
 from modules.auth_session_guard import (
@@ -4968,8 +4969,29 @@ def page_progress_dashboard():
 # PART 10 — NEUROLENS AYNA AI
 # ============================================================
 
-def ayna_system_prompt():
-    return """
+def ayna_active_language():
+    """Resolve the current language from the signed-in account or guest session."""
+    if st.session_state.get("authenticated") is True:
+        user_id = st.session_state.get("user_id")
+        if type(user_id) is str and user_id.strip():
+            return get_language_preference(user_id, get_local_db)
+    return normalize_language(
+        st.session_state.get("neurolens_language_guest", "English")
+    )
+
+
+def ayna_system_prompt(language=None):
+    language = normalize_language(
+        language if language is not None else ayna_active_language()
+    )
+    language_instruction = (
+        "Write all user-facing text in Roman English (Roman Urdu/Hindi style "
+        "written in Latin script). Keep scientific terms accurate and explain "
+        "them clearly."
+        if language == "Roman English"
+        else "Write all user-facing text in English."
+    )
+    return f"""
 You are Ayna AI inside NeuroLens, an educational cognitive
 neuroscience platform created by Ayna Jaffri.
 
@@ -4992,7 +5014,7 @@ Rules:
 6. Do not infer personality or hidden emotions from a person's face.
 7. Explain limitations and uncertainty.
 8. Encourage professional help for medical or mental-health concerns.
-9. Use the user's selected language.
+9. {language_instruction}
 10. Be supportive, respectful and scientifically cautious.
 """
 
@@ -5027,7 +5049,7 @@ def ayna_generate_response(user_message, conversation_history=None):
 {ayna_system_prompt()}
 
 Preferred language:
-{st.session_state.get("language", "English")}
+{ayna_active_language()}
 
 Previous conversation:
 {history_text}
@@ -5068,9 +5090,15 @@ when relevant. Do not pretend that an abstract is a full paper.
         )
 
 
-def ayna_speak_button(text_value, label="🔊 Listen to Ayna"):
+def ayna_speak_button(text_value, label="🔊 Listen to Ayna", language=None):
     # JSON quoting alone does not protect a value embedded in an HTML script:
     # escape HTML-significant characters so text cannot close the script element.
+    language = normalize_language(
+        language if language is not None else ayna_active_language()
+    )
+    speech_language = "en-PK" if language == "Roman English" else "en-US"
+    safe_language = json.dumps(speech_language)
+
     safe_value = (
         json.dumps(str(text_value))
         .replace("&", "\\u0026")
@@ -5105,6 +5133,7 @@ def ayna_speak_button(text_value, label="🔊 Listen to Ayna"):
 
             const message = {safe_value};
             const speech = new SpeechSynthesisUtterance(message);
+            speech.lang = {safe_language};
 
             speech.rate = 0.95;
             speech.pitch = 1.0;
@@ -5227,9 +5256,13 @@ def ayna_create_conversation(user_id, title):
 
 
 def page_ayna_ai():
-    st.title("🤖 Ask Ayna AI")
+    language = ayna_active_language()
+    st.title(translate_text("🤖 Ask Ayna AI", language))
     st.caption(
-        "Explore cognition, behavior, neuroscience and research with Ayna."
+        translate_text(
+            "Explore cognition, behavior, neuroscience and research with Ayna.",
+            language,
+        )
     )
 
     user = st.session_state.get("user")
@@ -5246,7 +5279,9 @@ def page_ayna_ai():
     if "ayna_chat_messages" not in st.session_state:
         st.session_state.ayna_chat_messages = []
 
-    st.markdown("### 💜 Your AI Research Companion")
+    st.markdown(
+        "### 💜 " + translate_text("Your AI Research Companion", language)
+    )
 
     if st.session_state.get("research_summary_text"):
         with st.expander("📚 Research context attached", expanded=True):
@@ -5290,11 +5325,15 @@ def page_ayna_ai():
             if message["role"] == "assistant":
                 ayna_speak_button(
                     message["content"],
-                    "🔊 Listen to this answer"
+                    translate_text("🔊 Listen to this answer", language),
+                    language,
                 )
 
     user_message = st.chat_input(
-        "Ask Ayna about the brain, cognition or research..."
+        translate_text(
+            "Ask Ayna about the brain, cognition or research...",
+            language,
+        )
     )
 
     if user_message:
@@ -5321,7 +5360,7 @@ def page_ayna_ai():
             st.markdown(user_message)
 
         with st.chat_message("assistant"):
-            with st.spinner("Ayna is thinking..."):
+            with st.spinner(translate_text("Ayna is thinking...", language)):
                 answer = ayna_generate_response(
                     user_message,
                     st.session_state.ayna_chat_messages[:-1]
@@ -5329,7 +5368,7 @@ def page_ayna_ai():
 
             st.markdown(answer)
 
-            ayna_speak_button(answer)
+            ayna_speak_button(answer, language=language)
 
         st.session_state.ayna_chat_messages.append({
             "role": "assistant",
@@ -5347,10 +5386,12 @@ def page_ayna_ai():
 
     st.divider()
 
-    st.markdown("### 🎙️ Ask Ayna using your voice")
+    st.markdown(
+        "### 🎙️ " + translate_text("Ask Ayna using your voice", language)
+    )
 
     voice_input = st.audio_input(
-        "Record your question",
+        translate_text("Record your question", language),
         key="ayna_voice_question"
     )
 
@@ -5358,7 +5399,7 @@ def page_ayna_ai():
         st.audio(voice_input)
 
         if st.button(
-            "Send voice question to Ayna",
+            translate_text("Send voice question to Ayna", language),
             use_container_width=True
         ):
             if genai is None or not GEMINI_API_KEY:
@@ -5377,9 +5418,16 @@ def page_ayna_ai():
                     response = client.models.generate_content(
                         model=GEMINI_MODEL,
                         contents=[
-                            ayna_system_prompt()
-                            + "\nTranscribe the user's spoken question "
-                            + "and answer it. If unclear, say so.",
+                            ayna_system_prompt(language)
+                            + (
+                                "\\nTranscribe the spoken question and answer "
+                                "in Roman English (Latin script). Keep the "
+                                "original meaning and say if any part is unclear."
+                                if language == "Roman English"
+                                else "\\nTranscribe the spoken question and answer "
+                                "in English. Keep the original meaning and say "
+                                "if any part is unclear."
+                            ),
                             audio_part
                         ]
                     )
@@ -5396,9 +5444,14 @@ def page_ayna_ai():
                             "content": answer
                         })
 
-                        st.success("Ayna has processed your voice question.")
+                        st.success(
+                            translate_text(
+                                "Ayna has processed your voice question.",
+                                language,
+                            )
+                        )
                         st.markdown(answer)
-                        ayna_speak_button(answer)
+                        ayna_speak_button(answer, language=language)
                     else:
                         st.warning("No answer was returned.")
 
