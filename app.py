@@ -1071,12 +1071,12 @@ def page_account():
         user = current_user()
 
         st.success(
-            f"Welcome, {user['display_name']}!"
+            f"{translate_text('Welcome', language)}, {user['display_name']}!"
         )
 
-        st.write(f"Username: {user['username']}")
-        st.write(f"Email: {user['email']}")
-        st.write(f"Account role: {user['role']}")
+        st.write(f"{translate_text('Username', language)}: {user['username']}")
+        st.write(f"{translate_text('Email', language)}: {user['email']}")
+        st.write(f"{translate_text('Account role', language)}: {user['role']}")
 
         with st.expander(translate_text("Change password", language)):
             with st.form("account_password_change_form", clear_on_submit=True):
@@ -1176,11 +1176,11 @@ def page_account():
                     "login"
                 )
 
-                st.success("Login successful.")
+                st.success(translate_text("Login successful.", language))
                 st.rerun()
             else:
                 st.error(
-                    "Login failed. Check your details."
+                    translate_text("Login failed. Check your details.", language)
                 )
 
     with signup_tab:
@@ -1226,7 +1226,7 @@ def page_account():
             use_container_width=True
         ):
             if new_password != confirm_password:
-                st.error("Passwords do not match.")
+                st.error(translate_text("Passwords do not match.", language))
 
             else:
                 success, message = register_user(
@@ -7318,7 +7318,7 @@ def neurolens_render_sidebar():
             <div style="text-align:center;padding:5px 8px 12px;">
                 <h2>{html.escape(str(app_name))}</h2>
                 <div>{html.escape(str(creator))}</div>
-                <small>Explore cognition, behavior & the brain</small>
+                <small>{html.escape(translate_text(TAGLINE, ayna_active_language()))}</small>
             </div>
             """,
             unsafe_allow_html=True,
@@ -7495,7 +7495,7 @@ def run_neurolens():
     st.markdown(
         f"""
         <div style="text-align:center;opacity:0.65;font-size:13px;">
-            {html.escape(str(app_name))} · Explore cognition, behavior & the brain
+            {html.escape(str(app_name))} · {html.escape(translate_text(TAGLINE, ayna_active_language()))}
             <br>
             Created by {html.escape(str(creator))}
         </div>
