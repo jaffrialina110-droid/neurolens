@@ -1523,7 +1523,7 @@ def page_welcome():
     render_brand_header()
 
     st.markdown(
-        """
+        f"""
         <div class="neuro-hero">
             <h1>{html.escape(translate_text("Welcome to NeuroLens", language))}</h1>
             <h3>{html.escape(translate_text("Explore the science behind your mind.", language))}</h3>
