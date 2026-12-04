@@ -37,7 +37,9 @@ class HtmlTextEscapingTests(unittest.TestCase):
 
     def test_dynamic_brand_text_is_escaped_in_html(self):
         self.assertIn("{html.escape(str(APP_NAME))}", SOURCE)
-        self.assertIn("{html.escape(str(TAGLINE))}", SOURCE)
+        self.assertIn(
+            "{html.escape(translate_text(TAGLINE, language))}", SOURCE
+        )
         self.assertIn("{html.escape(str(app_name))}", SOURCE)
         self.assertIn("{html.escape(str(creator))}", SOURCE)
 
