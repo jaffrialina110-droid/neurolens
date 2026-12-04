@@ -262,3 +262,51 @@ class OwnerControlCenterPageGuardTests(unittest.TestCase):
         exec(extract_functions(("page_owner_control_center",)), namespace)
         namespace["page_owner_control_center"]()
         self.assertEqual(calls, ["login"])
+
+
+class OwnerIdentityDatabaseAuthorityTests(unittest.TestCase):
+    def setUp(self):
+        self.login_valid = True
+        self.db_calls = []
+        self.session = SimpleNamespace(session_state={
+            "authenticated": True,
+            "user_id": "owner-A",
+            "user": {"id": "owner-A", "email": "old-owner@example.test"},
+        })
+        self.account_email = "owner@example.test"
+        self.namespace = {
+            "st": self.session,
+            "require_login": lambda: self.login_valid,
+            "get_owner_email": lambda: "owner@example.test",
+            "db_fetch_one": lambda query, values=(): (
+                self.db_calls.append((query, values))
+                or {"email": self.account_email}
+            ),
+        }
+        exec(extract_functions(("is_neurolens_owner",)), self.namespace)
+
+    def test_owner_check_uses_database_email_not_stale_session_email(self):
+        self.assertTrue(self.namespace["is_neurolens_owner"]())
+        self.assertEqual(len(self.db_calls), 1)
+        query, values = self.db_calls[0]
+        self.assertIn("SELECT email FROM users WHERE id = ?", query)
+        self.assertEqual(values, ("owner-A",))
+
+    def test_old_owner_email_in_session_cannot_override_database_email_change(self):
+        self.account_email = "new-account-email@example.test"
+        self.assertFalse(self.namespace["is_neurolens_owner"]())
+        self.assertEqual(len(self.db_calls), 1)
+
+    def test_invalid_login_blocks_owner_identity_lookup(self):
+        self.login_valid = False
+        self.assertFalse(self.namespace["is_neurolens_owner"]())
+        self.assertEqual(self.db_calls, [])
+
+    def test_missing_database_account_fails_closed(self):
+        self.namespace["db_fetch_one"] = lambda query, values=(): None
+        self.assertFalse(self.namespace["is_neurolens_owner"]())
+
+    def test_missing_owner_email_fails_closed_before_account_lookup(self):
+        self.namespace["get_owner_email"] = lambda: ""
+        self.assertFalse(self.namespace["is_neurolens_owner"]())
+        self.assertEqual(self.db_calls, [])
