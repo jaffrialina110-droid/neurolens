@@ -67,6 +67,22 @@ Do not invite real users to store sensitive information in this staging build un
 - Use a separate staging database and synthetic accounts only.
 - Keep production branch, production app, and production database unchanged until explicit owner approval.
 
+## Staging remediation: owner data-access authorization
+
+A follow-up review found that the Owner Control Center page checked owner access,
+but its two shared data helpers (owner_safe_count and owner_recent_records)
+did not independently enforce authentication and owner authorization. A future
+internal caller could therefore invoke those helpers without passing through
+the page-level gate.
+
+On neurolens-staging-preview, both helpers now call require_login() and
+is_neurolens_owner() before any database read. They fail closed with empty
+results when either check fails. Regression tests cover unauthenticated and
+non-owner callers and assert that no database query occurs.
+
+This is a staging code change and test-level verification only. It does not
+replace database-level authorization, Supabase RLS, or a full runtime review.
+
 ## Next verification gates
 
 1. Add isolated tests for session revocation, account deactivation after login, and session expiry.
