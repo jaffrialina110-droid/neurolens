@@ -5882,15 +5882,28 @@ def get_owner_email():
 
 
 def is_neurolens_owner():
-    user = st.session_state.get("user")
+    # Revalidate the active login and read the email from the authoritative
+    # account row. A stale session's cached email must never grant Owner access.
+    if not require_login():
+        return False
 
-    if not isinstance(user, dict):
+    user_id = st.session_state.get("user_id")
+    if type(user_id) is not str or not user_id.strip():
         return False
 
     owner_email = get_owner_email()
-    user_email = str(user.get("email", "") or "").strip().lower()
+    if not owner_email:
+        return False
 
-    return bool(owner_email and user_email and user_email == owner_email)
+    account = db_fetch_one(
+        "SELECT email FROM users WHERE id = ?",
+        (user_id,),
+    )
+    if not isinstance(account, dict):
+        return False
+
+    account_email = str(account.get("email", "") or "").strip().lower()
+    return bool(account_email and account_email == owner_email)
 
 
 def owner_safe_count(table_name):
