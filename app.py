@@ -322,12 +322,12 @@ def render_brand_header():
 
     with right:
         st.markdown(
-            f'<div class="neuro-title">{APP_NAME}</div>',
+            f'<div class="neuro-title">{html.escape(str(APP_NAME))}</div>',
             unsafe_allow_html=True
         )
 
         st.markdown(
-            f'<div class="neuro-subtitle">{TAGLINE}</div>',
+            f'<div class="neuro-subtitle">{html.escape(str(TAGLINE))}</div>',
             unsafe_allow_html=True
         )
 
