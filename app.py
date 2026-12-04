@@ -1063,7 +1063,7 @@ def user_data_query(table, columns="*"):
 def page_account():
     render_brand_header()
 
-    st.title("Your NeuroLens Account")
+    st.title(translate_text("Your NeuroLens Account", ayna_active_language()))
 
     if st.session_state.authenticated:
         user = current_user()
@@ -1519,13 +1519,14 @@ def feature_card(title, description, page_name):
 # ============================================================
 
 def page_welcome():
+    language = ayna_active_language()
     render_brand_header()
 
     st.markdown(
         """
         <div class="neuro-hero">
-            <h1>Welcome to NeuroLens</h1>
-            <h3>Explore the science behind your mind.</h3>
+            <h1>{html.escape(translate_text("Welcome to NeuroLens", language))}</h1>
+            <h3>{html.escape(translate_text("Explore the science behind your mind.", language))}</h3>
             <p>
                 Discover cognition, behavior, brain circuits,
                 learning, memory and artificial intelligence
@@ -1542,34 +1543,39 @@ def page_welcome():
         render_neural_animation()
 
     with right:
-        st.markdown("### Meet Ayna AI")
+        st.markdown("### " + translate_text("Meet Ayna AI", language))
 
         st.write(
-            "Hello! I am Ayna, your NeuroLens AI learning "
-            "companion. Let's explore the brain, behavior "
-            "and cognition together."
+            translate_text(
+                "Hello! I am Ayna, your NeuroLens AI learning companion. "
+                "Let's explore the brain, behavior and cognition together.",
+                language,
+            )
         )
 
         st.caption(
-            "Educational AI assistant — not a medical professional."
+            translate_text(
+                "Educational AI assistant — not a medical professional.",
+                language,
+            )
         )
 
         if st.button(
-            "Start Exploring",
+            translate_text("Start Exploring", language),
             use_container_width=True,
             type="primary"
         ):
             navigate_to("Brain Explorer")
 
         if st.button(
-            "Talk to Ayna AI",
+            translate_text("Talk to Ayna AI", language),
             use_container_width=True
         ):
             navigate_to("Ask Ayna AI")
 
     st.divider()
 
-    st.markdown("## Explore NeuroLens")
+    st.markdown("## " + translate_text("Explore NeuroLens", language))
 
     feature_data = [
         (
@@ -1627,14 +1633,14 @@ def page_welcome():
     for index, item in enumerate(feature_data):
         with columns[index % 3]:
             feature_card(
-                item[0],
-                item[1],
+                translate_text(item[0], language),
+                translate_text(item[1], language),
                 item[0]
             )
 
     st.divider()
 
-    st.markdown("## Your Learning Journey")
+    st.markdown("## " + translate_text("Your Learning Journey", language))
 
     journey_steps = [
         "Discover the brain",
@@ -1646,7 +1652,9 @@ def page_welcome():
     ]
 
     for index, step in enumerate(journey_steps, 1):
-        st.markdown(f"**{index}.** {step}")
+        st.markdown(
+            f"**{index}.** {translate_text(step, language)}"
+        )
 
     st.divider()
 
@@ -1884,7 +1892,7 @@ def page_brain_explorer():
 
     render_brand_header()
 
-    st.title("Interactive Brain Explorer")
+    st.title(translate_text("Interactive Brain Explorer", ayna_active_language()))
 
     st.write(
         "Explore selected brain structures, their functions "
@@ -2056,7 +2064,7 @@ def page_cstc_learning():
 
     render_brand_header()
 
-    st.title("CSTC Circuit Learning")
+    st.title(translate_text("CSTC Circuit Learning", ayna_active_language()))
 
     st.write(
         "Cortico-Striato-Thalamo-Cortical circuits "
@@ -2166,7 +2174,7 @@ def page_lab():
 
     render_brand_header()
 
-    st.title("Interactive Neuroscience Lab")
+    st.title(translate_text("Interactive Neuroscience Lab", ayna_active_language()))
 
     st.write(
         "Welcome to your interactive cognitive learning lab. "
@@ -2658,7 +2666,7 @@ def page_cognitive_challenges():
 
     render_brand_header()
 
-    st.title("Cognitive Challenges")
+    st.title(translate_text("Cognitive Challenges", ayna_active_language()))
 
     st.write(
         "Practice five cognitive task categories and "
@@ -3442,7 +3450,7 @@ def page_private_journal():
 
     render_brand_header()
 
-    st.title("Private Journal")
+    st.title(translate_text("Private Journal", ayna_active_language()))
     st.caption("Your personal space. Private by default.")
 
     if not require_login():
@@ -3673,7 +3681,7 @@ def page_personal_healing():
 
     render_brand_header()
 
-    st.title("Personal Healing Journey")
+    st.title(translate_text("Personal Healing Journey", ayna_active_language()))
 
     st.write(
         "A supportive space for reflection, emotional "
@@ -3897,7 +3905,7 @@ def page_research_library():
 
     render_brand_header()
 
-    st.title("NeuroLens Research Library")
+    st.title(translate_text("NeuroLens Research Library", ayna_active_language()))
 
     st.write(
         "Search scientific publications in neuroscience, "
@@ -4179,7 +4187,7 @@ def page_personal_ebook():
 
     render_brand_header()
 
-    st.title("Personal eBook Studio")
+    st.title(translate_text("Personal eBook Studio", ayna_active_language()))
 
     st.write(
         "Create your own digital book with chapters, "
@@ -4419,7 +4427,7 @@ def add_photo_text(image, text_value):
 
 
 def page_photo_studio():
-    st.title("✨ Cute Studio")
+    st.title(translate_text("✨ Cute Studio", ayna_active_language()))
     st.caption("Create your own photo aesthetic with NeuroLens.")
 
     st.info(
@@ -4753,7 +4761,7 @@ def page_photo_studio():
 # ============================================================
 
 def page_progress_dashboard():
-    st.title("📊 My Progress")
+    st.title(translate_text("📊 My Progress", ayna_active_language()))
     st.caption("Your learning journey and activity overview")
 
     user = st.session_state.get("user")
@@ -5629,7 +5637,7 @@ def get_user_appointments(user_id):
 def page_appointments():
     initialize_appointment_table()
 
-    st.title("📅 Appointments & Consultation")
+    st.title(translate_text("📅 Appointments & Consultation", ayna_active_language()))
     st.caption("Appointment requests with Ayna Jaffri")
 
     user = st.session_state.get("user")
@@ -5910,7 +5918,7 @@ def owner_recent_records(table_name, limit=10):
 
 def page_owner_control_center():
 
-    st.title("🛡️ NeuroLens Owner Control Center")
+    st.title(translate_text("🛡️ NeuroLens Owner Control Center", ayna_active_language()))
     st.caption("Platform overview, operational monitoring and management")
 
     # Validate the authoritative login/session generation before owner UI.
@@ -6595,7 +6603,7 @@ def get_staff_directory(user_id):
 
 
 def page_staff_workspace():
-    st.title("👥 NeuroLens Staff Workspace")
+    st.title(translate_text("👥 NeuroLens Staff Workspace", ayna_active_language()))
     st.caption("Role-based workspace for platform operations")
 
     # Revalidate account status and session generation before rendering any
@@ -7077,7 +7085,7 @@ def safe_extension_call(extension_function, *args, **kwargs):
 
 
 def page_advanced_stage():
-    st.title("🚀 NeuroLens Advanced Stage")
+    st.title(translate_text("🚀 NeuroLens Advanced Stage", ayna_active_language()))
     st.caption("Future expansion modules and research technology roadmap")
 
     initialize_extension_registry()
@@ -7142,7 +7150,7 @@ def page_advanced_stage():
 # ============================================================
 
 def page_staging_feature_status():
-    st.title("NeuroLens — Staging Feature Status")
+    st.title(translate_text("NeuroLens — Staging Feature Status", ayna_active_language()))
     st.caption("Source-level audit only. These labels do not mean a feature has passed live testing.")
 
     st.warning(
