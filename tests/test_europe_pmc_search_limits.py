@@ -2,6 +2,7 @@
 import ast
 import json
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request
@@ -40,15 +41,10 @@ class EuropePmcSearchLimitTests(unittest.TestCase):
             json.dumps({"resultList": {"result": [{"title": "Paper"}]}}).encode()
         )
 
-        def fake_urlopen(request, timeout):
-            self.calls.append((request, timeout))
-            return self.response
-
         namespace = {
             "json": json,
             "urlencode": urlencode,
             "Request": Request,
-            "urlopen": fake_urlopen,
             "st": type("Streamlit", (), {
                 "error": staticmethod(self.errors.append)
             })(),
@@ -57,6 +53,14 @@ class EuropePmcSearchLimitTests(unittest.TestCase):
         ast.fix_missing_locations(module)
         exec(compile(module, "app.py", "exec"), namespace)
         self.search = namespace["search_europe_pmc"]
+
+    def run_search(self, query, page_size):
+        def fake_urlopen(request, timeout):
+            self.calls.append((request, timeout))
+            return self.response
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            return self.search(query, page_size)
 
     def test_rejects_invalid_or_oversized_inputs_without_network(self):
         for query, size in (
@@ -67,11 +71,11 @@ class EuropePmcSearchLimitTests(unittest.TestCase):
             ("brain", 1000),
         ):
             with self.subTest(query=query, size=size):
-                self.assertEqual(self.search(query, size), [])
+                self.assertEqual(self.run_search(query, size), [])
         self.assertEqual(self.calls, [])
 
     def test_valid_search_uses_fixed_endpoint_timeout_and_response_limit(self):
-        result = self.search("cognitive neuroscience", 5)
+        result = self.run_search("cognitive neuroscience", 5)
         self.assertEqual(result, [{"title": "Paper"}])
         request, timeout = self.calls[0]
         self.assertTrue(request.full_url.startswith(
@@ -82,7 +86,7 @@ class EuropePmcSearchLimitTests(unittest.TestCase):
 
     def test_oversized_provider_response_fails_closed(self):
         self.response.payload = b"x" * 2_000_001
-        self.assertEqual(self.search("brain", 10), [])
+        self.assertEqual(self.run_search("brain", 10), [])
         self.assertEqual(len(self.errors), 1)
 
     def test_unexpected_provider_structure_returns_empty_list(self):
