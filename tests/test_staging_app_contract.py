@@ -350,7 +350,9 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("return role if role in STAFF_ROLES else None", source)
     def test_staff_member_creation_requires_owner_authorization(self):
         source = self._function_source("create_staff_member")
-        owner_guard = source.index("if not is_neurolens_owner():")
+        owner_guard = source.index(
+            "if not require_login() or not is_neurolens_owner():"
+        )
         rejection = source.index("return False", owner_guard)
         database_setup = source.index("initialize_staff_tables()")
         self.assertLess(owner_guard, rejection)
