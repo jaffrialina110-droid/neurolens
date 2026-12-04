@@ -5919,11 +5919,11 @@ def page_appointments():
     if not requests:
         st.info("You have not submitted an appointment request yet.")
 
-    for request in requests:
-        with st.expander(
-            f"{request.get('purpose', 'Appointment')} — "
-            f"{request.get('preferred_date', '')}"
-        ):
+    for index, request in enumerate(requests, start=1):
+        # Appointment purpose and date are user-provided values. Keep them
+        # out of the Markdown-capable expander label and render them as text.
+        with st.expander(f"Appointment request {index}"):
+            st.write("**Purpose:**", request.get("purpose", "Appointment"))
             st.write("**Preferred date:**", request.get("preferred_date"))
             st.write("**Preferred time:**", request.get("preferred_time"))
             st.write("**Contact preference:**", request.get("contact_method"))
