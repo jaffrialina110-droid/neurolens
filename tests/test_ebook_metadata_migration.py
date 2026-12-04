@@ -145,6 +145,31 @@ class EbookMetadataMigrationTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual((title, category), ("Alice private title", "Research Notes"))
 
+    def test_existing_ciphertext_never_erases_remaining_plaintext_without_verification(self):
+        self.connection.execute(
+            "ALTER TABLE ebook_chapters ADD COLUMN encrypted_title TEXT"
+        )
+        self.connection.execute(
+            "ALTER TABLE ebook_chapters ADD COLUMN encrypted_category TEXT"
+        )
+        self.connection.execute(
+            """
+            UPDATE ebook_chapters
+            SET encrypted_title = ?, encrypted_category = ?
+            WHERE id = 'a1'
+            """,
+            ("cipher:possibly-corrupt", "cipher:possibly-corrupt"),
+        )
+        self.connection.commit()
+
+        self.assertEqual(
+            migrate_user_ebook_metadata(self.connection, "alice", self.encrypt), 0
+        )
+        row = self.connection.execute(
+            "SELECT chapter_title, category FROM ebook_chapters WHERE id = 'a1'"
+        ).fetchone()
+        self.assertEqual(row, ("Alice private title", "Research Notes"))
+
     def test_empty_legacy_title_fails_closed(self):
         self.connection.execute(
             "UPDATE ebook_chapters SET chapter_title = '' WHERE id = 'a1'"
