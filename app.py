@@ -5435,11 +5435,11 @@ def page_ayna_ai():
                         contents=[
                             ayna_system_prompt(language)
                             + (
-                                "\\nTranscribe the spoken question and answer "
+                                "\nTranscribe the spoken question and answer "
                                 "in Roman English (Latin script). Keep the "
                                 "original meaning and say if any part is unclear."
                                 if language == "Roman English"
-                                else "\\nTranscribe the spoken question and answer "
+                                else "\nTranscribe the spoken question and answer "
                                 "in English. Keep the original meaning and say "
                                 "if any part is unclear."
                             ),
