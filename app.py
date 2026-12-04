@@ -3174,6 +3174,23 @@ def verify_and_recover_private_vault_pin(user_id, recovery_code, new_pin, now=No
             "DELETE FROM private_vault_lockouts WHERE user_id = ?",
             (user_id.strip(),)
         )
+        # A recovered PIN is a security-sensitive credential reset. Bump the
+        # account-wide generation in the same transaction so every previously
+        # issued login (and therefore every unlocked private vault session) is
+        # rejected on its next protected request.
+        session_cursor = connection.execute(
+            """
+            UPDATE users
+            SET session_generation = session_generation + 1
+            WHERE id = ?
+              AND typeof(session_generation) = 'integer'
+              AND session_generation >= 0
+            """,
+            (user_id.strip(),)
+        )
+        if session_cursor.rowcount != 1:
+            connection.rollback()
+            return "error"
         connection.commit()
         return "changed"
     except (sqlite3.Error, KeyError, TypeError, ValueError):
