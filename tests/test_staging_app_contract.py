@@ -494,6 +494,24 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("connection.rollback()", source)
         self.assertIn("except (sqlite3.Error, KeyError, TypeError, ValueError):", source)
 
+    def test_private_ebook_crud_requires_login_and_unlocked_vault(self):
+        save = self._function_source("save_ebook_chapter")
+        read = self._function_source("load_ebook_chapters")
+        delete = self._function_source("delete_ebook_chapter")
+        for source in (save, read, delete):
+            self.assertIn("if not require_login():", source)
+            self.assertIn("private_session_master_key()", source)
+            self.assertIn("st.session_state.user_id", source)
+        self.assertIn("save_ebook_chapter_record(", save)
+        self.assertIn("load_ebook_chapter_records(", read)
+        self.assertIn("delete_ebook_chapter_record(", delete)
+        self.assertIn("encrypt_private_data(value, master_key)", save)
+        self.assertIn("decrypt_private_data(value, master_key)", read)
+        self.assertIn("WHERE id = ? AND user_id = ?", self.source)
+        self.assertIn("initialize_ebook_schema(connection)", self._function_source(
+            "initialize_ebook_database"
+        ))
+
     def test_private_journal_crud_is_bound_to_authenticated_owner(self):
         save = self._function_source("save_private_journal_entry")
         read = self._function_source("get_private_journal_entries")
