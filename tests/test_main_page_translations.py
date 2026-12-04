@@ -23,6 +23,16 @@ class MainPageTranslationTests(unittest.TestCase):
             "translate_text(step, language)", SOURCE
         )
 
+    def test_welcome_hero_interpolates_escaped_translation_values(self):
+        self.assertIn(
+            '    st.markdown(\\n        f"""\\n        <div class="neuro-hero">',
+            SOURCE,
+        )
+        self.assertIn(
+            '{html.escape(translate_text("Welcome to NeuroLens", language))}',
+            SOURCE,
+        )
+
     def test_main_page_titles_use_selected_language(self):
         titles = (
             "Your NeuroLens Account",
