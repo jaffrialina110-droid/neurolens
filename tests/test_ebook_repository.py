@@ -105,6 +105,34 @@ class EbookRepositoryIntegrationTests(unittest.TestCase):
             "SELECT id FROM ebook_chapters WHERE id='legacy-b'"
         ).fetchone())
 
+    def test_real_fernet_encryption_roundtrips_into_pdf_export(self):
+        from cryptography.fernet import Fernet
+        from modules.ebook_pdf import build_ebook_pdf
+
+        key = Fernet.generate_key()
+        cipher = Fernet(key)
+        real_encrypt = lambda value: cipher.encrypt(value.encode("utf-8")).decode("utf-8")
+        real_decrypt = lambda value: cipher.decrypt(value.encode("utf-8")).decode("utf-8")
+
+        save_chapter(
+            self.db, "alice", "Encrypted chapter", "Neuroscience",
+            "This content is decrypted only for the unlocked owner.",
+            real_encrypt, chapter_id="fernet-a", timestamp="2026-01-03",
+        )
+        chapters = load_chapters(
+            self.db, "alice", real_encrypt, real_decrypt,
+        )
+        self.assertEqual(len(chapters), 1)
+        self.assertEqual(chapters[0]["title"], "Encrypted chapter")
+        self.assertEqual(
+            chapters[0]["content"],
+            "This content is decrypted only for the unlocked owner.",
+        )
+
+        pdf = build_ebook_pdf("Private eBook", chapters, "NeuroLens user")
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertGreater(len(pdf), 500)
+
     def test_new_schema_is_compatible_with_repository_schema_initializer(self):
         fresh = sqlite3.connect(":memory:")
         try:
