@@ -35,8 +35,8 @@ ROMAN_ENGLISH = {
         "Guest ki zubaan ki choice sirf is session tak rahegi.",
     "Language preference saved to your account.":
         "Zubaan ki preference aapke account mein save ho gayi.",
-    "Full interface, Ayna AI and voice translation is being integrated.":
-        "Puri app, Ayna AI aur voice ki translation par kaam jari hai.",
+    "Some interface sections are still being translated.":
+        "App ke kuch interface sections ki translation abhi jari hai.",
     "🤖 Ask Ayna AI": "Ayna AI se baat karein",
     "Explore cognition, behavior, neuroscience and research with Ayna.":
         "Ayna ke saath cognition, behavior, neuroscience aur research explore karein.",
