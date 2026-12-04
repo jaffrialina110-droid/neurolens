@@ -31,15 +31,38 @@ def extract_functions(names):
 class OwnerPrivateDataBoundaryRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.database_reads = []
+        self.authorization = {"login": True, "owner": True}
         self.namespace = {
             "db_fetch_all": lambda query, values=(): (
                 self.database_reads.append((query, values)) or [{"total": 7}]
             ),
+            "require_login": lambda: self.authorization["login"],
+            "is_neurolens_owner": lambda: self.authorization["owner"],
         }
         exec(
             extract_functions(("owner_safe_count", "owner_recent_records")),
             self.namespace,
         )
+
+    def test_owner_count_rejects_unauthenticated_access_before_database_read(self):
+        self.authorization["login"] = False
+        self.assertEqual(self.namespace["owner_safe_count"]("users"), 0)
+        self.assertEqual(self.database_reads, [])
+
+    def test_owner_count_rejects_non_owner_access_before_database_read(self):
+        self.authorization["owner"] = False
+        self.assertEqual(self.namespace["owner_safe_count"]("users"), 0)
+        self.assertEqual(self.database_reads, [])
+
+    def test_owner_records_reject_unauthenticated_access_before_database_read(self):
+        self.authorization["login"] = False
+        self.assertEqual(self.namespace["owner_recent_records"]("users", 10), [])
+        self.assertEqual(self.database_reads, [])
+
+    def test_owner_records_reject_non_owner_access_before_database_read(self):
+        self.authorization["owner"] = False
+        self.assertEqual(self.namespace["owner_recent_records"]("users", 10), [])
+        self.assertEqual(self.database_reads, [])
 
     def test_owner_count_rejects_private_tables_before_database_access(self):
         private_tables = (
