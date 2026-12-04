@@ -59,6 +59,28 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(title, "Roman English"), str
                 )
 
+    def test_account_controls_and_status_labels_use_selected_language(self):
+        for label in (
+            "Current password",
+            "New password",
+            "Confirm new password",
+            "Update password",
+            "Username or email",
+            "Create your account",
+        ):
+            with self.subTest(label=label):
+                self.assertIn(
+                    f'translate_text("{label}", language)', SOURCE
+                )
+
+    def test_shared_brand_header_and_footer_translate_tagline(self):
+        self.assertIn(
+            "translate_text(TAGLINE, language)", SOURCE
+        )
+        self.assertIn(
+            "translate_text(TAGLINE, ayna_active_language())", SOURCE
+        )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
