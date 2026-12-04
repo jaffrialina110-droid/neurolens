@@ -95,6 +95,21 @@ class EbookRepositoryIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(results, [])
 
+    def test_partial_or_corrupt_encrypted_metadata_never_falls_back_to_plaintext(self):
+        self.db.execute(
+            """
+            UPDATE ebook_chapters
+            SET encrypted_title = ?, encrypted_category = NULL,
+                chapter_title = ?, category = ?
+            WHERE id = ?
+            """,
+            ("corrupt-ciphertext", "PLAINTEXT MUST NOT LEAK",
+             "Legacy category", "legacy-a"),
+        )
+        self.db.commit()
+        chapters = load_chapters(self.db, "alice", encrypt, decrypt)
+        self.assertEqual(chapters, [])
+
     def test_account_scoping_and_delete(self):
         self.assertFalse(delete_chapter(self.db, "bob", "legacy-a"))
         self.assertTrue(delete_chapter(self.db, "alice", "legacy-a"))
