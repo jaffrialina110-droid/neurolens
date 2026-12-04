@@ -34,7 +34,8 @@ def initialize_ebook_schema(connection):
             encrypted_category TEXT,
             encrypted_content TEXT NOT NULL,
             created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id)
         )
         """
     )
