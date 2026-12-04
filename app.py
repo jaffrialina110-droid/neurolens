@@ -1914,7 +1914,7 @@ def page_brain_explorer():
     st.markdown(
         f"""
         <div class="neuro-card">
-            <h2>{html.escape(str(selected_region))}</h2>
+            <h2>{html.escape(translate_text(str(selected_region), language))}</h2>
             <p><b>{html.escape(translate_text("Location:", language))}</b> {html.escape(str(data['location']))}</p>
         </div>
         """,
@@ -1927,7 +1927,7 @@ def page_brain_explorer():
         st.subheader(translate_text("Main functions", language))
 
         for function in data["functions"]:
-            st.markdown(f"- {function}")
+            st.markdown(f"- {translate_text(function, language)}")
 
     with right:
         st.subheader(translate_text("Scientific explanation", language))
@@ -1941,7 +1941,7 @@ def page_brain_explorer():
     st.subheader(translate_text("Explore cognitive roles", language))
 
     for function in data["functions"]:
-        with st.expander(function):
+        with st.expander(translate_text(function, language)):
             st.write(translate_text(
                 "This function is one of the processes associated with the selected brain region. Its performance depends on distributed brain networks rather than one isolated region.",
                 language,
@@ -2088,7 +2088,8 @@ def page_cstc_learning():
             "Indirect Pathway",
             "Hyperdirect Pathway"
         ],
-        horizontal=False
+        horizontal=False,
+        format_func=lambda pathway: translate_text(pathway, language),
     )
 
     render_cstc_pathway(selected_pathway)
@@ -2137,7 +2138,7 @@ def page_cstc_learning():
 
     for structure, description in structures.items():
 
-        with st.expander(structure):
+        with st.expander(translate_text(structure, language)):
 
             st.write(translate_text(description, language))
 
@@ -2202,7 +2203,8 @@ def page_lab():
             "Stroop Control",
             "Decision and Reward",
             "Pattern Recognition"
-        ]
+        ],
+        format_func=lambda item: translate_text(item, language),
     )
 
     st.divider()
