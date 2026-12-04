@@ -22,6 +22,7 @@ from modules.language_preferences import (
     get_language_preference,
     save_language_preference,
 )
+from modules.i18n import translate_text
 from modules.auth_session_guard import (
     new_auth_session_id,
     resolve_active_auth_session,
@@ -7294,12 +7295,25 @@ def neurolens_render_sidebar():
                     "Language preference could not be saved. Please try again."
                 )
             else:
-                st.caption("Language preference saved to your account.")
+                st.caption(
+                translate_text(
+                    "Language preference saved to your account.",
+                    selected_language,
+                )
+            )
         elif not language_user_id:
-            st.caption("Guest language choice lasts for this session.")
+            st.caption(
+                translate_text(
+                    "Guest language choice lasts for this session.",
+                    selected_language,
+                )
+            )
 
         st.caption(
-            "Full interface, Ayna AI and voice translation is being integrated."
+            translate_text(
+                "Full interface, Ayna AI and voice translation is being integrated.",
+                selected_language,
+            )
         )
         st.divider()
 
@@ -7310,10 +7324,11 @@ def neurolens_render_sidebar():
             st.session_state.page = current_page
 
         selected_page = st.radio(
-            "Navigate NeuroLens",
+            translate_text("Navigate NeuroLens", selected_language),
             NEUROLENS_NAVIGATION,
             index=NEUROLENS_NAVIGATION.index(current_page),
             key="neurolens_main_navigation",
+            format_func=lambda page: translate_text(page, selected_language),
         )
 
         if selected_page != current_page:
@@ -7323,8 +7338,10 @@ def neurolens_render_sidebar():
         st.divider()
 
         st.caption(
-            "Initial Stage and Advanced Stage are kept as separate "
-            "feature areas."
+            translate_text(
+                "Initial Stage and Advanced Stage are kept as separate feature areas.",
+                selected_language,
+            )
         )
 
 
