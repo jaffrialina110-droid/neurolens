@@ -6341,8 +6341,9 @@ def create_staff_member(user_id, role):
     ):
         return False
 
-    # Staff-role assignments are an owner-only administrative operation.
-    if not is_neurolens_owner():
+    # Staff-role assignments require a currently valid login as well as
+    # owner identity; a stale owner-shaped session object is not authority.
+    if not require_login() or not is_neurolens_owner():
         return False
 
     existing_user = db_fetch_one(
@@ -6370,7 +6371,7 @@ def deactivate_staff_member(user_id):
     # Revoke staff access without deleting the audit-relevant staff record.
     if type(user_id) is not str or not user_id.strip():
         return False
-    if not is_neurolens_owner():
+    if not require_login() or not is_neurolens_owner():
         return False
 
     initialize_staff_tables()
