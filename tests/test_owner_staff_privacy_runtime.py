@@ -194,3 +194,51 @@ class StaffPrivateDataBoundaryRuntimeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OwnerStaffMutationBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.authorization = {"login": True, "owner": True}
+        self.database_calls = []
+        self.namespace = {
+            "require_login": lambda: self.authorization["login"],
+            "is_neurolens_owner": lambda: self.authorization["owner"],
+            "db_fetch_one": lambda query, values=(): (
+                self.database_calls.append(("read", query, values))
+                or {"id": values[0]}
+            ),
+            "initialize_staff_tables": lambda: self.database_calls.append(("init",)),
+            "db_execute": lambda query, values=(): (
+                self.database_calls.append(("write", query, values)) or True
+            ),
+            "datetime": __import__("datetime").datetime,
+            "STAFF_ROLES": {"Admin": [], "Researcher": [], "Moderator": [], "Support Staff": []},
+        }
+        exec(
+            extract_functions(("create_staff_member", "deactivate_staff_member")),
+            self.namespace,
+        )
+
+    def test_stale_owner_session_cannot_create_staff_member(self):
+        self.authorization["login"] = False
+        self.assertFalse(self.namespace["create_staff_member"]("staff-A", "Researcher"))
+        self.assertEqual(self.database_calls, [])
+
+    def test_stale_owner_session_cannot_deactivate_staff_member(self):
+        self.authorization["login"] = False
+        self.assertFalse(self.namespace["deactivate_staff_member"]("staff-A"))
+        self.assertEqual(self.database_calls, [])
+
+    def test_non_owner_cannot_mutate_staff_members(self):
+        self.authorization["owner"] = False
+        self.assertFalse(self.namespace["create_staff_member"]("staff-A", "Researcher"))
+        self.assertFalse(self.namespace["deactivate_staff_member"]("staff-A"))
+        self.assertEqual(self.database_calls, [])
+
+    def test_active_owner_can_create_staff_member(self):
+        self.assertTrue(self.namespace["create_staff_member"]("staff-A", "Researcher"))
+        self.assertTrue(any(call[0] == "write" for call in self.database_calls))
+
+    def test_active_owner_can_deactivate_staff_member(self):
+        self.assertTrue(self.namespace["deactivate_staff_member"]("staff-A"))
+        self.assertTrue(any(call[0] == "write" for call in self.database_calls))
