@@ -91,6 +91,9 @@ class SafeExternalBookmarkUrlTests(unittest.TestCase):
         page_source = ast.get_source_segment(SOURCE, page)
         self.assertIn("safe_external_http_url(article_url)", page_source)
         self.assertIn("st.link_button(", page_source)
+        self.assertIn('f"Publication {index + 1}"', page_source)
+        self.assertIn("st.write(title)", page_source)
+        self.assertNotIn('f"{index + 1}. {title}"', page_source)
         self.assertNotIn('f"[Open publication]({article_url})"', page_source)
 
     def test_bookmark_save_rejects_unsafe_url_before_database_write(self):
