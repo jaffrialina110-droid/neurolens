@@ -1,6 +1,7 @@
 import os
 import re
 import io
+import html
 import json
 import time
 import base64
@@ -1893,8 +1894,8 @@ def page_brain_explorer():
     st.markdown(
         f"""
         <div class="neuro-card">
-            <h2>{selected_region}</h2>
-            <p><b>Location:</b> {data['location']}</p>
+            <h2>{html.escape(str(selected_region))}</h2>
+            <p><b>Location:</b> {html.escape(str(data['location']))}</p>
         </div>
         """,
         unsafe_allow_html=True
@@ -2029,8 +2030,8 @@ def render_cstc_pathway(pathway_name):
         st.markdown(
             f"""
             <div class="neuro-card">
-                <h4>{index + 1}. {node}</h4>
-                <p>{explanation}</p>
+                <h4>{index + 1}. {html.escape(str(node))}</h4>
+                <p>{html.escape(str(explanation))}</p>
             </div>
             """,
             unsafe_allow_html=True
@@ -2355,7 +2356,7 @@ def attention_experiment():
                 st.markdown(
                     f"<div class='neuro-card' "
                     f"style='text-align:center'>"
-                    f"<h2>{letter}</h2></div>",
+                    f"<h2>{html.escape(str(letter))}</h2></div>",
                     unsafe_allow_html=True
                 )
 
@@ -2442,7 +2443,7 @@ def stroop_experiment():
                 font-weight:900;
                 color:{colors[st.session_state.stroop_ink]};
             ">
-                {st.session_state.stroop_word}
+                {html.escape(str(st.session_state.stroop_word))}
             </div>
             """,
             unsafe_allow_html=True
@@ -3753,7 +3754,7 @@ def page_personal_healing():
     ])
 
     st.markdown(
-        f"<div class='neuro-card'><h3>{prompt}</h3></div>",
+        f"<div class='neuro-card'><h3>{html.escape(str(prompt))}</h3></div>",
         unsafe_allow_html=True
     )
 
@@ -7445,8 +7446,8 @@ def neurolens_render_sidebar():
         st.markdown(
             f"""
             <div style="text-align:center;padding:5px 8px 12px;">
-                <h2>{app_name}</h2>
-                <div>{creator}</div>
+                <h2>{html.escape(str(app_name))}</h2>
+                <div>{html.escape(str(creator))}</div>
                 <small>Explore cognition, behavior & the brain</small>
             </div>
             """,
@@ -7558,9 +7559,9 @@ def run_neurolens():
     st.markdown(
         f"""
         <div style="text-align:center;opacity:0.65;font-size:13px;">
-            {app_name} · Explore cognition, behavior & the brain
+            {html.escape(str(app_name))} · Explore cognition, behavior & the brain
             <br>
-            Created by {creator}
+            Created by {html.escape(str(creator))}
         </div>
         """,
         unsafe_allow_html=True,
