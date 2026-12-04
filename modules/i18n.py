@@ -1,0 +1,51 @@
+"""Small, explicit NeuroLens interface translation catalog.
+
+Unknown strings intentionally fall back to their original English text. This
+keeps localization safe and incremental instead of silently mistranslating
+scientific, clinical, or user-authored content.
+"""
+
+from modules.language_preferences import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES
+
+
+ROMAN_ENGLISH = {
+    "Language preference / Zubaan": "Zubaan ka intikhab",
+    "Navigate NeuroLens": "NeuroLens mein safha chunein",
+    "Initial Stage and Advanced Stage are kept as separate feature areas.":
+        "Initial Stage aur Advanced Stage alag features ke taur par rakhe gaye hain.",
+    "Welcome": "Khush Aamdeed",
+    "Staging Feature Status": "Staging Features ki Soorat-e-Haal",
+    "Account": "Account",
+    "Lab": "Neuroscience Lab",
+    "Cognitive Challenges": "Cognitive Challenges",
+    "CSTC Circuit Learning": "CSTC Circuit Learning",
+    "Explore Brain": "Dimagh ko Explore Karein",
+    "Personal Healing": "Zaati Behtari ka Safar",
+    "Private Journal": "Private Journal",
+    "Research Library": "Research Library",
+    "Personal eBook": "Personal eBook",
+    "Photo Studio": "Photo Studio",
+    "Progress Dashboard": "Progress Dashboard",
+    "Ayna AI": "Ayna AI",
+    "Appointments": "Appointments",
+    "Owner Control Center": "Owner Control Center",
+    "Staff Workspace": "Staff Workspace",
+    "Advanced Stage": "Advanced Stage",
+    "Guest language choice lasts for this session.":
+        "Guest ki zubaan ki choice sirf is session tak rahegi.",
+    "Language preference saved to your account.":
+        "Zubaan ki preference aapke account mein save ho gayi.",
+    "Full interface, Ayna AI and voice translation is being integrated.":
+        "Puri app, Ayna AI aur voice ki translation par kaam jari hai.",
+}
+
+
+def translate_text(text, language=DEFAULT_LANGUAGE):
+    """Translate catalogued interface text; preserve unknown text unchanged."""
+    if type(text) is not str:
+        return text
+    if type(language) is not str or language not in SUPPORTED_LANGUAGES:
+        language = DEFAULT_LANGUAGE
+    if language == "Roman English":
+        return ROMAN_ENGLISH.get(text, text)
+    return text
