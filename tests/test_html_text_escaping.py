@@ -1,0 +1,34 @@
+"""Regression checks for text interpolated into HTML-rendered components."""
+import unittest
+from pathlib import Path
+
+
+SOURCE = (Path(__file__).resolve().parents[1] / "app.py").read_text(
+    encoding="utf-8"
+)
+
+
+class HtmlTextEscapingTests(unittest.TestCase):
+    def test_html_escape_is_imported(self):
+        self.assertIn("import html", SOURCE)
+
+    def test_dynamic_brain_and_circuit_text_is_escaped(self):
+        self.assertIn("{html.escape(str(selected_region))}", SOURCE)
+        self.assertIn("{html.escape(str(data['location']))}", SOURCE)
+        self.assertIn("{html.escape(str(node))}", SOURCE)
+        self.assertIn("{html.escape(str(explanation))}", SOURCE)
+
+    def test_dynamic_experiment_and_reflection_text_is_escaped(self):
+        self.assertIn("{html.escape(str(letter))}", SOURCE)
+        self.assertIn(
+            "{html.escape(str(st.session_state.stroop_word))}", SOURCE
+        )
+        self.assertIn("{html.escape(str(prompt))}", SOURCE)
+
+    def test_dynamic_brand_text_is_escaped_in_html(self):
+        self.assertIn("{html.escape(str(app_name))}", SOURCE)
+        self.assertIn("{html.escape(str(creator))}", SOURCE)
+
+
+if __name__ == "__main__":
+    unittest.main()
