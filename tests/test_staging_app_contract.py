@@ -564,7 +564,7 @@ class StagingAppContractTests(unittest.TestCase):
 
     def test_logout_clears_private_key_before_invalidating_authentication(self):
         source = self._function_source("page_account")
-        logout_at = source.index('if st.button("Logout"')
+        logout_at = source.index('if st.button(translate_text("Logout", language)')
         clear_at = source.index("clear_private_session()", logout_at)
         auth_clear_at = source.index("st.session_state.authenticated = False", logout_at)
         user_clear_at = source.index("st.session_state.user_id = None", logout_at)
