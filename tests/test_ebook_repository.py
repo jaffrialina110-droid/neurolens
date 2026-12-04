@@ -1,0 +1,121 @@
+import sqlite3
+import unittest
+
+from modules.ebook_repository import (
+    delete_chapter,
+    initialize_ebook_schema,
+    load_chapters,
+    save_chapter,
+)
+
+
+def encrypt(value):
+    return "enc::" + value[::-1]
+
+
+def decrypt(value):
+    if type(value) is not str or not value.startswith("enc::"):
+        raise ValueError("wrong key or corrupt ciphertext")
+    return value[5:][::-1]
+
+
+class EbookRepositoryIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("CREATE TABLE users (id TEXT PRIMARY KEY)")
+        self.db.executemany("INSERT INTO users(id) VALUES (?)", [("alice",), ("bob",)])
+        # Deliberately begin with the legacy schema and its NOT NULL title.
+        self.db.execute("""
+            CREATE TABLE ebook_chapters (
+                id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+                chapter_title TEXT NOT NULL,
+                category TEXT DEFAULT 'Personal Writing',
+                encrypted_content TEXT NOT NULL,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )
+        """)
+        self.db.execute("""
+            INSERT INTO ebook_chapters VALUES
+            ('legacy-a', 'alice', 'Alice legacy title', 'Research Notes',
+             ?, '2026-01-01', '2026-01-01')
+        """, (encrypt("Alice legacy body"),))
+        self.db.execute("""
+            INSERT INTO ebook_chapters VALUES
+            ('legacy-b', 'bob', 'Bob legacy title', 'Personal Writing',
+             ?, '2026-01-01', '2026-01-01')
+        """, (encrypt("Bob legacy body"),))
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_save_migrates_owner_and_stores_new_values_ciphertext_only(self):
+        chapter_id = save_chapter(
+            self.db, "alice", "New title", "Neuroscience", "New body",
+            encrypt, chapter_id="new-a", timestamp="2026-01-02",
+        )
+        self.assertEqual(chapter_id, "new-a")
+        row = self.db.execute(
+            "SELECT * FROM ebook_chapters WHERE id = 'new-a'"
+        ).fetchone()
+        self.assertEqual(row["chapter_title"], "")
+        self.assertEqual(row["category"], "")
+        self.assertEqual(decrypt(row["encrypted_title"]), "New title")
+        self.assertEqual(decrypt(row["encrypted_category"]), "Neuroscience")
+        self.assertEqual(decrypt(row["encrypted_content"]), "New body")
+        old = self.db.execute(
+            "SELECT * FROM ebook_chapters WHERE id = 'legacy-a'"
+        ).fetchone()
+        self.assertEqual(old["chapter_title"], "")
+        self.assertEqual(decrypt(old["encrypted_title"]), "Alice legacy title")
+        # Bob is untouched until Bob's own vault is unlocked.
+        bob = self.db.execute(
+            "SELECT chapter_title, encrypted_title FROM ebook_chapters WHERE id = 'legacy-b'"
+        ).fetchone()
+        self.assertEqual(tuple(bob), ("Bob legacy title", None))
+
+    def test_load_returns_decrypted_records_and_repeated_load_is_idempotent(self):
+        first = load_chapters(self.db, "alice", encrypt, decrypt)
+        second = load_chapters(self.db, "alice", encrypt, decrypt)
+        self.assertEqual(first, second)
+        self.assertEqual(first[0]["title"], "Alice legacy title")
+        self.assertEqual(first[0]["content"], "Alice legacy body")
+        self.assertEqual(
+            self.db.execute("SELECT chapter_title FROM ebook_chapters WHERE id='legacy-a'").fetchone()[0],
+            "",
+        )
+
+    def test_wrong_key_fails_closed_without_plaintext_fallback(self):
+        save_chapter(self.db, "alice", "Secret title", "Secret category",
+                     "Secret body", encrypt, chapter_id="enc-a")
+        results = load_chapters(
+            self.db, "alice", encrypt,
+            lambda value: (_ for _ in ()).throw(ValueError("wrong key")),
+        )
+        self.assertEqual(results, [])
+
+    def test_account_scoping_and_delete(self):
+        self.assertFalse(delete_chapter(self.db, "bob", "legacy-a"))
+        self.assertTrue(delete_chapter(self.db, "alice", "legacy-a"))
+        self.assertIsNone(self.db.execute(
+            "SELECT id FROM ebook_chapters WHERE id='legacy-a'"
+        ).fetchone())
+        self.assertIsNotNone(self.db.execute(
+            "SELECT id FROM ebook_chapters WHERE id='legacy-b'"
+        ).fetchone())
+
+    def test_new_schema_is_compatible_with_repository_schema_initializer(self):
+        fresh = sqlite3.connect(":memory:")
+        try:
+            initialize_ebook_schema(fresh)
+            columns = {row[1] for row in fresh.execute(
+                "PRAGMA table_info(ebook_chapters)"
+            )}
+            self.assertTrue({"encrypted_title", "encrypted_category"} <= columns)
+        finally:
+            fresh.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
