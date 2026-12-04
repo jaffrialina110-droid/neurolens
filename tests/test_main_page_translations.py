@@ -25,7 +25,9 @@ class MainPageTranslationTests(unittest.TestCase):
 
     def test_welcome_hero_interpolates_escaped_translation_values(self):
         self.assertIn(
-            '    st.markdown(\\n        f"""\\n        <div class="neuro-hero">',
+            "    st.markdown(" + chr(10)
+            + '        f"""' + chr(10)
+            + '        <div class="neuro-hero">',
             SOURCE,
         )
         self.assertIn(
