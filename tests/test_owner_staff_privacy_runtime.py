@@ -256,6 +256,8 @@ class OwnerControlCenterPageGuardTests(unittest.TestCase):
         )
         namespace = {
             "st": session,
+            "translate_text": lambda value, language=None: value,
+            "ayna_active_language": lambda: "English",
             "require_login": lambda: calls.append("login") or False,
             "is_neurolens_owner": lambda: calls.append("owner") or True,
         }
