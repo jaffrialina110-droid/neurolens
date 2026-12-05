@@ -488,5 +488,21 @@ class MainPageTranslationTests(unittest.TestCase):
             self.assertIn(phrase, SOURCE)
 
 
+    def test_lab_experiment_prompts_and_dynamic_feedback_are_localized(self):
+        for phrase in [
+            'translate_text("Memorize this sequence. When you are ready, press Hide Sequence.",',
+            'translate_text("Enter the six digits in the same order", language)',
+            'translate_text("Find the target letter X among distractors.", language)',
+            'translate_text("Enter the position of X (1–24)", language)',
+            'translate_text("Select the ink color, not the written word.", language)',
+            'format_func=lambda item: translate_text(item, language)',
+            'translate_text("Which option would you choose?", language)',
+            'translate_text("Why did you choose this option?", language)',
+            'translate_text("Enter the next number", language)',
+        ]:
+            self.assertIn(phrase, SOURCE)
+
+
+
 if __name__ == "__main__":
     unittest.main()
