@@ -278,6 +278,34 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(phrase, "Roman English"), phrase
                 )
 
+    def test_sidebar_language_preference_and_navigation_are_localized(self):
+        expected = (
+            'def neurolens_render_sidebar():',
+            'translate_text("Language preference / Zubaan", saved_language)',
+            'translate_text("Choose Roman English or English. Signed-in preferences are saved to your account.",',
+            'translate_text("Language preference could not be saved. Please try again.",',
+            'translate_text("Scientific terms may remain in English to preserve accuracy.",',
+            'translate_text("Navigate NeuroLens", selected_language)',
+            'format_func=lambda page: translate_text(page, selected_language)',
+            'translate_text("Initial Stage and Advanced Stage are kept as separate feature areas.",',
+        )
+        for source in expected:
+            with self.subTest(source=source):
+                self.assertIn(source, SOURCE)
+
+        for phrase in (
+            "Language preference / Zubaan",
+            "Choose Roman English or English. Signed-in preferences are saved to your account.",
+            "Language preference could not be saved. Please try again.",
+            "Scientific terms may remain in English to preserve accuracy.",
+            "Navigate NeuroLens",
+            "Initial Stage and Advanced Stage are kept as separate feature areas.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
