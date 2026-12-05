@@ -13,10 +13,22 @@ class HtmlTextEscapingTests(unittest.TestCase):
         self.assertIn("import html", SOURCE)
 
     def test_dynamic_brain_and_circuit_text_is_escaped(self):
-        self.assertIn("{html.escape(str(selected_region))}", SOURCE)
-        self.assertIn("{html.escape(str(data['location']))}", SOURCE)
-        self.assertIn("{html.escape(str(node))}", SOURCE)
-        self.assertIn("{html.escape(str(explanation))}", SOURCE)
+        self.assertIn(
+            "{html.escape(translate_text(str(selected_region), language))}",
+            SOURCE,
+        )
+        self.assertIn(
+            "{html.escape(translate_text(str(data['location']), language))}",
+            SOURCE,
+        )
+        self.assertIn(
+            "{html.escape(translate_text(str(node), language))}",
+            SOURCE,
+        )
+        self.assertIn(
+            "{html.escape(translate_text(str(explanation), language))}",
+            SOURCE,
+        )
 
     def test_dynamic_experiment_and_reflection_text_is_escaped(self):
         self.assertIn("{html.escape(str(letter))}", SOURCE)
