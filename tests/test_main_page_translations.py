@@ -53,7 +53,7 @@ class MainPageTranslationTests(unittest.TestCase):
             with self.subTest(title=title):
                 language_expression = (
                     "language" if title == "Your NeuroLens Account"
-                    else "language" if title == "📊 My Progress" else "ayna_active_language()"
+                    else "language" if title in ("📊 My Progress", "Personal Healing Journey") else "ayna_active_language()"
                 )
                 self.assertIn(
                     f'st.title(translate_text("{title}", {language_expression}))',
@@ -125,13 +125,13 @@ class MainPageTranslationTests(unittest.TestCase):
         expected = (
             'def page_personal_healing():',
             'translate_text("Personal check-in", language)',
-            'translate_text("A supportive space for reflection, emotional awareness and gentle self-care.",',
-            'translate_text("Ayna AI provides educational and supportive guidance.',
+            '"A supportive space for reflection, emotional awareness and gentle self-care.",',
+            '"Ayna AI provides educational and supportive guidance.',
             'translate_text("Reflection saved in this session.", language)',
-            'translate_text("Very difficult", language)',
-            'translate_text("Very low", language)',
-            'translate_text(prompt, language)',
-            'translate_text("If distress feels overwhelming, consider speaking with a trusted person',
+            'for item in ("Very difficult", "Difficult", "Neutral", "Okay", "Good")',
+            'for item in ("Very low", "Low", "Moderate", "High", "Very high")',
+            'translate_text(str(translate_text(prompt, language)))',
+            '"If distress feels overwhelming, consider speaking with a trusted person',
             'format_func=lambda item: translate_text(item, language)',
             'def page_private_journal():',
             'translate_text("Create your private vault", language)',
