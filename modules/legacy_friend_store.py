@@ -157,7 +157,8 @@ def send_friend_request(connection, context, recipient_id, request_id):
     if recipient_id == actor:
         raise FriendStoreError("You cannot send a friend request to yourself.")
 
-    with _write_transaction(connection):
+    try:
+        with _write_transaction(connection):
         _require_existing_user(connection, actor)
         _require_existing_user(connection, recipient_id)
         if _blocked_either_way(connection, actor, recipient_id):
@@ -174,13 +175,15 @@ def send_friend_request(connection, context, recipient_id, request_id):
         ).fetchone()
         if preference is not None and preference[0] == 0:
             raise FriendStoreError("This account is not accepting friend requests.")
-        connection.execute(
-            """
-            INSERT INTO friend_requests(id, requester_id, recipient_id)
-            VALUES (?, ?, ?)
-            """,
-            (request_id, actor, recipient_id),
-        )
+            connection.execute(
+                """
+                INSERT INTO friend_requests(id, requester_id, recipient_id)
+                VALUES (?, ?, ?)
+                """,
+                (request_id, actor, recipient_id),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise FriendStoreError("A matching pending request already exists.") from exc
     return request_id
 
 
