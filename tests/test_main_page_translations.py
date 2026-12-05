@@ -130,7 +130,7 @@ class MainPageTranslationTests(unittest.TestCase):
             'translate_text("Reflection saved in this session.", language)',
             'for item in ("Very difficult", "Difficult", "Neutral", "Okay", "Good")',
             'for item in ("Very low", "Low", "Moderate", "High", "Very high")',
-            'translate_text(str(translate_text(prompt, language)))',
+            'html.escape(str(translate_text(prompt, language)))',
             '"If distress feels overwhelming, consider speaking with a trusted person',
             'format_func=lambda item: translate_text(item, language)',
             'def page_private_journal():',
