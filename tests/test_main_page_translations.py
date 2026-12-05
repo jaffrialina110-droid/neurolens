@@ -306,6 +306,34 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(phrase, "Roman English"), phrase
                 )
 
+    def test_owner_control_center_uses_selected_language(self):
+        expected = (
+            'def page_owner_control_center():',
+            'language = ayna_active_language()',
+            'translate_text("Platform overview, operational monitoring and management", language)',
+            'translate_text("Registered Users", language)',
+            'translate_text("Staff Access Management", language)',
+            'translate_text("Refresh Owner Dashboard", language)',
+            'translate_text(feature, language)',
+        )
+        start = SOURCE.index('def page_owner_control_center():')
+        end = SOURCE.index('# ============================================================\\n# PART 13', start)
+        owner_source = SOURCE[start:end]
+        for source in expected:
+            with self.subTest(source=source):
+                self.assertIn(source, owner_source)
+
+        for phrase in (
+            "Platform overview, operational monitoring and management",
+            "This view shows basic account information only. It does not provide access to private journal entries.",
+            "This dashboard does not replace database-level security, Supabase RLS policies, server-side authorization or security audits.",
+            "These features are roadmap previews, not claims that the Advanced Stage is already operational.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
