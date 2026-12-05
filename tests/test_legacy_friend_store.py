@@ -14,8 +14,10 @@ from modules.legacy_friend_store import (
     init_friend_schema,
     list_friends,
     list_incoming_requests,
+    list_blocked_users,
     list_outgoing_requests,
     remove_friend,
+    report_user,
     send_friend_request,
     set_request_preference,
     unblock_user,
@@ -143,6 +145,52 @@ class LegacyFriendStoreTests(unittest.TestCase):
             list_friends(self.db, {"legacy_user_id": "user-a"})
         with self.assertRaises(FriendStoreError):
             send_friend_request(self.db, {"legacy_user_id": "user-a"}, "user-b", "bad-context")
+
+    def test_friend_request_rate_limit_caps_daily_outgoing_requests(self):
+        recipients = [(f"recipient-{index}", 1) for index in range(20)]
+        self.db.executemany("INSERT INTO users(id, active) VALUES (?, ?)", recipients)
+        self.db.commit()
+        for index in range(20):
+            send_friend_request(
+                self.db, self.a, f"recipient-{index}", f"rate-{index}"
+            )
+        with self.assertRaises(FriendStoreError):
+            send_friend_request(self.db, self.a, "user-b", "rate-over-limit")
+        count = self.db.execute(
+            "SELECT COUNT(*) FROM friend_request_events WHERE requester_id = 'user-a'"
+        ).fetchone()[0]
+        self.assertEqual(count, 20)
+
+    def test_blocked_users_can_be_listed_and_unblocked(self):
+        block_user(self.db, self.a, "user-b")
+        self.assertEqual([row[0] for row in list_blocked_users(self.db, self.a)], ["user-b"])
+        unblock_user(self.db, self.a, "user-b")
+        self.assertEqual(list_blocked_users(self.db, self.a), [])
+
+    def test_user_reports_use_limited_categories_and_private_storage(self):
+        report_id = report_user(
+            self.db, self.a, "user-b", "harassment", "Repeated unwanted messages"
+        )
+        row = self.db.execute(
+            "SELECT reporter_id, reported_id, category, details, status FROM friend_reports WHERE id = ?",
+            (report_id,),
+        ).fetchone()
+        self.assertEqual(
+            row,
+            ("user-a", "user-b", "harassment", "Repeated unwanted messages", "pending"),
+        )
+        with self.assertRaises(FriendStoreError):
+            report_user(self.db, self.a, "user-b", "made_up_category")
+        with self.assertRaises(FriendStoreError):
+            report_user(self.db, self.a, "user-a", "spam")
+
+    def test_report_details_are_bounded_and_daily_reports_are_limited(self):
+        with self.assertRaises(FriendStoreError):
+            report_user(self.db, self.a, "user-b", "other", "x" * 501)
+        for index in range(5):
+            report_user(self.db, self.a, "user-b", "spam", f"report {index}")
+        with self.assertRaises(FriendStoreError):
+            report_user(self.db, self.a, "user-c", "other", "sixth report")
 
     def test_invalid_preference_type_is_rejected(self):
         with self.assertRaises(FriendStoreError):
