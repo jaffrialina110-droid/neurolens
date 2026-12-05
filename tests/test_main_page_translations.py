@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 
-from modules.i18n import translate_text
+from modules.i18n import ROMAN_ENGLISH, translate_text
 
 
 SOURCE = (Path(__file__).resolve().parents[1] / "app.py").read_text(
