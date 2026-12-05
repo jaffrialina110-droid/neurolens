@@ -106,7 +106,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
 
     def test_duplicate_pending_request_is_rejected(self):
         send_friend_request(self.db, self.a, "user-b", "req-first")
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(FriendStoreError):
             send_friend_request(self.db, self.a, "user-b", "req-second")
 
     def test_block_removes_friendship_and_cancels_pending_requests(self):
@@ -142,7 +142,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
         with self.assertRaises(FriendStoreError):
             list_friends(self.db, {"legacy_user_id": "user-a"})
         with self.assertRaises(FriendStoreError):
-            send_friend_request(self.db, self.a, "user-b", "bad-context")
+            send_friend_request(self.db, {"legacy_user_id": "user-a"}, "user-b", "bad-context")
 
     def test_invalid_preference_type_is_rejected(self):
         with self.assertRaises(FriendStoreError):
