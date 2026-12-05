@@ -6607,8 +6607,9 @@ def get_staff_directory(user_id):
 
 
 def page_staff_workspace():
-    st.title(translate_text("👥 NeuroLens Staff Workspace", ayna_active_language()))
-    st.caption("Role-based workspace for platform operations")
+    language = ayna_active_language()
+    st.title(translate_text("👥 NeuroLens Staff Workspace", language))
+    st.caption(translate_text("Role-based workspace for platform operations", language))
 
     # Revalidate account status and session generation before rendering any
     # staff workspace data; a stale browser session must fail closed.
@@ -6618,49 +6619,47 @@ def page_staff_workspace():
     user = st.session_state.get("user")
 
     if not user:
-        st.warning("Please login first.")
+        st.warning(translate_text("Please login first.", language))
         return
 
     user_id = user.get("id")
 
     if not user_id:
-        st.error("User account ID is unavailable.")
+        st.error(translate_text("User account ID is unavailable.", language))
         return
 
     initialize_staff_tables()
 
     if is_neurolens_owner():
         st.info(
-            "Owner account detected. Staff management access "
-            "can be configured through the Owner Control Center."
+            translate_text("Owner account detected. Staff management access can be configured through the Owner Control Center.", language)
         )
 
     role = get_staff_role(user_id)
 
     if not role:
         st.error(
-            "Staff access has not been assigned to this account. "
-            "Please contact the platform owner."
+            translate_text("Staff access has not been assigned to this account. Please contact the platform owner.", language)
         )
         return
 
-    st.success(f"Staff role: {role}")
+    st.success(translate_text("Staff role", language) + f": {translate_text(role, language)}")
 
     permissions = STAFF_ROLES.get(role, [])
 
-    st.markdown("### Your Permissions")
+    st.markdown("### " + translate_text("Your Permissions", language))
 
     for permission in permissions:
-        st.markdown(f"- ✅ {permission.replace('_', ' ').title()}")
+        st.markdown(f"- ✅ {translate_text(permission.replace('_', ' ').title(), language)}")
 
     tab_tasks, tab_projects, tab_team = st.tabs([
-        "My Tasks",
-        "Research Projects",
-        "Team"
+        translate_text("My Tasks", language),
+        translate_text("Research Projects", language),
+        translate_text("Team", language)
     ])
 
     with tab_tasks:
-        st.subheader("Assigned Tasks")
+        st.subheader(translate_text("Assigned Tasks", language))
 
         if staff_has_permission(user_id, "create_tasks"):
             active_staff = db_fetch_all(
@@ -6671,22 +6670,22 @@ def page_staff_workspace():
                 if isinstance(item, dict) and isinstance(item.get("user_id"), str)
             ]
             if assignee_ids:
-                with st.expander("Create Staff Task"):
+                with st.expander(translate_text("Create Staff Task", language)):
                     with st.form("create_staff_task_form"):
-                        task_title = st.text_input("Task title")
-                        task_description = st.text_area("Task description")
-                        task_category = st.text_input("Task category", value="General")
-                        task_assignee = st.selectbox("Assign to staff account", assignee_ids)
-                        create_task_clicked = st.form_submit_button("Create Task")
+                        task_title = st.text_input(translate_text("Task title", language))
+                        task_description = st.text_area(translate_text("Task description", language))
+                        task_category = st.text_input(translate_text("Task category", language), value="General")
+                        task_assignee = st.selectbox(translate_text("Assign to staff account", language), assignee_ids)
+                        create_task_clicked = st.form_submit_button(translate_text("Create Task", language))
                     if create_task_clicked:
                         if create_staff_task(
                             task_title, task_description, task_category,
                             task_assignee, user_id
                         ):
-                            st.success("Task created.")
+                            st.success(translate_text("Task created.", language))
                             st.rerun()
                         else:
-                            st.error("Task could not be created. Check the details and staff assignment.")
+                            st.error(translate_text("Task could not be created. Check the details and staff assignment.", language))
 
         tasks = get_staff_tasks(user_id, role)
 
@@ -6697,7 +6696,7 @@ def page_staff_workspace():
 
                 # Task fields may be user-supplied. Keep them out of
                 # Markdown-capable widget labels and render them as plain text.
-                with st.expander("Staff task"):
+                with st.expander(translate_text("Staff task", language)):
                     st.write("**Title:**", task.get("title", "Task"))
                     st.write("**Status:**", task.get("status", "Pending"))
                     st.write("**Description:**", task.get("description", ""))
@@ -6713,15 +6712,16 @@ def page_staff_workspace():
                     ]
 
                     selected_status = st.selectbox(
-                        "Update status",
+                        translate_text("Update status", language),
                         statuses,
+                        format_func=lambda item: translate_text(item, language),
                         index=statuses.index(current_status)
                         if current_status in statuses else 0,
                         key=f"staff_task_{task.get('id')}"
                     )
 
                     if st.button(
-                        "Save Task Status",
+                        translate_text("Save Task Status", language),
                         key=f"save_staff_task_{task.get('id')}"
                     ):
                         if staff_has_permission(user_id, "update_tasks"):
@@ -6732,48 +6732,49 @@ def page_staff_workspace():
                                 role
                             )
                             if updated:
-                                st.success("Task status updated.")
+                                st.success(translate_text("Task status updated.", language))
                                 st.rerun()
                             else:
-                                st.error("Task status could not be updated. Please try again.")
+                                st.error(translate_text("Task status could not be updated. Please try again.", language))
                         else:
-                            st.error("You do not have permission.")
+                            st.error(translate_text("You do not have permission.", language))
 
                     if staff_has_permission(user_id, "manage_tasks"):
-                        if st.button("Delete Task", key=f"delete_staff_task_{task.get('id')}"):
+                        if st.button(translate_text("Delete Task", language), key=f"delete_staff_task_{task.get('id')}"):
                             if delete_staff_task(task.get("id"), user_id):
-                                st.success("Task deleted.")
+                                st.success(translate_text("Task deleted.", language))
                                 st.rerun()
                             else:
-                                st.error("Task could not be deleted.")
+                                st.error(translate_text("Task could not be deleted.", language))
         else:
-            st.info("No tasks assigned yet.")
+            st.info(translate_text("No tasks assigned yet.", language))
 
     with tab_projects:
-        st.subheader("Research Projects")
+        st.subheader(translate_text("Research Projects", language))
 
         if staff_has_permission(user_id, "manage_projects"):
-            with st.expander("Create Research Project"):
+            with st.expander(translate_text("Create Research Project", language)):
                 with st.form("create_research_project_form"):
-                    project_title = st.text_input("Project title")
-                    project_description = st.text_area("Project description")
+                    project_title = st.text_input(translate_text("Project title", language))
+                    project_description = st.text_area(translate_text("Project description", language))
                     project_status = st.selectbox(
-                        "Project status", ["Planning", "Active", "On Hold", "Completed"]
+                        translate_text("Project status", language), ["Planning", "Active", "On Hold", "Completed"],
+                        format_func=lambda item: translate_text(item, language)
                     )
-                    create_project_clicked = st.form_submit_button("Create Project")
+                    create_project_clicked = st.form_submit_button(translate_text("Create Project", language))
                 if create_project_clicked:
                     if create_research_project(
                         project_title, project_description, project_status, user_id
                     ):
-                        st.success("Project created.")
+                        st.success(translate_text("Project created.", language))
                         st.rerun()
                     else:
-                        st.error("Project could not be created. Check the details.")
+                        st.error(translate_text("Project could not be created. Check the details.", language))
 
         projects = get_staff_projects(user_id)
 
         if projects is None:
-            st.info("Your account does not have project access.")
+            st.info(translate_text("Your account does not have project access.", language))
         elif projects:
             st.dataframe(
                 pd.DataFrame(projects),
@@ -6787,7 +6788,7 @@ def page_staff_workspace():
                 }
                 if project_by_id:
                     selected_project_id = st.selectbox(
-                        "Select project to manage",
+                        translate_text("Select project to manage", language),
                         list(project_by_id.keys()),
                         format_func=lambda project_id: project_by_id[project_id].get("title", f"Project {project_id}"),
                         key="manage_research_project_id"
@@ -6795,44 +6796,45 @@ def page_staff_workspace():
                     selected_project = project_by_id[selected_project_id]
                     with st.form("update_research_project_form"):
                         edited_title = st.text_input(
-                            "Edit project title", value=selected_project.get("title", "")
+                            translate_text("Edit project title", language), value=selected_project.get("title", "")
                         )
                         edited_description = st.text_area(
-                            "Edit project description",
+                            translate_text("Edit project description", language),
                             value=selected_project.get("description", "")
                         )
                         project_statuses = ["Planning", "Active", "On Hold", "Completed"]
                         current_project_status = selected_project.get("status", "Planning")
                         edited_status = st.selectbox(
-                            "Edit project status",
+                            translate_text("Edit project status", language),
                             project_statuses,
+                            format_func=lambda item: translate_text(item, language),
                             index=project_statuses.index(current_project_status)
                             if current_project_status in project_statuses else 0
                         )
-                        update_project_clicked = st.form_submit_button("Save Project Changes")
+                        update_project_clicked = st.form_submit_button(translate_text("Save Project Changes", language))
                     if update_project_clicked:
                         if update_research_project(
                             selected_project_id, edited_title, edited_description,
                             edited_status, user_id
                         ):
-                            st.success("Project updated.")
+                            st.success(translate_text("Project updated.", language))
                             st.rerun()
                         else:
-                            st.error("Project could not be updated.")
+                            st.error(translate_text("Project could not be updated.", language))
                     if st.button(
-                        "Delete Selected Project",
+                        translate_text("Delete Selected Project", language),
                         key=f"delete_research_project_{selected_project_id}"
                     ):
                         if delete_research_project(selected_project_id, user_id):
-                            st.success("Project deleted.")
+                            st.success(translate_text("Project deleted.", language))
                             st.rerun()
                         else:
-                            st.error("Project could not be deleted.")
+                            st.error(translate_text("Project could not be deleted.", language))
         else:
-            st.info("No research projects available.")
+            st.info(translate_text("No research projects available.", language))
 
     with tab_team:
-        st.subheader("Team Directory")
+        st.subheader(translate_text("Team Directory", language))
 
         if "view_staff" in permissions:
             members = get_staff_directory(user_id)
@@ -6843,15 +6845,14 @@ def page_staff_workspace():
                     hide_index=True
                 )
             else:
-                st.info("No staff members found.")
+                st.info(translate_text("No staff members found.", language))
         else:
-            st.info("Team directory access is restricted.")
+            st.info(translate_text("Team directory access is restricted.", language))
 
     st.divider()
 
     st.caption(
-        "Staff workspace does not provide access to private journals, "
-        "healing reflections, passwords or private AI conversations."
+        translate_text("Staff workspace does not provide access to private journals, healing reflections, passwords or private AI conversations.", language)
     )
 
 # ============================================================
