@@ -1915,7 +1915,7 @@ def page_brain_explorer():
         f"""
         <div class="neuro-card">
             <h2>{html.escape(translate_text(str(selected_region), language))}</h2>
-            <p><b>{html.escape(translate_text("Location:", language))}</b> {html.escape(str(data['location']))}</p>
+            <p><b>{html.escape(translate_text("Location:", language))}</b> {html.escape(translate_text(str(data['location']), language))}</p>
         </div>
         """,
         unsafe_allow_html=True
