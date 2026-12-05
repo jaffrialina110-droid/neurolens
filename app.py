@@ -3501,7 +3501,7 @@ def page_private_journal():
             else:
                 success, message, recovery = create_private_vault(pin)
                 if success:
-                    st.success(message)
+                    st.success(translate_text(message, language))
                     st.warning(
                         translate_text(
                             "Save this recovery code somewhere safe. It will not be shown again.",
@@ -3516,7 +3516,7 @@ def page_private_journal():
                         )
                     )
                 else:
-                    st.error(message)
+                    st.error(translate_text(message, language))
 
         return
 
@@ -3557,9 +3557,9 @@ def page_private_journal():
                     new_pin
                 )
                 if success:
-                    st.success(message)
+                    st.success(translate_text(message, language))
                 else:
-                    st.error(message)
+                    st.error(translate_text(message, language))
 
         return
 
