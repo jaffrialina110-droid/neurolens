@@ -317,6 +317,17 @@ ROMAN_ENGLISH = {
     "Pending": "Pending",
     "Confirmed": "Confirmed",
     "Ayna Jaffri is the human creator/consultation contact. Ayna AI is a separate educational AI assistant. Submitting this form does not automatically book a meeting.": "Ayna Jaffri human creator aur consultation contact hain. Ayna AI alag educational AI assistant hai. Form submit karne se meeting automatically book nahi hoti.",
+    "Please login to use your personal AI workspace.": "Apna personal AI workspace use karne ke liye login karein.",
+    "📚 Research context attached": "📚 Research context attach hai",
+    "Clear research context": "Research context clear karein",
+    "＋ New Conversation": "＋ Nayi guftagu",
+    "AI requests this session": "Is session mein AI requests",
+    "Gemini API is not configured.": "Gemini API configure nahi hai.",
+    "No answer was returned.": "Koi jawab hasil nahi hua.",
+    "Voice processing failed. Try a shorter recording or check your Gemini configuration.": "Voice processing nahi ho saki. Chhoti recording try karein ya Gemini configuration check karein.",
+    "AI responses are educational assistance, not medical diagnosis or a substitute for professional advice.": "AI ke jawab taleemi rehnumai hain; yeh medical diagnosis ya professional mashware ka badal nahi.",
+    "Open Interactive Lab": "Interactive Lab kholein",
+    "Explore the Brain": "Brain explore karein",
     "🚀 Keep Exploring": "🚀 Mazeed explore karein",
 }
 
