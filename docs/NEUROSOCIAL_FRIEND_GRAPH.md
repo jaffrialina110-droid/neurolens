@@ -31,9 +31,9 @@ This module is deliberately not imported or called by `app.py`. NeuroSocial rema
 
 The module currently does not provide:
 
-- A user-discovery/search UI; the backend opt-in discoverability control is present, but there is no settings UI yet.
+- A deployed or active NeuroSocial page. The isolated UI adapter exists, but it is not connected to app navigation or a staging database.
 - Notifications, friend-request expiry, report-review workflows, or moderation UI. Reports can be stored but cannot yet be reviewed through a staff workflow.
-- Neuro Social page rendering or friend mini-games.
+- User-facing integration, live notifications, or end-to-end two-account testing.
 - A separate deployed staging database, migration, or production persistence guarantee.
 
 ## Friend mini-game foundation
@@ -46,7 +46,7 @@ The module currently does not provide:
 - Only the invited opponent can accept or decline; both participants can submit one answer each.
 - Scores and completion state are stored server-side. Removing a friendship revokes access to its existing game sessions.
 
-These are casual mini-games only. They are not validated cognitive tests, reaction-time measurements, clinical tools, or measures of brain activity. The module is not wired into a page or navigation and has no user-facing game UI yet.
+These are casual mini-games only. They are not validated cognitive tests, reaction-time measurements, clinical tools, or measures of brain activity. The service is not wired into the app entry point or navigation. A separate `modules/neurosocial_page.py` Streamlit adapter now sketches the friend-search, request, privacy, block/report, and mini-game controls. It accepts a server-provided connection and authenticated context, but remains unwired and has not had a deployed end-to-end UI test.
 
 ## Required before activation
 
