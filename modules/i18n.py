@@ -445,6 +445,14 @@ ROMAN_ENGLISH = {
     "Account isolation, private-data and role-access tests: pending": "Account isolation, private-data aur role-access tests: pending",
     "Backup/restore and migration validation: pending": "Backup/restore aur migration validation: pending",
     "Owner approval before production release: required": "Production release se pehle owner approval: zaroori",
+    "Language preference / Zubaan": "Zubaan ki preference",
+    "Choose Roman English or English. Signed-in preferences are saved to your account.": "Roman English ya English select karein. Login users ki preference unke account mein save hoti hai.",
+    "Language preference could not be saved. Please try again.": "Zubaan ki preference save nahi ho saki. Dobara koshish karein.",
+    "Scientific terms may remain in English to preserve accuracy.": "Scientific terms accuracy ke liye English mein reh sakte hain.",
+    "Language preference saved to your account.": "Zubaan ki preference aapke account mein save ho gayi.",
+    "Guest language choice lasts for this session.": "Guest ki zubaan ki choice sirf is session tak rahegi.",
+    "Navigate NeuroLens": "NeuroLens mein navigate karein",
+    "Initial Stage and Advanced Stage are kept as separate feature areas.": "Initial Stage aur Advanced Stage ko alag feature areas rakha gaya hai.",
 }
 
 
