@@ -1,4 +1,5 @@
 """Regression checks for Roman English coverage in primary app pages."""
+import re
 import unittest
 from pathlib import Path
 
@@ -489,8 +490,11 @@ class MainPageTranslationTests(unittest.TestCase):
 
 
     def test_lab_experiment_prompts_and_dynamic_feedback_are_localized(self):
+        self.assertRegex(
+            SOURCE,
+            r'translate_text\(\s*"Memorize this sequence\. When you are ready, press Hide Sequence\.",\s*language,\s*\)',
+        )
         for phrase in [
-            'translate_text("Memorize this sequence. When you are ready, press Hide Sequence.",',
             'translate_text("Enter the six digits in the same order", language)',
             'translate_text("Find the target letter X among distractors.", language)',
             'translate_text("Enter the position of X (1–24)", language)',
