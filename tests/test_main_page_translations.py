@@ -495,6 +495,26 @@ class MainPageTranslationTests(unittest.TestCase):
             self.assertIn(phrase, SOURCE)
 
 
+    def test_private_vault_creation_and_recovery_feedback_is_localized(self):
+        for message in (
+            "Encryption library is not installed.",
+            "PIN must contain 6 to 12 digits.",
+            "A private vault already exists.",
+            "Private vault could not be created. Please try again.",
+            "Private journal created.",
+            "Please login first.",
+            "Please log out and log in again.",
+            "New PIN must contain 6 to 12 digits.",
+            "Too many attempts. Vault locked for 5 minutes.",
+            "Incorrect recovery code.",
+            "Private vault does not exist.",
+            "PIN could not be changed. Please try again.",
+            "PIN changed successfully.",
+        ):
+            with self.subTest(message=message):
+                self.assertNotEqual(translate_text(message, "Roman English"), message)
+                self.assertIn(message, ROMAN_ENGLISH)
+
     def test_private_journal_status_and_safety_messages_are_localized(self):
         for message in (
             "Private encryption is unavailable. Install cryptography before using this feature.",
