@@ -42,7 +42,9 @@ class PrivateJournalRuntimeIsolationTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database = os.path.join(self.temp_dir.name, "journal.sqlite3")
         self.session = SimpleNamespace(
-            session_state=SimpleNamespace(user_id="account-A")
+            session_state=SimpleNamespace(user_id="account-A"),
+            error=lambda *_args, **_kwargs: None,
+            warning=lambda *_args, **_kwargs: None,
         )
         self.authenticated = True
         self.master_key = b"test-master-key"
