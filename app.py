@@ -4187,20 +4187,18 @@ def create_ebook_pdf(title, chapters):
 
 def page_personal_ebook():
 
+    language = ayna_active_language()
     render_brand_header()
 
     st.title(translate_text("Personal eBook Studio", ayna_active_language()))
 
-    st.write(
-        "Create your own digital book with chapters, "
-        "research notes, personal stories and reflections."
-    )
+    st.write(translate_text("Create your own digital book with chapters, research notes, personal stories and reflections.", language))
 
     if not require_login():
         return
 
     if Fernet is None:
-        st.error("Encryption library is required.")
+        st.error(translate_text("Encryption library is required.", language))
         return
 
     vault = db_fetch_one(
@@ -4212,40 +4210,35 @@ def page_personal_ebook():
     )
 
     if not vault:
-        st.warning(
-            "Create your Private Journal vault first."
-        )
+        st.warning(translate_text("Create your Private Journal vault first.", language))
         return
 
     if not private_session_active():
 
-        st.info(
-            "Unlock your Private Journal to access "
-            "your encrypted eBook."
-        )
+        st.info(translate_text("Unlock your Private Journal to access your encrypted eBook.", language))
 
         pin = st.text_input(
-            "Enter your private PIN",
+            translate_text("Enter your private PIN", language),
             type="password",
             key="ebook_unlock_pin"
         )
 
-        if st.button("Unlock eBook Studio"):
+        if st.button(translate_text("Unlock eBook Studio", language)):
 
             if unlock_private_vault(pin):
                 st.rerun()
 
         return
 
-    st.subheader("Create a new chapter")
+    st.subheader(translate_text("Create a new chapter", language))
 
     title = st.text_input(
-        "Chapter title",
-        placeholder="My First Chapter"
+        translate_text("Chapter title", language),
+        placeholder=translate_text("My First Chapter", language)
     )
 
     category = st.selectbox(
-        "Category",
+        translate_text("Category", language),
         [
             "Personal Writing",
             "Research Notes",
@@ -4253,16 +4246,17 @@ def page_personal_ebook():
             "Thoughts and Reflections",
             "Stories",
             "Learning Journal"
-        ]
+        ],
+        format_func=lambda item: translate_text(item, language),
     )
 
     content = st.text_area(
-        "Chapter content",
+        translate_text("Chapter content", language),
         height=260,
-        placeholder="Start writing your chapter..."
+        placeholder=translate_text("Start writing your chapter...", language)
     )
 
-    if st.button("Save Chapter"):
+    if st.button(translate_text("Save Chapter", language)):
 
         success = save_ebook_chapter(
             title,
@@ -4272,22 +4266,22 @@ def page_personal_ebook():
 
         if success:
             st.success(
-                "Chapter saved in encrypted form."
+                translate_text("Chapter saved in encrypted form.", language)
             )
             st.rerun()
 
         else:
-            st.error("Chapter could not be saved.")
+            st.error(translate_text("Chapter could not be saved.", language))
 
     st.divider()
 
-    st.subheader("My eBook Chapters")
+    st.subheader(translate_text("My eBook Chapters", language))
 
     chapters = load_ebook_chapters()
 
     if not chapters:
 
-        st.info("Your eBook is currently empty.")
+        st.info(translate_text("Your eBook is currently empty.", language))
 
     for chapter in chapters:
 
@@ -4301,12 +4295,12 @@ def page_personal_ebook():
             st.write(chapter["content"])
 
             if st.button(
-                "Delete Chapter",
+                translate_text("Delete Chapter", language),
                 key=f"ebook_delete_{chapter['id']}"
             ):
 
                 if delete_ebook_chapter(chapter["id"]):
-                    st.success("Chapter deleted.")
+                    st.success(translate_text("Chapter deleted.", language))
                     st.rerun()
 
     st.divider()
@@ -4314,11 +4308,11 @@ def page_personal_ebook():
     if chapters:
 
         ebook_title = st.text_input(
-            "Your book title",
-            value="My NeuroLens eBook"
+            translate_text("Your book title", language),
+            value=translate_text("My NeuroLens eBook", language)
         )
 
-        if st.button("Prepare PDF eBook"):
+        if st.button(translate_text("Prepare PDF eBook", language)):
 
             pdf_data = create_ebook_pdf(
                 ebook_title,
@@ -4328,7 +4322,7 @@ def page_personal_ebook():
             if pdf_data:
 
                 st.download_button(
-                    "Download My eBook PDF",
+                    translate_text("Download My eBook PDF", language),
                     data=pdf_data,
                     file_name="my_neurolens_ebook.pdf",
                     mime="application/pdf"
@@ -4336,12 +4330,11 @@ def page_personal_ebook():
 
             else:
                 st.error(
-                    "PDF export unavailable. Install reportlab."
+                    translate_text("PDF export unavailable. Install reportlab.", language)
                 )
 
     st.caption(
-        "Your eBook chapters are encrypted at rest. "
-        "PDF exports are downloaded as readable documents."
+        translate_text("Your eBook chapters are encrypted at rest. PDF exports are downloaded as readable documents.", language)
     )
 # ============================================================
 # PART 8 — NEUROLENS CUTE STUDIO / PHOTO STUDIO
