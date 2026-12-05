@@ -150,12 +150,12 @@ class LegacyFriendStoreTests(unittest.TestCase):
         recipients = [(f"recipient-{index}", 1) for index in range(20)]
         self.db.executemany("INSERT INTO users(id, active) VALUES (?, ?)", recipients)
         self.db.commit()
-        for index in range(19):
+        for index in range(20):
             send_friend_request(
                 self.db, self.a, f"recipient-{index}", f"rate-{index}"
             )
         with self.assertRaises(FriendStoreError):
-            send_friend_request(self.db, self.a, "recipient-19", "rate-over-limit")
+            send_friend_request(self.db, self.a, "user-b", "rate-over-limit")
         count = self.db.execute(
             "SELECT COUNT(*) FROM friend_request_events WHERE requester_id = 'user-a'"
         ).fetchone()[0]
