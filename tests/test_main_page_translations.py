@@ -175,6 +175,30 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(phrase, "Roman English"), phrase
                 )
 
+    def test_ayna_ai_workspace_controls_use_selected_language(self):
+        expected = (
+            'def page_ayna_ai():',
+            'translate_text("Please login to use your personal AI workspace.", language)',
+            'translate_text("📚 Research context attached", language)',
+            'translate_text("＋ New Conversation", language)',
+            'translate_text("AI requests this session", language)',
+            'translate_text("Gemini API is not configured.", language)',
+            'translate_text("Open Interactive Lab", language)',
+            'translate_text("Explore the Brain", language)',
+        )
+        for source in expected:
+            with self.subTest(source=source):
+                self.assertIn(source, SOURCE)
+
+        for phrase in (
+            "AI responses are educational assistance, not medical diagnosis or a substitute for professional advice.",
+            "Voice processing failed. Try a shorter recording or check your Gemini configuration.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
