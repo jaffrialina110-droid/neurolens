@@ -3051,7 +3051,7 @@ def unlock_private_vault(pin):
         return False
 
     if Fernet is None:
-        st.error(translate_text("Encryption library is unavailable.", ayna_active_language()))
+        st.error((translate_text("Encryption library is unavailable.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Encryption library is unavailable."))
         return False
 
     user_id = st.session_state.get("user_id")
@@ -3063,7 +3063,7 @@ def unlock_private_vault(pin):
         or any(character.isspace() for character in user_id)
     ):
         clear_private_session()
-        st.error(translate_text("Please log out and log in again before unlocking your private journal.", ayna_active_language()))
+        st.error((translate_text("Please log out and log in again before unlocking your private journal.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Please log out and log in again before unlocking your private journal."))
         return False
 
     auth_session_id = st.session_state.get("auth_session_id")
@@ -3082,17 +3082,17 @@ def unlock_private_vault(pin):
         user_id, pin, datetime.now()
     )
     if attempt_status == "locked":
-        st.error(translate_text("Too many attempts. Vault locked for 5 minutes.", ayna_active_language()))
+        st.error((translate_text("Too many attempts. Vault locked for 5 minutes.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Too many attempts. Vault locked for 5 minutes."))
         return False
     if attempt_status == "incorrect":
-        st.error(translate_text("Incorrect PIN.", ayna_active_language()))
+        st.error((translate_text("Incorrect PIN.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Incorrect PIN."))
         return False
     if attempt_status == "missing":
-        st.error(translate_text("Create your private journal first.", ayna_active_language()))
+        st.error((translate_text("Create your private journal first.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Create your private journal first."))
         return False
     if attempt_status != "verified" or not vault:
         clear_private_session()
-        st.error(translate_text("Vault could not be unlocked. Please try again.", ayna_active_language()))
+        st.error((translate_text("Vault could not be unlocked. Please try again.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Vault could not be unlocked. Please try again."))
         return False
 
     pin_key = derive_encryption_key(
@@ -3108,7 +3108,7 @@ def unlock_private_vault(pin):
         )
 
     except Exception:
-        st.error(translate_text("Vault could not be unlocked.", ayna_active_language()))
+        st.error((translate_text("Vault could not be unlocked.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Vault could not be unlocked."))
         return False
 
     st.session_state.private_master_key = (
@@ -3334,14 +3334,14 @@ def save_private_journal_entry(content):
         return False
     master_key = private_session_master_key()
     if master_key is None:
-        st.error(translate_text("Unlock your journal first.", ayna_active_language()))
+        st.error((translate_text("Unlock your journal first.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Unlock your journal first."))
         return False
     if type(content) is not str or len(content) > 100000:
-        st.warning(translate_text("Entry must be text and no longer than 100,000 characters.", ayna_active_language()))
+        st.warning((translate_text("Entry must be text and no longer than 100,000 characters.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Entry must be text and no longer than 100,000 characters."))
         return False
     content = content.strip()
     if not content:
-        st.warning(translate_text("Write something before saving.", ayna_active_language()))
+        st.warning((translate_text("Write something before saving.", ayna_active_language()) if callable(globals().get("translate_text")) and callable(globals().get("ayna_active_language")) else "Write something before saving."))
         return False
     try:
         encrypted = encrypt_private_data(content, master_key)
