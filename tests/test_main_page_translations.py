@@ -473,6 +473,20 @@ class MainPageTranslationTests(unittest.TestCase):
                     f'html.escape(translate_text("{heading}", language))',
                     page_source,
                 )
+    def test_interactive_lab_experiment_controls_are_in_translation_catalog(self):
+        for phrase in ["Memory Sequence","Attention Detection","Stroop Control Task","Decision and Reward","Pattern Recognition","Start Memory Experiment","Hide Sequence","Submit Memory Answer","Enter exactly six digits.","Generate Attention Task","Check Attention Answer","Correct target detected!","Start Stroop Trial","Submit Stroop Answer","Correct ink color!","Save My Decision","Your decision has been recorded.","Generate Pattern","Check Pattern","Correct pattern!","Each number doubles.","Add 3 each time.","These are consecutive square numbers."]:
+            self.assertIn(phrase, ROMAN_ENGLISH)
+
+    def test_lab_experiment_headings_use_selected_language(self):
+        for phrase in [
+            'translate_text("Memory Sequence", language)',
+            'translate_text("Attention Detection", language)',
+            'translate_text("Stroop Control Task", language)',
+            'translate_text("Decision and Reward", language)',
+            'translate_text("Pattern Recognition", language)',
+        ]:
+            self.assertIn(phrase, SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()
