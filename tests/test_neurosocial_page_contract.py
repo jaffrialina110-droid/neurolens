@@ -34,6 +34,17 @@ class NeuroSocialPageContractTests(unittest.TestCase):
         app_source = (ROOT / "app.py").read_text(encoding="utf-8")
         self.assertNotIn("modules.neurosocial_page", app_source)
 
+    def test_adapter_imports_without_streamlit_or_app_wiring(self):
+        import importlib
+        import inspect
+
+        module = importlib.import_module("modules.neurosocial_page")
+        self.assertTrue(callable(module.render_neurosocial))
+        self.assertEqual(
+            list(inspect.signature(module.render_neurosocial).parameters),
+            ["st", "connection", "authenticated_context"],
+        )
+
     def test_page_calls_friend_request_and_privacy_services(self):
         required = {
             "get_request_preference",
