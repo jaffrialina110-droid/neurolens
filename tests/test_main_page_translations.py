@@ -495,6 +495,22 @@ class MainPageTranslationTests(unittest.TestCase):
             self.assertIn(phrase, SOURCE)
 
 
+    def test_private_vault_unlock_and_entry_validation_feedback_is_localized(self):
+        for message in (
+            "Encryption library is unavailable.",
+            "Please log out and log in again before unlocking your private journal.",
+            "Incorrect PIN.",
+            "Create your private journal first.",
+            "Vault could not be unlocked. Please try again.",
+            "Vault could not be unlocked.",
+            "Unlock your journal first.",
+            "Entry must be text and no longer than 100,000 characters.",
+            "Write something before saving.",
+        ):
+            with self.subTest(message=message):
+                self.assertNotEqual(translate_text(message, "Roman English"), message)
+                self.assertIn(message, ROMAN_ENGLISH)
+
     def test_private_vault_creation_and_recovery_feedback_is_localized(self):
         for message in (
             "Encryption library is not installed.",
