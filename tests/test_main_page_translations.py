@@ -79,10 +79,7 @@ class MainPageTranslationTests(unittest.TestCase):
 
     def test_account_feedback_messages_use_selected_language(self):
         start = SOURCE.index("def page_account():")
-        end = SOURCE.index(
-            "# ============================================================\\n# USER-SPECIFIC ACTIVITY STORAGE",
-            start,
-        )
+        end = SOURCE.index("def render_neural_animation():", start)
         account_source = SOURCE[start:end]
         for source in (
             "st.success(translate_text(message, language))",
