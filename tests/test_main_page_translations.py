@@ -266,6 +266,23 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(phrase, "Roman English"), phrase
                 )
 
+    def test_photo_studio_has_one_active_localized_implementation(self):
+        self.assertEqual(
+            SOURCE.count("def page_photo_studio():"),
+            1,
+        )
+        start = SOURCE.index("def page_photo_studio():")
+        end = SOURCE.index("# PART 7 PAGE REGISTRATION", start)
+        photo_source = SOURCE[start:end]
+        self.assertIn(
+            'translate_text("Image could not be opened. Please try another image.", language)',
+            photo_source,
+        )
+        self.assertIn(
+            'format_func=lambda item: translate_text(item, language)',
+            photo_source,
+        )
+
     def test_photo_studio_page_uses_selected_language(self):
         expected = (
             'def page_photo_studio():',
