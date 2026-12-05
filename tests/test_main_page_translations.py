@@ -199,6 +199,33 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(phrase, "Roman English"), phrase
                 )
 
+    def test_personal_ebook_page_uses_selected_language(self):
+        expected = (
+            'def page_personal_ebook():',
+            'language = ayna_active_language()',
+            'translate_text("Create a new chapter", language)',
+            'translate_text("Save Chapter", language)',
+            'translate_text("My eBook Chapters", language)',
+            'format_func=lambda item: translate_text(item, language)',
+            'translate_text("Prepare PDF eBook", language)',
+        )
+        start = SOURCE.index('def page_personal_ebook():')
+        end = SOURCE.index('def page_photo_studio():', start)
+        ebook_source = SOURCE[start:end]
+        for source in expected:
+            with self.subTest(source=source):
+                self.assertIn(source, ebook_source)
+
+        for phrase in (
+            "Create your own digital book with chapters, research notes, personal stories and reflections.",
+            "Chapter saved in encrypted form.",
+            "Your eBook chapters are encrypted at rest. PDF exports are downloaded as readable documents.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
