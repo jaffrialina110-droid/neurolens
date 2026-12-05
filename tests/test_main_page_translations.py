@@ -121,6 +121,34 @@ class MainPageTranslationTests(unittest.TestCase):
             cstc_summary,
         )
 
+    def test_personal_healing_journal_research_and_progress_pages_use_language(self):
+        expected = (
+            'def page_personal_healing():',
+            'translate_text("Personal check-in", language)',
+            'format_func=lambda item: translate_text(item, language)',
+            'def page_private_journal():',
+            'translate_text("Create your private vault", language)',
+            'translate_text("Save Private Entry", language)',
+            'def page_research_library():',
+            'translate_text("Search research publications", language)',
+            'translate_text("Bookmark Publication", language)',
+            'def page_progress_dashboard():',
+            'translate_text("Challenges", language)',
+            'translate_text("How was your sleep quality?", language)',
+        )
+        for source in expected:
+            with self.subTest(source=source):
+                self.assertIn(source, SOURCE)
+
+        self.assertNotEqual(
+            translate_text("Personal check-in", "Roman English"),
+            "Personal check-in",
+        )
+        self.assertNotEqual(
+            translate_text("Search research publications", "Roman English"),
+            "Search research publications",
+        )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
