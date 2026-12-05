@@ -77,6 +77,34 @@ class MainPageTranslationTests(unittest.TestCase):
                     f'translate_text("{label}", language)', SOURCE
                 )
 
+    def test_account_feedback_messages_use_selected_language(self):
+        start = SOURCE.index("def page_account():")
+        end = SOURCE.index(
+            "# ============================================================\\n# USER-SPECIFIC ACTIVITY STORAGE",
+            start,
+        )
+        account_source = SOURCE[start:end]
+        for source in (
+            "st.success(translate_text(message, language))",
+            "st.error(translate_text(message, language))",
+            '"You can now login using your username or email."',
+        ):
+            with self.subTest(source=source):
+                self.assertIn(source, account_source)
+
+        for phrase in (
+            "Account created successfully.",
+            "Username must contain at least 3 characters.",
+            "Password must contain at least 10 characters, uppercase, lowercase and a number.",
+            "Current password is incorrect.",
+            "Password updated. Please log in again.",
+            "You can now login using your username or email.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
     def test_shared_brand_header_and_footer_translate_tagline(self):
         self.assertIn(
             "translate_text(TAGLINE, language)", SOURCE
