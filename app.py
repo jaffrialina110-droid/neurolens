@@ -2257,10 +2257,10 @@ def memory_experiment():
 
     if st.session_state.memory_started:
 
-        st.info(
-            "Memorize this sequence. When you are ready, "
-            "press Hide Sequence."
-        )
+        st.info(translate_text(
+            "Memorize this sequence. When you are ready, press Hide Sequence.",
+            language,
+        ))
 
         if not st.session_state.memory_submitted:
             st.markdown(
@@ -2278,7 +2278,7 @@ def memory_experiment():
 
         else:
             answer = st.text_input(
-                "Enter the six digits in the same order",
+                translate_text("Enter the six digits in the same order", language),
                 max_chars=6
             )
 
@@ -2314,11 +2314,11 @@ def memory_experiment():
                     )
 
                     st.success(
-                        f"Correct positions: {score}/6"
+                        f"{translate_text('Correct positions', language)}: {score}/6"
                     )
 
                     st.metric(
-                        "Position accuracy",
+                        translate_text("Position accuracy", language),
                         f"{percentage:.1f}%"
                     )
 
@@ -2336,9 +2336,9 @@ def attention_experiment():
     language = ayna_active_language()
     st.subheader(translate_text("Attention Detection", language))
 
-    st.write(
-        "Find the target letter X among distractors."
-    )
+    st.write(translate_text(
+        "Find the target letter X among distractors.", language
+    ))
 
     if "attention_grid" not in st.session_state:
         st.session_state.attention_grid = None
@@ -2361,7 +2361,7 @@ def attention_experiment():
 
     if st.session_state.attention_grid is not None:
 
-        st.markdown("### Find X")
+        st.markdown("### " + translate_text("Find X", language))
 
         grid = st.columns(6)
 
@@ -2379,7 +2379,7 @@ def attention_experiment():
                 )
 
         selected = st.number_input(
-            "Enter the position of X (1–24)",
+            translate_text("Enter the position of X (1–24)", language),
             min_value=1,
             max_value=24,
             step=1
@@ -2409,8 +2409,7 @@ def attention_experiment():
 
             else:
                 st.error(
-                    "Not quite. The target was at position "
-                    f"{st.session_state.attention_target + 1}."
+                    f"{translate_text('Not quite. The target was at position', language)} {st.session_state.attention_target + 1}."
                 )
 
             st.session_state.attention_grid = None
@@ -2426,9 +2425,9 @@ def stroop_experiment():
     language = ayna_active_language()
     st.subheader(translate_text("Stroop Control Task", language))
 
-    st.write(
-        "Select the ink color, not the written word."
-    )
+    st.write(translate_text(
+        "Select the ink color, not the written word.", language
+    ))
 
     colors = {
         "RED": "#FF3333",
@@ -2478,8 +2477,9 @@ def stroop_experiment():
         )
 
         answer = st.radio(
-            "What is the ink color?",
+            translate_text("What is the ink color?", language),
             list(colors.keys()),
+            format_func=lambda item: translate_text(item, language),
             horizontal=True
         )
 
@@ -2506,8 +2506,7 @@ def stroop_experiment():
 
             else:
                 st.error(
-                    "Incorrect. The ink color was "
-                    f"{st.session_state.stroop_ink}."
+                    f"{translate_text('Incorrect. The ink color was', language)} {translate_text(st.session_state.stroop_ink, language)}."
                 )
 
             st.session_state.stroop_word = None
@@ -2523,35 +2522,36 @@ def decision_experiment():
     language = ayna_active_language()
     st.subheader(translate_text("Decision and Reward", language))
 
-    st.write(
-        "Choose between two hypothetical reward options."
-    )
+    st.write(translate_text(
+        "Choose between two hypothetical reward options.", language
+    ))
 
     st.markdown(
-        """
+        f"""
         <div class="neuro-card">
-            <h3>Option A</h3>
-            <p>Receive Rs. 1,000 today.</p>
+            <h3>{html.escape(translate_text("Option A", language))}</h3>
+            <p>{html.escape(translate_text("Receive Rs. 1,000 today.", language))}</p>
         </div>
 
         <div class="neuro-card">
-            <h3>Option B</h3>
-            <p>Receive Rs. 1,500 after 30 days.</p>
+            <h3>{html.escape(translate_text("Option B", language))}</h3>
+            <p>{html.escape(translate_text("Receive Rs. 1,500 after 30 days.", language))}</p>
         </div>
         """,
         unsafe_allow_html=True
     )
 
     choice = st.radio(
-        "Which option would you choose?",
+        translate_text("Which option would you choose?", language),
         [
             "Option A — Rs. 1,000 today",
             "Option B — Rs. 1,500 after 30 days"
-        ]
+        ],
+        format_func=lambda item: translate_text(item, language)
     )
 
     reason = st.text_area(
-        "Why did you choose this option?",
+        translate_text("Why did you choose this option?", language),
         max_chars=500
     )
 
@@ -2568,12 +2568,10 @@ def decision_experiment():
 
         st.success(translate_text("Your decision has been recorded.", language))
 
-        st.info(
-            "Reflection: Your choice may involve time "
-            "preference, perceived uncertainty, immediate "
-            "reward and future value. One choice cannot "
-            "identify your personality or brain activity."
-        )
+        st.info(translate_text(
+            "Reflection: Your choice may involve time preference, perceived uncertainty, immediate reward and future value. One choice cannot identify your personality or brain activity.",
+            language,
+        ))
 
 
 # ============================================================
@@ -2630,7 +2628,7 @@ def pattern_experiment():
         )
 
         answer = st.number_input(
-            "Enter the next number",
+            translate_text("Enter the next number", language),
             min_value=0,
             max_value=10000,
             step=1
@@ -2656,7 +2654,7 @@ def pattern_experiment():
 
             else:
                 st.error(
-                    f"The correct answer was {task['answer']}."
+                    f"{translate_text('The correct answer was', language)} {task['answer']}."
                 )
 
             st.info(translate_text(task["explanation"], language))
