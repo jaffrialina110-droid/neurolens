@@ -149,6 +149,32 @@ class MainPageTranslationTests(unittest.TestCase):
             "Search research publications",
         )
 
+    def test_appointment_page_uses_selected_language_for_form_and_status_copy(self):
+        expected = (
+            'def page_appointments():',
+            'translate_text("Appointment requests with Ayna Jaffri", language)',
+            'translate_text("Please login before requesting an appointment.", language)',
+            'format_func=lambda item: translate_text(item, language)',
+            'translate_text("Preferred date", language)',
+            'translate_text("Preferred time", language)',
+            'translate_text("📩 Submit Appointment Request", language)',
+            'translate_text("Please choose a future date.", language)',
+            'translate_text("Appointment request", language)',
+        )
+        for source in expected:
+            with self.subTest(source=source):
+                self.assertIn(source, SOURCE)
+
+        for phrase in (
+            "Submit your preferred date and time. Your request will remain pending until availability is checked and confirmed.",
+            "Your appointment request has been submitted. Its status is Pending, not Confirmed.",
+            "Submitting this form does not automatically book a meeting.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
