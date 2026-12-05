@@ -1664,25 +1664,23 @@ def page_welcome():
     st.divider()
 
     st.markdown(
-        """
+        f"""
         <div class="neuro-card">
-            <h3>Advanced Stage</h3>
-            <p>
-                Future extensions will include advanced
-                NeuroSocial, 3D brain simulations, hardware
-                integrations, research tools and expanded
-                Ayna AI capabilities.
-            </p>
-            <p><b>Status: Planned / Preview</b></p>
+            <h3>{html.escape(translate_text("Advanced Stage", language))}</h3>
+            <p>{html.escape(translate_text(
+                "Future extensions will include advanced NeuroSocial, 3D brain simulations, hardware integrations, research tools and expanded Ayna AI capabilities.",
+                language,
+            ))}</p>
+            <p><b>{html.escape(translate_text("Status: Planned / Preview", language))}</b></p>
         </div>
         """,
         unsafe_allow_html=True
     )
 
-    st.caption(
-        "NeuroLens | Created by Ayna Jaffri | "
-        "Explore cognition, behavior & the brain"
-    )
+    st.caption(translate_text(
+        "NeuroLens | Created by Ayna Jaffri | Explore cognition, behavior & the brain",
+        language,
+    ))
 
 
 # ============================================================
