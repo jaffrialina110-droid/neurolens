@@ -652,6 +652,12 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("except Exception:", self.source)
 
 
+    def test_friend_graph_and_minigames_remain_isolated_from_app_entrypoint(self):
+        self.assertNotIn("modules.legacy_friend_store", self.source)
+        self.assertNotIn("modules.friend_minigames", self.source)
+        self.assertNotIn("from modules import legacy_friend_store", self.source)
+        self.assertNotIn("from modules import friend_minigames", self.source)
+
     def test_neurosocial_is_not_exposed_until_friend_features_are_implemented(self):
         navigation = self.assignments["NEUROLENS_NAVIGATION"]
         routes = self.assignments["NEUROLENS_PAGE_FUNCTIONS"]
