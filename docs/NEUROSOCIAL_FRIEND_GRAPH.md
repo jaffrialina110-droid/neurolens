@@ -33,6 +33,18 @@ The module currently does not provide:
 - Neuro Social page rendering or friend mini-games.
 - A separate deployed staging database, migration, or production persistence guarantee.
 
+## Friend mini-game foundation
+
+`modules/friend_minigames.py` is a separate, isolated service that depends on the legacy text account IDs and the confirmed friendship table:
+
+- `memory_sequence`: a server-generated six-digit sequence; the server calculates position-match score from the submitted answer.
+- `attention_search`: a four-symbol selection challenge; the server validates the selected position and calculates the score.
+- Only current friends can create, view, accept, or submit in a game session.
+- Only the invited opponent can accept or decline; both participants can submit one answer each.
+- Scores and completion state are stored server-side. Removing a friendship revokes access to its existing game sessions.
+
+These are casual mini-games only. They are not validated cognitive tests, reaction-time measurements, clinical tools, or measures of brain activity. The module is not wired into a page or navigation and has no user-facing game UI yet.
+
 ## Required before activation
 
 1. Configure a genuinely separate staging app and database with synthetic accounts only.
@@ -40,7 +52,7 @@ The module currently does not provide:
 3. Connect only through the trusted legacy authentication adapter and the verified legacy database connection.
 4. Add user discovery with privacy-preserving search and abuse/rate limits.
 5. Add request/friend/block controls to the UI and test two-account isolation end to end.
-6. Design and test friend mini-games as a separate module with server-validated game state and no access to private journal or AI conversation data.
+6. Complete the mini-game UI and review game-data visibility, challenge lifecycle, abuse limits, and server-side scoring. Keep all mini-game access separate from private journal and AI conversation data.
 7. Review notifications, reporting, blocking, moderation, retention, and deletion behavior.
 8. Keep the feature disabled until all checks pass and explicit release approval is given.
 
