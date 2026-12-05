@@ -252,6 +252,32 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(phrase, "Roman English"), phrase
                 )
 
+    def test_staging_and_advanced_stage_pages_use_selected_language(self):
+        expected = (
+            'def page_advanced_stage():',
+            'translate_text("Architecture Principles", language)',
+            'translate_text(principle, language)',
+            'def page_staging_feature_status():',
+            'translate_text("Feature audit", language)',
+            'translate_text(feature, language)',
+            'translate_text(status, language)',
+            'translate_text(detail, language)',
+            'translate_text("Release gates", language)',
+        )
+        for source in expected:
+            with self.subTest(source=source):
+                self.assertIn(source, SOURCE)
+
+        for phrase in (
+            "Advanced Stage is a planned expansion. The Initial Stage remains separate and independent.",
+            "This is a development preview. Do not enter real personal, health, journal, payment, or account information. Staging credentials and a separate test database must be configured before live testing.",
+            "Owner approval before production release: required",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
