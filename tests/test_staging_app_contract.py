@@ -443,7 +443,7 @@ class StagingAppContractTests(unittest.TestCase):
     def test_staff_workspace_only_reports_task_update_success_when_saved(self):
         source = self._function_source("page_staff_workspace")
         update_at = source.index("updated = update_staff_task(")
-        success_at = source.index('st.success("Task status updated.")', update_at)
+        success_at = source.index('st.success(translate_text("Task status updated.", language))', update_at)
         failure_at = source.index('st.error("Task status could not be updated.', update_at)
         self.assertLess(update_at, success_at)
         self.assertLess(success_at, failure_at)
