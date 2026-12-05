@@ -705,6 +705,19 @@ ROMAN_ENGLISH = {
     "Your private journal is unlocked.": "Aapka private journal unlock hai.",
     "Your encrypted entry has been saved.": "Aapki encrypted entry save ho gayi hai.",
     "Entry deleted.": "Entry delete ho gayi.",
+    "Encryption library is not installed.": "Encryption library install nahi hai.",
+    "PIN must contain 6 to 12 digits.": "PIN 6 se 12 digits ka hona chahiye.",
+    "A private vault already exists.": "Private vault pehle se mojood hai.",
+    "Private vault could not be created. Please try again.": "Private vault create nahi ho saka. Dobara koshish karein.",
+    "Private journal created.": "Private journal create ho gaya.",
+    "Please login first.": "Pehle login karein.",
+    "Please log out and log in again.": "Logout karke dobara login karein.",
+    "New PIN must contain 6 to 12 digits.": "Naya PIN 6 se 12 digits ka hona chahiye.",
+    "Too many attempts. Vault locked for 5 minutes.": "Bohat zyada attempts. Vault 5 minutes ke liye lock hai.",
+    "Incorrect recovery code.": "Recovery code ghalat hai.",
+    "Private vault does not exist.": "Private vault mojood nahi.",
+    "PIN could not be changed. Please try again.": "PIN change nahi ho saka. Dobara koshish karein.",
+    "PIN changed successfully.": "PIN kamyabi se change ho gaya.",
 }
 
 
