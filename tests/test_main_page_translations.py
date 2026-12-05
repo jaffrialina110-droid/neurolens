@@ -495,6 +495,21 @@ class MainPageTranslationTests(unittest.TestCase):
             self.assertIn(phrase, SOURCE)
 
 
+    def test_private_journal_status_and_safety_messages_are_localized(self):
+        for message in (
+            "Private encryption is unavailable. Install cryptography before using this feature.",
+            "PINs do not match.",
+            "Save this recovery code somewhere safe. It will not be shown again.",
+            "After saving the recovery code, unlock your journal using your PIN.",
+            "Journal unlocked.",
+            "Your private journal is unlocked.",
+            "Your encrypted entry has been saved.",
+            "Entry deleted.",
+        ):
+            with self.subTest(message=message):
+                self.assertNotEqual(translate_text(message, "Roman English"), message)
+                self.assertIn(message, ROMAN_ENGLISH)
+
     def test_lab_experiment_prompts_and_dynamic_feedback_are_localized(self):
         self.assertRegex(
             SOURCE,
