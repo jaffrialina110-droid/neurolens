@@ -600,7 +600,7 @@ class StagingAppContractTests(unittest.TestCase):
 
     def test_private_journal_page_provides_explicit_lock_action(self):
         source = self._function_source("page_private_journal")
-        lock_at = source.index('if st.button("Lock My Journal")')
+        lock_at = source.index('if st.button(translate_text("Lock My Journal", language))')
         clear_at = source.index("clear_private_session()", lock_at)
         rerun_at = source.index("st.rerun()", clear_at)
         self.assertLess(lock_at, clear_at)
