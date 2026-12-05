@@ -3461,8 +3461,10 @@ def page_private_journal():
 
     if Fernet is None:
         st.error(
-            "Private encryption is unavailable. "
-            "Install cryptography before using this feature."
+            translate_text(
+                "Private encryption is unavailable. Install cryptography before using this feature.",
+                language,
+            )
         )
         return
 
@@ -3495,19 +3497,23 @@ def page_private_journal():
 
         if create_submitted:
             if pin != confirm:
-                st.error("PINs do not match.")
+                st.error(translate_text("PINs do not match.", language))
             else:
                 success, message, recovery = create_private_vault(pin)
                 if success:
                     st.success(message)
                     st.warning(
-                        "Save this recovery code somewhere safe. "
-                        "It will not be shown again."
+                        translate_text(
+                            "Save this recovery code somewhere safe. It will not be shown again.",
+                            language,
+                        )
                     )
                     st.code(recovery)
                     st.info(
-                        "After saving the recovery code, unlock "
-                        "your journal using your PIN."
+                        translate_text(
+                            "After saving the recovery code, unlock your journal using your PIN.",
+                            language,
+                        )
                     )
                 else:
                     st.error(message)
@@ -3528,7 +3534,7 @@ def page_private_journal():
 
         if unlock_submitted:
             if unlock_private_vault(pin):
-                st.success("Journal unlocked.")
+                st.success(translate_text("Journal unlocked.", language))
                 st.rerun()
 
         with st.expander(translate_text("Forgot your PIN?", language)):
@@ -3557,7 +3563,7 @@ def page_private_journal():
 
         return
 
-    st.success("Your private journal is unlocked.")
+    st.success(translate_text("Your private journal is unlocked.", language))
 
     st.subheader(translate_text("Write a private entry", language))
 
@@ -3570,7 +3576,7 @@ def page_private_journal():
     if st.button(translate_text("Save Private Entry", language)):
 
         if save_private_journal_entry(content):
-            st.success("Your encrypted entry has been saved.")
+            st.success(translate_text("Your encrypted entry has been saved.", language))
             st.rerun()
 
     st.divider()
@@ -3598,7 +3604,7 @@ def page_private_journal():
                 if delete_private_journal_entry(
                     entry["id"]
                 ):
-                    st.success("Entry deleted.")
+                    st.success(translate_text("Entry deleted.", language))
                     st.rerun()
 
     st.divider()
