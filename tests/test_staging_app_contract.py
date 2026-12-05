@@ -656,8 +656,17 @@ class StagingAppContractTests(unittest.TestCase):
         navigation = self.assignments["NEUROLENS_NAVIGATION"]
         routes = self.assignments["NEUROLENS_PAGE_FUNCTIONS"]
         self.assertNotIn("NeuroSocial", navigation)
-        self.assertNotIn("NeuroSocial", routes)
-        self.assertNotIn("page_neurosocial", self.functions)
+        # The legacy handler remains in the internal dispatch map for
+        # compatibility, but the sidebar must never expose it.
+        self.assertIn("NeuroSocial", routes)
+        self.assertIn("page_neurosocial", routes["NeuroSocial"])
+        self.assertIn("page_neurosocial", self.functions)
+
+        sidebar_source = self._function_source("neurolens_render_sidebar")
+        self.assertIn("if current_page not in NEUROLENS_NAVIGATION:", sidebar_source)
+        self.assertIn('current_page = "Welcome"', sidebar_source)
+        self.assertIn("st.session_state.page = current_page", sidebar_source)
+
         status_source = self._function_source("page_staging_feature_status")
         self.assertIn(
             '"NeuroSocial / Brain Journey / Brain Puzzle / Settings / other mapped pages", "Not implemented in app.py"',
