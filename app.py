@@ -7366,12 +7366,12 @@ def neurolens_render_sidebar():
             st.session_state[language_widget_key] = saved_language
 
         selected_language = st.selectbox(
-            "Language preference / Zubaan",
+            translate_text("Language preference / Zubaan", saved_language),
             options=SUPPORTED_LANGUAGES,
             key=language_widget_key,
-            help=(
-                "Choose Roman English or English. Signed-in preferences "
-                "are saved to your account."
+            help=translate_text(
+                "Choose Roman English or English. Signed-in preferences are saved to your account.",
+                saved_language,
             ),
         )
 
@@ -7380,7 +7380,10 @@ def neurolens_render_sidebar():
                 language_user_id, selected_language, get_local_db
             ):
                 st.warning(
-                    "Language preference could not be saved. Please try again."
+                    translate_text(
+                        "Language preference could not be saved. Please try again.",
+                        selected_language,
+                    )
                 )
             else:
                 st.caption(
@@ -7399,7 +7402,7 @@ def neurolens_render_sidebar():
 
         st.caption(
             translate_text(
-                "Some interface sections are still being translated.",
+                "Scientific terms may remain in English to preserve accuracy.",
                 selected_language,
             )
         )
