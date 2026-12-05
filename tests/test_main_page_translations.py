@@ -53,7 +53,7 @@ class MainPageTranslationTests(unittest.TestCase):
             with self.subTest(title=title):
                 language_expression = (
                     "language" if title == "Your NeuroLens Account"
-                    else "ayna_active_language()"
+                    else "language" if title == "📊 My Progress" else "ayna_active_language()"
                 )
                 self.assertIn(
                     f'st.title(translate_text("{title}", {language_expression}))',
