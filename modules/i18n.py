@@ -718,6 +718,15 @@ ROMAN_ENGLISH = {
     "Private vault does not exist.": "Private vault mojood nahi.",
     "PIN could not be changed. Please try again.": "PIN change nahi ho saka. Dobara koshish karein.",
     "PIN changed successfully.": "PIN kamyabi se change ho gaya.",
+    "Encryption library is unavailable.": "Encryption library dastiyab nahi.",
+    "Please log out and log in again before unlocking your private journal.": "Private journal unlock karne se pehle logout karke dobara login karein.",
+    "Incorrect PIN.": "PIN ghalat hai.",
+    "Create your private journal first.": "Pehle apna private journal banayein.",
+    "Vault could not be unlocked. Please try again.": "Vault unlock nahi ho saka. Dobara koshish karein.",
+    "Vault could not be unlocked.": "Vault unlock nahi ho saka.",
+    "Unlock your journal first.": "Pehle apna journal unlock karein.",
+    "Entry must be text and no longer than 100,000 characters.": "Entry text honi chahiye aur 100,000 characters se zyada nahi honi chahiye.",
+    "Write something before saving.": "Save karne se pehle kuch likhein.",
 }
 
 
