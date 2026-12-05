@@ -1,0 +1,377 @@
+"""Isolated friend-graph storage for the legacy NeuroLens account schema.
+
+This module is not wired into app.py or the active navigation. Every operation
+requires a server-created AuthenticatedLegacyContext and a caller-supplied
+connection to the legacy database. Never pass a browser/session-supplied ID.
+"""
+
+import sqlite3
+from contextlib import contextmanager
+
+from modules.authenticated_context import AuthenticatedLegacyContext
+
+
+class FriendStoreError(ValueError):
+    """Raised when a friend-graph operation is invalid or not authorized."""
+
+
+def _actor_id(context):
+    if type(context) is not AuthenticatedLegacyContext:
+        raise FriendStoreError("A verified legacy account context is required.")
+    if (
+        context.identity_source != "legacy_app"
+        or type(context.legacy_user_id) is not str
+        or not context.legacy_user_id.strip()
+        or context.legacy_user_id != context.legacy_user_id.strip()
+    ):
+        raise FriendStoreError("The authenticated account context is invalid.")
+    return context.legacy_user_id
+
+
+def _require_existing_user(connection, user_id):
+    row = connection.execute(
+        "SELECT id FROM users WHERE id = ? AND active = 1",
+        (user_id,),
+    ).fetchone()
+    if row is None:
+        raise FriendStoreError("The requested account is unavailable.")
+
+
+@contextmanager
+def _write_transaction(connection):
+    if connection.in_transaction:
+        raise FriendStoreError("Friend operations require a clean transaction.")
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def init_friend_schema(connection):
+    """Create friend tables against the existing TEXT users.id schema."""
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS friend_request_preferences (
+            user_id TEXT PRIMARY KEY,
+            allow_requests INTEGER NOT NULL DEFAULT 1
+                CHECK (allow_requests IN (0, 1)),
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS friend_requests (
+            id TEXT PRIMARY KEY,
+            requester_id TEXT NOT NULL,
+            recipient_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CHECK (requester_id <> recipient_id),
+            FOREIGN KEY(requester_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(recipient_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_friend_request_pending_direction
+            ON friend_requests(requester_id, recipient_id)
+            WHERE status = 'pending';
+
+        CREATE TABLE IF NOT EXISTS friendships (
+            user_low_id TEXT NOT NULL,
+            user_high_id TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(user_low_id, user_high_id),
+            CHECK (user_low_id < user_high_id),
+            FOREIGN KEY(user_low_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(user_high_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS friend_blocks (
+            blocker_id TEXT NOT NULL,
+            blocked_id TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(blocker_id, blocked_id),
+            CHECK (blocker_id <> blocked_id),
+            FOREIGN KEY(blocker_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(blocked_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        """
+    )
+
+
+def set_request_preference(connection, context, allow_requests):
+    actor = _actor_id(context)
+    if type(allow_requests) is not bool:
+        raise FriendStoreError("Request preference must be a boolean.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        connection.execute(
+            """
+            INSERT INTO friend_request_preferences(user_id, allow_requests)
+            VALUES (?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                allow_requests = excluded.allow_requests,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (actor, int(allow_requests)),
+        )
+    return allow_requests
+
+
+def get_request_preference(connection, context):
+    actor = _actor_id(context)
+    _require_existing_user(connection, actor)
+    row = connection.execute(
+        "SELECT allow_requests FROM friend_request_preferences WHERE user_id = ?",
+        (actor,),
+    ).fetchone()
+    return True if row is None else bool(row[0])
+
+
+def _blocked_either_way(connection, first, second):
+    return connection.execute(
+        """
+        SELECT 1 FROM friend_blocks
+        WHERE (blocker_id = ? AND blocked_id = ?)
+           OR (blocker_id = ? AND blocked_id = ?)
+        LIMIT 1
+        """,
+        (first, second, second, first),
+    ).fetchone() is not None
+
+
+def _friend_pair(first, second):
+    return (first, second) if first < second else (second, first)
+
+
+def send_friend_request(connection, context, recipient_id, request_id):
+    actor = _actor_id(context)
+    if type(recipient_id) is not str or not recipient_id.strip() or recipient_id != recipient_id.strip():
+        raise FriendStoreError("A valid recipient account is required.")
+    if type(request_id) is not str or not request_id.strip() or len(request_id) > 128:
+        raise FriendStoreError("A valid request identifier is required.")
+    if recipient_id == actor:
+        raise FriendStoreError("You cannot send a friend request to yourself.")
+
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        _require_existing_user(connection, recipient_id)
+        if _blocked_either_way(connection, actor, recipient_id):
+            raise FriendStoreError("This friend request is not available.")
+        pair = _friend_pair(actor, recipient_id)
+        if connection.execute(
+            "SELECT 1 FROM friendships WHERE user_low_id = ? AND user_high_id = ?",
+            pair,
+        ).fetchone():
+            raise FriendStoreError("These accounts are already friends.")
+        if not get_request_preference(connection, _context_for_same_actor(context, actor)):
+            # This checks the sender preference only; recipient preference is
+            # queried separately below to avoid substituting account identity.
+            raise FriendStoreError("Friend requests are disabled for this account.")
+        preference = connection.execute(
+            "SELECT allow_requests FROM friend_request_preferences WHERE user_id = ?",
+            (recipient_id,),
+        ).fetchone()
+        if preference is not None and preference[0] == 0:
+            raise FriendStoreError("This account is not accepting friend requests.")
+        connection.execute(
+            """
+            INSERT INTO friend_requests(id, requester_id, recipient_id)
+            VALUES (?, ?, ?)
+            """,
+            (request_id, actor, recipient_id),
+        )
+    return request_id
+
+
+def _context_for_same_actor(context, actor):
+    # Reuse the already-validated immutable context; do not construct identity
+    # from any client-provided value.
+    if context.legacy_user_id != actor:
+        raise FriendStoreError("The authenticated account changed.")
+    return context
+
+
+def accept_friend_request(connection, context, request_id):
+    actor = _actor_id(context)
+    if type(request_id) is not str or not request_id.strip():
+        raise FriendStoreError("A valid request identifier is required.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        row = connection.execute(
+            """
+            SELECT requester_id, recipient_id FROM friend_requests
+            WHERE id = ? AND status = 'pending'
+            """,
+            (request_id,),
+        ).fetchone()
+        if row is None or row[1] != actor:
+            raise FriendStoreError("This incoming request is unavailable.")
+        requester = row[0]
+        if _blocked_either_way(connection, actor, requester):
+            raise FriendStoreError("This friend request is not available.")
+        low, high = _friend_pair(actor, requester)
+        connection.execute(
+            "INSERT OR IGNORE INTO friendships(user_low_id, user_high_id) VALUES (?, ?)",
+            (low, high),
+        )
+        connection.execute(
+            """
+            UPDATE friend_requests
+            SET status = 'accepted', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND recipient_id = ? AND status = 'pending'
+            """,
+            (request_id, actor),
+        )
+        connection.execute(
+            """
+            UPDATE friend_requests
+            SET status = 'declined', updated_at = CURRENT_TIMESTAMP
+            WHERE requester_id = ? AND recipient_id = ? AND status = 'pending'
+            """,
+            (actor, requester),
+        )
+    return True
+
+
+def decline_friend_request(connection, context, request_id):
+    actor = _actor_id(context)
+    if type(request_id) is not str or not request_id.strip():
+        raise FriendStoreError("A valid request identifier is required.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        result = connection.execute(
+            """
+            UPDATE friend_requests
+            SET status = 'declined', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND recipient_id = ? AND status = 'pending'
+            """,
+            (request_id, actor),
+        )
+        if result.rowcount != 1:
+            raise FriendStoreError("This incoming request is unavailable.")
+    return True
+
+
+def cancel_friend_request(connection, context, request_id):
+    actor = _actor_id(context)
+    if type(request_id) is not str or not request_id.strip():
+        raise FriendStoreError("A valid request identifier is required.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        result = connection.execute(
+            """
+            UPDATE friend_requests
+            SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND requester_id = ? AND status = 'pending'
+            """,
+            (request_id, actor),
+        )
+        if result.rowcount != 1:
+            raise FriendStoreError("This outgoing request is unavailable.")
+    return True
+
+
+def list_incoming_requests(connection, context):
+    actor = _actor_id(context)
+    _require_existing_user(connection, actor)
+    return connection.execute(
+        """
+        SELECT id, requester_id, created_at FROM friend_requests
+        WHERE recipient_id = ? AND status = 'pending'
+        ORDER BY created_at, id
+        """,
+        (actor,),
+    ).fetchall()
+
+
+def list_outgoing_requests(connection, context):
+    actor = _actor_id(context)
+    _require_existing_user(connection, actor)
+    return connection.execute(
+        """
+        SELECT id, recipient_id, created_at FROM friend_requests
+        WHERE requester_id = ? AND status = 'pending'
+        ORDER BY created_at, id
+        """,
+        (actor,),
+    ).fetchall()
+
+
+def list_friends(connection, context):
+    actor = _actor_id(context)
+    _require_existing_user(connection, actor)
+    return connection.execute(
+        """
+        SELECT CASE WHEN user_low_id = ? THEN user_high_id ELSE user_low_id END AS friend_id,
+               created_at
+        FROM friendships
+        WHERE user_low_id = ? OR user_high_id = ?
+        ORDER BY created_at, friend_id
+        """,
+        (actor, actor, actor),
+    ).fetchall()
+
+
+def remove_friend(connection, context, friend_id):
+    actor = _actor_id(context)
+    if type(friend_id) is not str or not friend_id.strip() or friend_id == actor:
+        raise FriendStoreError("A valid friend account is required.")
+    pair = _friend_pair(actor, friend_id)
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        result = connection.execute(
+            "DELETE FROM friendships WHERE user_low_id = ? AND user_high_id = ?",
+            pair,
+        )
+        if result.rowcount != 1:
+            raise FriendStoreError("This friendship is unavailable.")
+    return True
+
+
+def block_user(connection, context, blocked_id):
+    actor = _actor_id(context)
+    if type(blocked_id) is not str or not blocked_id.strip() or blocked_id == actor:
+        raise FriendStoreError("A valid account is required.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        _require_existing_user(connection, blocked_id)
+        connection.execute(
+            "INSERT OR IGNORE INTO friend_blocks(blocker_id, blocked_id) VALUES (?, ?)",
+            (actor, blocked_id),
+        )
+        pair = _friend_pair(actor, blocked_id)
+        connection.execute(
+            "DELETE FROM friendships WHERE user_low_id = ? AND user_high_id = ?",
+            pair,
+        )
+        connection.execute(
+            """
+            UPDATE friend_requests SET status = 'cancelled',
+                updated_at = CURRENT_TIMESTAMP
+            WHERE status = 'pending'
+              AND ((requester_id = ? AND recipient_id = ?)
+                OR (requester_id = ? AND recipient_id = ?))
+            """,
+            (actor, blocked_id, blocked_id, actor),
+        )
+    return True
+
+
+def unblock_user(connection, context, blocked_id):
+    actor = _actor_id(context)
+    if type(blocked_id) is not str or not blocked_id.strip():
+        raise FriendStoreError("A valid account is required.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        result = connection.execute(
+            "DELETE FROM friend_blocks WHERE blocker_id = ? AND blocked_id = ?",
+            (actor, blocked_id),
+        )
+        if result.rowcount != 1:
+            raise FriendStoreError("This block is unavailable.")
+    return True
