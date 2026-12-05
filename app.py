@@ -7096,20 +7096,20 @@ def safe_extension_call(extension_function, *args, **kwargs):
 
 
 def page_advanced_stage():
+    language = ayna_active_language()
     st.title(translate_text("🚀 NeuroLens Advanced Stage", ayna_active_language()))
-    st.caption("Future expansion modules and research technology roadmap")
+    st.caption(translate_text("Future expansion modules and research technology roadmap", language))
 
     initialize_extension_registry()
 
     st.info(
-        "Advanced Stage is a planned expansion. "
-        "The Initial Stage remains separate and independent."
+        translate_text("Advanced Stage is a planned expansion. The Initial Stage remains separate and independent.", language)
     )
 
     extensions = get_extension_registry()
 
     if not extensions:
-        st.info("No extension modules registered.")
+        st.info(translate_text("No extension modules registered.", language))
         return
 
     for extension in extensions:
@@ -7117,26 +7117,27 @@ def page_advanced_stage():
             continue
 
         with st.container(border=True):
-            st.subheader(extension.get("display_name", "Extension"))
-            st.write(extension.get("description", ""))
+            st.subheader(translate_text(extension.get("display_name", "Extension"), language))
+            st.write(translate_text(extension.get("description", ""), language))
 
             status = extension.get("status", "Planned")
 
             if status == "Available":
-                st.success("Available")
+                st.success(translate_text("Available", language))
             elif status == "Preview":
-                st.info("Preview")
+                st.info(translate_text("Preview", language))
             else:
-                st.caption(f"Status: {status}")
+                st.caption(f"{translate_text('Status:', language)} {translate_text(status, language)}")
 
             st.caption(
-                "Extension key: "
+                translate_text("Extension key:", language)
+                + " "
                 + str(extension.get("extension_key", ""))
             )
 
     st.divider()
 
-    st.subheader("Architecture Principles")
+    st.subheader(translate_text("Architecture Principles", language))
 
     principles = [
         "Keep Initial Stage independent and stable.",
@@ -7149,10 +7150,10 @@ def page_advanced_stage():
     ]
 
     for principle in principles:
-        st.markdown(f"- ✅ {principle}")
+        st.markdown(f"- ✅ {translate_text(principle, language)}")
 
     st.caption(
-        f"Current database migration version: {get_schema_version()}"
+        f"{translate_text('Current database migration version:', language)} {get_schema_version()}"
     )
 
 # ============================================================
@@ -7161,8 +7162,9 @@ def page_advanced_stage():
 # ============================================================
 
 def page_staging_feature_status():
+    language = ayna_active_language()
     st.title(translate_text("NeuroLens — Staging Feature Status", ayna_active_language()))
-    st.caption("Source-level audit only. These labels do not mean a feature has passed live testing.")
+    st.caption(translate_text("Source-level audit only. These labels do not mean a feature has passed live testing.", language))
 
     st.warning(
         "This is a development preview. Do not enter real personal, health, "
@@ -7189,21 +7191,26 @@ def page_staging_feature_status():
         ("Phase 1 auth, storage and private-lock modules", "Isolated foundation", "Unit-tested modules are not yet safely integrated with the legacy account/database schema."),
     ]
 
-    st.subheader("Feature audit")
+    st.subheader(translate_text("Feature audit", language))
     for feature, status, detail in rows:
         with st.container(border=True):
-            st.markdown(f"**{feature}**")
-            st.write(status)
-            st.caption(detail)
+            st.markdown(f"**{translate_text(feature, language)}**")
+            st.write(translate_text(status, language))
+            st.caption(translate_text(detail, language))
 
     st.divider()
-    st.subheader("Release gates")
+    st.subheader(translate_text("Release gates", language))
     st.markdown(
-        "- Separate staging secrets and test database: pending\n"
-        "- App startup and page-by-page runtime testing: pending\n"
-        "- Account isolation, private-data and role-access tests: pending\n"
-        "- Backup/restore and migration validation: pending\n"
-        "- Owner approval before production release: required"
+        "\n".join(
+            "- " + translate_text(item, language)
+            for item in (
+                "Separate staging secrets and test database: pending",
+                "App startup and page-by-page runtime testing: pending",
+                "Account isolation, private-data and role-access tests: pending",
+                "Backup/restore and migration validation: pending",
+                "Owner approval before production release: required",
+            )
+        )
     )
 
 
