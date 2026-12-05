@@ -7167,9 +7167,10 @@ def page_staging_feature_status():
     st.caption(translate_text("Source-level audit only. These labels do not mean a feature has passed live testing.", language))
 
     st.warning(
-        "This is a development preview. Do not enter real personal, health, "
-        "journal, payment, or account information. Staging credentials and a "
-        "separate test database must be configured before live testing."
+        translate_text(
+            "This is a development preview. Do not enter real personal, health, journal, payment, or account information. Staging credentials and a separate test database must be configured before live testing.",
+            language,
+        )
     )
 
     rows = [
