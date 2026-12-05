@@ -60,6 +60,8 @@ def init_friend_schema(connection):
             user_id TEXT PRIMARY KEY,
             allow_requests INTEGER NOT NULL DEFAULT 1
                 CHECK (allow_requests IN (0, 1)),
+            discoverable INTEGER NOT NULL DEFAULT 0
+                CHECK (discoverable IN (0, 1)),
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
         );
@@ -130,6 +132,21 @@ def init_friend_schema(connection):
         """
     )
 
+    # Backward-compatible local schema step for an existing isolated staging DB.
+    preference_columns = {
+        row[1] for row in connection.execute(
+            "PRAGMA table_info(friend_request_preferences)"
+        ).fetchall()
+    }
+    if "discoverable" not in preference_columns:
+        connection.execute(
+            """
+            ALTER TABLE friend_request_preferences
+            ADD COLUMN discoverable INTEGER NOT NULL DEFAULT 0
+                CHECK (discoverable IN (0, 1))
+            """
+        )
+
 
 def set_request_preference(connection, context, allow_requests):
     actor = _actor_id(context)
@@ -148,6 +165,80 @@ def set_request_preference(connection, context, allow_requests):
             (actor, int(allow_requests)),
         )
     return allow_requests
+
+
+
+def set_discovery_preference(connection, context, discoverable):
+    actor = _actor_id(context)
+    if type(discoverable) is not bool:
+        raise FriendStoreError("Discovery preference must be a boolean.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        connection.execute(
+            """
+            INSERT INTO friend_request_preferences(user_id, discoverable)
+            VALUES (?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                discoverable = excluded.discoverable,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (actor, int(discoverable)),
+        )
+    return discoverable
+
+
+def get_discovery_preference(connection, context):
+    actor = _actor_id(context)
+    _require_existing_user(connection, actor)
+    row = connection.execute(
+        "SELECT discoverable FROM friend_request_preferences WHERE user_id = ?",
+        (actor,),
+    ).fetchone()
+    return False if row is None else bool(row[0])
+
+
+def search_friend_candidates(connection, context, query, limit=10):
+    actor = _actor_id(context)
+    if type(query) is not str or len(query.strip()) < 2 or len(query.strip()) > 64:
+        raise FriendStoreError("Enter at least two and no more than 64 search characters.")
+    if type(limit) is not int or limit < 1 or limit > 20:
+        raise FriendStoreError("Search limit is outside the allowed range.")
+    _require_existing_user(connection, actor)
+    pattern = "%" + query.strip() + "%"
+    return connection.execute(
+        """
+        SELECT u.id, u.username, u.display_name
+        FROM users AS u
+        JOIN friend_request_preferences AS p ON p.user_id = u.id
+        WHERE u.active = 1
+          AND u.id <> ?
+          AND p.discoverable = 1
+          AND p.allow_requests = 1
+          AND (u.username LIKE ? COLLATE NOCASE
+               OR u.display_name LIKE ? COLLATE NOCASE)
+          AND NOT EXISTS (
+              SELECT 1 FROM friend_blocks AS b
+              WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
+                 OR (b.blocker_id = u.id AND b.blocked_id = ?)
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM friendships AS f
+              WHERE (f.user_low_id = ? AND f.user_high_id = u.id)
+                 OR (f.user_high_id = ? AND f.user_low_id = u.id)
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM friend_requests AS r
+              WHERE r.status = 'pending'
+                AND ((r.requester_id = ? AND r.recipient_id = u.id)
+                  OR (r.requester_id = u.id AND r.recipient_id = ?))
+          )
+        ORDER BY u.display_name COLLATE NOCASE, u.id
+        LIMIT ?
+        """,
+        (
+            actor, pattern, pattern, actor, actor, actor, actor, actor, actor, limit,
+        ),
+    ).fetchall()
 
 
 def get_request_preference(connection, context):
