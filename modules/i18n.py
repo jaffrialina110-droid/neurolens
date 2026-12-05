@@ -697,6 +697,14 @@ ROMAN_ENGLISH = {
     "Reflection: Your choice may involve time preference, perceived uncertainty, immediate reward and future value. One choice cannot identify your personality or brain activity.": "Ghor karein: Aapka choice waqt ki preference, uncertainty, foran milne wale reward aur mustaqbil ki value se mutasir ho sakta hai. Sirf ek choice se aapki personality ya brain activity ka pata nahi chalta.",
     "Enter the next number": "Agla number enter karein",
     "The correct answer was": "Sahi jawab tha:",
+    "Private encryption is unavailable. Install cryptography before using this feature.": "Private encryption dastiyab nahi. Is feature ke liye cryptography install karein.",
+    "PINs do not match.": "PINs match nahi karte.",
+    "Save this recovery code somewhere safe. It will not be shown again.": "Is recovery code ko mehfooz jagah save karein. Yeh dobara nahi dikhaya jayega.",
+    "After saving the recovery code, unlock your journal using your PIN.": "Recovery code save karne ke baad apne PIN se journal unlock karein.",
+    "Journal unlocked.": "Journal unlock ho gaya.",
+    "Your private journal is unlocked.": "Aapka private journal unlock hai.",
+    "Your encrypted entry has been saved.": "Aapki encrypted entry save ho gayi hai.",
+    "Entry deleted.": "Entry delete ho gayi.",
 }
 
 
