@@ -412,5 +412,33 @@ class MainPageTranslationTests(unittest.TestCase):
         )
 
 
+    def test_welcome_advanced_stage_preview_and_footer_use_selected_language(self):
+        for phrase in (
+            "Future extensions will include advanced NeuroSocial, 3D brain simulations, hardware integrations, research tools and expanded Ayna AI capabilities.",
+            "Status: Planned / Preview",
+            "NeuroLens | Created by Ayna Jaffri | Explore cognition, behavior & the brain",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, ROMAN_ENGLISH)
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
+    def test_brain_explorer_region_content_has_roman_english_translations(self):
+        phrases = (
+            "The prefrontal cortex contributes to executive functions, including planning, working memory, decision-making and cognitive control.",
+            "It interacts with other cortical and subcortical regions, including the basal ganglia and thalamus.",
+            "The hippocampus is important for forming and retrieving episodic memories and for spatial and contextual learning.",
+            "The striatum receives cortical and thalamic input and participates in selecting and learning actions.",
+            "The anterior cingulate cortex contributes to monitoring actions, detecting conflict and evaluating the need for control.",
+            "The amygdala contributes to emotional learning and the processing of biologically relevant stimuli.",
+            "The thalamus is a major relay and integration structure connecting multiple brain networks.",
+        )
+        for phrase in phrases:
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
 if __name__ == "__main__":
     unittest.main()
