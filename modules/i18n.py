@@ -577,6 +577,12 @@ ROMAN_ENGLISH = {
     "Team directory access is restricted.": "Team Directory ka access mehdood hai.",
     "Staff workspace does not provide access to private journals, healing reflections, passwords or private AI conversations.": "Staff Workspace ko private journals, healing reflections, passwords ya private AI conversations ka access nahi milta.",
 
+    "What is one thing you handled today?": "Aaj aap ne kaunsi ek cheez achhi tarah handle ki?",
+    "What would you say to a friend feeling this way?": "Agar aapka dost aisa mehsoos kar raha hota to aap usay kya kehte?",
+    "What is one small thing you can control today?": "Aaj kaunsi ek chhoti cheez hai jis par aap control rakh sakte hain?",
+    "What do you need more of right now?": "Is waqt aapko kis cheez ki zyada zaroorat hai?",
+    "What helped you feel safe or supported recently?": "Haal hi mein kis cheez ne aapko safe ya supported mehsoos karwaya?",
+    "If distress feels overwhelming, consider speaking with a trusted person or qualified mental-health professional. If you may hurt yourself or someone else, seek immediate local emergency support and stay with someone you trust.": "Agar pareshani bohat zyada mehsoos ho, kisi bharosemand shakhs ya qualified mental-health professional se baat karein. Agar aapko khud ko ya kisi aur ko nuqsan pohanchane ka khatra ho, foran local emergency support lein aur kisi bharosemand shakhs ke saath rahen.",
 }
 
 
