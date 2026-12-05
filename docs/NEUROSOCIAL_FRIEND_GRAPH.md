@@ -16,6 +16,7 @@ Do not pass a user ID or account dictionary supplied by a browser, form, URL, or
 - Sending, accepting, declining, and cancelling requests with requester/recipient authorization.
 - Mutual friendship records created only after recipient acceptance.
 - User-controlled friend-request preference (allow/disable incoming requests).
+- Opt-in profile discovery: accounts are hidden by default until the user enables discoverability. Search returns only active, opted-in accounts that accept requests, and excludes blocked accounts, current friends, and accounts with a pending request.
 - Block and unblock operations, plus a list of accounts the user has blocked. Blocking removes an existing friendship and cancels pending requests in both directions.
 - Friendship removal.
 - Daily limits of 20 outgoing friend requests and 5 user reports per account.
@@ -30,7 +31,7 @@ This module is deliberately not imported or called by `app.py`. NeuroSocial rema
 
 The module currently does not provide:
 
-- A user-discovery/search UI or profile visibility controls.
+- A user-discovery/search UI; the backend opt-in discoverability control is present, but there is no settings UI yet.
 - Notifications, friend-request expiry, report-review workflows, or moderation UI. Reports can be stored but cannot yet be reviewed through a staff workflow.
 - Neuro Social page rendering or friend mini-games.
 - A separate deployed staging database, migration, or production persistence guarantee.
