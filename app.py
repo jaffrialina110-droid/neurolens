@@ -4458,12 +4458,12 @@ def page_photo_studio():
         "Clean Portrait",
         "Blue Cyber",
         "Cinematic Vintage"
-    ],
-        format_func=lambda item: translate_text(item, language),
+    ]
 
     selected_filter = st.selectbox(
         translate_text("Photo filter", language),
         filter_names,
+        format_func=lambda item: translate_text(item, language),
         key="studio_selected_filter"
     )
 
