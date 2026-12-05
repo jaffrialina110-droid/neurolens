@@ -4422,35 +4422,34 @@ def add_photo_text(image, text_value):
 
 
 def page_photo_studio():
+    language = ayna_active_language()
     st.title(translate_text("✨ Cute Studio", ayna_active_language()))
-    st.caption("Create your own photo aesthetic with NeuroLens.")
+    st.caption(translate_text("Create your own photo aesthetic with NeuroLens.", language))
 
     st.info(
-        "Photo filters are visual editing effects. "
-        "They do not identify personality, emotions, or mental health."
+        translate_text("Photo filters are visual editing effects. They do not identify personality, emotions, or mental health.", language)
     )
 
     uploaded = st.file_uploader(
-        "Upload a photo from your device",
+        translate_text("Upload a photo from your device", language),
         type=["jpg", "jpeg", "png", "webp"],
         key="studio_photo_upload"
     )
 
     if uploaded is None:
-        st.markdown("### Choose a photo to begin")
+        st.markdown("### " + translate_text("Choose a photo to begin", language))
         st.write(
-            "Upload a portrait, selfie, or any image. "
-            "Your original image is kept unchanged in this editing session."
+            translate_text("Upload a portrait, selfie, or any image. Your original image is kept unchanged in this editing session.", language)
         )
         return
 
     try:
         original = Image.open(uploaded).convert("RGB")
     except Exception:
-        st.error("Image open nahi ho saki. Please another image try karein.")
+        st.error(translate_text("Image could not be opened. Please try another image.", language))
         return
 
-    st.markdown("### 1. Choose your style")
+    st.markdown("### 1. " + translate_text("Choose your style", language))
 
     filter_names = [
         "Lavender Sparkle",
@@ -4459,18 +4458,19 @@ def page_photo_studio():
         "Clean Portrait",
         "Blue Cyber",
         "Cinematic Vintage"
-    ]
+    ],
+        format_func=lambda item: translate_text(item, language),
 
     selected_filter = st.selectbox(
-        "Photo filter",
+        translate_text("Photo filter", language),
         filter_names,
         key="studio_selected_filter"
     )
 
-    st.markdown("### 2. Adjust your photo")
+    st.markdown("### 2. " + translate_text("Adjust your photo", language))
 
     brightness = st.slider(
-        "Brightness",
+        translate_text("Brightness", language),
         min_value=50,
         max_value=150,
         value=100,
@@ -4478,7 +4478,7 @@ def page_photo_studio():
     )
 
     contrast = st.slider(
-        "Contrast",
+        translate_text("Contrast", language),
         min_value=50,
         max_value=150,
         value=100,
@@ -4486,7 +4486,7 @@ def page_photo_studio():
     )
 
     text_overlay = st.text_input(
-        "Add your own caption (optional)",
+        translate_text("Add your own caption (optional)", language),
         max_chars=60,
         key="studio_text_overlay"
     )
@@ -4503,14 +4503,14 @@ def page_photo_studio():
 
     edited = add_photo_text(edited, text_overlay)
 
-    st.markdown("### 3. Before and after")
+    st.markdown("### 3. " + translate_text("Before and after", language))
 
     left, right = st.columns(2)
 
     with left:
         st.image(
             original,
-            caption="Original photo",
+            caption=translate_text("Original photo", language),
             use_container_width=True
         )
 
@@ -4521,14 +4521,14 @@ def page_photo_studio():
             use_container_width=True
         )
 
-    st.markdown("### 4. Save your edited photo")
+    st.markdown("### 4. " + translate_text("Save your edited photo", language))
 
     output = io.BytesIO()
     edited.save(output, format="PNG")
     output.seek(0)
 
     st.download_button(
-        "⬇️ Download edited photo",
+        translate_text("⬇️ Download edited photo", language),
         data=output.getvalue(),
         file_name="neurolens_photo.png",
         mime="image/png",
@@ -4536,9 +4536,7 @@ def page_photo_studio():
     )
 
     st.caption(
-        "Note: Cute Cat and Butterfly Dream currently apply color effects; "
-        "automatic cat-ear placement, butterfly stickers, face tracking "
-        "and background cutout are Advanced Stage features."
+        translate_text("Note: Cute Cat and Butterfly Dream currently apply color effects; automatic cat-ear placement, butterfly stickers, face tracking and background cutout are Advanced Stage features.", language)
     )
 # ============================================================
 # PART 7 PAGE REGISTRATION
