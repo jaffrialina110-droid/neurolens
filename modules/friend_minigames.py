@@ -152,6 +152,8 @@ def get_game_session(connection, context, game_id):
     actor = _actor_id(context)
     _require_active_user(connection, actor)
     row = _participant_session(connection, actor, game_id)
+    other = row[2] if actor == row[1] else row[1]
+    _require_friendship(connection, actor, other)
     return {
         "id": row[0],
         "challenger_id": row[1],
@@ -163,6 +165,45 @@ def get_game_session(connection, context, game_id):
         "friend_score": row[7] if actor == row[1] else row[6],
         "created_at": row[8],
     }
+
+
+
+def list_game_sessions(connection, context, status=None):
+    actor = _actor_id(context)
+    _require_active_user(connection, actor)
+    allowed = (None, "pending", "active", "completed", "declined")
+    if status not in allowed:
+        raise FriendGameError("This game status filter is not available.")
+    query = """
+        SELECT id, challenger_id, opponent_id, game_type, status,
+               challenger_score, opponent_score, created_at
+        FROM friend_game_sessions
+        WHERE (challenger_id = ? OR opponent_id = ?)
+    """
+    parameters = [actor, actor]
+    if status is not None:
+        query += " AND status = ?"
+        parameters.append(status)
+    query += " ORDER BY created_at DESC, id"
+    rows = connection.execute(query, parameters).fetchall()
+    sessions = []
+    for row in rows:
+        other = row[2] if actor == row[1] else row[1]
+        try:
+            _require_friendship(connection, actor, other)
+        except FriendGameError:
+            continue
+        sessions.append({
+            "id": row[0],
+            "challenger_id": row[1],
+            "opponent_id": row[2],
+            "game_type": row[3],
+            "status": row[4],
+            "my_score": row[5] if actor == row[1] else row[6],
+            "friend_score": row[6] if actor == row[1] else row[5],
+            "created_at": row[7],
+        })
+    return sessions
 
 
 def accept_game_challenge(connection, context, game_id):
@@ -207,6 +248,8 @@ def submit_game_answer(connection, context, game_id, answer):
     with _write_transaction(connection):
         _require_active_user(connection, actor)
         row = _participant_session(connection, actor, game_id)
+        other = row[2] if actor == row[1] else row[1]
+        _require_friendship(connection, actor, other)
         if row[4] != "active":
             raise FriendGameError("This game is not accepting answers.")
         if actor == row[1]:
