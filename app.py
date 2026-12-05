@@ -7369,10 +7369,7 @@ def neurolens_render_sidebar():
             translate_text("Language preference / Zubaan", saved_language),
             options=SUPPORTED_LANGUAGES,
             key=language_widget_key,
-            help=translate_text(
-                "Choose Roman English or English. Signed-in preferences are saved to your account.",
-                saved_language,
-            ),
+            help=translate_text("Choose Roman English or English. Signed-in preferences are saved to your account.", saved_language),
         )
 
         if language_user_id and selected_language != saved_language:
@@ -7380,10 +7377,7 @@ def neurolens_render_sidebar():
                 language_user_id, selected_language, get_local_db
             ):
                 st.warning(
-                    translate_text(
-                        "Language preference could not be saved. Please try again.",
-                        selected_language,
-                    )
+                    translate_text("Language preference could not be saved. Please try again.", selected_language)
                 )
             else:
                 st.caption(
@@ -7401,10 +7395,7 @@ def neurolens_render_sidebar():
             )
 
         st.caption(
-            translate_text(
-                "Scientific terms may remain in English to preserve accuracy.",
-                selected_language,
-            )
+            translate_text("Scientific terms may remain in English to preserve accuracy.", selected_language)
         )
         st.divider()
 
@@ -7429,10 +7420,7 @@ def neurolens_render_sidebar():
         st.divider()
 
         st.caption(
-            translate_text(
-                "Initial Stage and Advanced Stage are kept as separate feature areas.",
-                selected_language,
-            )
+            translate_text("Initial Stage and Advanced Stage are kept as separate feature areas.", selected_language)
         )
 
 
