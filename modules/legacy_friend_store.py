@@ -6,6 +6,7 @@ connection to the legacy database. Never pass a browser/session-supplied ID.
 """
 
 import sqlite3
+import uuid
 from contextlib import contextmanager
 
 from modules.authenticated_context import AuthenticatedLegacyContext
@@ -79,6 +80,33 @@ def init_friend_schema(connection):
         CREATE UNIQUE INDEX IF NOT EXISTS uq_friend_request_pending_direction
             ON friend_requests(requester_id, recipient_id)
             WHERE status = 'pending';
+
+        CREATE TABLE IF NOT EXISTS friend_request_events (
+            id TEXT PRIMARY KEY,
+            requester_id TEXT NOT NULL,
+            recipient_id TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(requester_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(recipient_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_friend_request_events_recent
+            ON friend_request_events(requester_id, created_at);
+
+        CREATE TABLE IF NOT EXISTS friend_reports (
+            id TEXT PRIMARY KEY,
+            reporter_id TEXT NOT NULL,
+            reported_id TEXT NOT NULL,
+            category TEXT NOT NULL
+                CHECK (category IN ('spam', 'harassment', 'impersonation', 'inappropriate_content', 'other')),
+            details TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'reviewed', 'dismissed', 'actioned')),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CHECK (reporter_id <> reported_id),
+            FOREIGN KEY(reporter_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(reported_id) REFERENCES users(id) ON DELETE CASCADE
+        );
 
         CREATE TABLE IF NOT EXISTS friendships (
             user_low_id TEXT NOT NULL,
@@ -161,6 +189,16 @@ def send_friend_request(connection, context, recipient_id, request_id):
         with _write_transaction(connection):
             _require_existing_user(connection, actor)
             _require_existing_user(connection, recipient_id)
+            recent_requests = connection.execute(
+                """
+                SELECT COUNT(*) FROM friend_request_events
+                WHERE requester_id = ?
+                  AND created_at >= datetime('now', '-1 day')
+                """,
+                (actor,),
+            ).fetchone()[0]
+            if recent_requests >= 20:
+                raise FriendStoreError("Daily friend request limit reached.")
             if _blocked_either_way(connection, actor, recipient_id):
                 raise FriendStoreError("This friend request is not available.")
             pair = _friend_pair(actor, recipient_id)
@@ -178,6 +216,13 @@ def send_friend_request(connection, context, recipient_id, request_id):
             connection.execute(
                 """
                 INSERT INTO friend_requests(id, requester_id, recipient_id)
+                VALUES (?, ?, ?)
+                """,
+                (request_id, actor, recipient_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO friend_request_events(id, requester_id, recipient_id)
                 VALUES (?, ?, ?)
                 """,
                 (request_id, actor, recipient_id),
@@ -351,6 +396,55 @@ def block_user(connection, context, blocked_id):
             (actor, blocked_id, blocked_id, actor),
         )
     return True
+
+
+
+def list_blocked_users(connection, context):
+    actor = _actor_id(context)
+    _require_existing_user(connection, actor)
+    return connection.execute(
+        """
+        SELECT blocked_id, created_at FROM friend_blocks
+        WHERE blocker_id = ? ORDER BY created_at, blocked_id
+        """,
+        (actor,),
+    ).fetchall()
+
+
+def report_user(connection, context, reported_id, category, details=""):
+    actor = _actor_id(context)
+    allowed_categories = {
+        "spam", "harassment", "impersonation",
+        "inappropriate_content", "other",
+    }
+    if type(reported_id) is not str or not reported_id.strip() or reported_id == actor:
+        raise FriendStoreError("A valid account to report is required.")
+    if type(category) is not str or category not in allowed_categories:
+        raise FriendStoreError("Choose an available report category.")
+    if type(details) is not str or len(details) > 500:
+        raise FriendStoreError("Report details must be 500 characters or fewer.")
+    report_id = uuid.uuid4().hex
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        _require_existing_user(connection, reported_id)
+        recent_reports = connection.execute(
+            """
+            SELECT COUNT(*) FROM friend_reports
+            WHERE reporter_id = ?
+              AND created_at >= datetime('now', '-1 day')
+            """,
+            (actor,),
+        ).fetchone()[0]
+        if recent_reports >= 5:
+            raise FriendStoreError("Daily report limit reached.")
+        connection.execute(
+            """
+            INSERT INTO friend_reports(id, reporter_id, reported_id, category, details)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (report_id, actor, reported_id, category, details.strip()),
+        )
+    return report_id
 
 
 def unblock_user(connection, context, blocked_id):
