@@ -1,0 +1,90 @@
+"""Static safety contract for the unwired NeuroSocial page adapter."""
+
+import ast
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGE_PATH = ROOT / "modules" / "neurosocial_page.py"
+
+
+class NeuroSocialPageContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = PAGE_PATH.read_text(encoding="utf-8")
+        cls.tree = ast.parse(cls.source, filename=str(PAGE_PATH))
+        cls.functions = {
+            node.name: node
+            for node in cls.tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
+        cls.render_source = ast.get_source_segment(
+            cls.source, cls.functions["render_neurosocial"]
+        )
+        cls.called_functions = {
+            node.func.id
+            for node in ast.walk(cls.functions["render_neurosocial"])
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+
+    def test_page_adapter_is_separate_and_not_imported_by_app(self):
+        self.assertIn("def render_neurosocial(st, connection, authenticated_context):", self.source)
+        self.assertNotIn("import streamlit", self.source)
+        app_source = (ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn("modules.neurosocial_page", app_source)
+
+    def test_page_calls_friend_request_and_privacy_services(self):
+        required = {
+            "get_request_preference",
+            "set_request_preference",
+            "get_discovery_preference",
+            "set_discovery_preference",
+            "search_friend_candidates",
+            "send_friend_request",
+            "list_incoming_requests",
+            "list_outgoing_requests",
+            "accept_friend_request",
+            "decline_friend_request",
+            "cancel_friend_request",
+            "list_friends",
+            "remove_friend",
+            "block_user",
+            "list_blocked_users",
+            "unblock_user",
+            "report_user",
+        }
+        self.assertTrue(required.issubset(self.called_functions))
+
+    def test_page_calls_friend_minigame_services(self):
+        required = {
+            "create_game_challenge",
+            "list_game_sessions",
+            "get_game_session",
+            "accept_game_challenge",
+            "decline_game_challenge",
+            "submit_game_answer",
+        }
+        self.assertTrue(required.issubset(self.called_functions))
+
+    def test_page_does_not_expose_private_journal_or_ai_conversation_data(self):
+        forbidden = (
+            "journal_entries",
+            "encrypted_content",
+            "private_master_key",
+            "ai_conversations",
+            "ai_messages",
+        )
+        for marker in forbidden:
+            self.assertNotIn(marker, self.source)
+
+    def test_game_disclaimer_is_visible(self):
+        self.assertIn("not cognitive or clinical assessment", self.source)
+
+    def test_report_confirmation_does_not_claim_moderation_review(self):
+        self.assertIn('st.success("Report submitted privately.")', self.source)
+        self.assertNotIn("submitted privately for review", self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()
