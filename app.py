@@ -3682,29 +3682,25 @@ def page_personal_healing():
     render_brand_header()
     language = ayna_active_language()
 
-    st.title(translate_text("Personal Healing Journey", ayna_active_language()))
+    st.title(translate_text("Personal Healing Journey", language))
 
-    st.write(
-        "A supportive space for reflection, emotional awareness and gentle self-care."
-        "awareness and gentle self-care."
-    )
+    st.write(translate_text(
+        "A supportive space for reflection, emotional awareness and gentle self-care.",
+        language,
+    ))
 
-    st.info(
-        "Ayna AI provides educational and supportive guidance. It is not a therapist, medical professional or replacement for mental-health treatment."
-        "It is not a therapist, medical professional or "
-        "replacement for mental-health treatment."
-    )
+    st.info(translate_text(
+        "Ayna AI provides educational and supportive guidance. It is not a therapist, medical professional or replacement for mental-health treatment.",
+        language,
+    ))
 
     st.subheader(translate_text("Personal check-in", language))
 
     mood = st.select_slider(
         translate_text("How are you feeling right now?", language),
         options=[
-            "Very difficult",
-            "Difficult",
-            "Neutral",
-            "Okay",
-            "Good"
+            translate_text(item, language)
+            for item in ("Very difficult", "Difficult", "Neutral", "Okay", "Good")
         ],
         value="Neutral"
     )
@@ -3712,11 +3708,8 @@ def page_personal_healing():
     energy = st.select_slider(
         translate_text("How is your energy?", language),
         options=[
-            "Very low",
-            "Low",
-            "Moderate",
-            "High",
-            "Very high"
+            translate_text(item, language)
+            for item in ("Very low", "Low", "Moderate", "High", "Very high")
         ],
         value="Moderate"
     )
@@ -3779,7 +3772,7 @@ def page_personal_healing():
     ])
 
     st.markdown(
-        f"<div class='neuro-card'><h3>{html.escape(str(prompt))}</h3></div>",
+        f"<div class='neuro-card'><h3>{html.escape(str(translate_text(prompt, language)))}</h3></div>",
         unsafe_allow_html=True
     )
 
@@ -3801,21 +3794,16 @@ def page_personal_healing():
             "date": datetime.now().isoformat()
         })
 
-        st.success(
-            "Reflection saved in this session."
-        )
+        st.success(translate_text("Reflection saved in this session.", language))
 
     st.divider()
 
     st.subheader(translate_text("Need additional support?", language))
 
-    st.write(
-        "If distress feels overwhelming, consider speaking "
-        "with a trusted person or qualified mental-health "
-        "professional. If you may hurt yourself or someone "
-        "else, seek immediate local emergency support and "
-        "stay with someone you trust."
-    )
+    st.write(translate_text(
+        "If distress feels overwhelming, consider speaking with a trusted person or qualified mental-health professional. If you may hurt yourself or someone else, seek immediate local emergency support and stay with someone you trust.",
+        language,
+    ))
 
 
 # ============================================================
