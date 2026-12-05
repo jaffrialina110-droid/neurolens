@@ -16,8 +16,10 @@ Do not pass a user ID or account dictionary supplied by a browser, form, URL, or
 - Sending, accepting, declining, and cancelling requests with requester/recipient authorization.
 - Mutual friendship records created only after recipient acceptance.
 - User-controlled friend-request preference (allow/disable incoming requests).
-- Block and unblock operations. Blocking removes an existing friendship and cancels pending requests in both directions.
+- Block and unblock operations, plus a list of accounts the user has blocked. Blocking removes an existing friendship and cancels pending requests in both directions.
 - Friendship removal.
+- Daily limits of 20 outgoing friend requests and 5 user reports per account.
+- Private report submission with fixed categories and a 500-character detail limit; reports are not exposed to the reported account.
 - SQLite foreign keys, unique pending-request constraints, self-request rejection, and write transactions using `BEGIN IMMEDIATE`.
 
 The module receives a database connection from its caller and does not create a second account system. Its schema initializer must only be run against a verified database containing the existing legacy `users(id)` table.
@@ -29,7 +31,7 @@ This module is deliberately not imported or called by `app.py`. NeuroSocial rema
 The module currently does not provide:
 
 - A user-discovery/search UI or profile visibility controls.
-- Notifications, friend-request expiry, report/review workflows, or moderation UI.
+- Notifications, friend-request expiry, report-review workflows, or moderation UI. Reports can be stored but cannot yet be reviewed through a staff workflow.
 - Neuro Social page rendering or friend mini-games.
 - A separate deployed staging database, migration, or production persistence guarantee.
 
