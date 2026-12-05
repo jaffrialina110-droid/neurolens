@@ -334,6 +334,37 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(phrase, "Roman English"), phrase
                 )
 
+
+    def test_staff_workspace_uses_selected_language(self):
+        start = SOURCE.index('def page_staff_workspace():')
+        end = SOURCE.index('# PART 14', start)
+        staff_source = SOURCE[start:end]
+        expected = (
+            'language = ayna_active_language()',
+            'translate_text("Role-based workspace for platform operations", language)',
+            'translate_text("Your Permissions", language)',
+            'translate_text("Assigned Tasks", language)',
+            'translate_text("Team Directory", language)',
+            'format_func=lambda item: translate_text(item, language)',
+            'Staff workspace does not provide access to private journals',
+        )
+        for source in expected:
+            with self.subTest(source=source):
+                self.assertIn(source, staff_source)
+
+        for phrase in (
+            "Role-based workspace for platform operations",
+            "Your Permissions",
+            "Assigned Tasks",
+            "Staff workspace does not provide access to private journals, healing reflections, passwords or private AI conversations.",
+            "In Progress",
+            "Completed",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
