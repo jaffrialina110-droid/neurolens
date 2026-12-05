@@ -159,22 +159,22 @@ def send_friend_request(connection, context, recipient_id, request_id):
 
     try:
         with _write_transaction(connection):
-        _require_existing_user(connection, actor)
-        _require_existing_user(connection, recipient_id)
-        if _blocked_either_way(connection, actor, recipient_id):
-            raise FriendStoreError("This friend request is not available.")
-        pair = _friend_pair(actor, recipient_id)
-        if connection.execute(
-            "SELECT 1 FROM friendships WHERE user_low_id = ? AND user_high_id = ?",
-            pair,
-        ).fetchone():
-            raise FriendStoreError("These accounts are already friends.")
-        preference = connection.execute(
-            "SELECT allow_requests FROM friend_request_preferences WHERE user_id = ?",
-            (recipient_id,),
-        ).fetchone()
-        if preference is not None and preference[0] == 0:
-            raise FriendStoreError("This account is not accepting friend requests.")
+            _require_existing_user(connection, actor)
+            _require_existing_user(connection, recipient_id)
+            if _blocked_either_way(connection, actor, recipient_id):
+                raise FriendStoreError("This friend request is not available.")
+            pair = _friend_pair(actor, recipient_id)
+            if connection.execute(
+                "SELECT 1 FROM friendships WHERE user_low_id = ? AND user_high_id = ?",
+                pair,
+            ).fetchone():
+                raise FriendStoreError("These accounts are already friends.")
+            preference = connection.execute(
+                "SELECT allow_requests FROM friend_request_preferences WHERE user_id = ?",
+                (recipient_id,),
+            ).fetchone()
+            if preference is not None and preference[0] == 0:
+                raise FriendStoreError("This account is not accepting friend requests.")
             connection.execute(
                 """
                 INSERT INTO friend_requests(id, requester_id, recipient_id)
