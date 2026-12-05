@@ -1,0 +1,153 @@
+"""Tests for the isolated legacy-account friend graph store."""
+
+import sqlite3
+import unittest
+
+from modules.authenticated_context import AuthenticatedLegacyContext
+from modules.legacy_friend_store import (
+    FriendStoreError,
+    accept_friend_request,
+    block_user,
+    cancel_friend_request,
+    decline_friend_request,
+    get_request_preference,
+    init_friend_schema,
+    list_friends,
+    list_incoming_requests,
+    list_outgoing_requests,
+    remove_friend,
+    send_friend_request,
+    set_request_preference,
+    unblock_user,
+)
+
+
+class LegacyFriendStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute(
+            """
+            CREATE TABLE users (
+                id TEXT PRIMARY KEY,
+                active INTEGER NOT NULL DEFAULT 1
+            )
+            """
+        )
+        self.db.executemany(
+            "INSERT INTO users(id, active) VALUES (?, 1)",
+            [("user-a",), ("user-b",), ("user-c",), ("inactive",)],
+        )
+        self.db.execute("UPDATE users SET active = 0 WHERE id = 'inactive'")
+        self.db.commit()
+        init_friend_schema(self.db)
+        self.a = AuthenticatedLegacyContext(
+            legacy_user_id="user-a", username="a", email="a@example.test",
+            display_name="A", role="user",
+        )
+        self.b = AuthenticatedLegacyContext(
+            legacy_user_id="user-b", username="b", email="b@example.test",
+            display_name="B", role="user",
+        )
+        self.c = AuthenticatedLegacyContext(
+            legacy_user_id="user-c", username="c", email="c@example.test",
+            display_name="C", role="user",
+        )
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_request_send_and_lists_are_scoped_to_authenticated_account(self):
+        send_friend_request(self.db, self.a, "user-b", "req-1")
+        self.assertEqual([row[0] for row in list_outgoing_requests(self.db, self.a)], ["req-1"])
+        self.assertEqual([row[0] for row in list_incoming_requests(self.db, self.b)], ["req-1"])
+        self.assertEqual(list_incoming_requests(self.db, self.c), [])
+
+    def test_request_preference_is_recipient_controlled(self):
+        self.assertTrue(get_request_preference(self.db, self.b))
+        set_request_preference(self.db, self.b, False)
+        with self.assertRaises(FriendStoreError):
+            send_friend_request(self.db, self.a, "user-b", "req-disabled")
+        set_request_preference(self.db, self.b, True)
+        send_friend_request(self.db, self.a, "user-b", "req-enabled")
+        self.assertEqual(len(list_incoming_requests(self.db, self.b)), 1)
+
+    def test_accept_is_recipient_only_and_creates_mutual_friendship(self):
+        send_friend_request(self.db, self.a, "user-b", "req-accept")
+        with self.assertRaises(FriendStoreError):
+            accept_friend_request(self.db, self.a, "req-accept")
+        self.assertTrue(accept_friend_request(self.db, self.b, "req-accept"))
+        self.assertEqual([row[0] for row in list_friends(self.db, self.a)], ["user-b"])
+        self.assertEqual([row[0] for row in list_friends(self.db, self.b)], ["user-a"])
+        self.assertEqual(list_incoming_requests(self.db, self.b), [])
+
+    def test_decline_is_recipient_only(self):
+        send_friend_request(self.db, self.a, "user-b", "req-decline")
+        with self.assertRaises(FriendStoreError):
+            decline_friend_request(self.db, self.a, "req-decline")
+        decline_friend_request(self.db, self.b, "req-decline")
+        self.assertEqual(list_incoming_requests(self.db, self.b), [])
+        self.assertEqual(list_friends(self.db, self.a), [])
+
+    def test_cancel_is_requester_only(self):
+        send_friend_request(self.db, self.a, "user-b", "req-cancel")
+        with self.assertRaises(FriendStoreError):
+            cancel_friend_request(self.db, self.b, "req-cancel")
+        cancel_friend_request(self.db, self.a, "req-cancel")
+        self.assertEqual(list_incoming_requests(self.db, self.b), [])
+        self.assertEqual(list_outgoing_requests(self.db, self.a), [])
+
+    def test_self_unknown_and_inactive_recipients_are_rejected(self):
+        with self.assertRaises(FriendStoreError):
+            send_friend_request(self.db, self.a, "user-a", "req-self")
+        with self.assertRaises(FriendStoreError):
+            send_friend_request(self.db, self.a, "missing", "req-missing")
+        with self.assertRaises(FriendStoreError):
+            send_friend_request(self.db, self.a, "inactive", "req-inactive")
+
+    def test_duplicate_pending_request_is_rejected(self):
+        send_friend_request(self.db, self.a, "user-b", "req-first")
+        with self.assertRaises(sqlite3.IntegrityError):
+            send_friend_request(self.db, self.a, "user-b", "req-second")
+
+    def test_block_removes_friendship_and_cancels_pending_requests(self):
+        send_friend_request(self.db, self.a, "user-b", "req-block")
+        accept_friend_request(self.db, self.b, "req-block")
+        send_friend_request(self.db, self.a, "user-c", "req-pending")
+        block_user(self.db, self.a, "user-b")
+        self.assertEqual(list_friends(self.db, self.a), [])
+        with self.assertRaises(FriendStoreError):
+            send_friend_request(self.db, self.b, "user-a", "req-blocked")
+        with self.assertRaises(FriendStoreError):
+            send_friend_request(self.db, self.a, "user-b", "req-blocked-2")
+        unblock_user(self.db, self.a, "user-b")
+        send_friend_request(self.db, self.a, "user-b", "req-unblocked")
+
+    def test_block_cancels_requests_in_both_directions(self):
+        send_friend_request(self.db, self.a, "user-b", "req-a-b")
+        block_user(self.db, self.b, "user-a")
+        self.assertEqual(list_incoming_requests(self.db, self.b), [])
+        self.assertEqual(list_outgoing_requests(self.db, self.a), [])
+
+    def test_remove_friend_only_removes_authenticated_users_pair(self):
+        send_friend_request(self.db, self.a, "user-b", "req-remove-ab")
+        accept_friend_request(self.db, self.b, "req-remove-ab")
+        send_friend_request(self.db, self.a, "user-c", "req-remove-ac")
+        accept_friend_request(self.db, self.c, "req-remove-ac")
+        remove_friend(self.db, self.b, "user-a")
+        self.assertEqual([row[0] for row in list_friends(self.db, self.a)], ["user-c"])
+        with self.assertRaises(FriendStoreError):
+            remove_friend(self.db, self.b, "user-c")
+
+    def test_client_supplied_dictionary_is_not_an_authenticated_context(self):
+        with self.assertRaises(FriendStoreError):
+            list_friends(self.db, {"legacy_user_id": "user-a"})
+        with self.assertRaises(FriendStoreError):
+            send_friend_request(self.db, self.a, "user-b", "bad-context")
+
+    def test_invalid_preference_type_is_rejected(self):
+        with self.assertRaises(FriendStoreError):
+            set_request_preference(self.db, self.a, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
