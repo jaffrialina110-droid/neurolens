@@ -2231,7 +2231,8 @@ def page_lab():
 
 def memory_experiment():
 
-    st.subheader("Memory Sequence")
+    language = ayna_active_language()
+    st.subheader(translate_text("Memory Sequence", language))
 
     if "memory_sequence" not in st.session_state:
         st.session_state.memory_sequence = None
@@ -2242,7 +2243,7 @@ def memory_experiment():
     if "memory_submitted" not in st.session_state:
         st.session_state.memory_submitted = False
 
-    if st.button("Start Memory Experiment"):
+    if st.button(translate_text("Start Memory Experiment", language)):
 
         sequence = [
             random.randint(0, 9)
@@ -2271,7 +2272,7 @@ def memory_experiment():
                 )
             )
 
-            if st.button("Hide Sequence"):
+            if st.button(translate_text("Hide Sequence", language)):
                 st.session_state.memory_submitted = True
                 st.rerun()
 
@@ -2281,7 +2282,7 @@ def memory_experiment():
                 max_chars=6
             )
 
-            if st.button("Submit Memory Answer"):
+            if st.button(translate_text("Submit Memory Answer", language)):
 
                 correct = "".join(
                     map(
@@ -2293,7 +2294,7 @@ def memory_experiment():
                 submitted = answer.strip()
 
                 if len(submitted) != 6 or not submitted.isdigit():
-                    st.error("Enter exactly six digits.")
+                    st.error(translate_text("Enter exactly six digits.", language))
 
                 else:
                     score = sum(
@@ -2332,7 +2333,8 @@ def memory_experiment():
 
 def attention_experiment():
 
-    st.subheader("Attention Detection")
+    language = ayna_active_language()
+    st.subheader(translate_text("Attention Detection", language))
 
     st.write(
         "Find the target letter X among distractors."
@@ -2344,7 +2346,7 @@ def attention_experiment():
     if "attention_target" not in st.session_state:
         st.session_state.attention_target = None
 
-    if st.button("Generate Attention Task"):
+    if st.button(translate_text("Generate Attention Task", language)):
 
         letters = [
             random.choice(["O", "Q", "C", "G"])
@@ -2383,7 +2385,7 @@ def attention_experiment():
             step=1
         )
 
-        if st.button("Check Attention Answer"):
+        if st.button(translate_text("Check Attention Answer", language)):
 
             correct = (
                 selected - 1
@@ -2403,7 +2405,7 @@ def attention_experiment():
             )
 
             if correct:
-                st.success("Correct target detected!")
+                st.success(translate_text("Correct target detected!", language))
 
             else:
                 st.error(
@@ -2421,7 +2423,8 @@ def attention_experiment():
 
 def stroop_experiment():
 
-    st.subheader("Stroop Control Task")
+    language = ayna_active_language()
+    st.subheader(translate_text("Stroop Control Task", language))
 
     st.write(
         "Select the ink color, not the written word."
@@ -2449,7 +2452,7 @@ def stroop_experiment():
         st.session_state.stroop_word = None
         st.session_state.stroop_ink = None
 
-    if st.button("Start Stroop Trial"):
+    if st.button(translate_text("Start Stroop Trial", language)):
 
         word = random.choice(list(colors.keys()))
         ink = random.choice(list(colors.keys()))
@@ -2480,7 +2483,7 @@ def stroop_experiment():
             horizontal=True
         )
 
-        if st.button("Submit Stroop Answer"):
+        if st.button(translate_text("Submit Stroop Answer", language)):
 
             correct = (
                 answer == st.session_state.stroop_ink
@@ -2499,7 +2502,7 @@ def stroop_experiment():
             )
 
             if correct:
-                st.success("Correct ink color!")
+                st.success(translate_text("Correct ink color!", language))
 
             else:
                 st.error(
@@ -2517,7 +2520,8 @@ def stroop_experiment():
 
 def decision_experiment():
 
-    st.subheader("Decision and Reward")
+    language = ayna_active_language()
+    st.subheader(translate_text("Decision and Reward", language))
 
     st.write(
         "Choose between two hypothetical reward options."
@@ -2551,7 +2555,7 @@ def decision_experiment():
         max_chars=500
     )
 
-    if st.button("Save My Decision"):
+    if st.button(translate_text("Save My Decision", language)):
 
         save_experiment_result(
             "Decision and Reward",
@@ -2562,7 +2566,7 @@ def decision_experiment():
             }
         )
 
-        st.success("Your decision has been recorded.")
+        st.success(translate_text("Your decision has been recorded.", language))
 
         st.info(
             "Reflection: Your choice may involve time "
@@ -2578,7 +2582,8 @@ def decision_experiment():
 
 def pattern_experiment():
 
-    st.subheader("Pattern Recognition")
+    language = ayna_active_language()
+    st.subheader(translate_text("Pattern Recognition", language))
 
     patterns = [
         {
@@ -2606,7 +2611,7 @@ def pattern_experiment():
     if "pattern_task" not in st.session_state:
         st.session_state.pattern_task = None
 
-    if st.button("Generate Pattern"):
+    if st.button(translate_text("Generate Pattern", language)):
 
         st.session_state.pattern_task = random.choice(
             patterns
@@ -2631,7 +2636,7 @@ def pattern_experiment():
             step=1
         )
 
-        if st.button("Check Pattern"):
+        if st.button(translate_text("Check Pattern", language)):
 
             correct = answer == task["answer"]
 
@@ -2647,14 +2652,14 @@ def pattern_experiment():
             )
 
             if correct:
-                st.success("Correct pattern!")
+                st.success(translate_text("Correct pattern!", language))
 
             else:
                 st.error(
                     f"The correct answer was {task['answer']}."
                 )
 
-            st.info(task["explanation"])
+            st.info(translate_text(task["explanation"], language))
 
             st.session_state.pattern_task = None
 
