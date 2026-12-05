@@ -35,7 +35,7 @@ class HtmlTextEscapingTests(unittest.TestCase):
         self.assertIn(
             "{html.escape(str(st.session_state.stroop_word))}", SOURCE
         )
-        self.assertIn("{html.escape(str(prompt))}", SOURCE)
+        self.assertIn("{html.escape(str(translate_text(prompt, language)))}", SOURCE)
 
     def test_speech_text_is_safe_inside_embedded_script(self):
         self.assertIn(r'.replace("<", "\\u003c")', SOURCE)
