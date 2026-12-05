@@ -660,7 +660,10 @@ class StagingAppContractTests(unittest.TestCase):
         # compatibility, but the sidebar must never expose it.
         self.assertIn("NeuroSocial", routes)
         self.assertIn("page_neurosocial", routes["NeuroSocial"])
-        self.assertIn("page_neurosocial", self.functions)
+        self.assertFalse(
+            any(name in self.functions for name in routes["NeuroSocial"]),
+            "NeuroSocial must not resolve to an implemented page handler yet.",
+        )
 
         sidebar_source = self._function_source("neurolens_render_sidebar")
         self.assertIn("if current_page not in NEUROLENS_NAVIGATION:", sidebar_source)
