@@ -34,13 +34,20 @@ class LegacyFriendStoreTests(unittest.TestCase):
             """
             CREATE TABLE users (
                 id TEXT PRIMARY KEY,
+                username TEXT NOT NULL DEFAULT '',
+                display_name TEXT NOT NULL DEFAULT '',
                 active INTEGER NOT NULL DEFAULT 1
             )
             """
         )
         self.db.executemany(
-            "INSERT INTO users(id, active) VALUES (?, 1)",
-            [("user-a",), ("user-b",), ("user-c",), ("inactive",)],
+            "INSERT INTO users(id, username, display_name, active) VALUES (?, ?, ?, 1)",
+            [
+                ("user-a", "user-a", "User A"),
+                ("user-b", "user-b", "User B"),
+                ("user-c", "user-c", "User C"),
+                ("inactive", "inactive", "Inactive"),
+            ],
         )
         self.db.execute("UPDATE users SET active = 0 WHERE id = 'inactive'")
         self.db.commit()
