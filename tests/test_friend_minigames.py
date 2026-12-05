@@ -1,0 +1,140 @@
+"""Tests for the isolated, non-clinical friend mini-game service."""
+
+import sqlite3
+import unittest
+
+from modules.authenticated_context import AuthenticatedLegacyContext
+from modules.legacy_friend_store import (
+    accept_friend_request,
+    init_friend_schema,
+    send_friend_request,
+    remove_friend,
+)
+from modules.friend_minigames import (
+    FriendGameError,
+    accept_game_challenge,
+    create_game_challenge,
+    decline_game_challenge,
+    get_game_session,
+    init_friend_game_schema,
+    list_game_sessions,
+    submit_game_answer,
+)
+
+
+class FriendMiniGameTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute(
+            """
+            CREATE TABLE users (
+                id TEXT PRIMARY KEY,
+                active INTEGER NOT NULL DEFAULT 1
+            )
+            """
+        )
+        self.db.executemany(
+            "INSERT INTO users(id, active) VALUES (?, 1)",
+            [("a",), ("b",), ("c",)],
+        )
+        self.db.commit()
+        init_friend_schema(self.db)
+        self.a = AuthenticatedLegacyContext("a", "a", "a@example.test", "A", "user")
+        self.b = AuthenticatedLegacyContext("b", "b", "b@example.test", "B", "user")
+        self.c = AuthenticatedLegacyContext("c", "c", "c@example.test", "C", "user")
+        send_friend_request(self.db, self.a, "b", "friend-ab")
+        accept_friend_request(self.db, self.b, "friend-ab")
+        init_friend_game_schema(self.db)
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_only_confirmed_friends_can_create_challenges(self):
+        with self.assertRaises(FriendGameError):
+            create_game_challenge(self.db, self.a, "c", "memory_sequence")
+        with self.assertRaises(FriendGameError):
+            create_game_challenge(self.db, self.a, "b", "unknown")
+        with self.assertRaises(FriendGameError):
+            create_game_challenge(self.db, self.a, "a", "memory_sequence")
+
+    def test_opponent_must_accept_before_answers_are_allowed(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        with self.assertRaises(FriendGameError):
+            submit_game_answer(self.db, self.a, game_id, "000000")
+        with self.assertRaises(FriendGameError):
+            accept_game_challenge(self.db, self.a, game_id)
+        accept_game_challenge(self.db, self.b, game_id)
+        self.assertEqual(get_game_session(self.db, self.a, game_id)["status"], "active")
+
+    def test_memory_sequence_scores_are_computed_server_side(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        challenge = get_game_session(self.db, self.a, game_id)["challenge"]
+        sequence = challenge["sequence"]
+        accept_game_challenge(self.db, self.b, game_id)
+        self.assertEqual(submit_game_answer(self.db, self.a, game_id, sequence), 6)
+        wrong = "".join("9" if digit != "9" else "8" for digit in sequence)
+        self.assertEqual(submit_game_answer(self.db, self.b, game_id, wrong), 0)
+        a_view = get_game_session(self.db, self.a, game_id)
+        b_view = get_game_session(self.db, self.b, game_id)
+        self.assertEqual(a_view["status"], "completed")
+        self.assertEqual((a_view["my_score"], a_view["friend_score"]), (6, 0))
+        self.assertEqual((b_view["my_score"], b_view["friend_score"]), (0, 6))
+
+    def test_attention_search_answer_is_validated_and_scored(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
+        target = get_game_session(self.db, self.b, game_id)["challenge"]["target_index"]
+        accept_game_challenge(self.db, self.b, game_id)
+        with self.assertRaises(FriendGameError):
+            submit_game_answer(self.db, self.a, game_id, True)
+        self.assertEqual(submit_game_answer(self.db, self.a, game_id, target), 1)
+        self.assertEqual(submit_game_answer(self.db, self.b, game_id, (target + 1) % 4), 0)
+        self.assertEqual(get_game_session(self.db, self.a, game_id)["status"], "completed")
+
+    def test_only_participants_can_read_or_submit(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
+        with self.assertRaises(FriendGameError):
+            get_game_session(self.db, self.c, game_id)
+        with self.assertRaises(FriendGameError):
+            submit_game_answer(self.db, self.c, game_id, 0)
+
+    def test_only_opponent_can_decline_pending_challenge(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
+        with self.assertRaises(FriendGameError):
+            decline_game_challenge(self.db, self.a, game_id)
+        decline_game_challenge(self.db, self.b, game_id)
+        self.assertEqual(get_game_session(self.db, self.a, game_id)["status"], "declined")
+        with self.assertRaises(FriendGameError):
+            accept_game_challenge(self.db, self.b, game_id)
+
+    def test_answer_can_only_be_submitted_once_per_player(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
+        target = get_game_session(self.db, self.a, game_id)["challenge"]["target_index"]
+        accept_game_challenge(self.db, self.b, game_id)
+        submit_game_answer(self.db, self.a, game_id, target)
+        with self.assertRaises(FriendGameError):
+            submit_game_answer(self.db, self.a, game_id, target)
+
+    def test_game_list_is_account_scoped_and_status_filtered(self):
+        first = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        second = create_game_challenge(self.db, self.b, "a", "attention_search")
+        self.assertEqual(len(list_game_sessions(self.db, self.a, "pending")), 2)
+        self.assertEqual(list_game_sessions(self.db, self.c), [])
+        with self.assertRaises(FriendGameError):
+            list_game_sessions(self.db, self.a, "all")
+        self.assertNotEqual(first, second)
+
+    def test_removing_friend_revokes_existing_game_session_access(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        remove_friend(self.db, self.a, "b")
+        with self.assertRaises(FriendGameError):
+            get_game_session(self.db, self.a, game_id)
+        with self.assertRaises(FriendGameError):
+            accept_game_challenge(self.db, self.b, game_id)
+
+    def test_client_supplied_identity_dictionary_is_rejected(self):
+        with self.assertRaises(FriendGameError):
+            create_game_challenge(self.db, {"legacy_user_id": "a"}, "b", "memory_sequence")
+
+
+if __name__ == "__main__":
+    unittest.main()
