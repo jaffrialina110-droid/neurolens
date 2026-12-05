@@ -11,6 +11,7 @@ from modules.legacy_friend_store import (
     cancel_friend_request,
     decline_friend_request,
     get_request_preference,
+    get_discovery_preference,
     init_friend_schema,
     list_friends,
     list_incoming_requests,
@@ -20,6 +21,8 @@ from modules.legacy_friend_store import (
     report_user,
     send_friend_request,
     set_request_preference,
+    set_discovery_preference,
+    search_friend_candidates,
     unblock_user,
 )
 
@@ -191,6 +194,79 @@ class LegacyFriendStoreTests(unittest.TestCase):
             report_user(self.db, self.a, "user-b", "spam", f"report {index}")
         with self.assertRaises(FriendStoreError):
             report_user(self.db, self.a, "user-c", "other", "sixth report")
+
+    def test_friend_discovery_is_opt_in_and_respects_request_preference(self):
+        self.assertFalse(get_discovery_preference(self.db, self.b))
+        self.assertEqual(search_friend_candidates(self.db, self.a, "user"), [])
+        set_discovery_preference(self.db, self.b, True)
+        self.assertEqual([row[0] for row in search_friend_candidates(self.db, self.a, "user")], ["user-b"])
+        set_request_preference(self.db, self.b, False)
+        self.assertEqual(search_friend_candidates(self.db, self.a, "user"), [])
+        self.assertFalse(get_discovery_preference(self.db, self.c))
+        set_discovery_preference(self.db, self.c, True)
+        self.assertEqual(
+            [row[0] for row in search_friend_candidates(self.db, self.a, "user")],
+            ["user-c"],
+        )
+
+    def test_friend_discovery_excludes_blocked_friends_and_pending_requests(self):
+        set_discovery_preference(self.db, self.b, True)
+        block_user(self.db, self.a, "user-b")
+        self.assertEqual(search_friend_candidates(self.db, self.a, "user"), [])
+        unblock_user(self.db, self.a, "user-b")
+        send_friend_request(self.db, self.a, "user-b", "discover-pending")
+        self.assertEqual(search_friend_candidates(self.db, self.a, "user"), [])
+        decline_friend_request(self.db, self.b, "discover-pending")
+        self.assertEqual(
+            [row[0] for row in search_friend_candidates(self.db, self.a, "user")],
+            ["user-b"],
+        )
+
+    def test_friend_discovery_validates_query_and_limit(self):
+        with self.assertRaises(FriendStoreError):
+            search_friend_candidates(self.db, self.a, "a")
+        with self.assertRaises(FriendStoreError):
+            search_friend_candidates(self.db, self.a, "x" * 65)
+        with self.assertRaises(FriendStoreError):
+            search_friend_candidates(self.db, self.a, "user", 21)
+
+    def test_discoverability_column_is_added_to_existing_friend_preference_table(self):
+        connection = sqlite3.connect(":memory:")
+        try:
+            connection.execute(
+                "CREATE TABLE users (id TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1)"
+            )
+            connection.execute(
+                """
+                CREATE TABLE friend_request_preferences (
+                    user_id TEXT PRIMARY KEY,
+                    allow_requests INTEGER NOT NULL DEFAULT 1,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+            connection.execute(
+                "INSERT INTO users(id, active) VALUES ('legacy', 1)"
+            )
+            connection.execute(
+                "INSERT INTO friend_request_preferences(user_id, allow_requests) VALUES ('legacy', 1)"
+            )
+            connection.commit()
+            init_friend_schema(connection)
+            columns = {
+                row[1] for row in connection.execute(
+                    "PRAGMA table_info(friend_request_preferences)"
+                ).fetchall()
+            }
+            self.assertIn("discoverable", columns)
+            self.assertEqual(
+                connection.execute(
+                    "SELECT discoverable FROM friend_request_preferences WHERE user_id = 'legacy'"
+                ).fetchone()[0],
+                0,
+            )
+        finally:
+            connection.close()
 
     def test_invalid_preference_type_is_rejected(self):
         with self.assertRaises(FriendStoreError):
