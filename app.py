@@ -5641,22 +5641,25 @@ def page_appointments():
     initialize_appointment_table()
 
     st.title(translate_text("📅 Appointments & Consultation", ayna_active_language()))
-    st.caption("Appointment requests with Ayna Jaffri")
+    language = ayna_active_language()
+    st.caption(translate_text("Appointment requests with Ayna Jaffri", language))
 
     user = st.session_state.get("user")
 
     if not user:
-        st.warning("Please login before requesting an appointment.")
+        st.warning(translate_text("Please login before requesting an appointment.", language))
         return
 
     user_id = user.get("id")
 
     st.info(
-        "Submit your preferred date and time. Your request will remain "
-        "pending until availability is checked and confirmed."
+        translate_text(
+            "Submit your preferred date and time. Your request will remain pending until availability is checked and confirmed.",
+            language,
+        )
     )
 
-    st.markdown("### 1. Select your appointment purpose")
+    st.markdown(f"### {translate_text('1. Select your appointment purpose', language)}")
 
     purposes = [
         "NeuroLens Discussion",
@@ -5667,21 +5670,22 @@ def page_appointments():
     ]
 
     purpose = st.selectbox(
-        "Purpose",
+        translate_text("Purpose", language),
         purposes,
+        format_func=lambda item: translate_text(item, language),
         key="appointment_purpose"
     )
 
-    st.markdown("### 2. Preferred date and time")
+    st.markdown(f"### {translate_text('2. Preferred date and time', language)}")
 
     preferred_date = st.date_input(
-        "Preferred date",
+        translate_text("Preferred date", language),
         min_value=date.today(),
         key="appointment_date"
     )
 
     preferred_time = st.selectbox(
-        "Preferred time",
+        translate_text("Preferred time", language),
         [
             "09:00 AM",
             "10:00 AM",
@@ -5696,25 +5700,27 @@ def page_appointments():
     )
 
     st.caption(
-        "These are requested time preferences, not confirmed available slots. "
-        "All times are interpreted as Pakistan Standard Time."
+        translate_text(
+            "These are requested time preferences, not confirmed available slots. All times are interpreted as Pakistan Standard Time.",
+            language,
+        )
     )
 
-    st.markdown("### 3. Contact preference")
+    st.markdown(f"### {translate_text('3. Contact preference', language)}")
 
     contact_method = st.radio(
-        "How would you prefer to communicate?",
+        translate_text("How would you prefer to communicate?", language),
         [
-            "Text / Email",
-            "Video meeting (if mutually arranged)",
-            "Call (if mutually arranged)"
+            translate_text("Text / Email", language),
+            translate_text("Video meeting (if mutually arranged)", language),
+            translate_text("Call (if mutually arranged)", language)
         ],
         index=0,
         key="appointment_contact"
     )
 
     message = st.text_area(
-        "Tell Ayna briefly what you would like to discuss",
+        translate_text("Tell Ayna briefly what you would like to discuss", language),
         max_chars=1500,
         key="appointment_message"
     )
@@ -5724,30 +5730,32 @@ def page_appointments():
     ).strip()
 
     if configured_fee:
-        st.markdown("### 4. Consultation fee")
-        st.write(f"Configured consultation fee: {configured_fee}")
+        st.markdown(f"### {translate_text('4. Consultation fee', language)}")
+        st.write(f"{translate_text('Configured consultation fee:', language)} {configured_fee}")
         st.caption(
-            "Confirm the applicable fee and payment instructions before "
-            "making any payment."
+            translate_text(
+                "Confirm the applicable fee and payment instructions before making any payment.",
+                language,
+            )
         )
     else:
         st.markdown("### 4. Consultation fee")
-        st.info(
-            "No consultation fee has been configured. "
-            "Please confirm the terms before proceeding."
-        )
+        st.info(translate_text(
+            "No consultation fee has been configured. Please confirm the terms before proceeding.",
+            language,
+        ))
 
     st.divider()
 
     if st.button(
-        "📩 Submit Appointment Request",
+        translate_text("📩 Submit Appointment Request", language),
         type="primary",
         use_container_width=True
     ):
         if preferred_date < date.today():
-            st.error("Please choose a future date.")
+            st.error(translate_text("Please choose a future date.", language))
         elif not message.strip():
-            st.error("Please briefly describe the purpose of your request.")
+            st.error(translate_text("Please briefly describe the purpose of your request.", language))
         else:
             saved = create_appointment_request(
                 user_id=user_id,
@@ -5761,42 +5769,47 @@ def page_appointments():
 
             if saved:
                 st.success(
-                    "Your appointment request has been submitted. "
-                    "Its status is Pending, not Confirmed."
+                    translate_text(
+                        "Your appointment request has been submitted. Its status is Pending, not Confirmed.",
+                        language,
+                    )
                 )
                 st.rerun()
             else:
                 st.error(
-                    "Your request could not be saved. "
-                    "Please try again later."
+                    translate_text(
+                        "Your request could not be saved. Please try again later.",
+                        language,
+                    )
                 )
 
     st.divider()
 
-    st.markdown("### 5. My appointment requests")
+    st.markdown(f"### {translate_text('5. My appointment requests', language)}")
 
     requests = get_user_appointments(user_id)
 
     if not requests:
-        st.info("You have not submitted an appointment request yet.")
+        st.info(translate_text("You have not submitted an appointment request yet.", language))
 
     for index, request in enumerate(requests, start=1):
         # Appointment purpose and date are user-provided values. Keep them
         # out of the Markdown-capable expander label and render them as text.
-        with st.expander(f"Appointment request {index}"):
-            st.write("**Purpose:**", request.get("purpose", "Appointment"))
-            st.write("**Preferred date:**", request.get("preferred_date"))
-            st.write("**Preferred time:**", request.get("preferred_time"))
-            st.write("**Contact preference:**", request.get("contact_method"))
-            st.write("**Request:**", request.get("message"))
-            st.write("**Fee:**", request.get("fee"))
-            st.write("**Payment:**", request.get("payment_status"))
-            st.write("**Status:**", request.get("appointment_status"))
+        with st.expander(f"{translate_text('Appointment request', language)} {index}"):
+            st.write(f"**{translate_text('Purpose:', language)}**", translate_text(request.get("purpose", "Appointment"), language))
+            st.write(f"**{translate_text('Preferred date:', language)}**", request.get("preferred_date"))
+            st.write(f"**{translate_text('Preferred time:', language)}**", request.get("preferred_time"))
+            st.write(f"**{translate_text('Contact preference:', language)}**", translate_text(request.get("contact_method", ""), language))
+            st.write(f"**{translate_text('Request:', language)}**", request.get("message"))
+            st.write(f"**{translate_text('Fee:', language)}**", request.get("fee"))
+            st.write(f"**{translate_text('Payment:', language)}**", translate_text(request.get("payment_status", ""), language))
+            st.write(f"**{translate_text('Status:', language)}**", translate_text(request.get("appointment_status", ""), language))
 
     st.caption(
-        "Ayna Jaffri is the human creator/consultation contact. "
-        "Ayna AI is a separate educational AI assistant. "
-        "Submitting this form does not automatically book a meeting."
+        translate_text(
+            "Ayna Jaffri is the human creator/consultation contact. Ayna AI is a separate educational AI assistant. Submitting this form does not automatically book a meeting.",
+            language,
+        )
     )
 
 # ============================================================
