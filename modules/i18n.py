@@ -582,7 +582,7 @@ ROMAN_ENGLISH = {
     "What is one small thing you can control today?": "Aaj kaunsi ek chhoti cheez hai jis par aap control rakh sakte hain?",
     "What do you need more of right now?": "Is waqt aapko kis cheez ki zyada zaroorat hai?",
     "What helped you feel safe or supported recently?": "Haal hi mein kis cheez ne aapko safe ya supported mehsoos karwaya?",
-    "If distress feels overwhelming, consider speaking with a trusted person or qualified mental-health professional. If you may hurt yourself or someone else, seek immediate local emergency support and stay with someone you trust.": "Agar pareshani bohat zyada mehsoos ho, kisi bharosemand shakhs ya qualified mental-health professional se baat karein. Agar aapko khud ko ya kisi aur ko nuqsan pohanchane ka khatra ho, foran local emergency support lein aur kisi bharosemand shakhs ke saath rahen.",,
+    "If distress feels overwhelming, consider speaking with a trusted person or qualified mental-health professional. If you may hurt yourself or someone else, seek immediate local emergency support and stay with someone you trust.": "Agar pareshani bohat zyada mehsoos ho, kisi bharosemand shakhs ya qualified mental-health professional se baat karein. Agar aapko khud ko ya kisi aur ko nuqsan pohanchane ka khatra ho, foran local emergency support lein aur kisi bharosemand shakhs ke saath rahen.",
     "Username must contain at least 3 characters.": "Username mein kam az kam 3 characters hone chahiye.",
     "Enter a valid email address.": "Valid email address enter karein.",
     "Password must contain at least 10 characters, uppercase, lowercase and a number.": "Password mein kam az kam 10 characters, uppercase, lowercase aur ek number hona chahiye.",
@@ -601,7 +601,7 @@ ROMAN_ENGLISH = {
     "Password could not be changed. Please try again.": "Password change nahi ho saka. Dobara koshish karein.",
     "Password security service is unavailable.": "Password security service filhal available nahi hai.",
     "Password updated. Please log in again.": "Password update ho gaya. Dobara login karein.",
-    "You can now login using your username or email.": "Ab aap apne username ya email se login kar sakte hain."
+    "You can now login using your username or email.": "Ab aap apne username ya email se login kar sakte hain.",
 
 }
 
