@@ -444,7 +444,7 @@ class StagingAppContractTests(unittest.TestCase):
         source = self._function_source("page_staff_workspace")
         update_at = source.index("updated = update_staff_task(")
         success_at = source.index('st.success(translate_text("Task status updated.", language))', update_at)
-        failure_at = source.index('st.error("Task status could not be updated.', update_at)
+        failure_at = source.index('st.error(translate_text("Task status could not be updated. Please try again.", language))', update_at)
         self.assertLess(update_at, success_at)
         self.assertLess(success_at, failure_at)
         self.assertIn("if updated:", source[update_at:success_at])
