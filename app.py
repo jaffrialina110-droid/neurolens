@@ -1107,10 +1107,10 @@ def page_account():
                     confirm_password,
                 )
                 if changed:
-                    st.success(message)
+                    st.success(translate_text(message, language))
                     st.rerun()
                 else:
-                    st.error(message)
+                    st.error(translate_text(message, language))
 
         if st.button(translate_text("Logout", language), use_container_width=True):
             create_audit_log(
@@ -1239,8 +1239,10 @@ def page_account():
                 if success:
                     st.success(message)
                     st.info(
-                        "You can now login using your username "
-                        "or email."
+                        translate_text(
+                            "You can now login using your username or email.",
+                            language,
+                        )
                     )
                 else:
                     st.error(message)
