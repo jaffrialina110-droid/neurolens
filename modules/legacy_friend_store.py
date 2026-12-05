@@ -168,10 +168,6 @@ def send_friend_request(connection, context, recipient_id, request_id):
             pair,
         ).fetchone():
             raise FriendStoreError("These accounts are already friends.")
-        if not get_request_preference(connection, _context_for_same_actor(context, actor)):
-            # This checks the sender preference only; recipient preference is
-            # queried separately below to avoid substituting account identity.
-            raise FriendStoreError("Friend requests are disabled for this account.")
         preference = connection.execute(
             "SELECT allow_requests FROM friend_request_preferences WHERE user_id = ?",
             (recipient_id,),
@@ -186,14 +182,6 @@ def send_friend_request(connection, context, recipient_id, request_id):
             (request_id, actor, recipient_id),
         )
     return request_id
-
-
-def _context_for_same_actor(context, actor):
-    # Reuse the already-validated immutable context; do not construct identity
-    # from any client-provided value.
-    if context.legacy_user_id != actor:
-        raise FriendStoreError("The authenticated account changed.")
-    return context
 
 
 def accept_friend_request(connection, context, request_id):
