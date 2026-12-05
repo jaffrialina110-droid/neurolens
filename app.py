@@ -2186,7 +2186,7 @@ def page_lab():
     ))
 
     st.markdown(
-        """
+        f"""
         <div class="neuro-card">
             <h3>{html.escape(translate_text("Neuroscience Learning Environment", language))}</h3>
             <p>{html.escape(translate_text("These experiments measure task performance, such as response accuracy and completion time. They do not directly measure brain activity.", language))}</p>
@@ -2676,7 +2676,7 @@ def page_cognitive_challenges():
     ))
 
     st.markdown(
-        """
+        f"""
         <div class="neuro-card">
             <h3>{html.escape(translate_text("Learning and Self-Observation", language))}</h3>
             <p>{html.escape(translate_text("Results describe performance on these specific tasks only. They are not clinical assessments, IQ tests or direct measurements of brain activity.", language))}</p>
