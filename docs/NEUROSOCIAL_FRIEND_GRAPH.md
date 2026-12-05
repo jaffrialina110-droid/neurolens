@@ -1,0 +1,47 @@
+# NeuroSocial Friend Graph — Staging Foundation
+
+**Status:** Isolated backend foundation only. Not enabled in the app, not deployed, and not approved for production use.
+
+## Compatibility decision
+
+The active NeuroLens account table in `app.py` uses text user IDs and its existing authenticated account flow. The separate Phase 1 `modules/storage.py` schema uses integer user IDs and a different account model. The friend graph therefore targets the legacy `users(id)` text key and requires an `AuthenticatedLegacyContext` created through the server-side legacy `current_user()` adapter.
+
+Do not pass a user ID or account dictionary supplied by a browser, form, URL, or other client-controlled input. Do not use the standalone Phase 1 integer account IDs for this module.
+
+## Isolated implementation
+
+`modules/legacy_friend_store.py` provides:
+
+- Incoming and outgoing friend-request lists scoped to the authenticated account.
+- Sending, accepting, declining, and cancelling requests with requester/recipient authorization.
+- Mutual friendship records created only after recipient acceptance.
+- User-controlled friend-request preference (allow/disable incoming requests).
+- Block and unblock operations. Blocking removes an existing friendship and cancels pending requests in both directions.
+- Friendship removal.
+- SQLite foreign keys, unique pending-request constraints, self-request rejection, and write transactions using `BEGIN IMMEDIATE`.
+
+The module receives a database connection from its caller and does not create a second account system. Its schema initializer must only be run against a verified database containing the existing legacy `users(id)` table.
+
+## Current boundary
+
+This module is deliberately not imported or called by `app.py`. NeuroSocial remains absent from the visible navigation and has no implemented page handler. The internal legacy page-name mapping is not an authorization grant; the sidebar resets page values that are not in the visible navigation.
+
+The module currently does not provide:
+
+- A user-discovery/search UI or profile visibility controls.
+- Notifications, friend-request expiry, report/review workflows, or moderation UI.
+- Neuro Social page rendering or friend mini-games.
+- A separate deployed staging database, migration, or production persistence guarantee.
+
+## Required before activation
+
+1. Configure a genuinely separate staging app and database with synthetic accounts only.
+2. Verify backup and restore, durable storage, and rollback.
+3. Connect only through the trusted legacy authentication adapter and the verified legacy database connection.
+4. Add user discovery with privacy-preserving search and abuse/rate limits.
+5. Add request/friend/block controls to the UI and test two-account isolation end to end.
+6. Design and test friend mini-games as a separate module with server-validated game state and no access to private journal or AI conversation data.
+7. Review notifications, reporting, blocking, moderation, retention, and deletion behavior.
+8. Keep the feature disabled until all checks pass and explicit release approval is given.
+
+**Release decision: HOLD.** Passing isolated unit tests proves the tested storage operations only. It does not prove a live integration, deployed staging behavior, or production readiness.
