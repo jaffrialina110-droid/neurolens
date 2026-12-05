@@ -385,3 +385,74 @@ class OwnerStaffPageRuntimeDenialTests(unittest.TestCase):
         self.assertNotIn("tasks", calls)
         self.assertNotIn("projects", calls)
         self.assertNotIn("permission", calls)
+
+
+
+class StaffTaskMutationScopeRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.session = SimpleNamespace(
+            session_state={
+                "authenticated": True,
+                "user_id": "researcher-A",
+                "user": {"id": "researcher-A"},
+            }
+        )
+        self.role = "Researcher"
+        self.namespace = {
+            "st": self.session,
+            "staff_has_permission": lambda user_id, permission: (
+                user_id == "researcher-A"
+                and permission in {"update_tasks", "view_tasks"}
+            ),
+            "get_staff_role": lambda user_id: (
+                self.role if user_id == "researcher-A" else None
+            ),
+            "initialize_staff_tables": lambda: self.calls.append(("init",)),
+            "db_execute": lambda query, values=(): (
+                self.calls.append(("write", query, values)) or True
+            ),
+            "datetime": __import__("datetime").datetime,
+        }
+        exec(
+            extract_functions(("update_staff_task", "delete_staff_task")),
+            self.namespace,
+        )
+
+    def test_researcher_task_update_is_scoped_to_own_assigned_task(self):
+        self.assertTrue(
+            self.namespace["update_staff_task"](
+                12, "Completed", "researcher-A", role="Admin"
+            )
+        )
+        writes = [call for call in self.calls if call[0] == "write"]
+        self.assertEqual(len(writes), 1)
+        query, values = writes[0][1], writes[0][2]
+        normalized = " ".join(query.lower().split())
+        self.assertIn("where id = ? and assigned_to = ?", normalized)
+        self.assertEqual(values[2:], (12, "researcher-A"))
+
+    def test_caller_supplied_admin_role_does_not_grant_admin_task_scope(self):
+        self.assertTrue(
+            self.namespace["update_staff_task"](
+                12, "Completed", "researcher-A", role="Admin"
+            )
+        )
+        writes = [call for call in self.calls if call[0] == "write"]
+        self.assertEqual(len(writes), 1)
+        self.assertIn("assigned_to = ?", " ".join(writes[0][1].lower().split()))
+
+    def test_researcher_cannot_delete_tasks_without_manage_permission(self):
+        self.assertFalse(
+            self.namespace["delete_staff_task"](12, "researcher-A")
+        )
+        self.assertEqual(self.calls, [])
+
+    def test_task_mutations_reject_identity_impersonation(self):
+        self.assertFalse(
+            self.namespace["update_staff_task"](12, "Completed", "researcher-B")
+        )
+        self.assertFalse(
+            self.namespace["delete_staff_task"](12, "researcher-B")
+        )
+        self.assertEqual(self.calls, [])
