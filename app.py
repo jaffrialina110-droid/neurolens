@@ -3448,9 +3448,10 @@ def private_journal_entry_label(created_at):
 def page_private_journal():
 
     render_brand_header()
+    language = ayna_active_language()
 
     st.title(translate_text("Private Journal", ayna_active_language()))
-    st.caption("Your personal space. Private by default.")
+    st.caption(translate_text("Your personal space. Private by default.", language))
 
     if not require_login():
         return
@@ -3472,22 +3473,22 @@ def page_private_journal():
 
     if not vault:
 
-        st.subheader("Create your private vault")
+        st.subheader(translate_text("Create your private vault", language))
 
         with st.form("create_private_vault_form", clear_on_submit=True):
             pin = st.text_input(
-                "Create a 6–12 digit PIN",
+                translate_text("Create a 6–12 digit PIN", language),
                 type="password",
                 key="journal_new_pin"
             )
 
             confirm = st.text_input(
-                "Confirm PIN",
+                translate_text("Confirm PIN", language),
                 type="password",
                 key="journal_confirm_pin"
             )
 
-            create_submitted = st.form_submit_button("Create Private Journal")
+            create_submitted = st.form_submit_button(translate_text("Create Private Journal", language))
 
         if create_submitted:
             if pin != confirm:
@@ -3512,34 +3513,34 @@ def page_private_journal():
 
     if not private_session_active():
 
-        st.subheader("Unlock Private Journal")
+        st.subheader(translate_text("Unlock Private Journal", language))
 
         with st.form("unlock_private_vault_form", clear_on_submit=True):
             pin = st.text_input(
-                "Enter your PIN",
+                translate_text("Enter your PIN", language),
                 type="password",
                 key="journal_unlock_pin"
             )
-            unlock_submitted = st.form_submit_button("Unlock Journal")
+            unlock_submitted = st.form_submit_button(translate_text("Unlock Journal", language))
 
         if unlock_submitted:
             if unlock_private_vault(pin):
                 st.success("Journal unlocked.")
                 st.rerun()
 
-        with st.expander("Forgot your PIN?"):
+        with st.expander(translate_text("Forgot your PIN?", language)):
             with st.form("recover_private_vault_form", clear_on_submit=True):
                 recovery_code = st.text_input(
-                    "Recovery code",
+                    translate_text("Recovery code", language),
                     type="password",
                     key="journal_recovery_code"
                 )
                 new_pin = st.text_input(
-                    "New PIN",
+                    translate_text("New PIN", language),
                     type="password",
                     key="journal_recovery_new_pin"
                 )
-                recovery_submitted = st.form_submit_button("Recover and Change PIN")
+                recovery_submitted = st.form_submit_button(translate_text("Recover and Change PIN", language))
 
             if recovery_submitted:
                 success, message = recover_private_vault(
@@ -3555,15 +3556,15 @@ def page_private_journal():
 
     st.success("Your private journal is unlocked.")
 
-    st.subheader("Write a private entry")
+    st.subheader(translate_text("Write a private entry", language))
 
     content = st.text_area(
-        "Your thoughts",
+        translate_text("Your thoughts", language),
         height=180,
-        placeholder="Write your private reflection here..."
+        placeholder=translate_text("Write your private reflection here...", language)
     )
 
-    if st.button("Save Private Entry"):
+    if st.button(translate_text("Save Private Entry", language)):
 
         if save_private_journal_entry(content):
             st.success("Your encrypted entry has been saved.")
@@ -3571,12 +3572,12 @@ def page_private_journal():
 
     st.divider()
 
-    st.subheader("Your saved entries")
+    st.subheader(translate_text("Your saved entries", language))
 
     entries = get_private_journal_entries()
 
     if not entries:
-        st.info("No journal entries yet.")
+        st.info(translate_text("No journal entries yet.", language))
 
     for entry in entries:
 
@@ -3587,7 +3588,7 @@ def page_private_journal():
             st.write(entry["content"])
 
             if st.button(
-                "Delete this entry",
+                translate_text("Delete this entry", language),
                 key=f"delete_journal_{entry['id']}"
             ):
 
@@ -3599,7 +3600,7 @@ def page_private_journal():
 
     st.divider()
 
-    if st.button("Lock My Journal"):
+    if st.button(translate_text("Lock My Journal", language)):
 
         clear_private_session()
 
@@ -3679,24 +3680,25 @@ HEALING_EXERCISES = {
 def page_personal_healing():
 
     render_brand_header()
+    language = ayna_active_language()
 
     st.title(translate_text("Personal Healing Journey", ayna_active_language()))
 
     st.write(
-        "A supportive space for reflection, emotional "
+        "A supportive space for reflection, emotional awareness and gentle self-care."
         "awareness and gentle self-care."
     )
 
     st.info(
-        "Ayna AI provides educational and supportive guidance. "
+        "Ayna AI provides educational and supportive guidance. It is not a therapist, medical professional or replacement for mental-health treatment."
         "It is not a therapist, medical professional or "
         "replacement for mental-health treatment."
     )
 
-    st.subheader("Personal check-in")
+    st.subheader(translate_text("Personal check-in", language))
 
     mood = st.select_slider(
-        "How are you feeling right now?",
+        translate_text("How are you feeling right now?", language),
         options=[
             "Very difficult",
             "Difficult",
@@ -3708,7 +3710,7 @@ def page_personal_healing():
     )
 
     energy = st.select_slider(
-        "How is your energy?",
+        translate_text("How is your energy?", language),
         options=[
             "Very low",
             "Low",
@@ -3720,11 +3722,11 @@ def page_personal_healing():
     )
 
     reflection = st.text_area(
-        "Would you like to write what is on your mind?",
-        placeholder="Share only what you feel comfortable sharing."
+        translate_text("Would you like to write what is on your mind?", language),
+        placeholder=translate_text("Share only what you feel comfortable sharing.", language)
     )
 
-    if st.button("Save Check-in"):
+    if st.button(translate_text("Save Check-in", language)):
 
         st.session_state.setdefault(
             "healing_checkins",
@@ -3738,35 +3740,35 @@ def page_personal_healing():
             "date": datetime.now().isoformat()
         })
 
-        st.success("Your check-in is saved in this session.")
+        st.success(translate_text("Your check-in is saved in this session.", language))
 
-        st.caption(
-            "This check-in is currently session-only, "
-            "not permanently stored."
-        )
+        st.caption(translate_text(
+            "This check-in is currently session-only, not permanently stored.", language
+        ))
 
     st.divider()
 
-    st.subheader("Choose a supportive exercise")
+    st.subheader(translate_text("Choose a supportive exercise", language))
 
     exercise_name = st.selectbox(
-        "Select an exercise",
-        list(HEALING_EXERCISES.keys())
+        translate_text("Select an exercise", language),
+        list(HEALING_EXERCISES.keys()),
+        format_func=lambda item: translate_text(item, language),
     )
 
     exercise = HEALING_EXERCISES[exercise_name]
 
-    st.write(exercise["description"])
+    st.write(translate_text(exercise["description"], language))
 
     for index, step in enumerate(
         exercise["steps"],
         1
     ):
-        st.markdown(f"**{index}.** {step}")
+        st.markdown(f"**{index}.** {translate_text(step, language)}")
 
     st.divider()
 
-    st.subheader("Reflection prompts")
+    st.subheader(translate_text("Reflection prompts", language))
 
     prompt = random.choice([
         "What is one thing you handled today?",
@@ -3782,11 +3784,11 @@ def page_personal_healing():
     )
 
     answer = st.text_area(
-        "Your reflection",
+        translate_text("Your reflection", language),
         key="healing_prompt_answer"
     )
 
-    if st.button("Save Reflection"):
+    if st.button(translate_text("Save Reflection", language)):
 
         st.session_state.setdefault(
             "healing_reflections",
@@ -3805,7 +3807,7 @@ def page_personal_healing():
 
     st.divider()
 
-    st.subheader("Need additional support?")
+    st.subheader(translate_text("Need additional support?", language))
 
     st.write(
         "If distress feels overwhelming, consider speaking "
@@ -3903,11 +3905,12 @@ def research_article_url(article):
 def page_research_library():
 
     render_brand_header()
+    language = ayna_active_language()
 
     st.title(translate_text("NeuroLens Research Library", ayna_active_language()))
 
     st.write(
-        "Search scientific publications in neuroscience, "
+        "Search scientific publications in neuroscience, mental health, cognition, behavior and related fields."
         "mental health, cognition, behavior and related fields."
     )
 
@@ -3917,7 +3920,7 @@ def page_research_library():
     )
 
     query = st.text_input(
-        "Search research publications",
+        translate_text("Search research publications", language),
         placeholder=(
             "Example: cognitive neuroscience, CSTC circuits, "
             "consciousness, memory, addiction"
@@ -3925,12 +3928,12 @@ def page_research_library():
     )
 
     max_results = st.selectbox(
-        "Number of results",
+        translate_text("Number of results", language),
         [5, 10, 20],
         index=1
     )
 
-    if st.button("Search Research"):
+    if st.button(translate_text("Search Research", language)):
 
         results = search_europe_pmc(
             query,
@@ -3993,18 +3996,18 @@ def page_research_library():
                 st.write(f"**Publication date:** {year}")
                 st.write(f"**DOI:** {doi}")
 
-                st.markdown("**Abstract**")
+                st.markdown(f"**{translate_text('Abstract', language)}**")
                 st.write(abstract)
 
                 safe_article_url = safe_external_http_url(article_url)
                 if safe_article_url:
                     st.link_button(
-                        "Open publication",
+                        translate_text("Open publication", language),
                         safe_article_url
                     )
 
                 if st.button(
-                    "Bookmark Publication",
+                    translate_text("Bookmark Publication", language),
                     key=f"research_bookmark_{index}"
                 ):
 
@@ -4019,7 +4022,7 @@ def page_research_library():
                             st.success("Publication bookmarked.")
 
                 if st.button(
-                    "Prepare AI Summary",
+                    translate_text("Prepare AI Summary", language),
                     key=f"research_summary_{index}"
                 ):
 
@@ -4042,7 +4045,7 @@ def page_research_library():
 
     st.divider()
 
-    st.subheader("My Research Bookmarks")
+    st.subheader(translate_text("My Research Bookmarks", language))
 
     if require_login():
 
@@ -4760,8 +4763,9 @@ def page_photo_studio():
 # ============================================================
 
 def page_progress_dashboard():
-    st.title(translate_text("📊 My Progress", ayna_active_language()))
-    st.caption("Your learning journey and activity overview")
+    language = ayna_active_language()
+    st.title(translate_text("📊 My Progress", language))
+    st.caption(translate_text("Your learning journey and activity overview", language))
 
     user = st.session_state.get("user")
 
@@ -4774,7 +4778,7 @@ def page_progress_dashboard():
 
     user_id = user.get("id")
 
-    st.markdown("### 🧠 Your NeuroLens Journey")
+    st.markdown(f"### {translate_text('🧠 Your NeuroLens Journey', language)}")
 
     try:
         challenge_rows = db_fetch_all(
@@ -4820,13 +4824,13 @@ def page_progress_dashboard():
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Challenges", total_challenges)
-    col2.metric("Research Saved", total_bookmarks)
-    col3.metric("Journal Entries", total_journal_entries)
+    col1.metric(translate_text("Challenges", language), total_challenges)
+    col2.metric(translate_text("Research Saved", language), total_bookmarks)
+    col3.metric(translate_text("Journal Entries", language), total_journal_entries)
 
     st.divider()
 
-    st.markdown("### 🎯 Cognitive Challenge History")
+    st.markdown(f"### {translate_text('🎯 Cognitive Challenge History', language)}")
 
     if challenge_rows:
         progress_data = []
@@ -4869,7 +4873,7 @@ def page_progress_dashboard():
 
     st.divider()
 
-    st.markdown("### 📚 Research Activity")
+    st.markdown(f"### {translate_text('📚 Research Activity', language)}")
 
     if bookmark_rows:
         for item in bookmark_rows[:10]:
@@ -4880,10 +4884,10 @@ def page_progress_dashboard():
 
     st.divider()
 
-    st.markdown("### 🌱 Personal Journey")
+    st.markdown(f"### {translate_text('🌱 Personal Journey', language)}")
 
     st.metric(
-        "Saved journal entries",
+        translate_text("Saved journal entries", language),
         total_journal_entries
     )
 
@@ -4894,7 +4898,7 @@ def page_progress_dashboard():
 
     st.divider()
 
-    st.markdown("### 💜 Self-Reflection")
+    st.markdown(f"### {translate_text('💜 Self-Reflection', language)}")
 
     st.write(
         "Aap apni daily experience ko reflect kar sakte hain. "
@@ -4903,27 +4907,27 @@ def page_progress_dashboard():
 
     with st.form("neurolens_self_reflection"):
         sleep_quality = st.slider(
-            "How was your sleep quality?",
+            translate_text("How was your sleep quality?", language),
             1, 10, 5
         )
 
         attention = st.slider(
-            "How focused did you feel?",
+            translate_text("How focused did you feel?", language),
             1, 10, 5
         )
 
         mental_load = st.slider(
-            "How mentally overloaded did you feel?",
+            translate_text("How mentally overloaded did you feel?", language),
             1, 10, 5
         )
 
         memory_confidence = st.slider(
-            "How confident did you feel about your memory?",
+            translate_text("How confident did you feel about your memory?", language),
             1, 10, 5
         )
 
         submitted = st.form_submit_button(
-            "Save reflection",
+            translate_text("Save reflection", language),
             use_container_width=True
         )
 
@@ -4943,7 +4947,7 @@ def page_progress_dashboard():
     reflection = st.session_state.get("latest_self_reflection")
 
     if reflection:
-        st.markdown("#### Your latest self-reflection")
+        st.markdown(f"#### {translate_text('Your latest self-reflection', language)}")
 
         reflection_df = pd.DataFrame({
             "Metric": [
@@ -4971,7 +4975,7 @@ def page_progress_dashboard():
 
     st.divider()
 
-    st.markdown("### 🚀 Keep Exploring")
+    st.markdown(f"### {translate_text('🚀 Keep Exploring', language)}")
 # ============================================================
 # PART 10 — NEUROLENS AYNA AI
 # ============================================================
