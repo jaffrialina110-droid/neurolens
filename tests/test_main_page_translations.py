@@ -125,6 +125,13 @@ class MainPageTranslationTests(unittest.TestCase):
         expected = (
             'def page_personal_healing():',
             'translate_text("Personal check-in", language)',
+            'translate_text("A supportive space for reflection, emotional awareness and gentle self-care.",',
+            'translate_text("Ayna AI provides educational and supportive guidance.',
+            'translate_text("Reflection saved in this session.", language)',
+            'translate_text("Very difficult", language)',
+            'translate_text("Very low", language)',
+            'translate_text(prompt, language)',
+            'translate_text("If distress feels overwhelming, consider speaking with a trusted person',
             'format_func=lambda item: translate_text(item, language)',
             'def page_private_journal():',
             'translate_text("Create your private vault", language)',
@@ -143,6 +150,14 @@ class MainPageTranslationTests(unittest.TestCase):
         self.assertNotEqual(
             translate_text("Personal check-in", "Roman English"),
             "Personal check-in",
+        )
+        self.assertNotEqual(
+            translate_text("Reflection saved in this session.", "Roman English"),
+            "Reflection saved in this session.",
+        )
+        self.assertNotEqual(
+            translate_text("Very difficult", "Roman English"),
+            "Very difficult",
         )
         self.assertNotEqual(
             translate_text("Search research publications", "Roman English"),
