@@ -159,7 +159,7 @@ class MainPageTranslationTests(unittest.TestCase):
             'translate_text("Preferred time", language)',
             'translate_text("📩 Submit Appointment Request", language)',
             'translate_text("Please choose a future date.", language)',
-            'translate_text("Appointment request", language)',
+            'translate_text(\'Appointment request\', language)',
         )
         for source in expected:
             with self.subTest(source=source):
@@ -168,7 +168,7 @@ class MainPageTranslationTests(unittest.TestCase):
         for phrase in (
             "Submit your preferred date and time. Your request will remain pending until availability is checked and confirmed.",
             "Your appointment request has been submitted. Its status is Pending, not Confirmed.",
-            "Submitting this form does not automatically book a meeting.",
+            "Ayna Jaffri is the human creator/consultation contact. Ayna AI is a separate educational AI assistant. Submitting this form does not automatically book a meeting.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertNotEqual(
