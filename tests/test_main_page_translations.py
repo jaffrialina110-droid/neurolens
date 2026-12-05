@@ -226,6 +226,32 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(phrase, "Roman English"), phrase
                 )
 
+    def test_photo_studio_page_uses_selected_language(self):
+        expected = (
+            'def page_photo_studio():',
+            'language = ayna_active_language()',
+            'translate_text("Upload a photo from your device", language)',
+            'translate_text("Photo filter", language)',
+            'format_func=lambda item: translate_text(item, language)',
+            'translate_text("Brightness", language)',
+            'translate_text("⬇️ Download edited photo", language)',
+        )
+        start = SOURCE.index('def page_photo_studio():')
+        end = SOURCE.index('# PART 7 PAGE REGISTRATION', start)
+        photo_source = SOURCE[start:end]
+        for source in expected:
+            with self.subTest(source=source):
+                self.assertIn(source, photo_source)
+
+        for phrase in (
+            "Photo filters are visual editing effects. They do not identify personality, emotions, or mental health.",
+            "Note: Cute Cat and Butterfly Dream currently apply color effects; automatic cat-ear placement, butterfly stickers, face tracking and background cutout are Advanced Stage features.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(
+                    translate_text(phrase, "Roman English"), phrase
+                )
+
     def test_unknown_page_copy_is_preserved_until_reviewed(self):
         technical_copy = "Cortico-striato-thalamo-cortical circuit"
         self.assertEqual(
