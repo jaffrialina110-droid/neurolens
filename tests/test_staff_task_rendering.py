@@ -10,7 +10,7 @@ SOURCE = (Path(__file__).resolve().parents[1] / "app.py").read_text(
 
 class StaffTaskRenderingTests(unittest.TestCase):
     def test_task_expander_uses_static_label(self):
-        self.assertIn('with st.expander("Staff task"):', SOURCE)
+        self.assertIn('with st.expander(translate_text("Staff task", language)):', SOURCE)
         self.assertNotIn(
             'f"{task.get(\'title\', \'Task\')} — {task.get(\'status\', \'Pending\')}"',
             SOURCE,
