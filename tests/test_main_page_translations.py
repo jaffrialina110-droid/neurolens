@@ -317,7 +317,7 @@ class MainPageTranslationTests(unittest.TestCase):
             'translate_text(feature, language)',
         )
         start = SOURCE.index('def page_owner_control_center():')
-        end = SOURCE.index('# ============================================================\\n# PART 13', start)
+        end = SOURCE.index('# PART 13 — STAFF WORKSPACE & ROLE-BASED ACCESS', start)
         owner_source = SOURCE[start:end]
         for source in expected:
             with self.subTest(source=source):
