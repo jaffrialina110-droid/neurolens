@@ -10,21 +10,21 @@ SOURCE = (Path(__file__).resolve().parents[1] / "app.py").read_text(
 
 class AppointmentRequestRenderingTests(unittest.TestCase):
     def test_expander_label_is_static(self):
-        self.assertIn('with st.expander(f"Appointment request {index}"):', SOURCE)
+        self.assertIn('with st.expander(f"{translate_text(\'Appointment request\', language)} {index}"):', SOURCE)
         self.assertNotIn(
             'with st.expander(\n            f"{request.get(\'purpose\'', SOURCE
         )
 
     def test_user_provided_purpose_is_rendered_as_text(self):
         self.assertIn(
-            'st.write("**Purpose:**", request.get("purpose", "Appointment"))',
+            'st.write(f"**{translate_text(\'Purpose:\', language)}**", translate_text(request.get("purpose", "Appointment"), language))',
             SOURCE,
         )
 
     def test_request_details_remain_visible(self):
-        self.assertIn('st.write("**Preferred date:**", request.get("preferred_date"))', SOURCE)
-        self.assertIn('st.write("**Preferred time:**", request.get("preferred_time"))', SOURCE)
-        self.assertIn('st.write("**Request:**", request.get("message"))', SOURCE)
+        self.assertIn('st.write(f"**{translate_text(\'Preferred date:\', language)}**", request.get("preferred_date"))', SOURCE)
+        self.assertIn('st.write(f"**{translate_text(\'Preferred time:\', language)}**", request.get("preferred_time"))', SOURCE)
+        self.assertIn('st.write(f"**{translate_text(\'Request:\', language)}**", request.get("message"))', SOURCE)
 
 
 if __name__ == "__main__":
