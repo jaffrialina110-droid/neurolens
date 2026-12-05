@@ -440,5 +440,22 @@ class MainPageTranslationTests(unittest.TestCase):
                     translate_text(phrase, "Roman English"), phrase
                 )
 
+    def test_lab_and_challenge_disclaimer_cards_render_translated_html(self):
+        for function_name, heading in (
+            ("def page_lab():", "Neuroscience Learning Environment"),
+            ("def page_cognitive_challenges():", "Learning and Self-Observation"),
+        ):
+            start = SOURCE.index(function_name)
+            end = SOURCE.find("\ndef ", start + len(function_name))
+            if end < 0:
+                end = len(SOURCE)
+            page_source = SOURCE[start:end]
+            with self.subTest(function_name=function_name):
+                self.assertIn('    st.markdown(\n        f"""', page_source)
+                self.assertIn(
+                    f'html.escape(translate_text("{heading}", language))',
+                    page_source,
+                )
+
 if __name__ == "__main__":
     unittest.main()
