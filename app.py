@@ -5928,21 +5928,22 @@ def owner_recent_records(table_name, limit=10):
 
 
 def page_owner_control_center():
+    language = ayna_active_language()
 
-    st.title(translate_text("🛡️ NeuroLens Owner Control Center", ayna_active_language()))
-    st.caption("Platform overview, operational monitoring and management")
+    st.title(translate_text("🛡️ NeuroLens Owner Control Center", language))
+    st.caption(translate_text("Platform overview, operational monitoring and management", language))
 
     # Validate the authoritative login/session generation before owner UI.
     if not require_login():
         return
 
     if not is_neurolens_owner():
-        st.error("Access denied. Owner permission required.")
+        st.error(translate_text("Access denied. Owner permission required.", language))
         return
 
-    st.success("Owner access verified.")
+    st.success(translate_text("Owner access verified.", language))
 
-    st.markdown("### Platform Overview")
+    st.markdown("### " + translate_text("Platform Overview", language))
 
     metric_data = [
         ("Registered Users", "users"),
@@ -5960,21 +5961,18 @@ def page_owner_control_center():
         for col, item in zip(cols, metric_data[start:start + 3]):
             label, table = item
             with col:
-                st.metric(label, owner_safe_count(table))
+                st.metric(translate_text(label, language), owner_safe_count(table))
 
     st.divider()
 
     tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_staff, tab_roadmap = st.tabs([
-        "Users",
-        "Appointments",
-        "Research",
-        "AI Activity",
-        "Security",
-        "Staff Management",
-        "Advanced Stage"
+        translate_text(label, language) for label in [
+            "Users", "Appointments", "Research", "AI Activity",
+            "Security", "Staff Management", "Advanced Stage"
+        ]
     ])
     with tab_users:
-        st.subheader("Registered Users")
+        st.subheader(translate_text("Registered Users", language))
 
         users = owner_recent_records("users", 30)
 
@@ -5985,15 +5983,14 @@ def page_owner_control_center():
                 hide_index=True
             )
         else:
-            st.info("No user records available.")
+            st.info(translate_text("No user records available.", language))
 
-        st.caption(
-            "This view shows basic account information only. "
-            "It does not provide access to private journal entries."
-        )
+        st.caption(translate_text(
+            "This view shows basic account information only. It does not provide access to private journal entries.", language
+        ))
 
     with tab_appointments:
-        st.subheader("Appointment Requests")
+        st.subheader(translate_text("Appointment Requests", language))
 
         appointments = owner_recent_records("appointments", 50)
 
@@ -6004,15 +6001,14 @@ def page_owner_control_center():
                 hide_index=True
             )
         else:
-            st.info("No appointment requests available.")
+            st.info(translate_text("No appointment requests available.", language))
 
-        st.warning(
-            "Requests shown here are not automatically confirmed. "
-            "Payment and appointment status must be verified separately."
-        )
+        st.warning(translate_text(
+            "Requests shown here are not automatically confirmed. Payment and appointment status must be verified separately.", language
+        ))
 
     with tab_research:
-        st.subheader("Research Activity")
+        st.subheader(translate_text("Research Activity", language))
 
         bookmarks = owner_recent_records("bookmarks", 30)
 
@@ -6023,10 +6019,10 @@ def page_owner_control_center():
                 hide_index=True
             )
         else:
-            st.info("No research bookmarks available.")
+            st.info(translate_text("No research bookmarks available.", language))
 
     with tab_ai:
-        st.subheader("AI Activity Overview")
+        st.subheader(translate_text("AI Activity Overview", language))
 
         messages = owner_recent_records("ai_usage", 30)
 
@@ -6037,17 +6033,16 @@ def page_owner_control_center():
                 hide_index=True
             )
         else:
-            st.info("No AI activity records available.")
+            st.info(translate_text("No AI activity records available.", language))
 
-        st.caption(
-            "This is operational metadata, not a private conversation viewer. "
-            "Private Ayna conversations must remain protected."
-        )
+        st.caption(translate_text(
+            "This is operational metadata, not a private conversation viewer. Private Ayna conversations must remain protected.", language
+        ))
 
     with tab_security:
-        st.subheader("Security and Audit Overview")
+        st.subheader(translate_text("Security and Audit Overview", language))
 
-        st.write("Audit records:", owner_safe_count("audit_logs"))
+        st.write(translate_text("Audit records:", language), owner_safe_count("audit_logs"))
 
         audit_records = owner_recent_records("audit", 30)
 
@@ -6058,36 +6053,35 @@ def page_owner_control_center():
                 hide_index=True
             )
         else:
-            st.info("No audit records available.")
+            st.info(translate_text("No audit records available.", language))
 
-        st.warning(
-            "This dashboard does not replace database-level security, "
-            "Supabase RLS policies, server-side authorization or security audits."
-        )
+        st.warning(translate_text(
+            "This dashboard does not replace database-level security, Supabase RLS policies, server-side authorization or security audits.", language
+        ))
 
     with tab_staff:
-        st.subheader("Staff Access Management")
-        st.caption("Only existing user accounts can be assigned a staff role.")
+        st.subheader(translate_text("Staff Access Management", language))
+        st.caption(translate_text("Only existing user accounts can be assigned a staff role.", language))
 
         staff_user_id = st.text_input(
-            "Existing NeuroLens user ID",
+            translate_text("Existing NeuroLens user ID", language),
             key="owner_staff_user_id"
         ).strip()
         staff_role = st.selectbox(
-            "Staff role",
+            translate_text("Staff role", language),
             list(STAFF_ROLES.keys()),
             key="owner_staff_role"
         )
 
-        if st.button("Assign / Update Staff Role", key="owner_assign_staff"):
+        if st.button(translate_text("Assign / Update Staff Role", language), key="owner_assign_staff"):
             if create_staff_member(staff_user_id, staff_role):
-                st.success("Staff role assigned or updated.")
+                st.success(translate_text("Staff role assigned or updated.", language))
                 st.rerun()
             else:
-                st.error("Role could not be assigned. Verify the user ID and try again.")
+                st.error(translate_text("Role could not be assigned. Verify the user ID and try again.", language))
 
         st.divider()
-        st.subheader("Current Staff Accounts")
+        st.subheader(translate_text("Current Staff Accounts", language))
         initialize_staff_tables()
         staff_members = db_fetch_all(
             """
@@ -6105,21 +6099,21 @@ def page_owner_control_center():
             ]
             if active_ids:
                 revoke_user_id = st.selectbox(
-                    "Select staff account to deactivate",
+                    translate_text("Select staff account to deactivate", language),
                     active_ids,
                     key="owner_revoke_staff_id"
                 )
-                if st.button("Deactivate Staff Access", key="owner_deactivate_staff"):
+                if st.button(translate_text("Deactivate Staff Access", language), key="owner_deactivate_staff"):
                     if deactivate_staff_member(revoke_user_id):
-                        st.success("Staff access deactivated.")
+                        st.success(translate_text("Staff access deactivated.", language))
                         st.rerun()
                     else:
-                        st.error("Staff access could not be deactivated.")
+                        st.error(translate_text("Staff access could not be deactivated.", language))
         else:
-            st.info("No staff accounts have been assigned.")
+            st.info(translate_text("No staff accounts have been assigned.", language))
 
     with tab_roadmap:
-        st.subheader("Advanced Stage — Preview")
+        st.subheader(translate_text("Advanced Stage — Preview", language))
 
         planned_features = [
             "NeuroSocial advanced community and private messaging",
@@ -6135,16 +6129,15 @@ def page_owner_control_center():
         ]
 
         for feature in planned_features:
-            st.markdown(f"- 🔒 Planned: {feature}")
+            st.markdown(f"- 🔒 {translate_text('Planned:', language)} {translate_text(feature, language)}")
 
-        st.info(
-            "These features are roadmap previews, not claims that "
-            "the Advanced Stage is already operational."
-        )
+        st.info(translate_text(
+            "These features are roadmap previews, not claims that the Advanced Stage is already operational.", language
+        ))
 
     st.divider()
 
-    if st.button("Refresh Owner Dashboard", use_container_width=True):
+    if st.button(translate_text("Refresh Owner Dashboard", language), use_container_width=True):
         st.rerun()
 
 # ============================================================
