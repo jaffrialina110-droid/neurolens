@@ -652,9 +652,6 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("except Exception:", self.source)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_neurosocial_is_not_exposed_until_friend_features_are_implemented(self):
         navigation = self.assignments["NEUROLENS_NAVIGATION"]
         routes = self.assignments["NEUROLENS_PAGE_FUNCTIONS"]
@@ -662,4 +659,10 @@ if __name__ == "__main__":
         self.assertNotIn("NeuroSocial", routes)
         self.assertNotIn("page_neurosocial", self.functions)
         status_source = self._function_source("page_staging_feature_status")
-        self.assertIn('"NeuroSocial / Brain Journey / Brain Puzzle / Settings / other mapped pages", "Not implemented in app.py"', status_source)
+        self.assertIn(
+            '"NeuroSocial / Brain Journey / Brain Puzzle / Settings / other mapped pages", "Not implemented in app.py"',
+            status_source,
+        )
+
+if __name__ == "__main__":
+    unittest.main()
