@@ -312,3 +312,76 @@ class OwnerIdentityDatabaseAuthorityTests(unittest.TestCase):
         self.namespace["get_owner_email"] = lambda: ""
         self.assertFalse(self.namespace["is_neurolens_owner"]())
         self.assertEqual(self.db_calls, [])
+
+
+
+class OwnerStaffPageRuntimeDenialTests(unittest.TestCase):
+    def _page_session(self, calls):
+        return SimpleNamespace(
+            session_state={
+                "authenticated": True,
+                "user_id": "staff-A",
+                "user": {"id": "staff-A"},
+            },
+            title=lambda *args, **kwargs: calls.append("title"),
+            caption=lambda *args, **kwargs: calls.append("caption"),
+            error=lambda *args, **kwargs: calls.append("error"),
+            warning=lambda *args, **kwargs: calls.append("warning"),
+            success=lambda *args, **kwargs: calls.append("success"),
+            info=lambda *args, **kwargs: calls.append("info"),
+            tabs=lambda *args, **kwargs: calls.append("tabs"),
+        )
+
+    def test_non_owner_page_returns_before_metrics_or_data_tabs(self):
+        calls = []
+        namespace = {
+            "st": self._page_session(calls),
+            "translate_text": lambda value, language=None: value,
+            "ayna_active_language": lambda: "English",
+            "require_login": lambda: calls.append("login") or True,
+            "is_neurolens_owner": lambda: calls.append("owner_check") or False,
+            "owner_safe_count": lambda table: calls.append(("count", table)) or 0,
+            "owner_recent_records": lambda table, limit=10: (
+                calls.append(("records", table)) or []
+            ),
+        }
+        exec(extract_functions(("page_owner_control_center",)), namespace)
+
+        namespace["page_owner_control_center"]()
+
+        self.assertEqual(
+            calls,
+            ["title", "caption", "login", "owner_check", "error"],
+        )
+        self.assertFalse(any(
+            isinstance(call, tuple) and call[0] in {"count", "records"}
+            for call in calls
+        ))
+        self.assertNotIn("tabs", calls)
+
+    def test_unassigned_staff_page_returns_before_workspace_tabs_or_data_reads(self):
+        calls = []
+        namespace = {
+            "st": self._page_session(calls),
+            "translate_text": lambda value, language=None: value,
+            "ayna_active_language": lambda: "English",
+            "require_login": lambda: calls.append("login") or True,
+            "initialize_staff_tables": lambda: calls.append("staff_init"),
+            "is_neurolens_owner": lambda: False,
+            "get_staff_role": lambda user_id: calls.append(("role", user_id)) or None,
+            "get_staff_tasks": lambda *args: calls.append("tasks") or [],
+            "get_staff_projects": lambda *args: calls.append("projects") or [],
+            "staff_has_permission": lambda *args: calls.append("permission") or False,
+        }
+        exec(extract_functions(("page_staff_workspace",)), namespace)
+
+        namespace["page_staff_workspace"]()
+
+        self.assertEqual(
+            calls,
+            ["title", "caption", "login", "staff_init", ("role", "staff-A"), "error"],
+        )
+        self.assertNotIn("tabs", calls)
+        self.assertNotIn("tasks", calls)
+        self.assertNotIn("projects", calls)
+        self.assertNotIn("permission", calls)
