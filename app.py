@@ -1237,7 +1237,7 @@ def page_account():
                 )
 
                 if success:
-                    st.success(message)
+                    st.success(translate_text(message, language))
                     st.info(
                         translate_text(
                             "You can now login using your username or email.",
@@ -1245,7 +1245,7 @@ def page_account():
                         )
                     )
                 else:
-                    st.error(message)
+                    st.error(translate_text(message, language))
 
 
 # ============================================================
