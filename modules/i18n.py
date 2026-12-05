@@ -646,6 +646,7 @@ ROMAN_ENGLISH = {
     "Motor circuit integration": "Motor circuit integration",
     "The thalamus is a major relay and integration structure connecting multiple brain networks.": "Thalamus ek aham relay aur integration structure hai jo mukhtalif brain networks ko connect karta hai.",
     "Basal ganglia output reaches motor and other cortical areas through thalamic nuclei.": "Basal ganglia ka output thalamic nuclei ke zariye motor aur doosre cortical areas tak pohanchta hai.",
+    "NeuroLens | Created by Ayna Jaffri | Explore cognition, behavior & the brain": "NeuroLens | Ayna Jaffri ki taraf se | Apni cognition, behavior aur brain ko explore karein.",
 }
 
 
