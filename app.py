@@ -5279,7 +5279,7 @@ def page_ayna_ai():
     user = st.session_state.get("user")
 
     if not user:
-        st.warning("Please login to use your personal AI workspace.")
+        st.warning(translate_text("Please login to use your personal AI workspace.", language))
         return
 
     user_id = user.get("id")
@@ -5295,23 +5295,23 @@ def page_ayna_ai():
     )
 
     if st.session_state.get("research_summary_text"):
-        with st.expander("📚 Research context attached", expanded=True):
+        with st.expander(translate_text("📚 Research context attached", language), expanded=True):
             st.write(st.session_state.research_summary_text)
-            if st.button("Clear research context"):
+            if st.button(translate_text("Clear research context", language)):
                 st.session_state.research_summary_text = ""
                 st.rerun()
 
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("＋ New Conversation", use_container_width=True):
+        if st.button(translate_text("＋ New Conversation", language), use_container_width=True):
             st.session_state.ayna_conversation_id = None
             st.session_state.ayna_chat_messages = []
             st.rerun()
 
     with col2:
         st.metric(
-            "AI requests this session",
+            translate_text("AI requests this session", language),
             st.session_state.get("ai_requests", 0)
         )
 
@@ -5422,7 +5422,7 @@ def page_ayna_ai():
                     )
                 )
             elif genai is None or not GEMINI_API_KEY:
-                st.error("Gemini API is not configured.")
+                st.error(translate_text("Gemini API is not configured.", language))
             else:
                 try:
                     from google.genai import types
@@ -5472,23 +5472,27 @@ def page_ayna_ai():
                         st.markdown(answer)
                         ayna_speak_button(answer, language=language)
                     else:
-                        st.warning("No answer was returned.")
+                        st.warning(translate_text("No answer was returned.", language))
 
                 except Exception:
                     st.error(
-                        "Voice processing failed. Try a shorter recording "
-                        "or check your Gemini configuration."
+                        translate_text(
+                            "Voice processing failed. Try a shorter recording or check your Gemini configuration.",
+                            language,
+                        )
                     )
 
     st.caption(
-        "AI responses are educational assistance, not medical diagnosis "
-        "or a substitute for professional advice."
+        translate_text(
+            "AI responses are educational assistance, not medical diagnosis or a substitute for professional advice.",
+            language,
+        )
     )
-    if st.button("Open Interactive Lab", use_container_width=True):
+    if st.button(translate_text("Open Interactive Lab", language), use_container_width=True):
         st.session_state.page = "Interactive Lab"
         st.rerun()
 
-    if st.button("Explore the Brain", use_container_width=True):
+    if st.button(translate_text("Explore the Brain", language), use_container_width=True):
         st.session_state.page = "Explore Brain"
         st.rerun()
 # ============================================================
