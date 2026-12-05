@@ -44,6 +44,10 @@ class PrivateJournalRuntimeIsolationTests(unittest.TestCase):
         self.session = SimpleNamespace(
             session_state=SimpleNamespace(user_id="account-A")
         )
+        self.authenticated = True
+        self.master_key = b"test-master-key"
+        self.database_reads = []
+        self.database_writes = []
 
         def get_local_db():
             connection = sqlite3.connect(self.database)
@@ -51,6 +55,7 @@ class PrivateJournalRuntimeIsolationTests(unittest.TestCase):
             return connection
 
         def db_execute(query, values=()):
+            self.database_writes.append((query, values))
             connection = get_local_db()
             try:
                 connection.execute(query, values)
@@ -62,6 +67,7 @@ class PrivateJournalRuntimeIsolationTests(unittest.TestCase):
                 connection.close()
 
         def db_fetch_all(query, values=()):
+            self.database_reads.append((query, values))
             connection = get_local_db()
             try:
                 return [dict(row) for row in connection.execute(query, values)]
@@ -77,8 +83,8 @@ class PrivateJournalRuntimeIsolationTests(unittest.TestCase):
             return payload[len("test-cipher:"):]
 
         self.namespace = {
-            "require_login": lambda: True,
-            "private_session_master_key": lambda: b"test-master-key",
+            "require_login": lambda: self.authenticated,
+            "private_session_master_key": lambda: self.master_key,
             "st": self.session,
             "get_local_db": get_local_db,
             "db_execute": db_execute,
@@ -179,6 +185,54 @@ class PrivateJournalRuntimeIsolationTests(unittest.TestCase):
         entries = self.namespace["get_private_journal_entries"]()
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["content"], "[Unable to decrypt entry]")
+
+    def test_unauthenticated_user_cannot_read_save_or_delete_entries(self):
+        self.assertTrue(self.namespace["save_private_journal_entry"]("Account A note"))
+        self.authenticated = False
+        self.database_reads.clear()
+        self.database_writes.clear()
+        self.assertEqual(self.namespace["get_private_journal_entries"](), [])
+        self.assertFalse(self.namespace["save_private_journal_entry"]("Blocked note"))
+        self.assertFalse(self.namespace["delete_private_journal_entry"]("a" * 32))
+        self.assertEqual(self.database_reads, [])
+        self.assertEqual(self.database_writes, [])
+
+    def test_locked_vault_cannot_read_save_or_delete_entries(self):
+        self.master_key = None
+        self.assertEqual(self.namespace["get_private_journal_entries"](), [])
+        self.assertFalse(self.namespace["save_private_journal_entry"]("Blocked note"))
+        self.assertFalse(self.namespace["delete_private_journal_entry"]("a" * 32))
+        self.assertEqual(self.database_reads, [])
+        self.assertEqual(self.database_writes, [])
+
+    def test_database_read_error_fails_closed_without_exposing_exception(self):
+        def fail_read(_query, _values=()):
+            raise sqlite3.OperationalError("synthetic database failure")
+
+        self.namespace["db_fetch_all"] = fail_read
+        self.assertEqual(self.namespace["get_private_journal_entries"](), [])
+
+    def test_database_write_failure_does_not_report_saved_entry(self):
+        self.namespace["db_execute"] = lambda _query, _values=(): False
+        self.assertFalse(self.namespace["save_private_journal_entry"]("Not persisted"))
+        connection = sqlite3.connect(self.database)
+        count = connection.execute(
+            "SELECT COUNT(*) FROM journal_entries WHERE user_id = ?",
+            ("account-A",),
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(count, 0)
+
+    def test_delete_database_error_fails_closed(self):
+        class FailingConnection:
+            def execute(self, *_args, **_kwargs):
+                raise sqlite3.OperationalError("synthetic database failure")
+
+            def close(self):
+                return None
+
+        self.namespace["get_local_db"] = lambda: FailingConnection()
+        self.assertFalse(self.namespace["delete_private_journal_entry"]("a" * 32))
 
     def test_encryption_failure_does_not_save_a_journal_entry(self):
         def fail_encryption(_content, _key):
