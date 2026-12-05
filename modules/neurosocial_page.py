@@ -22,6 +22,7 @@ from modules.legacy_friend_store import (
     report_user,
     search_friend_candidates,
     send_friend_request,
+    unblock_user,
     set_discovery_preference,
     set_request_preference,
 )
@@ -221,7 +222,7 @@ def render_neurosocial(st, connection, authenticated_context):
                                         category,
                                         details,
                                     )
-                                    st.success("Report submitted privately for review.")
+                                    st.success("Report submitted privately.")
                                 except Exception as exc:
                                     _show_error(st, exc)
                 game_col1, game_col2 = st.columns(2)
@@ -341,7 +342,6 @@ def render_neurosocial(st, connection, authenticated_context):
             left.write(_account_label(connection, blocked_id))
             if right.button("Unblock", key=f"neurosocial_unblock_{blocked_id}"):
                 try:
-                    from modules.legacy_friend_store import unblock_user
                     unblock_user(connection, authenticated_context, blocked_id)
                     st.rerun()
                 except Exception as exc:
