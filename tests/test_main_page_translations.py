@@ -479,6 +479,12 @@ class MainPageTranslationTests(unittest.TestCase):
             self.assertIn(phrase, ROMAN_ENGLISH)
 
     def test_lab_experiment_headings_use_selected_language(self):
+        for pattern in [
+            r'translate_text\(\s*"Find the target letter X among distractors\.",\s*language\s*\)',
+            r'translate_text\(\s*"Select the ink color, not the written word\.",\s*language\s*\)',
+        ]:
+            self.assertRegex(SOURCE, pattern)
+
         for phrase in [
             'translate_text("Memory Sequence", language)',
             'translate_text("Attention Detection", language)',
@@ -496,9 +502,7 @@ class MainPageTranslationTests(unittest.TestCase):
         )
         for phrase in [
             'translate_text("Enter the six digits in the same order", language)',
-            'translate_text("Find the target letter X among distractors.", language)',
             'translate_text("Enter the position of X (1–24)", language)',
-            'translate_text("Select the ink color, not the written word.", language)',
             'format_func=lambda item: translate_text(item, language)',
             'translate_text("Which option would you choose?", language)',
             'translate_text("Why did you choose this option?", language)',
