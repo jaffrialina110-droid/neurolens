@@ -93,7 +93,7 @@ class MainPageTranslationTests(unittest.TestCase):
             'translate_text(data["explanation"], language)',
             'def render_cstc_pathway(pathway_name):',
             'translate_text(pathway["summary"], language)',
-            'translate_text("Circuit direction:", language)',
+            'translate_text(\'Circuit direction:\', language)',
             'translate_text(description, language)',
             'def page_lab():',
             'translate_text("Select your experiment", language)',
