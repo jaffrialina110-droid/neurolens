@@ -56,6 +56,21 @@ class PersonalHealingPrivacyGateTests(unittest.TestCase):
         self.assertGreater(reflection_input, return_after_gate)
         self.assertGreater(checkin_input, return_after_gate)
 
+    def test_healing_records_are_encrypted_before_database_insert(self):
+        source = source_for("save_private_healing_record")
+        self.assertIn("private_session_master_key()", source)
+        self.assertIn("encrypt_private_data(payload, master_key)", source)
+        self.assertIn("INSERT INTO personal_healing_entries", source)
+        self.assertIn("st.session_state.user_id", source)
+
+    def test_healing_records_are_selected_by_authenticated_user(self):
+        source = source_for("get_private_healing_records")
+        self.assertIn("private_session_master_key()", source)
+        self.assertIn("decrypt_private_data(encrypted, master_key)", source)
+        self.assertIn("WHERE user_id = ?", source)
+        self.assertIn("st.session_state.user_id", source)
+        self.assertIn("LIMIT 100", source)
+
     def test_personal_healing_does_not_copy_private_journal_into_owner_dashboard(self):
         owner_source = source_for("page_owner_control_center")
         normalized = " ".join(owner_source.lower().split())
