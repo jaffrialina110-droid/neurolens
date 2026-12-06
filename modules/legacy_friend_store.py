@@ -208,9 +208,9 @@ def search_friend_candidates(connection, context, query, limit=10):
     # as "%%" cannot enumerate every opted-in account.
     escaped_query = (
         query.strip()
-        .replace("\\\\", "\\\\\\\\")
-        .replace("%", "\\\\%")
-        .replace("_", "\\\\_")
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
     )
     pattern = "%" + escaped_query + "%"
     return connection.execute(
