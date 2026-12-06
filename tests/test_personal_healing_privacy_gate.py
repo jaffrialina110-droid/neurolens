@@ -28,6 +28,13 @@ class PersonalHealingPrivacyGateTests(unittest.TestCase):
         self.assertIn('st.session_state.page = "Private Journal"', source)
         self.assertIn("st.rerun()", source)
 
+    def test_user_can_manually_lock_personal_healing(self):
+        source = source_for("page_personal_healing")
+        self.assertIn('translate_text("Lock Personal Healing", language)', source)
+        self.assertIn("if st.button(", source)
+        self.assertIn("clear_private_session()", source)
+        self.assertIn("st.rerun()", source)
+
     def test_reflection_inputs_appear_only_after_private_access_gate(self):
         source = source_for("page_personal_healing")
         gate_end = source.index('st.session_state.page = "Private Journal"')
