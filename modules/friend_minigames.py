@@ -101,10 +101,15 @@ def _new_challenge(game_type):
         sequence = "".join(secrets.choice("0123456789") for _ in range(6))
         return {"sequence": sequence, "length": 6}
     if game_type == "attention_search":
-        symbols = ["●", "▲", "■", "◆"]
+        target_symbol = "◆"
+        symbols = ["●", "▲", "■", target_symbol]
         secrets.SystemRandom().shuffle(symbols)
-        target_index = secrets.randbelow(len(symbols))
-        return {"symbols": symbols, "target_index": target_index}
+        target_index = symbols.index(target_symbol)
+        return {
+            "symbols": symbols,
+            "target_symbol": target_symbol,
+            "target_index": target_index,
+        }
     raise FriendGameError("This mini-game is not available.")
 
 
