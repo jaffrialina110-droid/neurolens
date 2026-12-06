@@ -56,6 +56,11 @@ class PersonalHealingPrivacyGateTests(unittest.TestCase):
         self.assertGreater(reflection_input, return_after_gate)
         self.assertGreater(checkin_input, return_after_gate)
 
+    def test_roman_english_slider_defaults_match_translated_options(self):
+        source = source_for("page_personal_healing")
+        self.assertIn('value=translate_text("Neutral", language)', source)
+        self.assertIn('value=translate_text("Moderate", language)', source)
+
     def test_healing_records_are_encrypted_before_database_insert(self):
         source = source_for("save_private_healing_record")
         self.assertIn("private_session_master_key()", source)
