@@ -300,8 +300,8 @@ def render_neurosocial(st, connection, authenticated_context):
                                 )
                             else:
                                 symbols = session["challenge"]["symbols"]
-                                target_index = session["challenge"]["target_index"]
-                                st.write(f"Find the target symbol: {symbols[target_index]}")
+                                target_symbol = session["challenge"].get("target_symbol", "◆")
+                                st.write(f"Find the target symbol: {target_symbol}")
                                 answer = st.selectbox(
                                     "Choose its position",
                                     options=list(range(4)),
