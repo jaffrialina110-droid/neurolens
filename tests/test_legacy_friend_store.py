@@ -229,6 +229,12 @@ class LegacyFriendStoreTests(unittest.TestCase):
             ["user-b"],
         )
 
+    def test_friend_discovery_treats_like_wildcards_as_literal_text(self):
+        set_discovery_preference(self.db, self.b, True)
+        set_discovery_preference(self.db, self.c, True)
+        self.assertEqual(search_friend_candidates(self.db, self.a, "%%"), [])
+        self.assertEqual(search_friend_candidates(self.db, self.a, "__"), [])
+
     def test_friend_discovery_validates_query_and_limit(self):
         with self.assertRaises(FriendStoreError):
             search_friend_candidates(self.db, self.a, "a")
