@@ -82,7 +82,10 @@ class FriendMiniGameTests(unittest.TestCase):
 
     def test_attention_search_answer_is_validated_and_scored(self):
         game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
-        target = get_game_session(self.db, self.b, game_id)["challenge"]["target_index"]
+        challenge = get_game_session(self.db, self.b, game_id)["challenge"]
+        target = challenge["target_index"]
+        self.assertEqual(challenge["target_symbol"], "◆")
+        self.assertEqual(challenge["symbols"][target], challenge["target_symbol"])
         accept_game_challenge(self.db, self.b, game_id)
         with self.assertRaises(FriendGameError):
             submit_game_answer(self.db, self.a, game_id, True)
