@@ -113,6 +113,10 @@ This is a source inventory, not a guarantee that every feature currently writes 
 - Migration idempotency, row-count/checksum, foreign-key, rollback, backup/restore, and restart tests.
 - Tests must run against a local disposable Supabase stack or isolated staging project, never production.
 
+## 6A. RLS policy review artifact
+
+Before writing executable SQL, review the table-by-table authorization and negative-test matrix in [SUPABASE_RLS_POLICY_MATRIX.md](SUPABASE_RLS_POLICY_MATRIX.md). That matrix is design-only and does not assert that any hosted RLS policy is active or tested.
+
 ## 7. Backup and plan considerations
 
 Supabase documents daily database backups for Pro, Team, and Enterprise plans; free-tier projects should regularly export data using the CLI and maintain off-site backups. Database backups do not include Storage API objects. Select a plan only after defining recovery-point and recovery-time needs, and separately back up any Storage objects if later introduced.
