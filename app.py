@@ -3826,7 +3826,7 @@ def page_personal_healing():
             translate_text(item, language)
             for item in ("Very difficult", "Difficult", "Neutral", "Okay", "Good")
         ],
-        value="Neutral"
+        value=translate_text("Neutral", language)
     )
 
     energy = st.select_slider(
@@ -3835,7 +3835,7 @@ def page_personal_healing():
             translate_text(item, language)
             for item in ("Very low", "Low", "Moderate", "High", "Very high")
         ],
-        value="Moderate"
+        value=translate_text("Moderate", language)
     )
 
     reflection = st.text_area(
