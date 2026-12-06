@@ -3693,6 +3693,22 @@ def page_personal_healing():
 
     st.title(translate_text("Personal Healing Journey", language))
 
+    # Personal Healing is part of the user's private journey. Reuse the
+    # account-bound, PIN-unlocked vault session; never show reflection inputs
+    # while logged out or while the private session is locked/expired.
+    if not require_login():
+        return
+
+    if not private_session_active():
+        st.info(translate_text(
+            "Unlock your private journal first to access Personal Healing.",
+            language,
+        ))
+        if st.button(translate_text("Open Private Journal", language)):
+            st.session_state.page = "Private Journal"
+            st.rerun()
+        return
+
     st.write(translate_text(
         "A supportive space for reflection, emotional awareness and gentle self-care.",
         language,
