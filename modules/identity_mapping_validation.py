@@ -16,7 +16,9 @@ def validate_mapping_rows(rows):
     (positive integer). Legacy IDs must be canonical built-in strings without surrounding
     whitespace. Phase 1 IDs must be positive built-in integers. Both sides
     must be unique.
-    Extra row fields are ignored and never used for identity matching.
+    Extra row fields are ignored and never used for identity matching. IDs
+    are opaque and case-sensitive: this validator never lowercases, trims,
+    coerces, or otherwise normalizes either identity.
     """
     if type(rows) in (str, bytes, dict) or rows is None:
         raise IdentityMappingValidationError("Mapping rows must be an iterable of row objects.")
