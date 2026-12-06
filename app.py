@@ -387,12 +387,21 @@ def verify_secret(value, salt_hex, expected_hex):
 
 
 def clear_private_session():
-    """Lock the vault and discard its in-memory decryption key."""
+    """Lock the vault and discard its in-memory key and transient healing data."""
     st.session_state.private_unlocked = False
     st.session_state.private_last_activity = None
     st.session_state.pop("private_master_key", None)
     st.session_state.pop("private_session_user_id", None)
     st.session_state.pop("private_session_auth_id", None)
+    # Personal Healing check-ins/reflections are currently session-only.
+    # Clear their browser-session copies whenever the vault locks or expires.
+    for key in (
+        "healing_checkins",
+        "healing_reflections",
+        "healing_prompt_answer",
+        "latest_self_reflection",
+    ):
+        st.session_state.pop(key, None)
 
 
 def clear_account_scoped_session_data():
