@@ -87,6 +87,27 @@ class IdentityMappingSnapshotValidationTests(unittest.TestCase):
         with self.assertRaises(IdentityMappingValidationError):
             validate_mapping_rows([("legacy-A", 11)])
 
+
+    def test_preserves_case_sensitive_opaque_ids_without_normalization(self):
+        rows = [
+            {"legacy_user_id": "Legacy-A", "phase1_user_id": 11},
+            {"legacy_user_id": "legacy-a", "phase1_user_id": 12},
+        ]
+        self.assertEqual(
+            validate_mapping_rows(iter(rows)),
+            (("Legacy-A", 11), ("legacy-a", 12)),
+        )
+
+    def test_validation_does_not_mutate_input_rows(self):
+        row = {
+            "legacy_user_id": "legacy-A",
+            "phase1_user_id": 11,
+            "email": "ignored@example.test",
+        }
+        before = row.copy()
+        validate_mapping_rows([row])
+        self.assertEqual(row, before)
+
     def test_empty_snapshot_is_valid(self):
         self.assertEqual(validate_mapping_rows([]), ())
 
