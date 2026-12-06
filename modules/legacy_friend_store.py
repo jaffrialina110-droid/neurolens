@@ -222,8 +222,8 @@ def search_friend_candidates(connection, context, query, limit=10):
           AND u.id <> ?
           AND p.discoverable = 1
           AND p.allow_requests = 1
-          AND (u.username LIKE ? ESCAPE '\' COLLATE NOCASE
-               OR u.display_name LIKE ? ESCAPE '\' COLLATE NOCASE)
+          AND (u.username LIKE ? ESCAPE '\\' COLLATE NOCASE
+               OR u.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE)
           AND NOT EXISTS (
               SELECT 1 FROM friend_blocks AS b
               WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
