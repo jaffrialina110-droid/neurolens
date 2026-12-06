@@ -48,7 +48,9 @@ class SupabaseRlsInventoryDocumentationTests(unittest.TestCase):
                 self.assertIn(table, self.audit)
 
     def test_phase_one_identity_family_is_explicitly_separate(self):
-        self.assertIn("not part of legacy identity migration", self.audit)
+        self.assertIn("Isolated Phase 1 SQLite schema family", self.audit)
+        self.assertIn("do not merge", self.audit.lower())
+        self.assertIn("INTEGER auto-increment user IDs", self.audit)
         for table in (
             "user_profiles",
             "posts",
@@ -63,15 +65,15 @@ class SupabaseRlsInventoryDocumentationTests(unittest.TestCase):
                 self.assertIn(table, self.audit)
 
     def test_unresolved_schema_items_remain_migration_blockers(self):
-        self.assertIn("duplicate", self.audit.lower())
+        self.assertIn("declared more than once", self.audit)
         self.assertIn("appointment_requests", self.audit)
         self.assertIn("ebook_chapters", self.audit)
-        self.assertIn("**HOLD**", self.audit)
+        self.assertIn("**HOLD.", self.audit)
 
     def test_audit_does_not_claim_database_or_policy_deployment(self):
         self.assertIn("no database was opened", self.audit)
         self.assertIn("no SQL was executed", self.audit)
-        self.assertIn("**HOLD**", self.audit)
+        self.assertIn("**HOLD.", self.audit)
 
 
 if __name__ == "__main__":
