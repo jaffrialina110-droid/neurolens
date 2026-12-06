@@ -22,7 +22,14 @@ class StorageBoundaryContractTests(unittest.TestCase):
                 imported.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module)
-        forbidden = {"modules.auth", "modules.storage"}
+        forbidden = {
+            "modules.auth",
+            "modules.storage",
+            "modules.account_adapter",
+            "modules.authenticated_context",
+            "modules.identity_mapping",
+            "modules.identity_mapping_validation",
+        }
         self.assertTrue(forbidden.isdisjoint(imported))
         self.assertNotIn("render_auth(", self.app_source)
 
