@@ -204,7 +204,15 @@ def search_friend_candidates(connection, context, query, limit=10):
     if type(limit) is not int or limit < 1 or limit > 20:
         raise FriendStoreError("Search limit is outside the allowed range.")
     _require_existing_user(connection, actor)
-    pattern = "%" + query.strip() + "%"
+    # Treat SQL LIKE metacharacters as literal search text so a query such
+    # as "%%" cannot enumerate every opted-in account.
+    escaped_query = (
+        query.strip()
+        .replace("\\\\", "\\\\\\\\")
+        .replace("%", "\\\\%")
+        .replace("_", "\\\\_")
+    )
+    pattern = "%" + escaped_query + "%"
     return connection.execute(
         """
         SELECT u.id, u.username, u.display_name
@@ -214,8 +222,8 @@ def search_friend_candidates(connection, context, query, limit=10):
           AND u.id <> ?
           AND p.discoverable = 1
           AND p.allow_requests = 1
-          AND (u.username LIKE ? COLLATE NOCASE
-               OR u.display_name LIKE ? COLLATE NOCASE)
+          AND (u.username LIKE ? ESCAPE '\\\\' COLLATE NOCASE
+               OR u.display_name LIKE ? ESCAPE '\\\\' COLLATE NOCASE)
           AND NOT EXISTS (
               SELECT 1 FROM friend_blocks AS b
               WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
