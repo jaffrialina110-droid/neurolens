@@ -15,16 +15,32 @@ class StorageBoundaryContractTests(unittest.TestCase):
         cls.storage_source = (ROOT / "modules/storage.py").read_text(encoding="utf-8")
         cls.adapter_source = (ROOT / "modules/account_adapter.py").read_text(encoding="utf-8")
 
-    def test_active_app_does_not_import_separate_phase_one_storage(self):
+    def test_active_app_does_not_import_separate_phase_one_auth_or_storage(self):
         imported = set()
         for node in ast.walk(self.app_tree):
             if isinstance(node, ast.Import):
                 imported.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module)
-        self.assertFalse(
-            any(name == "modules.storage" or name.startswith("modules.storage.") for name in imported)
-        )
+        forbidden = {"modules.auth", "modules.storage"}
+        self.assertTrue(forbidden.isdisjoint(imported))
+        self.assertNotIn("render_auth(", self.app_source)
+
+    def test_private_healing_uses_its_encrypted_legacy_store_not_phase_one_plaintext_journal(self):
+        tree = self.app_tree
+        functions = {
+            node.name: node
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        save = ast.get_source_segment(self.app_source, functions["save_private_healing_record"])
+        load = ast.get_source_segment(self.app_source, functions["get_private_healing_records"])
+        self.assertIn("encrypt_private_data(payload, master_key)", save)
+        self.assertIn("INSERT INTO personal_healing_entries", save)
+        self.assertIn("decrypt_private_data(", load)
+        self.assertIn("WHERE user_id = ?", load)
+        self.assertNotIn("modules.storage", save + load)
+        self.assertNotIn("INSERT INTO journal_entries", save)
 
     def test_active_legacy_database_has_its_own_path_setting(self):
         self.assertIn('os.environ.get("NEUROLENS_DB_PATH", "")', self.app_source)
