@@ -153,7 +153,7 @@ class MainPageTranslationTests(unittest.TestCase):
             'translate_text("Personal check-in", language)',
             '"A supportive space for reflection, emotional awareness and gentle self-care.",',
             '"Ayna AI provides educational and supportive guidance.',
-            'translate_text("Reflection saved in this session.", language)',
+            'translate_text("Your encrypted reflection has been saved.", language)',
             'for item in ("Very difficult", "Difficult", "Neutral", "Okay", "Good")',
             'for item in ("Very low", "Low", "Moderate", "High", "Very high")',
             'html.escape(str(translate_text(prompt, language)))',
@@ -178,8 +178,8 @@ class MainPageTranslationTests(unittest.TestCase):
             "Personal check-in",
         )
         self.assertNotEqual(
-            translate_text("Reflection saved in this session.", "Roman English"),
-            "Reflection saved in this session.",
+            translate_text("Your encrypted reflection has been saved.", "Roman English"),
+            "Your encrypted reflection has been saved.",
         )
         self.assertNotEqual(
             translate_text("Very difficult", "Roman English"),
