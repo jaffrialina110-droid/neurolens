@@ -28,6 +28,18 @@ class PersonalHealingPrivacyGateTests(unittest.TestCase):
         self.assertIn('st.session_state.page = "Private Journal"', source)
         self.assertIn("st.rerun()", source)
 
+    def test_private_lock_discards_transient_healing_content(self):
+        source = source_for("clear_private_session")
+        for key in (
+            "healing_checkins",
+            "healing_reflections",
+            "healing_prompt_answer",
+            "latest_self_reflection",
+        ):
+            with self.subTest(key=key):
+                self.assertIn(f'"{key}"', source)
+        self.assertIn("st.session_state.pop(key, None)", source)
+
     def test_user_can_manually_lock_personal_healing(self):
         source = source_for("page_personal_healing")
         self.assertIn('translate_text("Lock Personal Healing", language)', source)
