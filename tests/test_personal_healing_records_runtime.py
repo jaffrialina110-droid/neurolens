@@ -1,5 +1,6 @@
 """Runtime isolation tests for encrypted Personal Healing records."""
 import ast
+import base64
 import json
 import os
 import secrets
@@ -71,13 +72,22 @@ class PersonalHealingRecordsRuntimeTests(unittest.TestCase):
             finally:
                 connection.close()
 
+        # Reversible encoding stub for runtime isolation tests only. Production
+        # encryption is covered by the Private Vault cryptography test suite.
         def encrypt(content, _key):
-            return "ciphertext::" + content
+            encoded = base64.b64encode(content.encode("utf-8")).decode("ascii")
+            return "ciphertext::" + encoded
 
         def decrypt(payload, _key):
             if type(payload) is not str or not payload.startswith("ciphertext::"):
                 raise InvalidToken()
-            return payload[len("ciphertext::"):]
+            try:
+                decoded = base64.b64decode(
+                    payload[len("ciphertext::"):], validate=True
+                )
+                return decoded.decode("utf-8")
+            except (ValueError, UnicodeDecodeError):
+                raise InvalidToken()
 
         self.namespace = {
             "require_login": lambda: self.authenticated,
