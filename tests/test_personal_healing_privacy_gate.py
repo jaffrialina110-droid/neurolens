@@ -61,6 +61,10 @@ class PersonalHealingPrivacyGateTests(unittest.TestCase):
         self.assertIn('value=translate_text("Neutral", language)', source)
         self.assertIn('value=translate_text("Moderate", language)', source)
 
+    def test_healing_record_type_is_checked_before_set_membership(self):
+        source = source_for("save_private_healing_record")
+        self.assertIn('type(record_type) is not str', source)
+        self.assertIn('record_type not in {"checkin", "reflection"}', source)
     def test_healing_records_are_encrypted_before_database_insert(self):
         source = source_for("save_private_healing_record")
         self.assertIn("private_session_master_key()", source)
