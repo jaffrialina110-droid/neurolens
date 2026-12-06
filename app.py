@@ -560,6 +560,14 @@ def initialize_database():
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS personal_healing_entries (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        encrypted_content TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
     CREATE TABLE IF NOT EXISTS research_bookmarks (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -3372,6 +3380,84 @@ def save_private_journal_entry(content):
     return success
 
 
+def save_private_healing_record(record_type, record):
+    """Persist one encrypted Personal Healing record inside the user's vault."""
+    if not require_login() or record_type not in {"checkin", "reflection"}:
+        return False
+    master_key = private_session_master_key()
+    if master_key is None or not isinstance(record, dict):
+        return False
+    try:
+        payload = json.dumps(
+            {"type": record_type, "data": record},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        if len(payload) > 20000:
+            return False
+        encrypted = encrypt_private_data(payload, master_key)
+        record_id = secrets.token_hex(16)
+        created_at = datetime.now().isoformat()
+        return db_execute(
+            """
+            INSERT INTO personal_healing_entries
+                (id, user_id, encrypted_content, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (record_id, st.session_state.user_id, encrypted, created_at),
+        )
+    except (ValueError, TypeError, UnicodeError, RuntimeError):
+        return False
+
+
+def get_private_healing_records():
+    """Load and decrypt only the authenticated user's healing records."""
+    if not require_login():
+        return []
+    master_key = private_session_master_key()
+    if master_key is None:
+        return []
+    try:
+        rows = db_fetch_all(
+            """
+            SELECT id, encrypted_content, created_at
+            FROM personal_healing_entries
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            LIMIT 100
+            """,
+            (st.session_state.user_id,),
+        )
+    except sqlite3.Error:
+        return []
+    records = []
+    for row in rows:
+        try:
+            encrypted = row.get("encrypted_content")
+            if type(encrypted) is not str or not encrypted:
+                continue
+            decoded = json.loads(decrypt_private_data(encrypted, master_key))
+            if (
+                not isinstance(decoded, dict)
+                or decoded.get("type") not in {"checkin", "reflection"}
+                or not isinstance(decoded.get("data"), dict)
+            ):
+                continue
+            records.append({
+                "id": row["id"],
+                "type": decoded["type"],
+                "data": decoded["data"],
+                "created_at": row["created_at"],
+            })
+        except (
+            InvalidToken, ValueError, TypeError, UnicodeError,
+            KeyError, AttributeError, RuntimeError,
+        ):
+            # Corrupt or mismatched encrypted records are not displayed.
+            continue
+    return records
+
+
 def get_private_journal_entries():
     if not require_login():
         return []
@@ -3758,24 +3844,19 @@ def page_personal_healing():
     )
 
     if st.button(translate_text("Save Check-in", language)):
-
-        st.session_state.setdefault(
-            "healing_checkins",
-            []
+        saved = save_private_healing_record(
+            "checkin",
+            {
+                "mood": mood,
+                "energy": energy,
+                "reflection": reflection,
+            },
         )
-
-        st.session_state.healing_checkins.append({
-            "mood": mood,
-            "energy": energy,
-            "reflection": reflection,
-            "date": datetime.now().isoformat()
-        })
-
-        st.success(translate_text("Your check-in is saved in this session.", language))
-
-        st.caption(translate_text(
-            "This check-in is currently session-only, not permanently stored.", language
-        ))
+        if saved:
+            st.success(translate_text("Your encrypted check-in has been saved.", language))
+            st.rerun()
+        else:
+            st.error(translate_text("Unable to save your private check-in. Please try again.", language))
 
     st.divider()
 
@@ -3820,19 +3901,35 @@ def page_personal_healing():
     )
 
     if st.button(translate_text("Save Reflection", language)):
-
-        st.session_state.setdefault(
-            "healing_reflections",
-            []
+        saved = save_private_healing_record(
+            "reflection",
+            {"prompt": prompt, "answer": answer},
         )
+        if saved:
+            st.success(translate_text("Your encrypted reflection has been saved.", language))
+            st.rerun()
+        else:
+            st.error(translate_text("Unable to save your private reflection. Please try again.", language))
 
-        st.session_state.healing_reflections.append({
-            "prompt": prompt,
-            "answer": answer,
-            "date": datetime.now().isoformat()
-        })
-
-        st.success(translate_text("Reflection saved in this session.", language))
+    st.divider()
+    st.subheader(translate_text("Your saved private healing records", language))
+    saved_records = get_private_healing_records()
+    if not saved_records:
+        st.caption(translate_text("No saved healing records yet.", language))
+    for record in saved_records:
+        label = (
+            "Personal check-in" if record["type"] == "checkin"
+            else "Reflection"
+        )
+        with st.expander(f"{translate_text(label, language)} — {record['created_at'][:16]}"):
+            data = record["data"]
+            if record["type"] == "checkin":
+                st.write(f"{translate_text('Mood', language)}: {data.get('mood', '')}")
+                st.write(f"{translate_text('Energy', language)}: {data.get('energy', '')}")
+                st.write(data.get("reflection", ""))
+            else:
+                st.write(data.get("prompt", ""))
+                st.write(data.get("answer", ""))
 
     st.divider()
 
