@@ -726,6 +726,7 @@ ROMAN_ENGLISH = {
     "Vault could not be unlocked.": "Vault unlock nahi ho saka.",
     "Unlock your private journal first to access Personal Healing.": "Personal Healing tak rasai ke liye pehle apna private journal unlock karein.",
     "Open Private Journal": "Private Journal kholein",
+    "Lock Personal Healing": "Personal Healing lock karein",
     "Unlock your journal first.": "Pehle apna journal unlock karein.",
     "Entry must be text and no longer than 100,000 characters.": "Entry text honi chahiye aur 100,000 characters se zyada nahi honi chahiye.",
     "Hello! I am Ayna, your NeuroLens AI learning companion. Let's explore the brain, behavior and cognition together.": "Assalam-o-alaikum! Main Ayna hoon, aapki NeuroLens AI learning companion. Aayein dimagh, behavior aur cognition explore karein.",
