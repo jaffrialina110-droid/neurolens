@@ -3384,7 +3384,7 @@ def save_private_healing_record(record_type, record):
     """Persist one encrypted Personal Healing record inside the user's vault."""
     if (
         not require_login()
-        or type(record_type) is not str,
+        or type(record_type) is not str
         or record_type not in {"checkin", "reflection"}
     ):
         return False
