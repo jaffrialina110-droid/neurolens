@@ -3,6 +3,10 @@
 **Status:** design and review artifact only. No SQL has been applied and no Supabase project is connected.
 **Branch:** neurolens-staging-preview
 
+## Schema reconciliation
+
+See [SUPABASE_RLS_SCHEMA_RECONCILIATION.md](SUPABASE_RLS_SCHEMA_RECONCILIATION.md) for the source-level schema-family inventory, unresolved declarations, and release blockers. This is a documentation link only; it does not authorize migration or deployment.
+
 ## Global security invariants
 1. Enable Row Level Security on every table exposed through the Supabase Data API.
 2. Default deny: no table is accessible until an explicit policy and required grants are reviewed.
