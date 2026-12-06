@@ -3382,7 +3382,11 @@ def save_private_journal_entry(content):
 
 def save_private_healing_record(record_type, record):
     """Persist one encrypted Personal Healing record inside the user's vault."""
-    if not require_login() or record_type not in {"checkin", "reflection"}:
+    if (
+        not require_login()
+        or type(record_type) is not str,
+        or record_type not in {"checkin", "reflection"}
+    ):
         return False
     master_key = private_session_master_key()
     if master_key is None or not isinstance(record, dict):
