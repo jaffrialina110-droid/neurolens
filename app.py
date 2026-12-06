@@ -3709,6 +3709,10 @@ def page_personal_healing():
             st.rerun()
         return
 
+    if st.button(translate_text("Lock Personal Healing", language)):
+        clear_private_session()
+        st.rerun()
+
     st.write(translate_text(
         "A supportive space for reflection, emotional awareness and gentle self-care.",
         language,
