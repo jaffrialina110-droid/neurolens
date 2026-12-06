@@ -92,6 +92,11 @@ class NeuroSocialPageContractTests(unittest.TestCase):
     def test_game_disclaimer_is_visible(self):
         self.assertIn("not cognitive or clinical assessment", self.source)
 
+    def test_attention_ui_displays_target_symbol_without_exposing_answer_index(self):
+        self.assertIn('session["challenge"].get("target_symbol", "◆")', self.source)
+        self.assertIn('Find the target symbol: {target_symbol}', self.source)
+        self.assertNotIn("symbols[target_index]", self.source)
+
     def test_report_confirmation_does_not_claim_moderation_review(self):
         self.assertIn('st.success("Report submitted privately.")', self.source)
         self.assertNotIn("submitted privately for review", self.source)
