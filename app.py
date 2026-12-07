@@ -4477,7 +4477,7 @@ def page_personal_ebook():
 
             else:
                 st.error(
-                    translate_text("PDF export unavailable. Install reportlab.", language)
+                    translate_text("PDF export unavailable. Check chapter size and ensure ReportLab is installed.", language)
                 )
 
     st.caption(
