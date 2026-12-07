@@ -111,8 +111,20 @@ class EbookRepositoryIntegrationTests(unittest.TestCase):
              "Legacy category", "legacy-a"),
         )
         self.db.commit()
-        chapters = load_chapters(self.db, "alice", encrypt, decrypt)
-        self.assertEqual(chapters, [])
+        with self.assertRaises(EbookRepositoryError):
+            load_chapters(self.db, "alice", encrypt, decrypt)
+
+    def test_migration_encryption_failure_does_not_return_legacy_plaintext(self):
+        def fail_encrypt(_value):
+            raise ValueError("simulated encryption failure")
+
+        with self.assertRaises(EbookRepositoryError):
+            load_chapters(self.db, "alice", fail_encrypt, decrypt)
+
+        row = self.db.execute(
+            "SELECT chapter_title, category, encrypted_title FROM ebook_chapters WHERE id='legacy-a'"
+        ).fetchone()
+        self.assertEqual(tuple(row), ("Alice legacy title", "Research Notes", None))
 
     def test_account_scoping_and_delete(self):
         self.assertFalse(delete_chapter(self.db, "bob", "legacy-a"))
