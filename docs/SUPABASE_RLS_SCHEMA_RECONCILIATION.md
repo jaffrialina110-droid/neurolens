@@ -31,7 +31,7 @@ The following tables have CREATE TABLE declarations in `app.py`. Their account i
 | `schema_migrations` | Internal migration metadata | Server/deployment-only; not a user-facing table. |
 
 ### Source-level caveats
-- `appointment_requests` is declared more than once with different column sets. SQLite `CREATE TABLE IF NOT EXISTS` does not reconcile an existing table. Do not generate final PostgreSQL columns from one declaration alone.
+- `appointment_requests` is declared more than once with different column sets. The later `initialize_appointment_table()` path attempts additive `ALTER TABLE ... ADD COLUMN` operations for `message`, `fee`, `payment_status`, and `appointment_status`; SQLite `CREATE TABLE IF NOT EXISTS` does not reconcile an existing table, and additive upgrades may not have run on every existing database. Do not generate final PostgreSQL columns from one declaration alone or assume every runtime has the expanded set.
 - `ebook_chapters` is initialized by `modules/ebook_repository.py`, imported and used by `app.py`. Its schema is therefore source-verified, but the runtime database's actual columns and the metadata-encryption migration state still require inspection on a disposable synthetic database.
 - This list records declarations found in source, not proof that every table exists in any particular runtime database.
 
@@ -70,7 +70,7 @@ The NeuroSocial page adapter is not wired into the app entry point. These tables
 1. Add `personal_healing_entries` explicitly and distinguish it from both journal schema families.
 2. Add the seven NeuroSocial tables as a future/unwired policy section, not as currently enabled functionality.
 3. Add Phase 1 schema as a separate identity/database family and explicitly exclude it from legacy migration until identity mapping is designed.
-4. Resolve the actual `appointment_requests` schema from a disposable database copy.
+4. Resolve the actual `appointment_requests` schema from a disposable database copy, including whether each additive column migration has been applied.
 5. Inspect the `ebook_chapters` runtime columns and encryption-metadata migration state on a disposable synthetic database before defining its PostgreSQL representation.
 6. Define column-level exposure rules for `users`, staff metadata, appointments, reports, and vault data.
 7. Review grants and Data API exposure in addition to RLS policies. RLS alone does not make privileged columns safe to expose.
