@@ -3137,6 +3137,8 @@ def unlock_private_vault(pin):
     st.session_state.private_session_user_id = user_id
     st.session_state.private_session_auth_id = auth_session_id
     st.session_state.private_failed_attempts = 0
+    # PINs are transient input only; never retain them after successful unlock.
+    st.session_state.pop("ebook_unlock_pin", None)
 
     create_audit_log(
         user_id,
