@@ -99,8 +99,11 @@ def load_chapters(connection, user_id, encrypt_text, decrypt_text):
         connection.execute("BEGIN IMMEDIATE")
         _migrate(connection, user_id, encrypt_text)
         connection.commit()
-    except (sqlite3.Error, EbookMetadataMigrationError, ValueError, TypeError):
+    except (sqlite3.Error, EbookMetadataMigrationError, ValueError, TypeError) as exc:
         connection.rollback()
+        # Do not continue into legacy plaintext metadata fallback when the
+        # account-scoped encryption migration has failed.
+        raise EbookRepositoryError("Chapter metadata migration failed.") from exc
 
     try:
         rows = connection.execute(
