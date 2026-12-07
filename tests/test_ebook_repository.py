@@ -182,6 +182,26 @@ class EbookRepositoryIntegrationTests(unittest.TestCase):
             "SELECT id FROM ebook_chapters WHERE id='legacy-b'"
         ).fetchone())
 
+    def test_delete_database_failure_rolls_back_and_preserves_chapter(self):
+        self.db.execute("""
+            CREATE TRIGGER reject_ebook_delete
+            BEFORE DELETE ON ebook_chapters
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated delete failure');
+            END;
+        """)
+        self.db.commit()
+
+        with self.assertRaises(EbookRepositoryError):
+            delete_chapter(self.db, "alice", "legacy-a")
+
+        stored = self.db.execute(
+            "SELECT id, user_id, chapter_title FROM ebook_chapters WHERE id = ?",
+            ("legacy-a",),
+        ).fetchone()
+        self.assertIsNotNone(stored)
+        self.assertEqual(tuple(stored), ("legacy-a", "alice", "Alice legacy title"))
+
     def test_real_fernet_encryption_roundtrips_into_pdf_export(self):
         from cryptography.fernet import Fernet
         from modules.ebook_pdf import build_ebook_pdf
