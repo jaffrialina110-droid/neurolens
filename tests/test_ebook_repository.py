@@ -122,10 +122,14 @@ class EbookRepositoryIntegrationTests(unittest.TestCase):
         with self.assertRaises(EbookRepositoryError):
             load_chapters(self.db, "alice", fail_encrypt, decrypt)
 
+        columns = {
+            row[1] for row in self.db.execute("PRAGMA table_info(ebook_chapters)")
+        }
+        self.assertNotIn("encrypted_title", columns)
         row = self.db.execute(
-            "SELECT chapter_title, category, encrypted_title FROM ebook_chapters WHERE id='legacy-a'"
+            "SELECT chapter_title, category FROM ebook_chapters WHERE id='legacy-a'"
         ).fetchone()
-        self.assertEqual(tuple(row), ("Alice legacy title", "Research Notes", None))
+        self.assertEqual(tuple(row), ("Alice legacy title", "Research Notes"))
 
     def test_account_scoping_and_delete(self):
         self.assertFalse(delete_chapter(self.db, "bob", "legacy-a"))
