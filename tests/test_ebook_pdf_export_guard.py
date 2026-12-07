@@ -139,5 +139,37 @@ class EbookPdfExportGuardTests(unittest.TestCase):
 
 
 
+    def test_invalid_export_input_returns_none_without_page_crash(self):
+        source = Path(__file__).resolve().parents[1].joinpath("app.py").read_text(
+            encoding="utf-8"
+        )
+        tree = ast.parse(source)
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "create_ebook_pdf"
+        )
+        module = ast.Module(body=[function], type_ignores=[])
+        namespace = {
+            "require_login": lambda: True,
+            "private_session_master_key": lambda: b"active-owner-key",
+            "st": types.SimpleNamespace(
+                session_state={"user": {"display_name": "Alice"}}
+            ),
+        }
+        exec(compile(module, "app.py", "exec"), namespace)
+
+        pdf_module = types.ModuleType("modules.ebook_pdf")
+
+        def reject_oversized_input(*_args):
+            raise ValueError("oversized export")
+
+        pdf_module.build_ebook_pdf = reject_oversized_input
+        with patch.dict(sys.modules, {"modules.ebook_pdf": pdf_module}):
+            result = namespace["create_ebook_pdf"]("Private book", [])
+
+        self.assertIsNone(result)
+
+
 if __name__ == "__main__":
     unittest.main()
