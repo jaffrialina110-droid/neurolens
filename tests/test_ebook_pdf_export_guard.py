@@ -1,6 +1,9 @@
 import ast
 from pathlib import Path
+import sys
+import types
 import unittest
+from unittest.mock import patch
 
 
 class EbookPdfExportGuardTests(unittest.TestCase):
@@ -38,6 +41,64 @@ class EbookPdfExportGuardTests(unittest.TestCase):
             names.index("private_session_master_key"),
             names.index("build_ebook_pdf"),
         )
+
+    def test_locked_vault_never_invokes_pdf_builder(self):
+        source = Path(__file__).resolve().parents[1].joinpath("app.py").read_text(
+            encoding="utf-8"
+        )
+        tree = ast.parse(source)
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "create_ebook_pdf"
+        )
+        module = ast.Module(body=[function], type_ignores=[])
+        namespace = {
+            "require_login": lambda: True,
+            "private_session_master_key": lambda: None,
+        }
+        exec(compile(module, "app.py", "exec"), namespace)
+
+        builder_calls = []
+        pdf_module = types.ModuleType("modules.ebook_pdf")
+        pdf_module.build_ebook_pdf = (
+            lambda *args: builder_calls.append(args) or b"unexpected"
+        )
+        with patch.dict(sys.modules, {"modules.ebook_pdf": pdf_module}):
+            result = namespace["create_ebook_pdf"]("Private title", [])
+
+        self.assertIsNone(result)
+        self.assertEqual(builder_calls, [])
+
+    def test_logged_out_user_never_checks_or_exports_private_pdf(self):
+        source = Path(__file__).resolve().parents[1].joinpath("app.py").read_text(
+            encoding="utf-8"
+        )
+        tree = ast.parse(source)
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "create_ebook_pdf"
+        )
+        module = ast.Module(body=[function], type_ignores=[])
+        key_checks = []
+        namespace = {
+            "require_login": lambda: False,
+            "private_session_master_key": lambda: key_checks.append(True),
+        }
+        exec(compile(module, "app.py", "exec"), namespace)
+
+        builder_calls = []
+        pdf_module = types.ModuleType("modules.ebook_pdf")
+        pdf_module.build_ebook_pdf = (
+            lambda *args: builder_calls.append(args) or b"unexpected"
+        )
+        with patch.dict(sys.modules, {"modules.ebook_pdf": pdf_module}):
+            result = namespace["create_ebook_pdf"]("Private title", [])
+
+        self.assertIsNone(result)
+        self.assertEqual(key_checks, [])
+        self.assertEqual(builder_calls, [])
 
 
 if __name__ == "__main__":
