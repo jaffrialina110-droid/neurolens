@@ -50,6 +50,13 @@ def build_ebook_pdf(title, chapters, display_name):
         topMargin=0.7 * inch,
         bottomMargin=0.7 * inch,
     )
+    # Set only intentional document metadata; never copy chapter text into
+    # PDF metadata fields. These values are also visible in the document body.
+    document.title = title
+    document.author = display_name
+    document.subject = "Personal eBook created in NeuroLens"
+    document.creator = "NeuroLens"
+
     styles = getSampleStyleSheet()
 
     story = [
@@ -64,7 +71,7 @@ def build_ebook_pdf(title, chapters, display_name):
 
     for chapter in chapters:
         chapter_title = escape(chapter["title"])
-        chapter_content = escape(str(chapter["content"])).replace("\n", "<br/>")
+        chapter_content = escape(chapter["content"]).replace("\n", "<br/>")
         story.append(Paragraph(chapter_title, styles["Heading1"]))
         story.append(Spacer(1, 12))
         story.append(Paragraph(chapter_content, styles["BodyText"]))
