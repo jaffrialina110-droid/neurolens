@@ -52,5 +52,35 @@ class EbookPdfTests(unittest.TestCase):
         self.assertTrue(result.startswith(b"%PDF-"))
 
 
+    def test_rejects_non_string_title_or_author(self):
+        for title, author in ((None, "Ayna"), ("Book", None), (123, "Ayna")):
+            with self.subTest(title=title, author=author):
+                with self.assertRaises(ValueError):
+                    build_ebook_pdf(title, [], author)
+
+    def test_rejects_malformed_chapters(self):
+        for chapters in (
+            "not-a-list",
+            [None],
+            [{"title": "Chapter", "content": 123}],
+            [{"title": "x" * 501, "content": "Body"}],
+            [{"title": "Chapter", "content": "x" * 500_001}],
+        ):
+            with self.subTest(chapters_type=type(chapters).__name__):
+                with self.assertRaises(ValueError):
+                    build_ebook_pdf("Book", chapters, "Ayna")
+
+    def test_rejects_excessive_chapter_count_and_total_export_size(self):
+        with self.assertRaises(ValueError):
+            build_ebook_pdf("Book", [
+                {"title": "Chapter", "content": "Body"} for _ in range(201)
+            ], "Ayna")
+        with self.assertRaises(ValueError):
+            build_ebook_pdf("Book", [
+                {"title": "Chapter", "content": "x" * 500_000}
+                for _ in range(5)
+            ], "Ayna")
+
+
 if __name__ == "__main__":
     unittest.main()
