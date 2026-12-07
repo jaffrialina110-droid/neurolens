@@ -96,6 +96,47 @@ class EbookRepositoryIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(results, [])
 
+    def test_verified_ciphertext_clears_remaining_legacy_plaintext(self):
+        self.db.execute("ALTER TABLE ebook_chapters ADD COLUMN encrypted_title TEXT")
+        self.db.execute("ALTER TABLE ebook_chapters ADD COLUMN encrypted_category TEXT")
+        self.db.execute(
+            """
+            UPDATE ebook_chapters
+            SET encrypted_title = ?, encrypted_category = ?
+            WHERE id = 'legacy-a'
+            """,
+            (encrypt("Alice legacy title"), encrypt("Research Notes")),
+        )
+        self.db.commit()
+
+        chapters = load_chapters(self.db, "alice", encrypt, decrypt)
+        self.assertEqual(chapters[0]["title"], "Alice legacy title")
+        self.assertEqual(chapters[0]["category"], "Research Notes")
+        stored = self.db.execute(
+            "SELECT chapter_title, category FROM ebook_chapters WHERE id='legacy-a'"
+        ).fetchone()
+        self.assertEqual(tuple(stored), ("", ""))
+
+    def test_corrupt_ciphertext_preserves_legacy_plaintext_for_recovery(self):
+        self.db.execute("ALTER TABLE ebook_chapters ADD COLUMN encrypted_title TEXT")
+        self.db.execute("ALTER TABLE ebook_chapters ADD COLUMN encrypted_category TEXT")
+        self.db.execute(
+            """
+            UPDATE ebook_chapters
+            SET encrypted_title = ?, encrypted_category = ?
+            WHERE id = 'legacy-a'
+            """,
+            ("corrupt-title", "corrupt-category"),
+        )
+        self.db.commit()
+
+        chapters = load_chapters(self.db, "alice", encrypt, decrypt)
+        self.assertEqual(chapters, [])
+        stored = self.db.execute(
+            "SELECT chapter_title, category FROM ebook_chapters WHERE id='legacy-a'"
+        ).fetchone()
+        self.assertEqual(tuple(stored), ("Alice legacy title", "Research Notes"))
+
     def test_partial_or_corrupt_encrypted_metadata_never_falls_back_to_plaintext(self):
         # Add encrypted columns to the legacy table without migrating this
         # row; schema initialization alone is intentionally additive/create-only.
