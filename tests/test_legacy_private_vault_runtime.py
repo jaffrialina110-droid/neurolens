@@ -219,8 +219,10 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             self.namespace["derive_encryption_key"]("482691", row["pin_salt"])
         ).decrypt(row["pin_wrapped_key"].encode("utf-8"))
 
+        self.session.session_state["ebook_unlock_pin"] = "482691"
         self.assertTrue(self.namespace["unlock_private_vault"]("482691"))
         state = self.session.session_state
+        self.assertNotIn("ebook_unlock_pin", state)
         self.assertTrue(state["private_unlocked"])
         self.assertEqual(state["private_session_user_id"], "account-A")
         self.assertEqual(state["private_session_auth_id"], "auth-A")
@@ -594,8 +596,10 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
 
     def test_clear_private_session_removes_all_unlock_material(self):
         state = self._seed_unlocked_private_session()
+        state["ebook_unlock_pin"] = "482691"
         self.namespace["clear_private_session"]()
         self.assertFalse(state["private_unlocked"])
+        self.assertNotIn("ebook_unlock_pin", state)
         self.assertIsNone(state["private_last_activity"])
         for key in (
             "private_master_key",
