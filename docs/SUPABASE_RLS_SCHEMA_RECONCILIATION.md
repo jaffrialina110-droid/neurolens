@@ -17,7 +17,8 @@ The following tables have CREATE TABLE declarations in `app.py`. Their account i
 | `ai_messages` | User-owned content, also linked to conversation | Enforce both message owner and parent conversation owner; prevent cross-owner message insertion. |
 | `challenge_results` | User-owned scores/details | Own-row access; details may be personal. |
 | `journal_entries` | Encrypted private journal ciphertext | Own-row access only; preserve ciphertext; no routine staff/dashboard read. |
-| `personal_healing_entries` | Encrypted Personal Healing records | Own-row access only; distinct from Phase 1 plaintext journal schema. |\n| `ebook_chapters` | Account-owned eBook chapters; content and migrated title/category metadata are encrypted | Own-row access; preserve ciphertext and validate user ownership on every operation. |
+| `personal_healing_entries` | Encrypted Personal Healing records | Own-row access only; distinct from Phase 1 plaintext journal schema. |
+| `ebook_chapters` | Account-owned eBook chapters; content and migrated title/category metadata are encrypted | Own-row access; preserve ciphertext and validate user ownership on every operation. |
 | `research_bookmarks` | User-owned saved research metadata | Own-row access. |
 | `appointment_requests` | User-owned requests and contact/purpose/payment fields; duplicate historical declarations exist | Own-row access; staff visibility must be field- and role-specific. Resolve actual deployed columns first. |
 | `audit_logs` | Operational audit events, optionally associated with a user | No direct user table access; narrowly scoped audited security-reader access. |
@@ -31,7 +32,8 @@ The following tables have CREATE TABLE declarations in `app.py`. Their account i
 | `schema_migrations` | Internal migration metadata | Server/deployment-only; not a user-facing table. |
 
 ### Source-level caveats
-- `appointment_requests` is declared more than once with different column sets. The later `initialize_appointment_table()` path attempts additive `ALTER TABLE ... ADD COLUMN` operations for `message`, `fee`, `payment_status`, and `appointment_status`; SQLite `CREATE TABLE IF NOT EXISTS` does not reconcile an existing table, and additive upgrades may not have run on every existing database. Do not generate final PostgreSQL columns from one declaration alone or assume every runtime has the expanded set. The insert helper also contains a compatibility branch for an existing `INTEGER PRIMARY KEY` id, while the current declaration uses a TEXT id. Treat the primary-key type as an unresolved runtime-schema variant, not a safe assumption.
+- `tests/test_appointment_schema_runtime.py` executes the extracted appointment functions against disposable temporary SQLite databases. It covers both a legacy TEXT primary-key table and a legacy INTEGER PRIMARY KEY table, verifies additive columns and existing-row preservation, and checks account-scoped create/read behavior. These tests validate the tested code paths, not the schema of any hosted or user database.
+- `appointment_requests` is declared more than once with different column sets. The later `initialize_appointment_table()` path attempts additive `ALTER TABLE ... ADD COLUMN` operations for `message`, `fee`, `payment_status`, and `appointment_status`; SQLite `CREATE TABLE IF NOT EXISTS` does not reconcile an existing table, and additive upgrades may not have run on every existing database. Do not generate final PostgreSQL columns from one declaration alone or assume every runtime has the expanded set. The insert helper also contains a compatibility branch for an existing `INTEGER PRIMARY KEY` id, while the current declaration uses a TEXT id. The synthetic runtime tests exercise both variants; the primary-key type in any actual hosted/runtime database remains unverified.
 - `ebook_chapters` is initialized by `modules/ebook_repository.py`, imported and used by `app.py`. Its schema is therefore source-verified, but the runtime database's actual columns and the metadata-encryption migration state still require inspection on a disposable synthetic database.
 - This list records declarations found in source, not proof that every table exists in any particular runtime database.
 
@@ -70,7 +72,7 @@ The NeuroSocial page adapter is not wired into the app entry point. These tables
 1. Add `personal_healing_entries` explicitly and distinguish it from both journal schema families.
 2. Add the seven NeuroSocial tables as a future/unwired policy section, not as currently enabled functionality.
 3. Add Phase 1 schema as a separate identity/database family and explicitly exclude it from legacy migration until identity mapping is designed.
-4. Resolve the actual `appointment_requests` schema from a disposable database copy, including whether each additive column migration has been applied.
+4. Inspect the actual `appointment_requests` schema from a separately supplied disposable database copy, including whether each additive column migration has been applied; existing synthetic tests do not establish the hosted/runtime schema.
 5. Inspect the `ebook_chapters` runtime columns and encryption-metadata migration state on a disposable synthetic database before defining its PostgreSQL representation.
 6. Define column-level exposure rules for `users`, staff metadata, appointments, reports, and vault data.
 7. Review grants and Data API exposure in addition to RLS policies. RLS alone does not make privileged columns safe to expose.
