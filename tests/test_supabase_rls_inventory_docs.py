@@ -67,6 +67,13 @@ class SupabaseRlsInventoryDocumentationTests(unittest.TestCase):
         self.assertIn("metadata-encryption migration state", self.audit)
         self.assertIn("**HOLD.", self.audit)
 
+    def test_appointment_schema_drift_is_explicitly_blocked(self):
+        self.assertIn("INTEGER PRIMARY KEY", self.audit)
+        self.assertIn("TEXT id", self.audit)
+        for column in ("message", "fee", "payment_status", "appointment_status"):
+            with self.subTest(column=column):
+                self.assertIn(column, self.audit)
+
     def test_audit_does_not_claim_database_or_policy_deployment(self):
         self.assertIn("no database was opened", self.audit)
         self.assertIn("no SQL was executed", self.audit)
