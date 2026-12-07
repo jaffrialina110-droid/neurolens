@@ -4298,13 +4298,26 @@ def delete_ebook_chapter(chapter_id):
 # ============================================================
 
 def create_ebook_pdf(title, chapters):
+    # PDF export is a plaintext disclosure path. Revalidate both the account
+    # and the account-bound private vault session at the point of export.
+    if not require_login():
+        return None
+
+    master_key = private_session_master_key()
+    if master_key is None:
+        return None
 
     try:
         from modules.ebook_pdf import build_ebook_pdf
     except ImportError:
         return None
 
-    display_name = st.session_state.user.get("display_name", "NeuroLens user")
+    user = st.session_state.get("user")
+    display_name = (
+        user.get("display_name", "NeuroLens user")
+        if isinstance(user, dict)
+        else "NeuroLens user"
+    )
     return build_ebook_pdf(title, chapters, display_name)
 
 
