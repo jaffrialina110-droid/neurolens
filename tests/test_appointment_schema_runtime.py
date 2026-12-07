@@ -162,6 +162,40 @@ class AppointmentSchemaRuntimeTests(unittest.TestCase):
         self.assertIsInstance(rows[0]["id"], int)
         self.assertEqual(rows[0]["user_id"], "legacy-account-A")
 
+    def test_schema_repair_failure_blocks_create_and_read(self):
+        self.create_legacy_text_id_schema()
+        original_db_execute = self.namespace["db_execute"]
+
+        def fail_additive_migration(query, values=()):
+            if query.strip().upper().startswith("ALTER TABLE"):
+                return False
+            return original_db_execute(query, values)
+
+        self.namespace["db_execute"] = fail_additive_migration
+        self.assertFalse(self.submit())
+        self.assertEqual(
+            self.namespace["get_user_appointments"]("legacy-account-A"),
+            [],
+        )
+
+        connection = sqlite3.connect(self.database)
+        try:
+            columns = {
+                row[1]
+                for row in connection.execute(
+                    "PRAGMA table_info(appointment_requests)"
+                )
+            }
+            self.assertNotIn("message", columns)
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM appointment_requests"
+                ).fetchone()[0],
+                0,
+            )
+        finally:
+            connection.close()
+
     def test_an_account_cannot_create_or_read_another_accounts_requests(self):
         self.create_legacy_text_id_schema()
         self.assertTrue(self.submit())
