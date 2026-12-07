@@ -72,6 +72,7 @@ class SupabaseRlsInventoryDocumentationTests(unittest.TestCase):
         self.assertIn("tests/test_ebook_repository.py", self.audit)
         self.assertIn("in-memory SQLite databases", self.audit)
         self.assertIn("wrong-key fail-closed behavior", self.audit)
+        self.assertIn("migration-error fail-closed loading", self.audit)
 
     def test_appointment_synthetic_runtime_coverage_is_documented(self):
         self.assertIn("tests/test_appointment_schema_runtime.py", self.audit)
