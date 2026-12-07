@@ -393,6 +393,7 @@ def clear_private_session():
     st.session_state.pop("private_master_key", None)
     st.session_state.pop("private_session_user_id", None)
     st.session_state.pop("private_session_auth_id", None)
+    st.session_state.pop("ebook_unlock_pin", None)
     # Clear transient Personal Healing form copies whenever the vault locks.
     # Persisted records remain encrypted in personal_healing_entries.
     for key in (
