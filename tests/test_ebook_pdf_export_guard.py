@@ -101,5 +101,43 @@ class EbookPdfExportGuardTests(unittest.TestCase):
         self.assertEqual(builder_calls, [])
 
 
+    def test_unlocked_owner_can_export_and_builder_receives_owner_name(self):
+        source = Path(__file__).resolve().parents[1].joinpath("app.py").read_text(
+            encoding="utf-8"
+        )
+        tree = ast.parse(source)
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "create_ebook_pdf"
+        )
+        module = ast.Module(body=[function], type_ignores=[])
+        session = types.SimpleNamespace(
+            session_state={"user": {"display_name": "Alice"}}
+        )
+        namespace = {
+            "require_login": lambda: True,
+            "private_session_master_key": lambda: b"active-owner-key",
+            "st": session,
+        }
+        exec(compile(module, "app.py", "exec"), namespace)
+
+        builder_calls = []
+        pdf_module = types.ModuleType("modules.ebook_pdf")
+        pdf_module.build_ebook_pdf = (
+            lambda *args: builder_calls.append(args) or b"%PDF-test"
+        )
+        chapters = [{"title": "Private chapter", "content": "Owner content"}]
+        with patch.dict(sys.modules, {"modules.ebook_pdf": pdf_module}):
+            result = namespace["create_ebook_pdf"]("Private book", chapters)
+
+        self.assertEqual(result, b"%PDF-test")
+        self.assertEqual(
+            builder_calls,
+            [("Private book", chapters, "Alice")],
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main()
