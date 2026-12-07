@@ -2,7 +2,7 @@
 
 **Status:** source-code audit only; no database was opened, no SQL was executed, and no Supabase project was contacted.
 **Branch:** `neurolens-staging-preview`
-**Reviewed sources:** `app.py`, `modules/storage.py`, `modules/legacy_friend_store.py`, `modules/friend_minigames.py`, and the RLS policy matrix.
+**Reviewed sources:** `app.py`, `modules/storage.py`, `modules/legacy_friend_store.py`, `modules/friend_minigames.py`, `modules/ebook_repository.py`, and the RLS policy matrix.
 **Purpose:** identify schema families and policy-matrix omissions before any executable migration is authored.
 
 ## 1. Active legacy SQLite schema family
@@ -17,7 +17,7 @@ The following tables have CREATE TABLE declarations in `app.py`. Their account i
 | `ai_messages` | User-owned content, also linked to conversation | Enforce both message owner and parent conversation owner; prevent cross-owner message insertion. |
 | `challenge_results` | User-owned scores/details | Own-row access; details may be personal. |
 | `journal_entries` | Encrypted private journal ciphertext | Own-row access only; preserve ciphertext; no routine staff/dashboard read. |
-| `personal_healing_entries` | Encrypted Personal Healing records | Own-row access only; distinct from Phase 1 plaintext journal schema. |
+| `personal_healing_entries` | Encrypted Personal Healing records | Own-row access only; distinct from Phase 1 plaintext journal schema. |\n| `ebook_chapters` | Account-owned eBook chapters; content and migrated title/category metadata are encrypted | Own-row access; preserve ciphertext and validate user ownership on every operation. |
 | `research_bookmarks` | User-owned saved research metadata | Own-row access. |
 | `appointment_requests` | User-owned requests and contact/purpose/payment fields; duplicate historical declarations exist | Own-row access; staff visibility must be field- and role-specific. Resolve actual deployed columns first. |
 | `audit_logs` | Operational audit events, optionally associated with a user | No direct user table access; narrowly scoped audited security-reader access. |
@@ -32,7 +32,7 @@ The following tables have CREATE TABLE declarations in `app.py`. Their account i
 
 ### Source-level caveats
 - `appointment_requests` is declared more than once with different column sets. SQLite `CREATE TABLE IF NOT EXISTS` does not reconcile an existing table. Do not generate final PostgreSQL columns from one declaration alone.
-- `ebook_chapters` appears in the broader migration inventory but no CREATE TABLE declaration for it was found in the reviewed `app.py` source. Locate its actual initializer/source or classify it as unverified before migration.
+- `ebook_chapters` is initialized by `modules/ebook_repository.py`, imported and used by `app.py`. Its schema is therefore source-verified, but the runtime database's actual columns and the metadata-encryption migration state still require inspection on a disposable synthetic database.
 - This list records declarations found in source, not proof that every table exists in any particular runtime database.
 
 ## 2. Isolated Phase 1 SQLite schema family — do not merge
@@ -71,7 +71,7 @@ The NeuroSocial page adapter is not wired into the app entry point. These tables
 2. Add the seven NeuroSocial tables as a future/unwired policy section, not as currently enabled functionality.
 3. Add Phase 1 schema as a separate identity/database family and explicitly exclude it from legacy migration until identity mapping is designed.
 4. Resolve the actual `appointment_requests` schema from a disposable database copy.
-5. Locate and verify the source/initializer for `ebook_chapters`; otherwise remove it from confirmed inventory and mark it unverified.
+5. Inspect the `ebook_chapters` runtime columns and encryption-metadata migration state on a disposable synthetic database before defining its PostgreSQL representation.
 6. Define column-level exposure rules for `users`, staff metadata, appointments, reports, and vault data.
 7. Review grants and Data API exposure in addition to RLS policies. RLS alone does not make privileged columns safe to expose.
 
