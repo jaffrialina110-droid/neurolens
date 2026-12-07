@@ -2,6 +2,7 @@ import sqlite3
 import unittest
 
 from modules.ebook_repository import (
+    EbookRepositoryError,
     delete_chapter,
     initialize_ebook_schema,
     load_chapters,
