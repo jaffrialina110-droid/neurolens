@@ -5661,7 +5661,14 @@ def get_user_appointments(user_id):
 
 
 def page_appointments():
-    initialize_appointment_table()
+    if not initialize_appointment_table():
+        st.error(
+            translate_text(
+                "Appointment storage is temporarily unavailable. Please try again later.",
+                ayna_active_language(),
+            )
+        )
+        return
 
     st.title(translate_text("📅 Appointments & Consultation", ayna_active_language()))
     language = ayna_active_language()
