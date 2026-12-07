@@ -14,7 +14,7 @@ def declared_tables(path):
     return {
         match.group(1)
         for match in re.finditer(
-            r"CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?[\"'`]?([A-Za-z_][A-Za-z0-9_]*)",
+            r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[\"'`]?([A-Za-z_][A-Za-z0-9_]*)",
             source,
             flags=re.IGNORECASE,
         )
