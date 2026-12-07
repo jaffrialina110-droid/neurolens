@@ -50,6 +50,7 @@ class AppSessionRevocationTests(unittest.TestCase):
             "ai_messages": ["private"],
             "private_unlocked": True,
             "private_master_key": "private-key",
+            "ebook_pdf_export_bytes": b"%PDF-transient-private-export",
         })
         self.queries = []
         self.warnings = []
@@ -115,6 +116,7 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertFalse(self.session["private_unlocked"])
         self.assertNotIn("private_master_key", self.session)
         self.assertEqual(self.session["ai_messages"], [])
+        self.assertNotIn("ebook_pdf_export_bytes", self.session)
 
         # The second browser sees the same authoritative account generation.
         self.session.clear()
@@ -137,6 +139,11 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.server_accounts["account-a"]["active"] = 0
         self.assertFalse(self.require_login())
         self.assertFalse(self.session["authenticated"])
+        self.assertNotIn("ebook_pdf_export_bytes", self.session)
+        self.assertNotIn("auth_session_id", self.session)
+        self.assertFalse(self.session["private_unlocked"])
+        self.assertNotIn("private_master_key", self.session)
+        self.assertEqual(self.session["ai_messages"], [])
 
     def test_missing_or_malformed_session_generation_fails_closed(self):
         for value in (None, True, -1, "4"):
