@@ -47,6 +47,23 @@ class EbookPdfTests(unittest.TestCase):
         self.assertNotIn("<script>", combined_text)
         self.assertNotIn("<img", combined_text)
 
+    def test_pdf_document_metadata_is_explicit_and_excludes_chapter_content(self):
+        with patch("reportlab.platypus.SimpleDocTemplate") as document:
+            build_ebook_pdf(
+                "Private book title",
+                [{"title": "Chapter", "content": "Private body text"}],
+                "Ayna",
+            )
+
+        self.assertEqual(document.return_value.title, "Private book title")
+        self.assertEqual(document.return_value.author, "Ayna")
+        self.assertEqual(
+            document.return_value.subject,
+            "Personal eBook created in NeuroLens",
+        )
+        self.assertEqual(document.return_value.creator, "NeuroLens")
+        self.assertNotIn("Private body text", document.return_value.subject)
+
     def test_empty_chapter_list_still_builds_a_pdf(self):
         result = build_ebook_pdf("Empty Book", [], "NeuroLens")
         self.assertTrue(result.startswith(b"%PDF-"))
