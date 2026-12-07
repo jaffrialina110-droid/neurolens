@@ -4323,8 +4323,9 @@ def create_ebook_pdf(title, chapters):
     )
     try:
         return build_ebook_pdf(title, chapters, display_name)
-    except ValueError:
-        # Invalid or oversized exports should fail closed without crashing the page.
+    except Exception:
+        # Malformed content or PDF-library/layout failures must not crash the page.
+        # Do not include private chapter text in any user-facing error or log.
         return None
 
 
