@@ -4416,6 +4416,7 @@ def page_personal_ebook():
         )
 
         if success:
+            st.session_state.pop("ebook_pdf_export_bytes", None)
             st.success(
                 translate_text("Chapter saved in encrypted form.", language)
             )
@@ -4451,6 +4452,7 @@ def page_personal_ebook():
             ):
 
                 if delete_ebook_chapter(chapter["id"]):
+                    st.session_state.pop("ebook_pdf_export_bytes", None)
                     st.success(translate_text("Chapter deleted.", language))
                     st.rerun()
 
