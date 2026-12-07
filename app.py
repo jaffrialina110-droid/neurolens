@@ -394,6 +394,8 @@ def clear_private_session():
     st.session_state.pop("private_session_user_id", None)
     st.session_state.pop("private_session_auth_id", None)
     st.session_state.pop("ebook_unlock_pin", None)
+    # A generated PDF is a transient plaintext copy of private chapter data.
+    st.session_state.pop("ebook_pdf_export_bytes", None)
     # Clear transient Personal Healing form copies whenever the vault locks.
     # Persisted records remain encrypted in personal_healing_entries.
     for key in (
@@ -416,6 +418,7 @@ def clear_account_scoped_session_data():
         "healing_reflections",
         "healing_prompt_answer",
         "latest_self_reflection",
+        "ebook_pdf_export_bytes",
         "photo_original",
         "photo_edited",
     ):
@@ -4468,18 +4471,26 @@ def page_personal_ebook():
             )
 
             if pdf_data:
-
-                st.download_button(
-                    translate_text("Download My eBook PDF", language),
-                    data=pdf_data,
-                    file_name="my_neurolens_ebook.pdf",
-                    mime="application/pdf"
-                )
-
+                # Keep the generated file across Streamlit reruns so the
+                # download control remains available after the prepare click.
+                st.session_state["ebook_pdf_export_bytes"] = pdf_data
             else:
+                st.session_state.pop("ebook_pdf_export_bytes", None)
                 st.error(
                     translate_text("PDF export unavailable. Check chapter size and ensure ReportLab is installed.", language)
                 )
+
+        # Render on subsequent reruns until the vault locks. The lock/timeout
+        # cleanup removes this transient plaintext copy from session state.
+        saved_pdf = st.session_state.get("ebook_pdf_export_bytes")
+        if saved_pdf:
+            st.download_button(
+                translate_text("Download My eBook PDF", language),
+                data=saved_pdf,
+                file_name="my_neurolens_ebook.pdf",
+                mime="application/pdf",
+                key="download_my_neurolens_ebook_pdf"
+            )
 
     st.caption(
         translate_text("Your eBook chapters are encrypted at rest. PDF exports are downloaded as readable documents.", language)
