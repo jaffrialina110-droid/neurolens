@@ -5498,7 +5498,7 @@ def page_ayna_ai():
 # ============================================================
 
 def initialize_appointment_table():
-    db_execute("""
+    created = db_execute("""
         CREATE TABLE IF NOT EXISTS appointment_requests (
             id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
@@ -5513,25 +5513,44 @@ def initialize_appointment_table():
             created_at TEXT NOT NULL
         )
     """)
+    if not created:
+        return False
 
     # Older app versions created a narrower table before consultation fields
     # were added. Add only known columns; never rebuild or discard user rows.
-    existing_columns = {
-        row["name"]
-        for row in db_fetch_all("PRAGMA table_info(appointment_requests)")
-    }
-    additive_columns = {
-        "message": "TEXT",
-        "fee": "TEXT",
-        "payment_status": "TEXT DEFAULT 'Not paid'",
-        "appointment_status": "TEXT DEFAULT 'Pending'",
-    }
-    for column_name, column_definition in additive_columns.items():
-        if column_name not in existing_columns:
-            db_execute(
-                f"ALTER TABLE appointment_requests "
-                f"ADD COLUMN {column_name} {column_definition}"
-            )
+    try:
+        existing_columns = {
+            row["name"]
+            for row in db_fetch_all("PRAGMA table_info(appointment_requests)")
+        }
+        required_columns = {
+            "id", "user_id", "purpose", "preferred_date", "preferred_time",
+            "contact_method", "message", "fee", "payment_status",
+            "appointment_status", "created_at",
+        }
+        additive_columns = {
+            "message": "TEXT",
+            "fee": "TEXT",
+            "payment_status": "TEXT DEFAULT 'Not paid'",
+            "appointment_status": "TEXT DEFAULT 'Pending'",
+        }
+        for column_name, column_definition in additive_columns.items():
+            if column_name not in existing_columns:
+                altered = db_execute(
+                    f"ALTER TABLE appointment_requests "
+                    f"ADD COLUMN {column_name} {column_definition}"
+                )
+                if not altered:
+                    return False
+                existing_columns.add(column_name)
+
+        verified_columns = {
+            row["name"]
+            for row in db_fetch_all("PRAGMA table_info(appointment_requests)")
+        }
+        return required_columns.issubset(verified_columns)
+    except Exception:
+        return False
 
 
 def create_appointment_request(
@@ -5556,7 +5575,8 @@ def create_appointment_request(
         return False
 
     try:
-        initialize_appointment_table()
+        if not initialize_appointment_table():
+            return False
         columns = db_fetch_all("PRAGMA table_info(appointment_requests)")
         id_column = next(
             (column for column in columns if column["name"] == "id"),
@@ -5625,7 +5645,8 @@ def get_user_appointments(user_id):
         return []
 
     try:
-        initialize_appointment_table()
+        if not initialize_appointment_table():
+            return []
         return db_fetch_all(
             """
             SELECT *
