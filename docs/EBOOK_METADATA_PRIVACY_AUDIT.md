@@ -163,3 +163,24 @@ encryptors, not production vault keys. They do not validate hosting persistence,
 real vault unlock/session behavior, or actual PDF download delivery. No real
 database has been opened or migrated, and no live deployment or `main` branch
 has been changed.
+
+
+## PDF export resource bounds and metadata
+
+The staging PDF builder now rejects malformed input and caps export work
+(200 chapters, 500,000 characters per chapter, and 2,000,000 characters
+across the export). These limits protect the in-memory PDF generation path
+from unexpectedly large stored records. The Streamlit wrapper catches
+validation errors and reports that export is unavailable rather than
+propagating a page-level exception.
+
+The builder sets explicit PDF metadata: document title, account display name
+as author, a generic NeuroLens subject, and NeuroLens as creator. Chapter
+body text is not copied into metadata fields. The display name is already
+printed in the PDF body, so the author metadata is not an additional
+disclosure beyond the document's visible content. The PDF remains a readable,
+unencrypted download; recipients can inspect its contents and metadata.
+
+CI tests cover input limits, malformed input, safe wrapper handling, and
+metadata field assignment. This does not constitute a hosted download test or
+manual review in a real browser.
