@@ -4321,7 +4321,11 @@ def create_ebook_pdf(title, chapters):
         if isinstance(user, dict)
         else "NeuroLens user"
     )
-    return build_ebook_pdf(title, chapters, display_name)
+    try:
+        return build_ebook_pdf(title, chapters, display_name)
+    except ValueError:
+        # Invalid or oversized exports should fail closed without crashing the page.
+        return None
 
 
 # ============================================================
