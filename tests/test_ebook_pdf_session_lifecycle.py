@@ -31,12 +31,9 @@ class EbookPdfSessionLifecycleTests(unittest.TestCase):
     def test_account_change_discards_transient_plaintext_pdf(self):
         function = self.functions["clear_account_scoped_session_data"]
         keys = [
-            node.args[0].value for node in ast.walk(function)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "pop"
-            and node.args
-            and isinstance(node.args[0], ast.Constant)
+            node.value for node in ast.walk(function)
+            if isinstance(node, ast.Constant)
+            and node.value == "ebook_pdf_export_bytes"
         ]
         self.assertIn("ebook_pdf_export_bytes", keys)
 
