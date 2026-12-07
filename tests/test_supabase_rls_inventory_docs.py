@@ -67,6 +67,12 @@ class SupabaseRlsInventoryDocumentationTests(unittest.TestCase):
         self.assertIn("metadata-encryption migration state", self.audit)
         self.assertIn("**HOLD.", self.audit)
 
+    def test_ebook_synthetic_repository_coverage_is_documented(self):
+        self.assertIn("tests/test_ebook_metadata_migration.py", self.audit)
+        self.assertIn("tests/test_ebook_repository.py", self.audit)
+        self.assertIn("in-memory SQLite databases", self.audit)
+        self.assertIn("wrong-key fail-closed behavior", self.audit)
+
     def test_appointment_synthetic_runtime_coverage_is_documented(self):
         self.assertIn("tests/test_appointment_schema_runtime.py", self.audit)
         self.assertIn("disposable temporary SQLite databases", self.audit)
