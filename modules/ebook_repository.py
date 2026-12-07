@@ -106,6 +106,7 @@ def load_chapters(connection, user_id, encrypt_text, decrypt_text):
         raise EbookRepositoryError("Chapter metadata migration failed.") from exc
 
     try:
+        connection.execute("BEGIN IMMEDIATE")
         rows = connection.execute(
             """
             SELECT * FROM ebook_chapters
@@ -113,35 +114,58 @@ def load_chapters(connection, user_id, encrypt_text, decrypt_text):
             """,
             (user_id,),
         ).fetchall()
-    except sqlite3.Error as exc:
-        raise EbookRepositoryError("Chapters could not be loaded.") from exc
 
-    output = []
-    for raw in rows:
-        chapter = dict(raw) if isinstance(raw, sqlite3.Row) else dict(zip(
-            [item[0] for item in connection.execute(
-                "SELECT * FROM ebook_chapters LIMIT 0"
-            ).description], raw
-        ))
-        try:
-            encrypted_title = chapter.get("encrypted_title")
-            encrypted_category = chapter.get("encrypted_category")
-            if encrypted_title or encrypted_category:
-                metadata = decrypt_ebook_metadata(chapter, decrypt_text)
-                title, category = metadata["title"], metadata["category"]
-            else:
-                title = chapter.get("chapter_title")
-                category = chapter.get("category") or "Personal Writing"
-                if type(title) is not str or not title.strip():
-                    continue
-            content = decrypt_text(chapter["encrypted_content"])
-            output.append({
-                "id": chapter["id"], "title": title, "category": category,
-                "content": content, "created_at": chapter["created_at"],
-            })
-        except Exception:
-            continue
-    return output
+        output = []
+        for raw in rows:
+            chapter = dict(raw) if isinstance(raw, sqlite3.Row) else dict(zip(
+                [item[0] for item in connection.execute(
+                    "SELECT * FROM ebook_chapters LIMIT 0"
+                ).description], raw
+            ))
+            try:
+                encrypted_title = chapter.get("encrypted_title")
+                encrypted_category = chapter.get("encrypted_category")
+                if encrypted_title or encrypted_category:
+                    metadata = decrypt_ebook_metadata(chapter, decrypt_text)
+                    title, category = metadata["title"], metadata["category"]
+
+                    # The migration layer cannot verify ciphertext because it
+                    # does not own the unlocked account key. Once this
+                    # repository successfully decrypts both fields, it is safe
+                    # to remove any leftover legacy plaintext copies.
+                    if chapter.get("chapter_title") or chapter.get("category"):
+                        try:
+                            connection.execute(
+                                """
+                                UPDATE ebook_chapters
+                                SET chapter_title = '', category = ''
+                                WHERE id = ? AND user_id = ?
+                                """,
+                                (chapter["id"], user_id),
+                            )
+                        except sqlite3.Error:
+                            raise
+                else:
+                    title = chapter.get("chapter_title")
+                    category = chapter.get("category") or "Personal Writing"
+                    if type(title) is not str or not title.strip():
+                        continue
+                content = decrypt_text(chapter["encrypted_content"])
+                output.append({
+                    "id": chapter["id"], "title": title, "category": category,
+                    "content": content, "created_at": chapter["created_at"],
+                })
+            except sqlite3.Error:
+                raise
+            except Exception:
+                # Preserve unreadable records rather than clearing their
+                # legacy plaintext; surface them in a future integrity view.
+                continue
+        connection.commit()
+        return output
+    except sqlite3.Error as exc:
+        connection.rollback()
+        raise EbookRepositoryError("Chapters could not be loaded safely.") from exc
 
 
 def delete_chapter(connection, user_id, chapter_id):
