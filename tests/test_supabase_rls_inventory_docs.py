@@ -67,6 +67,11 @@ class SupabaseRlsInventoryDocumentationTests(unittest.TestCase):
         self.assertIn("metadata-encryption migration state", self.audit)
         self.assertIn("**HOLD.", self.audit)
 
+    def test_appointment_synthetic_runtime_coverage_is_documented(self):
+        self.assertIn("tests/test_appointment_schema_runtime.py", self.audit)
+        self.assertIn("disposable temporary SQLite databases", self.audit)
+        self.assertIn("hosted/runtime schema", self.audit)
+
     def test_appointment_schema_drift_is_explicitly_blocked(self):
         self.assertIn("INTEGER PRIMARY KEY", self.audit)
         self.assertIn("TEXT id", self.audit)
