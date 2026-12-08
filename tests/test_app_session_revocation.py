@@ -261,6 +261,17 @@ class AppSessionRevocationTests(unittest.TestCase):
             "latest_self_reflection": {"attention": 2},
             "photo_original": b"private-image",
             "photo_edited": b"edited-image",
+            "ai_messages": [{"role": "user", "content": "old account chat"}],
+            "ayna_chat_messages": [{"role": "assistant", "content": "old Ayna reply"}],
+            "ayna_conversation_id": "old-account-conversation",
+            "research_summary_text": "old account research attachment",
+            "ayna_voice_question": b"old voice recording",
+            "private_ask_ayna_messages": [{"role": "user", "content": "private"}],
+            "private_ask_ayna_conversation_id": "private-conversation",
+            "private_ask_ayna_input": "sensitive draft",
+            "ai_requests": 8,
+            "ai_requests_today": 12,
+            "ai_request_date": "2026-12-08",
         })
         fake_st = type("Streamlit", (), {"session_state": session})()
         clear_data = extract_function(
@@ -277,6 +288,17 @@ class AppSessionRevocationTests(unittest.TestCase):
             "latest_self_reflection",
             "photo_original",
             "photo_edited",
+            "ai_messages",
+            "ayna_chat_messages",
+            "ayna_conversation_id",
+            "research_summary_text",
+            "ayna_voice_question",
+            "private_ask_ayna_messages",
+            "private_ask_ayna_conversation_id",
+            "private_ask_ayna_input",
+            "ai_requests",
+            "ai_requests_today",
+            "ai_request_date",
         ):
             self.assertNotIn(key, session)
         self.assertTrue(session["authenticated"])
