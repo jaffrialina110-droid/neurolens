@@ -3410,7 +3410,17 @@ def recover_private_vault(recovery_code, new_pin):
 # ============================================================
 
 def private_session_master_key():
-    """Return a validated Fernet key only for the active, account-bound vault session."""
+    """Return a validated Fernet key only for a currently authorized login and vault session."""
+    # The in-memory unlock binding is not sufficient on its own: an account
+    # generation may have been revoked since the vault was unlocked. Recheck
+    # authoritative login state at this central key-access boundary.
+    try:
+        login_valid = require_login()
+    except Exception:
+        login_valid = False
+    if not login_valid:
+        clear_private_session()
+        return None
     if not private_session_active() or Fernet is None:
         return None
     try:
