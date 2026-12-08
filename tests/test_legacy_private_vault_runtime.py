@@ -364,6 +364,10 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
 
         ok, message = self.namespace["recover_private_vault"](recovery_code, "935172")
         self.assertTrue(ok, message)
+        replacement_recovery_code = self.session.session_state.pop(
+            "private_new_recovery_code"
+        )
+        self.assertNotEqual(replacement_recovery_code, recovery_code)
         generation = self.namespace["db_fetch_one"](
             "SELECT session_generation FROM users WHERE id = ?",
             ("account-A",),
@@ -377,7 +381,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         )
         updated = self.vault_row()
         recovered_master = Fernet(
-            self.namespace["derive_encryption_key"](recovery_code, updated["recovery_salt"])
+            self.namespace["derive_encryption_key"](replacement_recovery_code, updated["recovery_salt"])
         ).decrypt(updated["recovery_wrapped_key"].encode("utf-8"))
         self.assertEqual(recovered_master, master_key)
         self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
