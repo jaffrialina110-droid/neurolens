@@ -308,6 +308,66 @@ class AppSessionRevocationTests(unittest.TestCase):
             )
 
 
+    def test_logout_clears_authentication_and_private_session_bindings(self):
+        page = next(
+            item for item in TREE.body
+            if isinstance(item, ast.FunctionDef) and item.name == "page_account"
+        )
+        logout_branch = next(
+            (
+                item for item in ast.walk(page)
+                if isinstance(item, ast.If)
+                and isinstance(item.test, ast.Call)
+                and isinstance(item.test.func, ast.Attribute)
+                and item.test.func.attr == "button"
+                and item.test.args
+                and isinstance(item.test.args[0], ast.Constant)
+                and item.test.args[0].value == "Logout"
+            ),
+            None,
+        )
+        self.assertIsNotNone(logout_branch, "Logout action must remain explicit")
+
+        calls = [
+            item for statement in logout_branch.body
+            for item in ast.walk(statement)
+            if isinstance(item, ast.Call)
+        ]
+        called_names = {
+            item.func.id for item in calls if isinstance(item.func, ast.Name)
+        }
+        self.assertIn("clear_account_scoped_session_data", called_names)
+        self.assertIn("clear_private_session", called_names)
+
+        popped_keys = {
+            item.args[0].value
+            for item in calls
+            if isinstance(item.func, ast.Attribute)
+            and item.func.attr == "pop"
+            and item.args
+            and isinstance(item.args[0], ast.Constant)
+        }
+        self.assertIn("auth_session_id", popped_keys)
+        self.assertIn("auth_session_generation", popped_keys)
+
+        assignments = [
+            item for statement in logout_branch.body
+            for item in ast.walk(statement)
+            if isinstance(item, (ast.Assign, ast.AnnAssign))
+        ]
+        assigned_values = {
+            (target.attr, value.value)
+            for item in assignments
+            for target in (
+                item.targets if isinstance(item, ast.Assign) else [item.target]
+            )
+            if isinstance(target, ast.Attribute)
+            and isinstance(value := item.value, ast.Constant)
+        }
+        self.assertIn(("authenticated", False), assigned_values)
+        self.assertIn(("user", None), assigned_values)
+        self.assertIn(("user_id", None), assigned_values)
+
 
 if __name__ == "__main__":
     unittest.main()
