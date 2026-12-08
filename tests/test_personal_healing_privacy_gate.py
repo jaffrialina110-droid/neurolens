@@ -39,6 +39,15 @@ class PersonalHealingPrivacyGateTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIn(f'"{key}"', source)
         self.assertIn("st.session_state.pop(key, None)", source)
+        for key in (
+            "journal_entries",
+            "ebook_chapters",
+            "private_ask_ayna_messages",
+            "private_ask_ayna_conversation_id",
+            "private_ask_ayna_input",
+        ):
+            with self.subTest(key=key):
+                self.assertIn(f'"{key}"', source)
 
     def test_user_can_manually_lock_personal_healing(self):
         source = source_for("page_personal_healing")
