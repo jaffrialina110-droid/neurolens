@@ -96,6 +96,11 @@ class StaffAuthorizationRuntimeTests(unittest.TestCase):
         self.assertFalse(self.namespace["get_staff_tasks"]("admin-A"))
         self.assertFalse(self.calls)
 
+    def test_staff_record_lookup_rejects_unauthenticated_session_before_database(self):
+        self.session_valid = False
+        self.assertIsNone(self.namespace["get_staff_record"]("admin-A"))
+        self.assertFalse(self.calls)
+
     def test_mismatched_session_user_id_has_no_permissions_or_task_reads(self):
         self.session.session_state["user_id"] = "staff-B"
         self.assertFalse(self.namespace["staff_has_permission"]("admin-A", "manage_tasks"))
