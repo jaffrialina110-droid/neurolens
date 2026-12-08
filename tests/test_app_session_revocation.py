@@ -321,8 +321,20 @@ class AppSessionRevocationTests(unittest.TestCase):
                 and isinstance(item.test.func, ast.Attribute)
                 and item.test.func.attr == "button"
                 and item.test.args
-                and isinstance(item.test.args[0], ast.Constant)
-                and item.test.args[0].value == "Logout"
+                and (
+                    (
+                        isinstance(item.test.args[0], ast.Constant)
+                        and item.test.args[0].value == "Logout"
+                    )
+                    or (
+                        isinstance(item.test.args[0], ast.Call)
+                        and isinstance(item.test.args[0].func, ast.Name)
+                        and item.test.args[0].func.id == "translate_text"
+                        and item.test.args[0].args
+                        and isinstance(item.test.args[0].args[0], ast.Constant)
+                        and item.test.args[0].args[0].value == "Logout"
+                    )
+                )
             ),
             None,
         )
