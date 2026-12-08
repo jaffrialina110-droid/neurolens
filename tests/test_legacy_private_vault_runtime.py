@@ -779,7 +779,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "private_last_activity": last_activity or datetime.now(),
             "private_session_user_id": "account-A",
             "private_session_auth_id": "auth-A",
-            "private_master_key": Fernet.generate_key().decode("ascii"),
+            "private_master_key": base64.urlsafe_b64encode(Fernet.generate_key()).decode("ascii"),
         })
         return state
 
@@ -876,7 +876,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
 
     def test_private_master_key_access_returns_key_only_after_login_revalidation(self):
         state = self._seed_unlocked_private_session()
-        expected = state["private_master_key"].encode("ascii")
+        expected = base64.urlsafe_b64decode(state["private_master_key"].encode("ascii"))
         checks = []
         self.namespace["require_login"] = lambda: checks.append("checked") or True
         self.assertEqual(self.namespace["private_session_master_key"](), expected)
