@@ -526,7 +526,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
                 new_code, row["recovery_salt"]
             )
         ).decrypt(row["recovery_wrapped_key"].encode("utf-8"))
-        self.assertEqual(len(recovered_master), 32)
+        self.assertEqual(len(base64.urlsafe_b64decode(recovered_master)), 32)
 
     def test_recovery_code_rotation_rolls_back_if_session_generation_update_fails(self):
         _, _, old_code = self.namespace["create_private_vault"]("482691")
