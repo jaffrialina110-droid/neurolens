@@ -62,6 +62,13 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 - The Owner dashboard's current displayed tables do not include private journal/vault tables, and the reviewed Staff task/role code does not query them. This is a static review only; automated Owner/Staff privacy tests remain a release requirement.
 
 
+## Additional recovery-code finding — remediation required
+
+- The current recovery flow changes the PIN and increments the account session generation, but it retains the same recovery-code hash, salt, and wrapped master key. Therefore, a recovery code remains reusable after a successful PIN reset.
+- Treat recovery codes as single-use credentials. Before enabling or certifying the recovery flow for release, rotate the recovery code and its wrapped-key material atomically with the PIN reset, then present the newly generated code once to the user with an explicit save/acknowledgement step. Never store the plaintext replacement code in the database or ordinary logs/session history.
+- Add regression tests proving the old recovery code is rejected after a successful reset, the newly issued code can recover the vault, the master key and encrypted journal remain unchanged/readable, and any failure in the combined transaction leaves both the old PIN and old recovery credential intact.
+- This remediation needs a reviewed UI contract for securely displaying and acknowledging the replacement code; do not silently rotate it and risk locking the user out. Status: identified, not implemented. Release blocker.
+
 ## Verification required before release
 
 - Unit tests for each helper and integration adapter.
