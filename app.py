@@ -3096,6 +3096,9 @@ def verify_private_vault_pin_attempt(user_id, pin, now=None):
 
 
 def unlock_private_vault(pin):
+    # Every unlock attempt begins from a locked state. This prevents a failed
+    # re-authentication attempt from leaving an earlier in-memory key usable.
+    clear_private_session()
 
     if not require_login():
         return False
