@@ -498,6 +498,43 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         )
         self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
 
+    def test_concurrent_reuse_of_recovery_code_succeeds_only_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        _, _, recovery_code = self.namespace["create_private_vault"]("482691")
+
+        def attempt(_index):
+            return self.namespace["verify_and_recover_private_vault_pin"](
+                "account-A",
+                recovery_code,
+                "935172",
+                datetime.now(),
+                return_recovery_code=True,
+            )
+
+        with ThreadPoolExecutor(max_workers=10) as executor:
+            results = list(executor.map(attempt, range(10)))
+
+        changed = [result for result in results if isinstance(result, tuple) and result[0] == "changed"]
+        self.assertEqual(len(changed), 1)
+        self.assertTrue(changed[0][1])
+        self.assertEqual(results.count("incorrect"), 4)
+        self.assertEqual(results.count("locked"), 5)
+
+        generation = self.namespace["db_fetch_one"](
+            "SELECT session_generation FROM users WHERE id = ?",
+            ("account-A",),
+        )
+        self.assertEqual(generation["session_generation"], 1)
+
+        row = self.vault_row()
+        self.assertFalse(self.namespace["verify_secret"](
+            recovery_code, row["recovery_salt"], row["recovery_hash"]
+        ))
+        self.assertTrue(self.namespace["verify_secret"](
+            changed[0][1], row["recovery_salt"], row["recovery_hash"]
+        ))
+
     def test_successful_recovery_rotates_and_consumes_recovery_code(self):
         created, _, old_code = self.namespace["create_private_vault"]("482691")
         self.assertTrue(created)
