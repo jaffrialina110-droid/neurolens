@@ -171,6 +171,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
 
         names = (
             "clear_private_session",
+            "clear_account_scoped_session_data",
             "create_private_vault",
             "verify_private_vault_pin_attempt",
             "unlock_private_vault",
@@ -193,6 +194,46 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         return self.namespace["db_fetch_one"](
             "SELECT * FROM journal_vault WHERE user_id = ?", ("account-A",)
         )
+
+    def test_account_cleanup_removes_recovery_code_and_private_credentials(self):
+        state = self.session.session_state
+        state.update({
+            "private_new_recovery_code": "one-time-secret",
+            "journal_recovery_code": "old-secret",
+            "journal_recovery_new_pin": "123456",
+            "journal_unlock_pin": "654321",
+            "ebook_unlock_pin": "111111",
+            "journal_entries": [{"content": "private"}],
+            "ai_messages": [{"content": "private chat"}],
+        })
+        self.namespace["clear_account_scoped_session_data"]()
+        for key in (
+            "private_new_recovery_code",
+            "journal_recovery_code",
+            "journal_recovery_new_pin",
+            "journal_unlock_pin",
+            "ebook_unlock_pin",
+            "journal_entries",
+            "ai_messages",
+        ):
+            with self.subTest(key=key):
+                self.assertNotIn(key, state)
+
+    def test_private_lock_also_discards_transient_recovery_code(self):
+        state = self.session.session_state
+        state["private_new_recovery_code"] = "one-time-secret"
+        state["journal_recovery_code"] = "old-secret"
+        state["journal_recovery_new_pin"] = "123456"
+        state["journal_unlock_pin"] = "654321"
+        self.namespace["clear_private_session"]()
+        for key in (
+            "private_new_recovery_code",
+            "journal_recovery_code",
+            "journal_recovery_new_pin",
+            "journal_unlock_pin",
+        ):
+            with self.subTest(key=key):
+                self.assertNotIn(key, state)
 
     def test_lock_clears_decrypted_private_and_healing_caches(self):
         state = self.session.session_state
