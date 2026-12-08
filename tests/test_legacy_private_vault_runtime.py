@@ -453,6 +453,60 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         )
         self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
 
+    def test_successful_recovery_rotates_and_consumes_recovery_code(self):
+        created, _, old_code = self.namespace["create_private_vault"]("482691")
+        self.assertTrue(created)
+        result = self.namespace["verify_and_recover_private_vault_pin"](
+            "account-A", old_code, "935172", datetime.now(),
+            return_recovery_code=True
+        )
+        self.assertIsInstance(result, tuple)
+        self.assertEqual(result[0], "changed")
+        new_code = result[1]
+        self.assertTrue(new_code)
+        self.assertNotEqual(new_code, old_code)
+
+        self.assertEqual(
+            self.namespace["verify_and_recover_private_vault_pin"](
+                "account-A", old_code, "123987"
+            ),
+            "incorrect",
+        )
+        row = self.vault_row()
+        self.assertTrue(self.namespace["verify_secret"](
+            new_code, row["recovery_salt"], row["recovery_hash"]
+        ))
+        recovered_master = Fernet(
+            self.namespace["derive_encryption_key"](
+                new_code, row["recovery_salt"]
+            )
+        ).decrypt(row["recovery_wrapped_key"].encode("utf-8"))
+        self.assertEqual(len(recovered_master), 32)
+
+    def test_recovery_code_rotation_rolls_back_if_session_generation_update_fails(self):
+        _, _, old_code = self.namespace["create_private_vault"]("482691")
+        before = self.vault_row()
+        connection = self.namespace["get_local_db"]()
+        connection.execute("""
+            CREATE TRIGGER reject_session_generation_update
+            BEFORE UPDATE OF session_generation ON users
+            BEGIN SELECT RAISE(ABORT, 'simulated generation update failure'); END;
+        """)
+        connection.commit()
+        connection.close()
+
+        result = self.namespace["verify_and_recover_private_vault_pin"](
+            "account-A", old_code, "935172", datetime.now(),
+            return_recovery_code=True
+        )
+        self.assertEqual(result, "error")
+        after = self.vault_row()
+        for field in (
+            "pin_salt", "pin_hash", "pin_wrapped_key",
+            "recovery_salt", "recovery_hash", "recovery_wrapped_key"
+        ):
+            self.assertEqual(after[field], before[field])
+
     def test_invalid_recovery_code_does_not_change_pin_material(self):
         _, _, recovery_code = self.namespace["create_private_vault"]("482691")
         before = self.vault_row()
