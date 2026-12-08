@@ -272,6 +272,29 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertEqual(lockout["failed_attempts"], 1)
         self.assertFalse(self.session.session_state.get("private_unlocked", False))
 
+    def test_failed_unlock_attempt_clears_an_existing_private_session(self):
+        self.namespace["create_private_vault"]("482691")
+        self.assertTrue(self.namespace["unlock_private_vault"]("482691"))
+        state = self.session.session_state
+        state["journal_entries"] = [{"content": "cached private entry"}]
+        self.assertFalse(self.namespace["unlock_private_vault"]("111111"))
+        self.assertFalse(state.get("private_unlocked", False))
+        for key in (
+            "private_master_key",
+            "private_session_user_id",
+            "private_session_auth_id",
+            "journal_entries",
+        ):
+            self.assertNotIn(key, state)
+
+    def test_unlock_after_login_expiry_clears_existing_private_session(self):
+        self.namespace["create_private_vault"]("482691")
+        self.assertTrue(self.namespace["unlock_private_vault"]("482691"))
+        self.session.session_state["authenticated"] = False
+        self.assertFalse(self.namespace["unlock_private_vault"]("482691"))
+        self.assertFalse(self.session.session_state.get("private_unlocked", False))
+        self.assertNotIn("private_master_key", self.session.session_state)
+
     def test_corrupt_wrapped_key_fails_without_unlocking(self):
         self.namespace["create_private_vault"]("482691")
         self.namespace["db_execute"](
