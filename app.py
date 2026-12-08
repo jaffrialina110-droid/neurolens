@@ -6316,6 +6316,11 @@ def get_staff_record(user_id):
     if type(user_id) is not str or not user_id.strip():
         return None
 
+    # Staff-role metadata is still account data: never query it for an
+    # unauthenticated or revoked session, even when called as a helper.
+    if not require_login():
+        return None
+
     initialize_staff_tables()
 
     return db_fetch_one(
