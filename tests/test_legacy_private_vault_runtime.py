@@ -853,5 +853,36 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertNotIn("private_session_user_id", state)
 
 
+    def test_private_master_key_access_revalidates_authoritative_login(self):
+        state = self._seed_unlocked_private_session()
+        state["journal_entries"] = [{"content": "decrypted private text"}]
+        checks = []
+
+        def revoked_login():
+            checks.append("checked")
+            return False
+
+        self.namespace["require_login"] = revoked_login
+        self.assertIsNone(self.namespace["private_session_master_key"]())
+        self.assertEqual(checks, ["checked"])
+        self.assertFalse(state["private_unlocked"])
+        for key in (
+            "private_master_key",
+            "private_session_user_id",
+            "private_session_auth_id",
+            "journal_entries",
+        ):
+            self.assertNotIn(key, state)
+
+    def test_private_master_key_access_returns_key_only_after_login_revalidation(self):
+        state = self._seed_unlocked_private_session()
+        expected = base64.urlsafe_b64decode(state["private_master_key"].encode("ascii"))
+        checks = []
+        self.namespace["require_login"] = lambda: checks.append("checked") or True
+        self.assertEqual(self.namespace["private_session_master_key"](), expected)
+        self.assertEqual(checks, ["checked"])
+        self.assertTrue(state["private_unlocked"])
+
+
 if __name__ == "__main__":
     unittest.main()
