@@ -396,6 +396,15 @@ def clear_private_session():
     st.session_state.pop("ebook_unlock_pin", None)
     # A generated PDF is a transient plaintext copy of private chapter data.
     st.session_state.pop("ebook_pdf_export_bytes", None)
+    # Remove decrypted/private account caches whenever the vault locks.
+    for key in (
+        "journal_entries",
+        "ebook_chapters",
+        "private_ask_ayna_messages",
+        "private_ask_ayna_conversation_id",
+        "private_ask_ayna_input",
+    ):
+        st.session_state.pop(key, None)
     # Clear transient Personal Healing form copies whenever the vault locks.
     # Persisted records remain encrypted in personal_healing_entries.
     for key in (
