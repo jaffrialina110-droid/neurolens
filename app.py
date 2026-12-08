@@ -421,6 +421,19 @@ def clear_account_scoped_session_data():
         "ebook_pdf_export_bytes",
         "photo_original",
         "photo_edited",
+        # Conversation content and attached research/voice media belong to
+        # the current account session and must not survive account changes.
+        "ai_messages",
+        "ayna_chat_messages",
+        "ayna_conversation_id",
+        "research_summary_text",
+        "ayna_voice_question",
+        "private_ask_ayna_messages",
+        "private_ask_ayna_conversation_id",
+        "private_ask_ayna_input",
+        "ai_requests",
+        "ai_requests_today",
+        "ai_request_date",
     ):
         st.session_state.pop(key, None)
 
