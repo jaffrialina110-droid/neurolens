@@ -394,6 +394,10 @@ def clear_private_session():
     st.session_state.pop("private_session_user_id", None)
     st.session_state.pop("private_session_auth_id", None)
     st.session_state.pop("ebook_unlock_pin", None)
+    st.session_state.pop("private_new_recovery_code", None)
+    st.session_state.pop("journal_recovery_code", None)
+    st.session_state.pop("journal_recovery_new_pin", None)
+    st.session_state.pop("journal_unlock_pin", None)
     # A generated PDF is a transient plaintext copy of private chapter data.
     st.session_state.pop("ebook_pdf_export_bytes", None)
     # Remove decrypted/private account caches whenever the vault locks.
@@ -450,6 +454,13 @@ def clear_account_scoped_session_data():
         "ai_requests",
         "ai_requests_today",
         "ai_request_date",
+        # Credential inputs and one-time recovery output are never retained
+        # across logout, account switching, or forced session revocation.
+        "journal_unlock_pin",
+        "journal_recovery_code",
+        "journal_recovery_new_pin",
+        "private_new_recovery_code",
+        "ebook_unlock_pin",
     ):
         st.session_state.pop(key, None)
 
