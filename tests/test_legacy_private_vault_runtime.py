@@ -194,6 +194,36 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "SELECT * FROM journal_vault WHERE user_id = ?", ("account-A",)
         )
 
+    def test_lock_clears_decrypted_private_and_healing_caches(self):
+        state = self.session.session_state
+        state.update({
+            "private_unlocked": True,
+            "private_master_key": "synthetic-key",
+            "journal_entries": [{"content": "decrypted journal"}],
+            "ebook_chapters": [{"content": "private chapter"}],
+            "private_ask_ayna_messages": [{"content": "private conversation"}],
+            "private_ask_ayna_conversation_id": "private-conversation",
+            "private_ask_ayna_input": "private draft",
+            "healing_reflections": [{"answer": "private reflection"}],
+            "ebook_pdf_export_bytes": b"private pdf",
+        })
+
+        self.namespace["clear_private_session"]()
+
+        self.assertFalse(state["private_unlocked"])
+        for key in (
+            "private_master_key",
+            "journal_entries",
+            "ebook_chapters",
+            "private_ask_ayna_messages",
+            "private_ask_ayna_conversation_id",
+            "private_ask_ayna_input",
+            "healing_reflections",
+            "ebook_pdf_export_bytes",
+        ):
+            with self.subTest(key=key):
+                self.assertNotIn(key, state)
+
     def test_creation_persists_wrapped_keys_and_hashed_secrets_not_plaintext(self):
         ok, message, recovery_code = self.namespace["create_private_vault"]("482691")
         self.assertTrue(ok, message)
