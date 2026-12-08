@@ -3427,7 +3427,10 @@ def private_session_master_key():
         encoded_key = st.session_state.get("private_master_key")
         if type(encoded_key) is not str or not encoded_key:
             raise ValueError("Missing private key")
-        master_key = base64.urlsafe_b64decode(encoded_key.encode("ascii"))
+        # Fernet keys are URL-safe base64-encoded 32-byte keys. Keep the
+        # encoded representation when constructing Fernet and returning it to
+        # the existing encrypt/decrypt helpers.
+        master_key = encoded_key.encode("ascii")
         Fernet(master_key)
         return master_key
     except (ValueError, TypeError, UnicodeError, binascii.Error):
