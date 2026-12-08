@@ -876,7 +876,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
 
     def test_private_master_key_access_returns_key_only_after_login_revalidation(self):
         state = self._seed_unlocked_private_session()
-        expected = base64.urlsafe_b64decode(state["private_master_key"].encode("ascii"))
+        expected = state["private_master_key"].encode("ascii")
         checks = []
         self.namespace["require_login"] = lambda: checks.append("checked") or True
         self.assertEqual(self.namespace["private_session_master_key"](), expected)
