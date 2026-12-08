@@ -3725,6 +3725,17 @@ def page_private_journal():
                 )
                 if success:
                     st.success(translate_text(message, language))
+                    new_recovery_code = st.session_state.pop(
+                        "private_new_recovery_code", None
+                    )
+                    if new_recovery_code:
+                        st.warning(
+                            translate_text(
+                                "This recovery code is shown once. Store it safely; the previous code is no longer valid.",
+                                language
+                            )
+                        )
+                        st.code(new_recovery_code)
                 else:
                     st.error(translate_text(message, language))
 
