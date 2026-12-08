@@ -421,6 +421,13 @@ def clear_account_scoped_session_data():
         "ebook_pdf_export_bytes",
         "photo_original",
         "photo_edited",
+        # Account-owned result and content caches must not cross account boundaries.
+        "journal_entries",
+        "ebook_chapters",
+        "research_bookmarks",
+        "challenge_results",
+        "lab_results",
+        "appointment_requests",
         # Conversation content and attached research/voice media belong to
         # the current account session and must not survive account changes.
         "ai_messages",
