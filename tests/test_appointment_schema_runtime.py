@@ -273,15 +273,9 @@ class AppointmentSchemaRuntimeTests(unittest.TestCase):
         self.namespace["db_execute"] = fail_second_additive_column
         self.assertFalse(self.submit())
         self.assertEqual(len(attempted_additions), 2)
-        self.assertEqual(
-            self.namespace["get_user_appointments"]("legacy-account-A"),
-            [],
-        )
 
-        # The first additive column may already exist. A later run must
-        # safely complete the remaining columns without rebuilding the table.
-        self.namespace["db_execute"] = original_db_execute
-        self.assertTrue(self.namespace["initialize_appointment_table"]())
+        # A read retries the interrupted additive repair. It may return data
+        # only after the complete required schema has been verified.
         rows = self.namespace["get_user_appointments"]("legacy-account-A")
         historical = next(row for row in rows if row["id"] == "existing-partial")
         self.assertEqual(historical["status"], "cancelled")
