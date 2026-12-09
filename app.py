@@ -1014,9 +1014,31 @@ def current_user():
     if not st.session_state.authenticated:
         return None
 
+    authenticated_user_id = st.session_state.get("user_id")
+    session_user = st.session_state.get("user")
+
+    # The separately stored authenticated ID is the identity anchor. Never
+    # let a stale or malformed cached user object override that identity.
+    if (
+        type(authenticated_user_id) is not str
+        or not authenticated_user_id
+        or authenticated_user_id != authenticated_user_id.strip()
+        or (
+            session_user is not None
+            and (
+                type(session_user) is not dict
+                or (
+                    "id" in session_user
+                    and session_user.get("id") != authenticated_user_id
+                )
+            )
+        )
+    ):
+        return None
+
     return {
-        "id": st.session_state.user_id,
-        **(st.session_state.user or {})
+        **(session_user or {}),
+        "id": authenticated_user_id,
     }
 
 
