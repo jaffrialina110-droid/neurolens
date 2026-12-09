@@ -101,6 +101,35 @@ class AppointmentSchemaRuntimeTests(unittest.TestCase):
         connection.commit()
         connection.close()
 
+    def test_unknown_legacy_states_are_not_replaced_with_new_defaults(self):
+        self.create_legacy_text_id_schema()
+        connection = sqlite3.connect(self.database)
+        connection.execute(
+            """
+            INSERT INTO appointment_requests
+            (id, user_id, purpose, status, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            ("historical-cancelled", "legacy-account-A", "Old request",
+             "cancelled", "2026-01-01"),
+        )
+        connection.commit()
+        connection.close()
+
+        self.assertTrue(self.namespace["initialize_appointment_table"]())
+        rows = self.namespace["get_user_appointments"]("legacy-account-A")
+        historical = next(row for row in rows if row["id"] == "historical-cancelled")
+        self.assertEqual(historical["status"], "cancelled")
+        self.assertIsNone(historical["appointment_status"])
+        self.assertIsNone(historical["payment_status"])
+
+        # A newly submitted request still receives explicit initial states.
+        self.assertTrue(self.submit())
+        rows = self.namespace["get_user_appointments"]("legacy-account-A")
+        new_row = next(row for row in rows if row["purpose"] == "Research Guidance")
+        self.assertEqual(new_row["appointment_status"], "Pending")
+        self.assertEqual(new_row["payment_status"], "Not paid")
+
     def create_legacy_integer_id_schema(self):
         connection = sqlite3.connect(self.database)
         connection.execute(
