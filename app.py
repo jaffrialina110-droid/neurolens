@@ -5892,6 +5892,28 @@ def get_user_appointments(user_id):
 
 
 def page_appointments():
+    # Revalidate the active session before initializing storage or rendering
+    # appointment UI. Bind every operation to the authoritative session ID,
+    # never to a potentially stale cached user object.
+    if not require_login():
+        return
+
+    authenticated_user_id = st.session_state.get("user_id")
+    user = st.session_state.get("user")
+    if (
+        type(authenticated_user_id) is not str
+        or not authenticated_user_id.strip()
+        or not isinstance(user, dict)
+        or user.get("id") != authenticated_user_id
+    ):
+        st.warning(
+            translate_text(
+                "Please log in again to access your appointment requests.",
+                ayna_active_language(),
+            )
+        )
+        return
+
     if not initialize_appointment_table():
         st.error(
             translate_text(
@@ -5905,13 +5927,7 @@ def page_appointments():
     language = ayna_active_language()
     st.caption(translate_text("Appointment requests with Ayna Jaffri", language))
 
-    user = st.session_state.get("user")
-
-    if not user:
-        st.warning(translate_text("Please login before requesting an appointment.", language))
-        return
-
-    user_id = user.get("id")
+    user_id = authenticated_user_id
 
     st.info(
         translate_text(
