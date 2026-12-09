@@ -2,6 +2,7 @@
 
 import sqlite3
 import unittest
+from unittest.mock import patch
 
 from modules.authenticated_context import AuthenticatedLegacyContext
 from modules.legacy_friend_store import (
@@ -48,6 +49,29 @@ class FriendMiniGameTests(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
+
+    def test_each_friend_receives_a_private_independent_challenge(self):
+        with patch(
+            "modules.friend_minigames._new_challenge",
+            side_effect=[
+                {"sequence": "123456", "length": 6},
+                {"sequence": "654321", "length": 6},
+            ],
+        ):
+            game_id = create_game_challenge(
+                self.db, self.a, "b", "memory_sequence"
+            )
+        challenger_view = get_game_session(self.db, self.a, game_id)
+        opponent_view = get_game_session(self.db, self.b, game_id)
+        self.assertEqual(challenger_view["challenge"]["sequence"], "123456")
+        self.assertEqual(opponent_view["challenge"]["sequence"], "654321")
+        accept_game_challenge(self.db, self.b, game_id)
+        self.assertEqual(
+            submit_game_answer(self.db, self.a, game_id, "123456"), 6
+        )
+        self.assertEqual(
+            submit_game_answer(self.db, self.b, game_id, "654321"), 6
+        )
 
     def test_only_confirmed_friends_can_create_challenges(self):
         with self.assertRaises(FriendGameError):
