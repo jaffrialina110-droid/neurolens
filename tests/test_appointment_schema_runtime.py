@@ -245,5 +245,55 @@ class AppointmentSchemaRuntimeTests(unittest.TestCase):
         )
 
 
+    def test_partial_schema_repair_fails_closed_and_can_be_retried(self):
+        self.create_legacy_text_id_schema()
+        connection = sqlite3.connect(self.database)
+        connection.execute(
+            """
+            INSERT INTO appointment_requests
+            (id, user_id, purpose, status, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            ("existing-partial", "legacy-account-A", "Existing request",
+             "cancelled", "2026-01-01"),
+        )
+        connection.commit()
+        connection.close()
+
+        original_db_execute = self.namespace["db_execute"]
+        attempted_additions = []
+
+        def fail_second_additive_column(query, values=()):
+            if query.strip().upper().startswith("ALTER TABLE"):
+                attempted_additions.append(query)
+                if len(attempted_additions) == 2:
+                    return False
+            return original_db_execute(query, values)
+
+        self.namespace["db_execute"] = fail_second_additive_column
+        self.assertFalse(self.submit())
+        self.assertEqual(len(attempted_additions), 2)
+        self.assertEqual(
+            self.namespace["get_user_appointments"]("legacy-account-A"),
+            [],
+        )
+
+        # The first additive column may already exist. A later run must
+        # safely complete the remaining columns without rebuilding the table.
+        self.namespace["db_execute"] = original_db_execute
+        self.assertTrue(self.namespace["initialize_appointment_table"]())
+        rows = self.namespace["get_user_appointments"]("legacy-account-A")
+        historical = next(row for row in rows if row["id"] == "existing-partial")
+        self.assertEqual(historical["status"], "cancelled")
+        self.assertIsNone(historical["appointment_status"])
+        self.assertIsNone(historical["payment_status"])
+
+        self.assertTrue(self.submit())
+        rows = self.namespace["get_user_appointments"]("legacy-account-A")
+        new_row = next(row for row in rows if row["purpose"] == "Research Guidance")
+        self.assertEqual(new_row["appointment_status"], "Pending")
+        self.assertEqual(new_row["payment_status"], "Not paid")
+
+
 if __name__ == "__main__":
     unittest.main()
