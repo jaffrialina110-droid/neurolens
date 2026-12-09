@@ -108,15 +108,18 @@ class FriendMiniGameTests(unittest.TestCase):
 
     def test_attention_search_answer_is_validated_and_scored(self):
         game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
-        challenge = get_game_session(self.db, self.a, game_id)["challenge"]
-        target = challenge["target_index"]
-        self.assertEqual(challenge["target_symbol"], "◆")
-        self.assertEqual(challenge["symbols"][target], challenge["target_symbol"])
+        a_challenge = get_game_session(self.db, self.a, game_id)["challenge"]
+        b_challenge = get_game_session(self.db, self.b, game_id)["challenge"]
+        a_target = a_challenge["target_index"]
+        b_target = b_challenge["target_index"]
+        self.assertEqual(a_challenge["target_symbol"], "◆")
+        self.assertEqual(a_challenge["symbols"][a_target], a_challenge["target_symbol"])
+        self.assertEqual(b_challenge["symbols"][b_target], b_challenge["target_symbol"])
         accept_game_challenge(self.db, self.b, game_id)
         with self.assertRaises(FriendGameError):
             submit_game_answer(self.db, self.a, game_id, True)
-        self.assertEqual(submit_game_answer(self.db, self.a, game_id, target), 1)
-        self.assertEqual(submit_game_answer(self.db, self.b, game_id, (target + 1) % 4), 0)
+        self.assertEqual(submit_game_answer(self.db, self.a, game_id, a_target), 1)
+        self.assertEqual(submit_game_answer(self.db, self.b, game_id, (b_target + 1) % 4), 0)
         self.assertEqual(get_game_session(self.db, self.a, game_id)["status"], "completed")
 
     def test_legacy_shared_challenge_fails_closed_for_opponent(self):
