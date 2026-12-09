@@ -193,7 +193,11 @@ def get_game_session(connection, context, game_id):
         "opponent_id": row[2],
         "game_type": row[3],
         "status": row[4],
-        "challenge": json.loads(_challenge_data_for_actor(row, actor)),
+        "challenge": (
+            None
+            if actor == row[2] and row[4] == "pending"
+            else json.loads(_challenge_data_for_actor(row, actor))
+        ),
         "my_score": row[6] if actor == row[1] else row[7],
         "friend_score": row[7] if actor == row[1] else row[6],
         "created_at": row[8],
