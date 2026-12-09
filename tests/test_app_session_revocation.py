@@ -104,6 +104,19 @@ class AppSessionRevocationTests(unittest.TestCase):
             [("account-a",), ("account-a",)],
         )
 
+    def test_cached_user_identity_mismatch_fails_closed_before_account_lookup(self):
+        self.session["user_id"] = "account-b"
+        self.session["user"]["id"] = "account-a"
+
+        self.assertFalse(self.require_login())
+        self.assertEqual(self.queries, [])
+        self.assertFalse(self.session["authenticated"])
+        self.assertIsNone(self.session["user"])
+        self.assertIsNone(self.session["user_id"])
+        self.assertFalse(self.session["private_unlocked"])
+        self.assertNotIn("private_master_key", self.session)
+        self.assertEqual(self.session["ai_messages"], [])
+
     def test_password_change_generation_increment_revokes_all_browser_sessions(self):
         # Two independent browser sessions were issued at generation 4.
         other_browser = Session(dict(self.session))
