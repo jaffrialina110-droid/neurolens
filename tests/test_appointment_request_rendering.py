@@ -21,6 +21,9 @@ class AppointmentRequestRenderingTests(unittest.TestCase):
             SOURCE,
         )
 
+    def test_unknown_historical_states_are_displayed_as_not_recorded(self):
+        self.assertIn('request.get("payment_status") or "Not recorded"', SOURCE)
+        self.assertIn('request.get("appointment_status") or "Not recorded"', SOURCE)
     def test_request_details_remain_visible(self):
         self.assertIn('st.write(f"**{translate_text(\'Preferred date:\', language)}**", request.get("preferred_date"))', SOURCE)
         self.assertIn('st.write(f"**{translate_text(\'Preferred time:\', language)}**", request.get("preferred_time"))', SOURCE)
