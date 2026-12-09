@@ -5965,8 +5965,8 @@ def page_appointments():
             st.write(f"**{translate_text('Contact preference:', language)}**", translate_text(request.get("contact_method", ""), language))
             st.write(f"**{translate_text('Request:', language)}**", request.get("message"))
             st.write(f"**{translate_text('Fee:', language)}**", request.get("fee"))
-            st.write(f"**{translate_text('Payment:', language)}**", translate_text(request.get("payment_status", ""), language))
-            st.write(f"**{translate_text('Status:', language)}**", translate_text(request.get("appointment_status", ""), language))
+            st.write(f"**{translate_text('Payment:', language)}**", translate_text(request.get("payment_status") or "Not recorded", language))
+            st.write(f"**{translate_text('Status:', language)}**", translate_text(request.get("appointment_status") or "Not recorded", language))
 
     st.caption(
         translate_text(
