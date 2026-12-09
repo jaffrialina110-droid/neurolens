@@ -17,7 +17,7 @@ APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
 
 def extract_functions():
     tree = ast.parse(APP_SOURCE, filename="app.py")
-    names = {"save_private_healing_record", "get_private_healing_records", "delete_private_healing_record"}
+    names = {"save_private_healing_record", "get_private_healing_records", "delete_private_healing_record", "clear_private_session", "clear_account_scoped_session_data"}
     selected = [
         node for node in tree.body
         if isinstance(node, ast.FunctionDef) and node.name in names
@@ -72,12 +72,21 @@ class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
         def decrypt(value, key):
             return Fernet(key).decrypt(value.encode("utf-8")).decode("utf-8")
 
+        class SessionState(dict):
+            def __getattr__(state, name):
+                try:
+                    return state[name]
+                except KeyError as error:
+                    raise AttributeError(name) from error
+
+            def __setattr__(state, name, value):
+                state[name] = value
+
+        self.session_state = SessionState(user_id=self.user_id)
         self.namespace = {
             "require_login": lambda: self.authenticated,
             "private_session_master_key": lambda: self.master_key,
-            "st": type("State", (), {"session_state": type(
-                "Session", (), {"user_id": self.user_id}
-            )()})(),
+            "st": type("State", (), {"session_state": self.session_state})(),
             "db_execute": db_execute,
             "db_fetch_all": db_fetch_all,
             "db_fetch_one": lambda query, values=(): next(iter(db_fetch_all(query, values)), None),
@@ -269,6 +278,60 @@ class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
                 self.namespace["delete_private_healing_record"](invalid)
             )
         self.assertEqual(len(self.reads), before_reads)
+
+
+    def test_vault_lock_clears_decrypted_healing_and_private_session_material(self):
+        sensitive_keys = (
+            "private_master_key", "private_session_user_id",
+            "private_session_auth_id", "healing_checkins",
+            "healing_reflections", "healing_prompt_answer",
+            "latest_self_reflection", "journal_entries", "ebook_chapters",
+            "private_ask_ayna_messages", "ebook_pdf_export_bytes",
+        )
+        for key in sensitive_keys:
+            self.session_state[key] = "synthetic-sensitive-value"
+        self.session_state.private_unlocked = True
+        self.session_state.private_last_activity = datetime.now()
+
+        self.namespace["clear_private_session"]()
+
+        self.assertFalse(self.session_state.private_unlocked)
+        self.assertIsNone(self.session_state.private_last_activity)
+        for key in sensitive_keys:
+            with self.subTest(key=key):
+                self.assertNotIn(key, self.session_state)
+
+    def test_account_cleanup_clears_healing_and_account_scoped_caches(self):
+        sensitive_keys = (
+            "healing_checkins", "healing_reflections",
+            "healing_prompt_answer", "latest_self_reflection",
+            "private_ask_ayna_messages", "ai_messages",
+            "photo_original", "photo_edited", "journal_entries",
+            "ebook_pdf_export_bytes", "journal_unlock_pin",
+        )
+        for key in sensitive_keys:
+            self.session_state[key] = "synthetic-sensitive-value"
+
+        self.namespace["clear_account_scoped_session_data"]()
+
+        for key in sensitive_keys:
+            with self.subTest(key=key):
+                self.assertNotIn(key, self.session_state)
+
+    def test_session_cleanup_does_not_delete_persisted_encrypted_records(self):
+        self.assertTrue(self.namespace["save_private_healing_record"](
+            "reflection", {"answer": "persist after logout"}
+        ))
+        self.namespace["clear_private_session"]()
+        self.namespace["clear_account_scoped_session_data"]()
+        connection = sqlite3.connect(self.database)
+        row = connection.execute(
+            "SELECT encrypted_content FROM personal_healing_entries WHERE user_id = ?",
+            ("account-A",),
+        ).fetchone()
+        connection.close()
+        self.assertIsNotNone(row)
+        self.assertNotIn("persist after logout", row[0])
 
 
 if __name__ == "__main__":
