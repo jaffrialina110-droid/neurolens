@@ -30,3 +30,26 @@ No automatic expiry or scheduled purge policy is currently implemented for Perso
 - Document the final user-facing retention and deletion policy before accepting real user records.
 
 This document records code-review findings and open decisions; it is not evidence of hosted staging, production deployment, or backup erasure.
+
+
+## Account closure and orphaned-record review (2026-12-09)
+
+A further source inspection found that the legacy `personal_healing_entries.user_id`
+foreign key references `users(id)` without an `ON DELETE CASCADE` action.
+No user-facing account-closure/deletion flow was found in the inspected legacy
+application source. Therefore account deletion must not be assumed to remove
+Personal Healing records, and no account-deletion behavior is claimed here.
+
+Before implementing account closure:
+- Define whether closure triggers immediate deletion, a disclosed grace period,
+  or a legally required hold.
+- Implement an authenticated, re-authorized, transactional deletion workflow
+  that explicitly handles Personal Healing records and all other account-owned
+  data; do not rely on an assumed cascade.
+- Define backup/snapshot expiry and deletion propagation separately.
+- Add tests proving one account's closure cannot delete another account's data,
+  that partial failures are safely recoverable, and that private content is not
+  exposed in audit logs.
+- Provide a clear user confirmation and explain irreversible consequences.
+
+No schema or account deletion code was changed during this review.
