@@ -129,7 +129,13 @@ class FriendMiniGameTests(unittest.TestCase):
             (game_id,),
         )
         self.db.commit()
-        accept_game_challenge(self.db, self.b, game_id)
+        with self.assertRaisesRegex(FriendGameError, "must be restarted"):
+            accept_game_challenge(self.db, self.b, game_id)
+        self.db.execute(
+            "UPDATE friend_game_sessions SET status = 'active' WHERE id = ?",
+            (game_id,),
+        )
+        self.db.commit()
         with self.assertRaisesRegex(FriendGameError, "must be restarted"):
             get_game_session(self.db, self.b, game_id)
         with self.assertRaisesRegex(FriendGameError, "must be restarted"):
