@@ -41,6 +41,13 @@ The source contains 18 `CREATE TABLE IF NOT EXISTS` definitions:
 - The app source also creates tables in separate initialization functions. This inventory includes the 18 table definitions found in `app.py`; it is not proof that modules, plugins, future extensions, or a hosted database contain no additional account-related tables.
 - The source's current individual Personal Healing deletion path is not an account-closure flow and does not erase backups, snapshots, logs, or other copies.
 
+## Existing access-revocation controls are not account closure
+
+- `require_login()` rechecks the authoritative `users.active` flag and `session_generation`; an inactive account or stale generation causes the current session to be rejected and account-scoped session caches/private session state to be cleared.
+- Password change increments `session_generation`, revoking previously issued browser sessions. This is an existing credential-change control, not a user-requested account deletion workflow.
+- Owner UI includes `deactivate_staff_member()`, which changes a row in `staff_members` to inactive. That operation revokes staff role access; it does not delete the account and is not equivalent to setting the account's `users.active` flag to inactive.
+- In the inspected legacy `app.py`, no end-user account-close/delete route or `DELETE FROM users` workflow was found. This is a source inspection result, not a guarantee about uninspected modules or hosted extensions.
+
 ## Required closure policy decisions
 
 Before implementation, product/legal owners must decide and document:
