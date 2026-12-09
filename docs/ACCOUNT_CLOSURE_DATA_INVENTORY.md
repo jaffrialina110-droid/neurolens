@@ -1,0 +1,68 @@
+# Legacy Account Closure — Data Ownership Inventory
+
+**Branch:** `neurolens-staging-preview`  
+**Status:** source inventory; no deletion workflow implemented  
+**Scope:** table definitions and account-related write/query paths in the legacy `app.py` source inspected on 2026-12-09. This is not a live database inventory and does not establish that every runtime extension table has been found.
+
+## Purpose
+
+Do not implement account closure by deleting only the `users` row or by assuming foreign-key cascades. The legacy schema contains account-owned records, private encrypted records, attribution records, and global platform metadata. A deletion workflow needs an explicit policy for each category, a transaction/rollback strategy, and backup-retention handling.
+
+## Tables found in the inspected legacy `app.py`
+
+The source contains 18 `CREATE TABLE IF NOT EXISTS` definitions:
+
+| Table | Account relationship visible in source | Closure review |
+|---|---|---|
+| `users` | Primary account identity; text ID | Account identity. Closure must be re-authorized and audited without retaining secrets. |
+| `user_settings` | `user_id` primary key and FK to users | Account preference; candidate for deletion with account closure. |
+| `ai_conversations` | Direct `user_id` column; no FK shown in its definition | Account-owned conversation metadata; inspect all dependent messages before deletion. |
+| `ai_messages` | `user_id` and `conversation_id`; FKs to users and conversations | Account-associated message content; retention/deletion policy required. |
+| `challenge_results` | Direct `user_id` and FK to users | Account activity/result data; candidate for deletion or disclosed anonymization. |
+| `journal_entries` | Direct `user_id` and FK to users; encrypted content | Highly private encrypted content; explicit deletion and backup propagation required. |
+| `personal_healing_entries` | Direct `user_id` and FK to users; encrypted content | Highly private encrypted content; explicit deletion and backup propagation required. |
+| `research_bookmarks` | Direct `user_id` and FK to users | Account-owned saved references; candidate for deletion. |
+| `appointment_requests` | Direct `user_id` and FK to users | May have operational, dispute, or legal retention needs; policy must be decided before deletion. |
+| `audit_logs` | Nullable `user_id`; no FK shown | Security/accountability record. Define minimization or pseudonymization and retention; do not blindly erase audit evidence. |
+| `login_rate_limits` | Identifier digest primary key; no user FK | Login identifier throttling state. It is not directly linked to a user ID; define safe cleanup without exposing/reconstructing identifiers. |
+| `journal_vault` | `user_id` primary key and FK to users | Private-vault key material/wrapped key metadata; deletion must be coordinated with encrypted journal records and recovery policy. |
+| `private_vault_lockouts` | `user_id` primary key and FK to users | Security throttling state; candidate for cleanup after account closure is finalized. |
+| `staff_members` | Unique `user_id`; no FK shown | Staff identity/role assignment. Requires privileged-account deactivation and audit policy, not ordinary user deletion assumptions. |
+| `staff_tasks` | `assigned_to` and `created_by` text references; no FK shown | Assignment and authorship history. Reassign, retain with pseudonymization, or delete only under an explicit operational policy. |
+| `research_projects` | `created_by` text reference; no FK shown | Project authorship/ownership history; decide transfer/retention before closing a creator account. |
+| `extension_registry` | Global extension metadata in inspected definition | Platform-level registry; not identified as user-owned. |
+| `schema_migrations` | Global migration metadata in inspected definition | Platform-level migration history; not user-owned. |
+
+## Important schema observations
+
+- The inspected user-related foreign keys do not declare `ON DELETE CASCADE`. In particular, `personal_healing_entries.user_id` references `users(id)` without cascade behavior.
+- Several account relationships are plain text columns without declared foreign keys, including `ai_conversations.user_id`, staff task attribution/assignment, and research project authorship.
+- Deleting a parent account row alone is therefore not a safe or complete account-closure strategy.
+- The app source also creates tables in separate initialization functions. This inventory includes the 18 table definitions found in `app.py`; it is not proof that modules, plugins, future extensions, or a hosted database contain no additional account-related tables.
+- The source's current individual Personal Healing deletion path is not an account-closure flow and does not erase backups, snapshots, logs, or other copies.
+
+## Required closure policy decisions
+
+Before implementation, product/legal owners must decide and document:
+
+1. Which account types can be closed by self-service, and what additional verification is required for staff/owner accounts.
+2. Whether closure is immediate, delayed by a disclosed grace period, or subject to a lawful retention hold.
+3. The disposition of private journal and Personal Healing records, AI conversations/messages, progress/challenge data, bookmarks, and settings.
+4. The handling of appointments, audit/security logs, staff task history, and research project ownership/attribution.
+5. Whether users can export eligible records before closure.
+6. How backups and snapshots expire, how deletion propagates, and how restore procedures prevent deleted records from silently reappearing.
+7. What happens if any deletion step fails: the operation must not leave an ambiguous half-closed account that can still authenticate or access private data.
+
+## Safe implementation sequence
+
+- Build a complete schema inventory from a disposable synthetic database and reconcile it with this source list.
+- Approve a table-by-table retention/deletion matrix and account-closure confirmation text.
+- Design a server-side, re-authorized closure service with explicit dependency ordering and transaction boundaries.
+- Make authentication/session revocation effective before any destructive data operation.
+- Add tests for two-account isolation, staff/owner protections, partial failure/rollback, private-data non-disclosure, orphan detection, and retry safety.
+- Test backup/restore and deletion propagation using synthetic data in isolated staging.
+- Do not run closure against production or real user records until hosted staging, durable storage, backup/restore, and explicit owner approval gates are satisfied.
+
+## Current decision
+
+**HOLD — no account-closure code or schema migration is implemented by this inventory.** No production database, live user records, credentials, or hosted staging database were accessed or changed.
