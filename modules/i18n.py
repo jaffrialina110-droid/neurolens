@@ -521,6 +521,7 @@ ROMAN_ENGLISH = {
     "Role-based workspace for platform operations": "Platform operations ke liye role-based workspace",
     "Please login first.": "Pehle login karein.",
     "Please log in again to access your private AI workspace.": "Apne private AI workspace tak rasai ke liye dobara login karein.",
+    "Please log in again to access your appointment requests.": "Apni appointment requests tak rasai ke liye dobara login karein.",
     "User account ID is unavailable.": "User account ID dastiyab nahi hai.",
     "Owner account detected. Staff management access can be configured through the Owner Control Center.": "Owner account detect hua hai. Staff management access Owner Control Center se configure kiya ja sakta hai.",
     "Staff access has not been assigned to this account. Please contact the platform owner.": "Is account ko staff access assign nahi hua. Platform owner se rabta karein.",
