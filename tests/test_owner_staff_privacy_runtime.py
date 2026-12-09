@@ -458,3 +458,37 @@ class StaffTaskMutationScopeRuntimeTests(unittest.TestCase):
             self.namespace["delete_staff_task"](12, "researcher-B")
         )
         self.assertEqual(self.calls, [])
+
+
+class OwnerCountIdentifierBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.database_reads = []
+        self.namespace = {
+            "db_fetch_all": lambda query, values=(): (
+                self.database_reads.append((query, values)) or [{"total": 3}]
+            ),
+            "require_login": lambda: True,
+            "is_neurolens_owner": lambda: True,
+        }
+        exec(extract_functions(("owner_safe_count",)), self.namespace)
+
+    def test_owner_count_rejects_malformed_or_unapproved_identifiers(self):
+        rejected_identifiers = (
+            "",
+            "users; DROP TABLE users",
+            "users WHERE 1=1",
+            "sqlite_master",
+            "personal_healing_entries",
+            "ai_messages.content",
+        )
+        for identifier in rejected_identifiers:
+            with self.subTest(identifier=identifier):
+                self.assertEqual(self.namespace["owner_safe_count"](identifier), 0)
+        self.assertEqual(self.database_reads, [])
+
+    def test_owner_count_uses_only_the_fixed_table_allowlist(self):
+        self.assertEqual(self.namespace["owner_safe_count"]("users"), 3)
+        self.assertEqual(
+            self.database_reads,
+            [("SELECT COUNT(*) AS total FROM users", ())],
+        )
