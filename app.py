@@ -7451,6 +7451,7 @@ def page_staging_feature_status():
         ("Photo Studio", "Code present", "Page function exists; camera/device behavior needs tests."),
         ("Progress Dashboard", "Code present", "Page function exists; data correctness and account isolation need tests."),
         ("Ayna AI", "Code present", "Page function exists; Gemini key and bilingual behavior need tests."),
+        ("Private Ask Ayna", "Not implemented in app.py", "The route is reserved but no page handler exists; it is not exposed in navigation."),
         ("Appointments", "Code present", "Page function exists; booking/payment flow is not verified."),
         ("Owner Control Center / Staff Workspace", "Access review required", "Role checks and private-data boundaries need security testing."),
         ("NeuroSocial / Brain Journey / Brain Puzzle / Settings / other mapped pages", "Not implemented in app.py", "No matching page function was found in the current app source."),
