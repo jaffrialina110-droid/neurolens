@@ -3505,6 +3505,30 @@ def save_private_healing_record(record_type, record):
         return False
 
 
+def delete_private_healing_record(record_id):
+    """Permanently delete one record owned by the signed-in, unlocked user."""
+    if (
+        not require_login()
+        or type(record_id) is not str
+        or len(record_id) != 32
+        or any(char not in "0123456789abcdef" for char in record_id)
+    ):
+        return False
+    master_key = private_session_master_key()
+    if master_key is None:
+        return False
+    try:
+        return db_execute(
+            """
+            DELETE FROM personal_healing_entries
+            WHERE id = ? AND user_id = ?
+            """,
+            (record_id, st.session_state.user_id),
+        )
+    except (sqlite3.Error, TypeError, ValueError, RuntimeError):
+        return False
+
+
 def get_private_healing_records():
     """Load and decrypt only the authenticated user's healing records."""
     if not require_login():
@@ -4036,6 +4060,28 @@ def page_personal_healing():
             else:
                 st.write(data.get("prompt", ""))
                 st.write(data.get("answer", ""))
+            with st.form(key=f"delete_healing_record_{record['id']}"):
+                confirmed = st.checkbox(
+                    translate_text(
+                        "I understand this permanently deletes this record.",
+                        language,
+                    )
+                )
+                submitted = st.form_submit_button(
+                    translate_text("Delete this record", language)
+                )
+                if submitted:
+                    if confirmed and delete_private_healing_record(record["id"]):
+                        st.success(translate_text("Private record deleted.", language))
+                        st.rerun()
+                    elif not confirmed:
+                        st.warning(translate_text(
+                            "Confirm deletion before continuing.", language
+                        ))
+                    else:
+                        st.error(translate_text(
+                            "Unable to delete this private record.", language
+                        ))
 
     st.divider()
 
