@@ -3048,6 +3048,11 @@ def verify_private_vault_pin_attempt(user_id, pin, now=None):
                 connection.rollback()
                 return "error", None
             locked_until = lockout["locked_until"]
+            # A threshold-level counter without its mandatory deadline is
+            # corrupt security state; never let a correct credential bypass it.
+            if attempts >= 5 and not locked_until:
+                connection.rollback()
+                return "error", None
             try:
                 expiry = datetime.fromisoformat(locked_until) if locked_until else None
             except (TypeError, ValueError):
@@ -3230,6 +3235,11 @@ def verify_and_recover_private_vault_pin(
                 connection.rollback()
                 return "error"
             locked_until = lockout["locked_until"]
+            # A threshold-level counter without its mandatory deadline is
+            # corrupt security state; never let a correct recovery code bypass it.
+            if attempts >= 5 and not locked_until:
+                connection.rollback()
+                return "error"
             try:
                 expiry = datetime.fromisoformat(locked_until) if locked_until else None
             except (TypeError, ValueError):
