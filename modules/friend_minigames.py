@@ -247,6 +247,7 @@ def accept_game_challenge(connection, context, game_id):
         if row[2] != actor or row[4] != "pending":
             raise FriendGameError("This incoming game challenge is unavailable.")
         _require_friendship(connection, actor, row[1])
+        _challenge_data_for_actor(row, actor)
         connection.execute(
             """
             UPDATE friend_game_sessions
