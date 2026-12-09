@@ -8,14 +8,11 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from cryptography.fernet import Fernet, InvalidToken
 
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
-
-
-class InvalidToken(Exception):
-    pass
 
 
 def extract_functions():
@@ -39,7 +36,7 @@ class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
         self.database = os.path.join(self.temp_dir.name, "healing.sqlite3")
         self.user_id = "account-A"
         self.authenticated = True
-        self.master_key = b"synthetic-test-key"
+        self.master_key = Fernet.generate_key()
         self.reads = []
         self.writes = []
 
@@ -69,13 +66,11 @@ class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
             finally:
                 connection.close()
 
-        def encrypt(value, _key):
-            return "cipher:" + value
+        def encrypt(value, key):
+            return Fernet(key).encrypt(value.encode("utf-8")).decode("utf-8")
 
-        def decrypt(value, _key):
-            if type(value) is not str or not value.startswith("cipher:"):
-                raise InvalidToken()
-            return value[len("cipher:"):]
+        def decrypt(value, key):
+            return Fernet(key).decrypt(value.encode("utf-8")).decode("utf-8")
 
         self.namespace = {
             "require_login": lambda: self.authenticated,
@@ -123,8 +118,13 @@ class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
             "SELECT encrypted_content FROM personal_healing_entries"
         ).fetchone()[0]
         connection.close()
-        self.assertTrue(stored.startswith("cipher:"))
         self.assertNotIn("private reflection", stored)
+        decoded = Fernet(self.master_key).decrypt(stored.encode("utf-8")).decode("utf-8")
+        self.assertEqual(decoded, json.dumps(
+            {"type": "reflection", "data": record},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ))
         self.assertEqual(
             self.namespace["get_private_healing_records"]()[0]["data"],
             record,
