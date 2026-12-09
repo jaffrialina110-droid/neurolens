@@ -5661,8 +5661,11 @@ def initialize_appointment_table():
         additive_columns = {
             "message": "TEXT",
             "fee": "TEXT",
-            "payment_status": "TEXT DEFAULT 'Not paid'",
-            "appointment_status": "TEXT DEFAULT 'Pending'",
+            # Historical state is unknown when upgrading an older table.
+            # Keep it NULL rather than inventing "unpaid" or "pending".
+            # New requests explicitly write their initial states below.
+            "payment_status": "TEXT",
+            "appointment_status": "TEXT",
         }
         for column_name, column_definition in additive_columns.items():
             if column_name not in existing_columns:
