@@ -219,7 +219,7 @@ class MainPageTranslationTests(unittest.TestCase):
     def test_ayna_ai_workspace_controls_use_selected_language(self):
         expected = (
             'def page_ayna_ai():',
-            'translate_text("Please login to use your personal AI workspace.", language)',
+            'translate_text("Please log in again to access your private AI workspace.", language)',
             'translate_text("📚 Research context attached", language)',
             'translate_text("＋ New Conversation", language)',
             'translate_text("AI requests this session", language)',
