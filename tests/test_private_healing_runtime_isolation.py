@@ -196,5 +196,33 @@ class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
         )
 
 
+    def test_encryption_failure_does_not_write_a_healing_record(self):
+        self.namespace["encrypt_private_data"] = lambda *_args: (_ for _ in ()).throw(
+            ValueError("synthetic encryption failure")
+        )
+        self.assertFalse(self.namespace["save_private_healing_record"](
+            "reflection", {"note": "must not be stored"}
+        ))
+        self.assertEqual(len(self.writes), 0)
+        connection = sqlite3.connect(self.database)
+        count = connection.execute(
+            "SELECT COUNT(*) FROM personal_healing_entries"
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(count, 0)
+
+    def test_database_write_failure_does_not_report_success(self):
+        self.namespace["db_execute"] = lambda *_args: False
+        self.assertFalse(self.namespace["save_private_healing_record"](
+            "checkin", {"mood": "calm"}
+        ))
+        connection = sqlite3.connect(self.database)
+        count = connection.execute(
+            "SELECT COUNT(*) FROM personal_healing_entries"
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(count, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
