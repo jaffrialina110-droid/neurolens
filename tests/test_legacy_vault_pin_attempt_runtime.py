@@ -211,8 +211,9 @@ class LegacyVaultPinAttemptRuntimeTests(unittest.TestCase):
 
 
     def test_locking_account_a_does_not_block_account_b_correct_pin(self):
-        for _ in range(5):
-            self.assertEqual(self.attempt(user_id="account-A"), ("locked", None))
+        for _ in range(4):
+            self.assertEqual(self.attempt(user_id="account-A"), ("incorrect", None))
+        self.assertEqual(self.attempt(user_id="account-A"), ("locked", None))
         self.assertEqual(self.state("account-A")["failed_attempts"], 5)
 
         result = self.attempt(user_id="account-B", pin="135790")
