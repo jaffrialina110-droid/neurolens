@@ -4219,6 +4219,28 @@ def research_article_url(article):
     return ""
 
 
+def attach_research_summary_to_ai(summary_text):
+    """Attach a research summary only to the currently authenticated account."""
+    if not require_login():
+        return False
+
+    authenticated_user_id = st.session_state.get("user_id")
+    user = st.session_state.get("user")
+    if (
+        type(authenticated_user_id) is not str
+        or not authenticated_user_id.strip()
+        or not isinstance(user, dict)
+        or user.get("id") != authenticated_user_id
+        or type(summary_text) is not str
+        or not summary_text.strip()
+    ):
+        return False
+
+    st.session_state.research_summary_text = summary_text
+    st.session_state.page = "Ask Ayna AI"
+    return True
+
+
 def page_research_library():
 
     render_brand_header()
@@ -4343,17 +4365,23 @@ def page_research_library():
                     key=f"research_summary_{index}"
                 ):
 
-                    st.session_state.research_summary_text = (
-                        f"Title: {title}\n"
-                        f"Authors: {authors}\n"
-                        f"Journal: {journal}\n"
-                        f"Date: {year}\n"
-                        f"DOI: {doi}\n"
+                    summary_text = (
+                        f"Title: {title}\\n"
+                        f"Authors: {authors}\\n"
+                        f"Journal: {journal}\\n"
+                        f"Date: {year}\\n"
+                        f"DOI: {doi}\\n"
                         f"Abstract: {abstract}"
                     )
-
-                    st.session_state.page = "Ask Ayna AI"
-                    st.rerun()
+                    if attach_research_summary_to_ai(summary_text):
+                        st.rerun()
+                    else:
+                        st.warning(
+                            translate_text(
+                                "Please log in again to attach research context to Ask Ayna.",
+                                language,
+                            )
+                        )
 
     elif query:
         st.info(
