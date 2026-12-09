@@ -171,6 +171,16 @@ def _participant_session(connection, actor, game_id):
     return row
 
 
+def _challenge_data_for_actor(row, actor):
+    """Return only this participant's challenge; reject legacy shared sessions."""
+    challenge_data = row[5] if actor == row[1] else row[9]
+    if not challenge_data:
+        raise FriendGameError(
+            "This older game challenge must be restarted before you can play."
+        )
+    return challenge_data
+
+
 def get_game_session(connection, context, game_id):
     actor = _actor_id(context)
     _require_active_user(connection, actor)
@@ -183,9 +193,7 @@ def get_game_session(connection, context, game_id):
         "opponent_id": row[2],
         "game_type": row[3],
         "status": row[4],
-        "challenge": json.loads(
-            (row[5] if actor == row[1] else row[9]) or row[5]
-        ),
+        "challenge": json.loads(_challenge_data_for_actor(row, actor)),
         "my_score": row[6] if actor == row[1] else row[7],
         "friend_score": row[7] if actor == row[1] else row[6],
         "created_at": row[8],
@@ -287,14 +295,12 @@ def submit_game_answer(connection, context, game_id, answer):
         if row[3] == "memory_sequence":
             if type(answer) is not str or len(answer) != 6 or not answer.isascii() or not answer.isdigit():
                 raise FriendGameError("Enter a six-digit sequence.")
-            challenge_data = (row[5] if actor == row[1] else row[9]) or row[5]
-            target = json.loads(challenge_data)["sequence"]
+            target = json.loads(_challenge_data_for_actor(row, actor))["sequence"]
             score = sum(1 for expected, actual in zip(target, answer) if expected == actual)
         elif row[3] == "attention_search":
             if type(answer) is not int or answer < 0 or answer > 3:
                 raise FriendGameError("Choose one of the four available positions.")
-            challenge_data = (row[5] if actor == row[1] else row[9]) or row[5]
-            target = json.loads(challenge_data)["target_index"]
+            target = json.loads(_challenge_data_for_actor(row, actor))["target_index"]
             score = 1 if answer == target else 0
         else:
             raise FriendGameError("This mini-game is not available.")
