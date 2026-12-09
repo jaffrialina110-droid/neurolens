@@ -95,3 +95,62 @@ replace database-level authorization, Supabase RLS, or a full runtime review.
 ## What this audit does not claim
 
 This is a source-level inspection, not a penetration test, live runtime test, cryptographic audit, or proof that user data is safe. No production changes were made.
+
+
+## 2026-12-09 source-review correction and verification addendum
+
+This addendum supersedes the earlier **Personal Healing** description above where it
+says check-ins and reflections are session-only. That description reflected an
+older source state and is no longer accurate for the current staging branch.
+
+### Personal Healing — current staging source
+
+- `page_personal_healing()` requires a valid authenticated account and an active,
+  account-bound private-vault session before rendering reflection/check-in inputs.
+  If the private session is locked or expired, the page directs the user to unlock
+  the Private Journal and returns without rendering those inputs.
+- Check-ins and reflections are persisted in `personal_healing_entries`, with
+  payloads encrypted using the private vault master key before database insertion.
+- Reads select only the current authenticated user's rows, ordered newest first,
+  with a bounded limit of 100. Invalid or undecryptable records are omitted.
+- Locking the vault removes decrypted/private Personal Healing form copies from
+  Streamlit session state. Logout/account changes clear account-scoped transient
+  content. Persistent encrypted records remain in the database.
+- The Owner Control Center's current data-access helpers use fixed allowlists;
+  private healing and journal tables are not in the owner count/read allowlists.
+  Regression tests assert that private healing content is not copied into the
+  Owner dashboard.
+- Runtime isolation tests use a temporary synthetic SQLite database and a
+  reversible test-only encryption stub; production cryptography is covered by
+  separate Private Vault tests. These are test-level checks, not a hosted
+  deployment or penetration test.
+
+### Authentication/session revalidation — current staging source
+
+- `require_login()` rechecks the account's active state and session-generation
+  value against the database and validates the browser session binding.
+- The private-vault session is bound to both the current account ID and auth
+  session ID, has a timeout, and clears the in-memory master key and decrypted
+  caches when locked or invalidated.
+- These controls are verified by isolated unit/runtime tests. They do not make
+  the local SQLite deployment durable, provide cross-instance consistency, or
+  replace database-level authorization/RLS.
+
+### Remaining limitations and release blockers
+
+- The app still uses its legacy SQLite data store unless an explicitly mounted
+  database path is configured. A path override alone does not provide durable
+  hosted storage.
+- A real hosted staging app, managed database credentials, restart/redeploy
+  persistence test, and isolated backup/restore verification remain outstanding.
+- No live user records or production database were inspected. No migration SQL
+  or RLS policy was deployed. Private Healing and Vault should not be treated as
+  production-ready solely because isolated tests pass.
+- The earlier requirements to validate durable, atomic private-lock attempt
+  limiting across sessions and to complete a separate security review remain
+  open unless independently verified by later evidence.
+
+**Verification basis:** source review of the staging branch at the time of this
+addendum, plus the isolated test suite. Latest CI run `48234333024` completed
+successfully with 677 tests. This does not validate hosted staging, production
+storage, or real account data.
