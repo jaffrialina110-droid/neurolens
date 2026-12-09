@@ -438,6 +438,7 @@ def clear_account_scoped_session_data():
         "journal_entries",
         "ebook_chapters",
         "research_bookmarks",
+        "research_results",
         "challenge_results",
         "lab_results",
         "appointment_requests",
