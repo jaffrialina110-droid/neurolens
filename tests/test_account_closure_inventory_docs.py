@@ -32,6 +32,8 @@ class AccountClosureInventoryTests(unittest.TestCase):
         self.assertIn("no account-closure code or schema migration is implemented", INVENTORY)
         self.assertIn("**HOLD", INVENTORY)
         self.assertIn("No production database", INVENTORY)
+        self.assertIn("Existing access-revocation controls are not account closure", INVENTORY)
+        self.assertIn("no end-user account-close/delete route", INVENTORY)
 
     def test_sensitive_and_attribution_tables_are_included(self):
         for table in (
