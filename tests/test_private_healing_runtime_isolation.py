@@ -17,7 +17,7 @@ APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
 
 def extract_functions():
     tree = ast.parse(APP_SOURCE, filename="app.py")
-    names = {"save_private_healing_record", "get_private_healing_records"}
+    names = {"save_private_healing_record", "get_private_healing_records", "delete_private_healing_record"}
     selected = [
         node for node in tree.body
         if isinstance(node, ast.FunctionDef) and node.name in names
@@ -80,6 +80,7 @@ class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
             )()})(),
             "db_execute": db_execute,
             "db_fetch_all": db_fetch_all,
+            "db_fetch_one": lambda query, values=(): next(iter(db_fetch_all(query, values)), None),
             "encrypt_private_data": encrypt,
             "decrypt_private_data": decrypt,
             "secrets": secrets,
@@ -222,6 +223,52 @@ class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
         ).fetchone()[0]
         connection.close()
         self.assertEqual(count, 0)
+
+
+    def test_record_owner_can_delete_only_their_private_record(self):
+        self.assertTrue(self.namespace["save_private_healing_record"](
+            "reflection", {"answer": "remove me"}
+        ))
+        record_id = self.namespace["get_private_healing_records"]()[0]["id"]
+        self.assertTrue(
+            self.namespace["delete_private_healing_record"](record_id)
+        )
+        self.assertEqual(self.namespace["get_private_healing_records"](), [])
+
+    def test_another_account_cannot_delete_a_private_record(self):
+        self.assertTrue(self.namespace["save_private_healing_record"](
+            "checkin", {"mood": "calm"}
+        ))
+        record_id = self.namespace["get_private_healing_records"]()[0]["id"]
+        self.switch_account("account-B")
+        self.assertFalse(
+            self.namespace["delete_private_healing_record"](record_id)
+        )
+        self.switch_account("account-A")
+        self.assertEqual(len(self.namespace["get_private_healing_records"]()), 1)
+
+    def test_locked_or_unauthenticated_user_cannot_delete_records(self):
+        self.namespace["save_private_healing_record"](
+            "reflection", {"answer": "keep private"}
+        )
+        record_id = self.namespace["get_private_healing_records"]()[0]["id"]
+        self.master_key = None
+        self.assertFalse(
+            self.namespace["delete_private_healing_record"](record_id)
+        )
+        self.master_key = Fernet.generate_key()
+        self.authenticated = False
+        self.assertFalse(
+            self.namespace["delete_private_healing_record"](record_id)
+        )
+
+    def test_invalid_record_identifiers_are_rejected_before_database_access(self):
+        before_reads = len(self.reads)
+        for invalid in ("", "not-an-id", "A" * 32, None, 123):
+            self.assertFalse(
+                self.namespace["delete_private_healing_record"](invalid)
+            )
+        self.assertEqual(len(self.reads), before_reads)
 
 
 if __name__ == "__main__":
