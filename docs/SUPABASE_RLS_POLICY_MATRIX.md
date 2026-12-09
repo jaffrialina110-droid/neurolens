@@ -28,7 +28,7 @@ See [SUPABASE_RLS_SCHEMA_RECONCILIATION.md](SUPABASE_RLS_SCHEMA_RECONCILIATION.m
 | Cognitive challenge results | Deny | Own results only | De-identified aggregate access only after approval | A cannot read or mutate B's results |
 | Research bookmarks | Deny | Own bookmarks only | No routine elevated access | A cannot read/update/delete B's bookmarks |
 | Appointments/consultation requests | Deny | Own requests only; minimize sensitive fields | Specifically authorized, audited operations only | A cannot read/change B's contact, purpose, message, payment or status |
-| Journal / Personal Healing | Deny | Own encrypted records only | No routine owner-dashboard access; controlled recovery only | A cannot read/overwrite/delete B's ciphertext |
+| Journal entries | Deny | Own encrypted records only | No routine owner-dashboard access; controlled recovery only | A cannot read/overwrite/delete B's ciphertext |\n| Personal Healing entries | Deny | Own encrypted records only; keep separate from journal and Phase 1 plaintext schemas | No routine owner-dashboard access; controlled recovery only | A cannot read/overwrite/delete B's reflections or bypass the private lock |\n| Encrypted eBook chapters | Deny | Own chapters and encrypted metadata only | Restricted migration/maintenance access; no broad content access | A cannot read/delete B's chapters; wrong-key and migration failures expose no plaintext |
 | Vault verifier/recovery/wrapped-key data | Deny | No broad table access; narrowly scoped security-reviewed flow | Restricted server-side vault operations only | Cannot enumerate verifier data, fetch B's key, or bypass lockout |
 | Login throttles and audit logs | Deny | No direct operational-record access | Server-side security functions; separately authorized audit readers | Cannot inspect others' login identifiers, lockouts, or internal logs |
 | Staff directory/tasks/projects | Deny unless an approved public subset exists | Staff sees only permitted metadata and assigned work | Role-based server checks | Forged staff ID/role cannot reveal or mutate others' tasks |
@@ -74,6 +74,46 @@ Tests must run against a local disposable Supabase stack or separate synthetic-d
 - Define server-side account-linking and vault recovery functions.
 - Confirm role source, revocation semantics, audit retention, and deletion/export requirements.
 - Review every grant and policy against actual Data API exposure settings before applying migrations.
+
+
+## Additional schema families — policy design only
+
+The following source families were identified in the reconciliation audit. Their inclusion here is **not** evidence that they are deployed, connected to Supabase, or reachable from the active app. Do not create tables or enable policies from this section until the relevant module is wired, the exact schema is reconciled, and its own tests pass.
+
+### Personal Healing and encrypted eBook data
+- `personal_healing_entries`: treat as highly private user-owned content. Deny anonymous access; allow only the authenticated owner through the reviewed encrypted-record interface. Do not expose content to Owner Dashboard, staff, analytics, or AI training by default.
+- `ebook_chapters`: owner-only access to chapter records and encrypted title/category metadata. Preserve existing ciphertext and encryption metadata during any migration. A wrong key, failed metadata migration, or missing key must fail closed; never fall back to exposing legacy plaintext.
+- Keep both separate from the isolated Phase 1 `journal_entries` plaintext schema and from the active legacy encrypted `journal_entries` table. Similar names do not imply compatible data or ownership models.
+
+### NeuroSocial — currently isolated / unwired
+| Table | Anonymous | Authenticated user | Server-side transition rules | Required negative tests |
+|---|---|---|---|---|
+| `friend_request_preferences` | Deny | Own preferences only; discovery opt-in must be explicit | Validate allowed preference fields | A cannot read/change B's discovery settings |
+| `friend_requests` | Deny | Requester/recipient may see only their own side | Enforce valid pending → accepted/declined/cancelled transitions; recipient-only accept/decline | A cannot forge requester/recipient, accept a request not addressed to A, or replay a terminal transition |
+| `friend_request_events` | Deny | No direct client access | Rate-limited server-only event writes | Users cannot enumerate event history or bypass request throttling |
+| `friend_reports` | Deny | Reporter may see only a minimal own submission status | Report contents and moderation fields restricted to authorized reviewers | Reported user cannot read reporter identity/details or alter moderation state |
+| `friendships` | Deny | Either participant may see the relationship | Create/remove only through validated request flows | A cannot create a friendship with B by direct insert or inspect unrelated pairs |
+| `friend_blocks` | Deny | Blocker manages own block list only | Validate blocker identity and block/unblock transitions | Blocked user cannot enumerate blockers or remove another user's block |
+| `friend_game_sessions` | Deny | Only challenger/opponent may access a session | Validate participants, game state, turn order, and allowed answer transitions | A cannot join, read, or alter a game between B and C |
+
+Additional NeuroSocial rules:
+- Do not expose friend-request event logs, reports, internal moderation notes, or abuse signals through general profile APIs.
+- Apply server-side rate limits to discovery, requests, reports, invites, and game creation.
+- Blocking must prevent further unwanted requests and relevant interactions without revealing private block-list membership.
+- A report submission is not proof of moderation review or resolution.
+- Add two-account and three-account adversarial tests before wiring the module into the app.
+
+### Separate Phase 1 SQLite identity family — excluded from legacy migration
+- `modules/storage.py` defines a separate INTEGER-ID schema. It is not interchangeable with the active legacy TEXT-ID database.
+- Its `users`, `user_profiles`, `posts`, `comments`, `reactions`, `journal_entries`, `appointments`, `activity_log`, and `research_notes` require an independent ownership and exposure review if ever exposed through a Data API.
+- Do not join or migrate these records by numeric coercion, matching email alone, or assuming that similarly named tables have the same meaning.
+- Before any integration, define a separately reviewed identity mapping, clarify whether Phase 1 journal content is plaintext, and add table-by-table two-user isolation tests.
+
+### Additional acceptance tests
+1. For Personal Healing and eBook data, prove owner-only access, wrong-key fail-closed behavior, encrypted metadata integrity, and no plaintext fallback.
+2. For NeuroSocial, use at least three synthetic accounts to test request state transitions, pairwise friendship visibility, block privacy, report confidentiality, and game participant isolation.
+3. For Phase 1 tables, prove that anonymous access is denied and one synthetic user cannot read or mutate another user's records; do not reuse legacy-schema tests as proof.
+4. After backup/restore, rerun the applicable RLS, grants, ownership, and encrypted-data tests. A restored database is not accepted solely because row counts match.
 
 ## Release gate
 
