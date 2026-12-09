@@ -4236,8 +4236,8 @@ def attach_research_summary_to_ai(summary_text):
     ):
         return False
 
-    st.session_state.research_summary_text = summary_text
-    st.session_state.page = "Ask Ayna AI"
+    st.session_state["research_summary_text"] = summary_text
+    st.session_state["page"] = "Ask Ayna AI"
     return True
 
 
