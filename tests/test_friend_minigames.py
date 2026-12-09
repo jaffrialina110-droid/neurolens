@@ -65,7 +65,10 @@ class FriendMiniGameTests(unittest.TestCase):
         opponent_view = get_game_session(self.db, self.b, game_id)
         self.assertEqual(challenger_view["challenge"]["sequence"], "123456")
         self.assertEqual(opponent_view["challenge"]["sequence"], "654321")
+        self.assertIsNone(opponent_view["challenge"])
         accept_game_challenge(self.db, self.b, game_id)
+        accepted_opponent_view = get_game_session(self.db, self.b, game_id)
+        self.assertEqual(accepted_opponent_view["challenge"]["sequence"], "654321")
         self.assertEqual(
             submit_game_answer(self.db, self.a, game_id, "123456"), 6
         )
