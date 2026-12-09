@@ -1,0 +1,200 @@
+"""Runtime SQLite isolation tests for encrypted Personal Healing records."""
+import ast
+import json
+import os
+import secrets
+import sqlite3
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
+
+
+class InvalidToken(Exception):
+    pass
+
+
+def extract_functions():
+    tree = ast.parse(APP_SOURCE, filename="app.py")
+    names = {"save_private_healing_record", "get_private_healing_records"}
+    selected = [
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name in names
+    ]
+    found = {node.name for node in selected}
+    if found != names:
+        raise AssertionError(f"Missing production functions: {names - found}")
+    module = ast.Module(body=selected, type_ignores=[])
+    ast.fix_missing_locations(module)
+    return compile(module, "app.py", "exec")
+
+
+class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database = os.path.join(self.temp_dir.name, "healing.sqlite3")
+        self.user_id = "account-A"
+        self.authenticated = True
+        self.master_key = b"synthetic-test-key"
+        self.reads = []
+        self.writes = []
+
+        def connect():
+            connection = sqlite3.connect(self.database, timeout=10)
+            connection.row_factory = sqlite3.Row
+            return connection
+
+        def db_execute(query, values=()):
+            self.writes.append((query, values))
+            connection = connect()
+            try:
+                connection.execute(query, values)
+                connection.commit()
+                return True
+            except sqlite3.Error:
+                connection.rollback()
+                return False
+            finally:
+                connection.close()
+
+        def db_fetch_all(query, values=()):
+            self.reads.append((query, values))
+            connection = connect()
+            try:
+                return [dict(row) for row in connection.execute(query, values)]
+            finally:
+                connection.close()
+
+        def encrypt(value, _key):
+            return "cipher:" + value
+
+        def decrypt(value, _key):
+            if type(value) is not str or not value.startswith("cipher:"):
+                raise InvalidToken()
+            return value[len("cipher:"):]
+
+        self.namespace = {
+            "require_login": lambda: self.authenticated,
+            "private_session_master_key": lambda: self.master_key,
+            "st": type("State", (), {"session_state": type(
+                "Session", (), {"user_id": self.user_id}
+            )()})(),
+            "db_execute": db_execute,
+            "db_fetch_all": db_fetch_all,
+            "encrypt_private_data": encrypt,
+            "decrypt_private_data": decrypt,
+            "secrets": secrets,
+            "datetime": datetime,
+            "json": json,
+            "sqlite3": sqlite3,
+            "InvalidToken": InvalidToken,
+        }
+
+        connection = connect()
+        connection.execute("""
+            CREATE TABLE personal_healing_entries (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                encrypted_content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        connection.commit()
+        connection.close()
+        exec(extract_functions(), self.namespace)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def switch_account(self, user_id):
+        self.namespace["st"].session_state.user_id = user_id
+
+    def test_saved_record_is_encrypted_and_never_stored_as_plaintext(self):
+        record = {"mood": "worried", "note": "private reflection"}
+        self.assertTrue(self.namespace["save_private_healing_record"](
+            "reflection", record
+        ))
+        connection = sqlite3.connect(self.database)
+        stored = connection.execute(
+            "SELECT encrypted_content FROM personal_healing_entries"
+        ).fetchone()[0]
+        connection.close()
+        self.assertTrue(stored.startswith("cipher:"))
+        self.assertNotIn("private reflection", stored)
+        self.assertEqual(
+            self.namespace["get_private_healing_records"]()[0]["data"],
+            record,
+        )
+
+    def test_other_account_cannot_read_or_append_to_account_a_records(self):
+        self.namespace["save_private_healing_record"](
+            "checkin", {"mood": "calm"}
+        )
+        self.switch_account("account-B")
+        self.assertEqual(self.namespace["get_private_healing_records"](), [])
+        self.namespace["save_private_healing_record"](
+            "reflection", {"note": "account B"}
+        )
+        connection = sqlite3.connect(self.database)
+        owners = sorted(row[0] for row in connection.execute(
+            "SELECT user_id FROM personal_healing_entries"
+        ))
+        connection.close()
+        self.assertEqual(owners, ["account-A", "account-B"])
+
+    def test_unauthenticated_or_locked_vault_cannot_read_or_write(self):
+        self.authenticated = False
+        self.assertEqual(self.namespace["get_private_healing_records"](), [])
+        self.assertFalse(self.namespace["save_private_healing_record"](
+            "checkin", {"mood": "sad"}
+        ))
+        self.assertEqual(self.reads, [])
+        self.assertEqual(self.writes, [])
+
+        self.authenticated = True
+        self.master_key = None
+        self.assertEqual(self.namespace["get_private_healing_records"](), [])
+        self.assertFalse(self.namespace["save_private_healing_record"](
+            "checkin", {"mood": "sad"}
+        ))
+        self.assertEqual(self.reads, [])
+        self.assertEqual(self.writes, [])
+
+    def test_invalid_record_types_and_oversized_payloads_are_rejected(self):
+        self.assertFalse(self.namespace["save_private_healing_record"](
+            "other", {"note": "not an allowed record"}
+        ))
+        self.assertFalse(self.namespace["save_private_healing_record"](
+            "reflection", {"note": "x" * 21000}
+        ))
+        self.assertEqual(self.writes, [])
+
+    def test_corrupted_ciphertext_is_skipped_without_exposing_content(self):
+        connection = sqlite3.connect(self.database)
+        connection.execute(
+            """INSERT INTO personal_healing_entries
+               (id, user_id, encrypted_content, created_at)
+               VALUES (?, ?, ?, ?)""",
+            ("bad-record", "account-A", "not-valid-ciphertext", "bad-date"),
+        )
+        connection.commit()
+        connection.close()
+        self.assertEqual(
+            self.namespace["get_private_healing_records"](), []
+        )
+
+    def test_database_read_error_fails_closed(self):
+        self.namespace["db_fetch_all"] = lambda *_args: (_ for _ in ()).throw(
+            sqlite3.OperationalError("synthetic failure")
+        )
+        self.assertEqual(
+            self.namespace["get_private_healing_records"](), []
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
