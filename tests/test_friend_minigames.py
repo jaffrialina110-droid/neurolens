@@ -92,11 +92,13 @@ class FriendMiniGameTests(unittest.TestCase):
 
     def test_memory_sequence_scores_are_computed_server_side(self):
         game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
-        challenge = get_game_session(self.db, self.a, game_id)["challenge"]
-        sequence = challenge["sequence"]
+        a_challenge = get_game_session(self.db, self.a, game_id)["challenge"]
+        b_challenge = get_game_session(self.db, self.b, game_id)["challenge"]
+        a_sequence = a_challenge["sequence"]
+        b_sequence = b_challenge["sequence"]
         accept_game_challenge(self.db, self.b, game_id)
-        self.assertEqual(submit_game_answer(self.db, self.a, game_id, sequence), 6)
-        wrong = "".join("9" if digit != "9" else "8" for digit in sequence)
+        self.assertEqual(submit_game_answer(self.db, self.a, game_id, a_sequence), 6)
+        wrong = "".join("9" if digit != "9" else "8" for digit in b_sequence)
         self.assertEqual(submit_game_answer(self.db, self.b, game_id, wrong), 0)
         a_view = get_game_session(self.db, self.a, game_id)
         b_view = get_game_session(self.db, self.b, game_id)
@@ -106,7 +108,7 @@ class FriendMiniGameTests(unittest.TestCase):
 
     def test_attention_search_answer_is_validated_and_scored(self):
         game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
-        challenge = get_game_session(self.db, self.b, game_id)["challenge"]
+        challenge = get_game_session(self.db, self.a, game_id)["challenge"]
         target = challenge["target_index"]
         self.assertEqual(challenge["target_symbol"], "◆")
         self.assertEqual(challenge["symbols"][target], challenge["target_symbol"])
@@ -116,6 +118,19 @@ class FriendMiniGameTests(unittest.TestCase):
         self.assertEqual(submit_game_answer(self.db, self.a, game_id, target), 1)
         self.assertEqual(submit_game_answer(self.db, self.b, game_id, (target + 1) % 4), 0)
         self.assertEqual(get_game_session(self.db, self.a, game_id)["status"], "completed")
+
+    def test_legacy_shared_challenge_fails_closed_for_opponent(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        self.db.execute(
+            "UPDATE friend_game_sessions SET opponent_challenge_data = NULL WHERE id = ?",
+            (game_id,),
+        )
+        self.db.commit()
+        accept_game_challenge(self.db, self.b, game_id)
+        with self.assertRaisesRegex(FriendGameError, "must be restarted"):
+            get_game_session(self.db, self.b, game_id)
+        with self.assertRaisesRegex(FriendGameError, "must be restarted"):
+            submit_game_answer(self.db, self.b, game_id, "123456")
 
     def test_only_participants_can_read_or_submit(self):
         game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
