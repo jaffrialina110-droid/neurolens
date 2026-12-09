@@ -60,6 +60,7 @@ def init_friend_game_schema(connection):
             status TEXT NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'active', 'completed', 'declined')),
             challenge_data TEXT NOT NULL,
+            opponent_challenge_data TEXT,
             challenger_score INTEGER,
             opponent_score INTEGER,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -72,6 +73,16 @@ def init_friend_game_schema(connection):
             ON friend_game_sessions(challenger_id, opponent_id, created_at);
         """
     )
+
+    columns = {
+        row[1] for row in connection.execute(
+            "PRAGMA table_info(friend_game_sessions)"
+        ).fetchall()
+    }
+    if "opponent_challenge_data" not in columns:
+        connection.execute(
+            "ALTER TABLE friend_game_sessions ADD COLUMN opponent_challenge_data TEXT"
+        )
 
 
 def _require_active_user(connection, user_id):
@@ -121,6 +132,7 @@ def create_game_challenge(connection, context, friend_id, game_type):
         raise FriendGameError("This mini-game is not available.")
     game_id = uuid.uuid4().hex
     challenge = _new_challenge(game_type)
+    opponent_challenge = _new_challenge(game_type)
     with _write_transaction(connection):
         _require_active_user(connection, actor)
         _require_active_user(connection, friend_id)
@@ -128,10 +140,15 @@ def create_game_challenge(connection, context, friend_id, game_type):
         connection.execute(
             """
             INSERT INTO friend_game_sessions
-                (id, challenger_id, opponent_id, game_type, challenge_data)
-            VALUES (?, ?, ?, ?, ?)
+                (id, challenger_id, opponent_id, game_type, challenge_data,
+                 opponent_challenge_data)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (game_id, actor, friend_id, game_type, json.dumps(challenge, separators=(",", ":"))),
+            (
+                game_id, actor, friend_id, game_type,
+                json.dumps(challenge, separators=(",", ":")),
+                json.dumps(opponent_challenge, separators=(",", ":")),
+            ),
         )
     return game_id
 
@@ -142,7 +159,8 @@ def _participant_session(connection, actor, game_id):
     row = connection.execute(
         """
         SELECT id, challenger_id, opponent_id, game_type, status,
-               challenge_data, challenger_score, opponent_score, created_at
+               challenge_data, challenger_score, opponent_score, created_at,
+               opponent_challenge_data
         FROM friend_game_sessions
         WHERE id = ? AND (challenger_id = ? OR opponent_id = ?)
         """,
@@ -165,7 +183,9 @@ def get_game_session(connection, context, game_id):
         "opponent_id": row[2],
         "game_type": row[3],
         "status": row[4],
-        "challenge": json.loads(row[5]),
+        "challenge": json.loads(
+            (row[5] if actor == row[1] else row[9]) or row[5]
+        ),
         "my_score": row[6] if actor == row[1] else row[7],
         "friend_score": row[7] if actor == row[1] else row[6],
         "created_at": row[8],
@@ -267,12 +287,14 @@ def submit_game_answer(connection, context, game_id, answer):
         if row[3] == "memory_sequence":
             if type(answer) is not str or len(answer) != 6 or not answer.isascii() or not answer.isdigit():
                 raise FriendGameError("Enter a six-digit sequence.")
-            target = json.loads(row[5])["sequence"]
+            challenge_data = (row[5] if actor == row[1] else row[9]) or row[5]
+            target = json.loads(challenge_data)["sequence"]
             score = sum(1 for expected, actual in zip(target, answer) if expected == actual)
         elif row[3] == "attention_search":
             if type(answer) is not int or answer < 0 or answer > 3:
                 raise FriendGameError("Choose one of the four available positions.")
-            target = json.loads(row[5])["target_index"]
+            challenge_data = (row[5] if actor == row[1] else row[9]) or row[5]
+            target = json.loads(challenge_data)["target_index"]
             score = 1 if answer == target else 0
         else:
             raise FriendGameError("This mini-game is not available.")
