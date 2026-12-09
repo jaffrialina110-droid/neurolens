@@ -5483,6 +5483,25 @@ def ayna_create_conversation(user_id, title):
 
 def page_ayna_ai():
     language = ayna_active_language()
+
+    # This page can render private conversation content. Revalidate the live
+    # account session before reading cached messages or attached research text.
+    if not require_login():
+        return
+
+    authenticated_user_id = st.session_state.get("user_id")
+    user = st.session_state.get("user")
+    if (
+        type(authenticated_user_id) is not str
+        or not authenticated_user_id.strip()
+        or not isinstance(user, dict)
+        or user.get("id") != authenticated_user_id
+    ):
+        st.warning(translate_text("Please log in again to access your private AI workspace.", language))
+        return
+
+    user_id = authenticated_user_id
+
     st.title(translate_text("🤖 Ask Ayna AI", language))
     st.caption(
         translate_text(
@@ -5490,14 +5509,6 @@ def page_ayna_ai():
             language,
         )
     )
-
-    user = st.session_state.get("user")
-
-    if not user:
-        st.warning(translate_text("Please login to use your personal AI workspace.", language))
-        return
-
-    user_id = user.get("id")
 
     if "ayna_conversation_id" not in st.session_state:
         st.session_state.ayna_conversation_id = None
