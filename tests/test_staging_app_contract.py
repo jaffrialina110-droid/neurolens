@@ -658,6 +658,18 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertNotIn("from modules import legacy_friend_store", self.source)
         self.assertNotIn("from modules import friend_minigames", self.source)
 
+    def test_private_ask_ayna_is_not_exposed_until_its_page_is_implemented(self):
+        navigation = self.assignments["NEUROLENS_NAVIGATION"]
+        routes = self.assignments["NEUROLENS_PAGE_FUNCTIONS"]
+        self.assertNotIn("Private Ask Ayna", navigation)
+        self.assertIn("Private Ask Ayna", routes)
+        self.assertIn("page_private_ask_ayna", routes["Private Ask Ayna"])
+        self.assertNotIn("page_private_ask_ayna", self.functions)
+
+        status_source = self._function_source("page_staging_feature_status")
+        self.assertIn("Private Ask Ayna", status_source)
+        self.assertIn("Not implemented", status_source)
+
     def test_neurosocial_is_not_exposed_until_friend_features_are_implemented(self):
         navigation = self.assignments["NEUROLENS_NAVIGATION"]
         routes = self.assignments["NEUROLENS_PAGE_FUNCTIONS"]
