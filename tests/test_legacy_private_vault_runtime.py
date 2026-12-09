@@ -884,5 +884,30 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertTrue(state["private_unlocked"])
 
 
+    def test_private_master_key_access_clears_session_when_login_revalidation_raises(self):
+        state = self._seed_unlocked_private_session()
+        state["journal_entries"] = [{"content": "private text"}]
+        checks = []
+
+        def broken_login():
+            checks.append("checked")
+            raise RuntimeError("authoritative session store unavailable")
+
+        self.namespace["require_login"] = broken_login
+        self.assertIsNone(self.namespace["private_session_master_key"]())
+        self.assertEqual(checks, ["checked"])
+        self.assertFalse(state["private_unlocked"])
+        self.assertNotIn("private_master_key", state)
+        self.assertNotIn("journal_entries", state)
+
+    def test_private_master_key_access_rejects_malformed_fernet_key_and_clears_session(self):
+        state = self._seed_unlocked_private_session()
+        state["private_master_key"] = "not-a-valid-fernet-key"
+        self.namespace["require_login"] = lambda: True
+        self.assertIsNone(self.namespace["private_session_master_key"]())
+        self.assertFalse(state["private_unlocked"])
+        self.assertNotIn("private_master_key", state)
+
+
 if __name__ == "__main__":
     unittest.main()
