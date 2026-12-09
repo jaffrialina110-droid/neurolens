@@ -68,6 +68,7 @@ class OwnerPrivateDataBoundaryRuntimeTests(unittest.TestCase):
         private_tables = (
             "journal_entries",
             "journal_vault",
+            "personal_healing_entries",
             "private_vault_lockouts",
             "healing_checkins",
             "healing_reflections",
@@ -81,6 +82,7 @@ class OwnerPrivateDataBoundaryRuntimeTests(unittest.TestCase):
         private_views = (
             "journal_entries",
             "journal_vault",
+            "personal_healing_entries",
             "private_vault_lockouts",
             "healing_checkins",
             "healing_reflections",
