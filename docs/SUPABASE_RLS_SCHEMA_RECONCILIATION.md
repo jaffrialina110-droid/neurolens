@@ -81,3 +81,40 @@ The NeuroSocial page adapter is not wired into the app entry point. These tables
 ## 5. Release gate
 
 **HOLD.** This audit is not a runtime database inspection, migration, policy deployment, or security certification. No hosted database or user data was accessed. Keep the active SQLite app, `main`, and live deployment unchanged. Next implementation gate: obtain a disposable synthetic database copy, reconcile exact table definitions and foreign keys, then author SQL and automated two-account tests against a local disposable Supabase stack.
+
+
+## 6. Source-confirmed column contract (not a runtime schema)
+
+The following column inventory is transcribed from the current staging source declarations. It is intended to make the next migration review concrete; it is **not** a claim about any existing SQLite file or hosted database. Confirm every item against a separately supplied disposable database copy before writing executable PostgreSQL DDL.
+
+| Table | Source-declared columns | Migration / access notes |
+|---|---|---|
+| `users` | `id TEXT PK`, `username TEXT UNIQUE NOT NULL`, `email TEXT UNIQUE NOT NULL`, `password_hash TEXT NOT NULL`, `password_salt TEXT NOT NULL`, `display_name TEXT NOT NULL`, `role TEXT NOT NULL DEFAULT 'user'`, `created_at TEXT NOT NULL`, `active INTEGER NOT NULL DEFAULT 1`, `session_generation INTEGER NOT NULL DEFAULT 0` | Keep legacy TEXT identity opaque. Password and authorization fields must never be included in a general user/profile response. Do not assume the custom password hash can be imported into a new auth provider without a verified migration/reset design. |
+| `user_settings` | `user_id TEXT PK`, `language TEXT DEFAULT 'English'`, `created_at TEXT NOT NULL` | One-to-one user row; FK to `users(id)`. |
+| `ai_conversations` | `id TEXT PK`, `user_id TEXT NOT NULL`, `title TEXT`, `created_at TEXT NOT NULL`, `updated_at TEXT NOT NULL` | User ownership must be derived from authenticated identity, not request payload. |
+| `ai_messages` | `id TEXT PK`, `conversation_id TEXT NOT NULL`, `user_id TEXT NOT NULL`, `role TEXT NOT NULL`, `content TEXT NOT NULL`, `created_at TEXT NOT NULL` | Source declares FKs to both conversation and user. Enforce that the parent conversation and message belong to the same authenticated account. |
+| `challenge_results` | `id TEXT PK`, `user_id TEXT NOT NULL`, `challenge_type TEXT NOT NULL`, `score REAL DEFAULT 0`, `details TEXT`, `created_at TEXT NOT NULL` | User-owned results; treat details as personal data. |
+| `journal_entries` | `id TEXT PK`, `user_id TEXT NOT NULL`, `encrypted_content TEXT NOT NULL`, `created_at TEXT NOT NULL`, `updated_at TEXT NOT NULL` | Preserve ciphertext byte-for-byte during migration; no routine staff/owner content access. |
+| `personal_healing_entries` | `id TEXT PK`, `user_id TEXT NOT NULL`, `encrypted_content TEXT NOT NULL`, `created_at TEXT NOT NULL` | Separate private dataset and access boundary; do not merge with Phase 1 plaintext journal entries. |
+| `research_bookmarks` | `id TEXT PK`, `user_id TEXT NOT NULL`, `title TEXT NOT NULL`, `article_url TEXT`, `created_at TEXT NOT NULL` | User-owned metadata; validate URLs separately at application boundary. |
+| `journal_vault` | `user_id TEXT PK`, `pin_salt TEXT NOT NULL`, `pin_hash TEXT NOT NULL`, `recovery_salt TEXT NOT NULL`, `recovery_hash TEXT NOT NULL`, `pin_wrapped_key TEXT NOT NULL`, `recovery_wrapped_key TEXT NOT NULL`, `created_at TEXT NOT NULL` | Sensitive verifier and wrapped-key material; deny direct Data API access. Only a narrowly scoped server-side vault flow may operate on it. |
+| `private_vault_lockouts` | `user_id TEXT PK`, `failed_attempts INTEGER NOT NULL DEFAULT 0`, `locked_until TEXT`, `updated_at TEXT NOT NULL` | Server-only security state; never expose as a user-editable table. |
+| `appointment_requests` | Initial declaration: `id TEXT PK`, `user_id TEXT NOT NULL`, `purpose TEXT NOT NULL`, `preferred_date TEXT`, `preferred_time TEXT`, `contact_method TEXT`, `status TEXT NOT NULL DEFAULT 'pending'`, `created_at TEXT NOT NULL`. Later declaration additionally lists `message TEXT`, `fee TEXT`, `payment_status TEXT DEFAULT 'Not paid'`, `appointment_status TEXT DEFAULT 'Pending'` and omits `status`. | Do not collapse `status` and `appointment_status` or infer a universal shape. The initializer attempts additive upgrades for four columns; inspect actual copy and application read/write paths before deciding canonical PostgreSQL fields. |
+| `staff_members` | `id INTEGER PK AUTOINCREMENT`, `user_id TEXT NOT NULL UNIQUE`, `role TEXT NOT NULL`, `status TEXT DEFAULT 'active'`, `created_at TEXT NOT NULL` | Staff row ID is integer, but account identity remains TEXT. Never let clients self-assign role/status. |
+| `staff_tasks` | `id INTEGER PK AUTOINCREMENT`, `title TEXT NOT NULL`, `description TEXT DEFAULT ''`, `category TEXT DEFAULT 'General'`, `assigned_to TEXT`, `status TEXT DEFAULT 'Pending'`, `created_by TEXT`, `created_at TEXT NOT NULL`, `updated_at TEXT NOT NULL` | Assignment and creator are account IDs; authorization must be checked server-side for every read and mutation. |
+| `research_projects` | `id INTEGER PK AUTOINCREMENT`, `title TEXT NOT NULL`, `description TEXT DEFAULT ''`, `status TEXT DEFAULT 'Planning'`, `created_by TEXT`, `created_at TEXT NOT NULL` | Creator identity and role must be resolved from trusted session/database state. |
+| `extension_registry` | `extension_key TEXT PK`, `display_name TEXT NOT NULL`, `description TEXT DEFAULT ''`, `status TEXT DEFAULT 'Planned'`, `enabled INTEGER DEFAULT 0`, `updated_at TEXT NOT NULL` | Server/deployment-controlled writes; expose only approved non-secret fields. |
+| `schema_migrations` | `version INTEGER PK`, `description TEXT NOT NULL`, `applied_at TEXT NOT NULL` | Deployment-only metadata; no user-facing Data API access. |
+
+### eBook chapter source schema and encryption transition
+
+The repository initializer declares `ebook_chapters` with `id TEXT PRIMARY KEY`, `user_id TEXT NOT NULL`, `chapter_title TEXT NOT NULL`, `category TEXT DEFAULT 'Personal Writing'`, nullable `encrypted_title TEXT` and `encrypted_category TEXT`, `encrypted_content TEXT NOT NULL`, and `created_at TEXT NOT NULL` / `updated_at TEXT NOT NULL`; `user_id` references `users(id)`.
+
+The metadata migration adds the two ciphertext columns if missing, migrates one account at a time inside a savepoint, writes ciphertext before clearing legacy plaintext, and rolls back on failure. A row with only one ciphertext metadata field is rejected. Already-populated ciphertext is not treated as verified merely because both columns are non-empty. Repository loading does not fall back to plaintext when migration fails. PostgreSQL design must preserve these fail-closed semantics and must not expose the legacy plaintext metadata columns through client APIs. The actual per-account migration state must still be inspected from the disposable copy.
+
+### Foreign-key and database-engine differences
+
+- SQLite connection setup in the active app explicitly enables `PRAGMA foreign_keys = ON`; a PostgreSQL migration must translate the actual declared relationships and verify orphan-free data before constraints are enforced.
+- Several source tables have no declared foreign key even where a `user_id`, `created_by`, or `assigned_to` column is present. Do not silently infer that the runtime database has a constraint; decide and document any new constraints as migration changes.
+- SQLite affinity, TEXT timestamps, INTEGER booleans, and AUTOINCREMENT semantics are not one-to-one PostgreSQL types. Define UTC/time-zone handling, boolean conversion, ID mapping, uniqueness, nullability, and sequence strategy explicitly.
+- This contract is based on source declarations only. A schema audit report from a protected disposable copy remains mandatory before executable migration SQL is authored.
