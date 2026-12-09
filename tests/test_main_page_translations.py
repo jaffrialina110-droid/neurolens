@@ -194,7 +194,7 @@ class MainPageTranslationTests(unittest.TestCase):
         expected = (
             'def page_appointments():',
             'translate_text("Appointment requests with Ayna Jaffri", language)',
-            'translate_text("Please login before requesting an appointment.", language)',
+            'translate_text("Please log in again to access your appointment requests.", ayna_active_language())',
             'format_func=lambda item: translate_text(item, language)',
             'translate_text("Preferred date", language)',
             'translate_text("Preferred time", language)',
