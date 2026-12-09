@@ -267,7 +267,12 @@ def render_neurosocial(st, connection, authenticated_context):
             st.caption("No friend game challenges yet.")
         for summary in sessions:
             game_id = summary["id"]
-            session = get_game_session(connection, authenticated_context, game_id)
+            try:
+                session = get_game_session(connection, authenticated_context, game_id)
+            except FriendGameError as exc:
+                # A legacy or revoked session must not hide other valid challenges.
+                st.caption(str(exc))
+                continue
             with st.container(border=True):
                 st.write(
                     f"{session['game_type'].replace('_', ' ').title()} · "
