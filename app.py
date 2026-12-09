@@ -3518,6 +3518,15 @@ def delete_private_healing_record(record_id):
     if master_key is None:
         return False
     try:
+        owned_record = db_fetch_one(
+            """
+            SELECT id FROM personal_healing_entries
+            WHERE id = ? AND user_id = ?
+            """,
+            (record_id, st.session_state.user_id),
+        )
+        if not owned_record:
+            return False
         return db_execute(
             """
             DELETE FROM personal_healing_entries
