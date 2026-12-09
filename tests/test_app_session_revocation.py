@@ -145,6 +145,41 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertNotIn("private_master_key", self.session)
         self.assertEqual(self.session["ai_messages"], [])
 
+    def test_deactivating_account_a_does_not_revoke_account_b(self):
+        # Revoke A, then independently authenticate B against B's server state.
+        self.server_accounts["account-a"]["active"] = 0
+        self.assertFalse(self.require_login())
+        self.assertFalse(self.session["authenticated"])
+        self.assertEqual(self.server_accounts["account-b"], {
+            "active": 1,
+            "session_generation": 9,
+        })
+
+        self.session.clear()
+        self.session.update({
+            "authenticated": True,
+            "user_id": "account-b",
+            "user": {
+                "id": "account-b",
+                "username": "bob",
+                "email": "bob@example.test",
+                "display_name": "Bob",
+                "role": "user",
+            },
+            "auth_session_id": "account-b-independent-session",
+            "auth_session_generation": 9,
+            "ai_messages": [],
+            "private_unlocked": False,
+        })
+
+        self.assertTrue(self.require_login())
+        self.assertTrue(self.session["authenticated"])
+        self.assertEqual(self.session["user_id"], "account-b")
+        self.assertEqual(
+            [values for _, values in self.queries[-2:]],
+            [("account-b",), ("account-b",)],
+        )
+
     def test_missing_or_malformed_session_generation_fails_closed(self):
         for value in (None, True, -1, "4"):
             with self.subTest(value=value):
