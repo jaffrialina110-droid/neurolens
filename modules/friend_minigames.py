@@ -186,6 +186,7 @@ def get_game_session(connection, context, game_id):
     _require_active_user(connection, actor)
     row = _participant_session(connection, actor, game_id)
     other = row[2] if actor == row[1] else row[1]
+    _require_active_user(connection, other)
     _require_friendship(connection, actor, other)
     return {
         "id": row[0],
@@ -250,6 +251,7 @@ def accept_game_challenge(connection, context, game_id):
         row = _participant_session(connection, actor, game_id)
         if row[2] != actor or row[4] != "pending":
             raise FriendGameError("This incoming game challenge is unavailable.")
+        _require_active_user(connection, row[1])
         _require_friendship(connection, actor, row[1])
         _challenge_data_for_actor(row, actor)
         connection.execute(
@@ -287,6 +289,7 @@ def submit_game_answer(connection, context, game_id, answer):
         _require_active_user(connection, actor)
         row = _participant_session(connection, actor, game_id)
         other = row[2] if actor == row[1] else row[1]
+        _require_active_user(connection, other)
         _require_friendship(connection, actor, other)
         if row[4] != "active":
             raise FriendGameError("This game is not accepting answers.")
