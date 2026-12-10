@@ -417,6 +417,9 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             games.get_session(self.context("account-a"), game_id)["status"],
             "declined",
         )
+        declined_opponent_view = games.get_session(self.context("account-b"), game_id)
+        self.assertEqual(declined_opponent_view["status"], "declined")
+        self.assertIsNone(declined_opponent_view["challenge"])
         with self.assertRaises(ValueError):
             games.accept_challenge(self.context("account-b"), game_id)
         with self.assertRaises(ValueError):
