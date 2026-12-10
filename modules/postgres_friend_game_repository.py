@@ -129,7 +129,8 @@ class PostgresFriendGameRepository:
             raise PostgresFriendGameError("This game session is unavailable.")
         return row
 
-    def _my_challenge(self, row, actor):
+    @staticmethod
+    def _my_challenge(row, actor):
         if actor == row[1]:
             value = row[5]
         elif actor == row[2]:
