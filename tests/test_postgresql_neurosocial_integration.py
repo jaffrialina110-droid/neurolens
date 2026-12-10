@@ -156,6 +156,52 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         matches = repository.search_friend_candidates(self.context("account-a"), "%_!")
         self.assertEqual([row[0] for row in matches], ["account-b"])
 
+    def test_concurrent_reciprocal_friend_requests_create_only_one_pending_request(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        barrier = Barrier(2)
+        dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
+
+        def attempt(sender, recipient):
+            connection = psycopg.connect(dsn)
+            try:
+                connection.execute(
+                    sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
+                )
+                barrier.wait(timeout=10)
+                repository = PostgresFriendRepository(connection)
+                try:
+                    request_id = repository.send_friend_request(
+                        self.context(sender), recipient
+                    )
+                    connection.commit()
+                    return ("created", request_id)
+                except ValueError as exc:
+                    connection.rollback()
+                    return ("rejected", str(exc))
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(
+                lambda pair: attempt(*pair),
+                (("account-a", "account-b"), ("account-b", "account-a")),
+            ))
+
+        self.assertEqual(
+            sorted(result[0] for result in results),
+            ["created", "rejected"],
+        )
+        pending_count = self.connection.execute(
+            "SELECT COUNT(*) FROM friend_requests WHERE status = 'pending'"
+        ).fetchone()[0]
+        event_count = self.connection.execute(
+            "SELECT COUNT(*) FROM friend_request_events"
+        ).fetchone()[0]
+        self.assertEqual(pending_count, 1)
+        self.assertEqual(event_count, 1)
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
