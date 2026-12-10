@@ -3,7 +3,7 @@
 import sqlite3
 import unittest
 
-from modules.authenticated_context import AuthenticatedLegacyContext
+from modules.authenticated_context import from_server_current_user
 from modules.legacy_friend_store import (
     FriendStoreError,
     accept_friend_request,
@@ -39,12 +39,14 @@ class NeuroSocialTransactionAtomicityTests(unittest.TestCase):
         self.db.commit()
         init_friend_schema(self.db)
         init_friend_game_schema(self.db)
-        self.a = AuthenticatedLegacyContext(
-            "account-a", "a", "a@example.test", "Account A", "user"
-        )
-        self.b = AuthenticatedLegacyContext(
-            "account-b", "b", "b@example.test", "Account B", "user"
-        )
+        self.a = from_server_current_user(lambda: {
+            "id": "account-a", "username": "a", "email": "a@example.test",
+            "display_name": "Account A", "role": "user",
+        })
+        self.b = from_server_current_user(lambda: {
+            "id": "account-b", "username": "b", "email": "b@example.test",
+            "display_name": "Account B", "role": "user",
+        })
 
     def tearDown(self):
         self.db.close()
