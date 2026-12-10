@@ -215,6 +215,17 @@ class FriendMiniGameTests(unittest.TestCase):
             list_game_sessions(self.db, self.a, "all")
         self.assertNotEqual(first, second)
 
+    def test_blocking_friend_revokes_pending_challenge_acceptance(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
+
+        block_user(self.db, self.b, "a")
+
+        self.assertEqual(list_game_sessions(self.db, self.b), [])
+        with self.assertRaises(FriendGameError):
+            accept_game_challenge(self.db, self.b, game_id)
+        with self.assertRaises(FriendGameError):
+            get_game_session(self.db, self.b, game_id)
+
     def test_blocked_accounts_cannot_start_new_friend_game_challenges(self):
         block_user(self.db, self.b, "a")
 
