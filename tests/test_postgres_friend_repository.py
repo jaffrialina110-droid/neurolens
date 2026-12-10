@@ -74,5 +74,66 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertEqual(params, ("request-1", "account-a"))
 
 
+    def test_extended_friend_operations_are_present(self):
+        expected = (
+            "cancel_friend_request",
+            "list_incoming_requests",
+            "list_outgoing_requests",
+            "list_friends",
+            "remove_friend",
+            "block_user",
+            "unblock_user",
+            "list_blocked_users",
+            "set_request_preference",
+            "set_discovery_preference",
+            "get_discovery_preference",
+            "get_request_preference",
+            "search_friend_candidates",
+            "report_user",
+        )
+        for method in expected:
+            with self.subTest(method=method):
+                self.assertTrue(callable(getattr(self.repository, method, None)))
+
+    def test_block_operation_cancels_both_directions_and_removes_friendship(self):
+        from modules.authenticated_context import from_server_current_user
+        context = from_server_current_user(lambda: {
+            "id": "account-a", "username": "a", "email": "a@example.test",
+            "display_name": "A", "role": "user",
+        })
+        self.connection.execute.return_value.fetchall.return_value = [
+            ("account-a", True), ("account-b", True),
+        ]
+        self.repository.block_user(context, "account-b")
+        calls = self.connection.execute.call_args_list
+        sql_text = "\\n".join(str(call.args[0]) for call in calls)
+        self.assertIn("INSERT INTO friend_blocks", sql_text)
+        self.assertIn("DELETE FROM friendships", sql_text)
+        self.assertIn("UPDATE friend_requests", sql_text)
+        self.assertIn("requester_id = %s AND recipient_id = %s", sql_text)
+
+    def test_report_category_and_details_are_validated_before_database_access(self):
+        from modules.authenticated_context import from_server_current_user
+        context = from_server_current_user(lambda: {
+            "id": "account-a", "username": "a", "email": "a@example.test",
+            "display_name": "A", "role": "user",
+        })
+        with self.assertRaises(PostgresFriendRepositoryError):
+            self.repository.report_user(context, "account-b", "made_up")
+        with self.assertRaises(PostgresFriendRepositoryError):
+            self.repository.report_user(context, "account-b", "spam", "x" * 501)
+        self.connection.execute.assert_not_called()
+
+    def test_discovery_search_rejects_short_query_before_database_access(self):
+        from modules.authenticated_context import from_server_current_user
+        context = from_server_current_user(lambda: {
+            "id": "account-a", "username": "a", "email": "a@example.test",
+            "display_name": "A", "role": "user",
+        })
+        with self.assertRaises(PostgresFriendRepositoryError):
+            self.repository.search_friend_candidates(context, "%")
+        self.connection.execute.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
