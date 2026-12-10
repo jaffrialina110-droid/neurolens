@@ -102,6 +102,15 @@ class FriendMiniGameTests(unittest.TestCase):
         with self.assertRaises(FriendGameError):
             submit_game_answer(self.db, self.a, game_id, "123456")
 
+    def test_game_list_hides_sessions_when_other_account_is_inactive(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        self.assertEqual(len(list_game_sessions(self.db, self.a)), 1)
+
+        self.db.execute("UPDATE users SET active = 0 WHERE id = 'b'")
+        self.db.commit()
+
+        self.assertEqual(list_game_sessions(self.db, self.a), [])
+
     def test_only_confirmed_friends_can_create_challenges(self):
         with self.assertRaises(FriendGameError):
             create_game_challenge(self.db, self.a, "c", "memory_sequence")
