@@ -3,7 +3,7 @@
 import sqlite3
 import unittest
 
-from modules.authenticated_context import from_server_current_user
+from modules.authenticated_context import AuthenticatedLegacyContext, from_server_current_user
 from modules.legacy_friend_store import (
     FriendStoreError,
     accept_friend_request,
@@ -240,6 +240,14 @@ class LegacyFriendStoreTests(unittest.TestCase):
             list_friends(self.db, {"legacy_user_id": "user-a"})
         with self.assertRaises(FriendStoreError):
             send_friend_request(self.db, {"legacy_user_id": "user-a"}, "user-b", "bad-context")
+
+    def test_directly_constructed_context_is_rejected_by_friend_store(self):
+        forged = AuthenticatedLegacyContext(
+            legacy_user_id="user-a", username="a", email="a@example.test",
+            display_name="A", role="user",
+        )
+        with self.assertRaises(FriendStoreError):
+            list_friends(self.db, forged)
 
     def test_friend_request_rate_limit_caps_daily_outgoing_requests(self):
         recipients = [(f"recipient-{index}", 1) for index in range(20)]
