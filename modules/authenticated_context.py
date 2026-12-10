@@ -5,7 +5,7 @@ to Phase 1 integer IDs. Callers must pass the existing app's trusted
 `current_user` function after its normal login/session flow.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from modules.account_adapter import (
     AccountContextError,
@@ -23,6 +23,18 @@ class AuthenticatedLegacyContext:
     display_name: str
     role: str
     identity_source: str = "legacy_app"
+    _verification_token: object = field(default=None, init=False, repr=False, compare=False)
+
+
+_VERIFICATION_TOKEN = object()
+
+
+def is_verified_authenticated_context(context):
+    """Return true only for an exact context issued by the server accessor."""
+    return (
+        type(context) is AuthenticatedLegacyContext
+        and context._verification_token is _VERIFICATION_TOKEN
+    )
 
 
 def from_server_current_user(current_user_fn):
@@ -45,4 +57,6 @@ def from_server_current_user(current_user_fn):
             "Trusted authenticated account state could not be verified."
         ) from exc
     values = from_legacy_session_user(user)
-    return AuthenticatedLegacyContext(**values)
+    context = AuthenticatedLegacyContext(**values)
+    object.__setattr__(context, "_verification_token", _VERIFICATION_TOKEN)
+    return context
