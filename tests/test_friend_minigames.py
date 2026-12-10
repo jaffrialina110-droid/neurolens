@@ -75,6 +75,33 @@ class FriendMiniGameTests(unittest.TestCase):
             submit_game_answer(self.db, self.b, game_id, "654321"), 6
         )
 
+    def test_accept_rejects_challenge_when_challenger_was_deactivated(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        self.db.execute("UPDATE users SET active = 0 WHERE id = 'a'")
+        self.db.commit()
+
+        with self.assertRaises(FriendGameError):
+            accept_game_challenge(self.db, self.b, game_id)
+
+        self.assertEqual(
+            self.db.execute(
+                "SELECT status FROM friend_game_sessions WHERE id = ?",
+                (game_id,),
+            ).fetchone()[0],
+            "pending",
+        )
+
+    def test_existing_game_access_is_revoked_when_friend_becomes_inactive(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        accept_game_challenge(self.db, self.b, game_id)
+        self.db.execute("UPDATE users SET active = 0 WHERE id = 'b'")
+        self.db.commit()
+
+        with self.assertRaises(FriendGameError):
+            get_game_session(self.db, self.a, game_id)
+        with self.assertRaises(FriendGameError):
+            submit_game_answer(self.db, self.a, game_id, "123456")
+
     def test_only_confirmed_friends_can_create_challenges(self):
         with self.assertRaises(FriendGameError):
             create_game_challenge(self.db, self.a, "c", "memory_sequence")
