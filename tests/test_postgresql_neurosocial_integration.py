@@ -111,6 +111,14 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.assertIsNone(pending_view["challenge"])
         games.accept_challenge(self.context("account-b"), game_id)
         self.connection.commit()
+        self.assertEqual(
+            [item["id"] for item in games.list_sessions(self.context("account-a"), "active")],
+            [game_id],
+        )
+        self.assertEqual(
+            [item["id"] for item in games.list_sessions(self.context("account-a"))],
+            [game_id],
+        )
 
         challenge_a = games.get_session(self.context("account-a"), game_id)["challenge"]
         challenge_b = games.get_session(self.context("account-b"), game_id)["challenge"]
