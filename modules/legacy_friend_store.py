@@ -431,9 +431,11 @@ def list_incoming_requests(connection, context):
     _require_existing_user(connection, actor)
     return connection.execute(
         """
-        SELECT id, requester_id, created_at FROM friend_requests
-        WHERE recipient_id = ? AND status = 'pending'
-        ORDER BY created_at, id
+        SELECT r.id, r.requester_id, r.created_at FROM friend_requests AS r
+        JOIN users AS requester ON requester.id = r.requester_id
+        WHERE r.recipient_id = ? AND r.status = 'pending'
+          AND requester.active = 1
+        ORDER BY r.created_at, r.id
         """,
         (actor,),
     ).fetchall()
@@ -444,9 +446,11 @@ def list_outgoing_requests(connection, context):
     _require_existing_user(connection, actor)
     return connection.execute(
         """
-        SELECT id, recipient_id, created_at FROM friend_requests
-        WHERE requester_id = ? AND status = 'pending'
-        ORDER BY created_at, id
+        SELECT r.id, r.recipient_id, r.created_at FROM friend_requests AS r
+        JOIN users AS recipient ON recipient.id = r.recipient_id
+        WHERE r.requester_id = ? AND r.status = 'pending'
+          AND recipient.active = 1
+        ORDER BY r.created_at, r.id
         """,
         (actor,),
     ).fetchall()
