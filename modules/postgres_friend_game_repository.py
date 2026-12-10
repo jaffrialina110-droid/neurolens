@@ -57,6 +57,15 @@ class PostgresFriendGameRepository:
             raise PostgresFriendGameError("A valid PostgreSQL connection is required.")
         self._connection = connection
 
+    def _ensure_active_accounts(self, *account_ids):
+        ids = sorted(set(account_ids))
+        rows = self._connection.execute(
+            "SELECT id FROM users WHERE id = ANY(%s) AND active IS TRUE",
+            (ids,),
+        ).fetchall()
+        if {row[0] for row in rows} != set(ids):
+            raise PostgresFriendGameError("The requested account is unavailable.")
+
     def _lock_active_accounts(self, *account_ids):
         ids = sorted(set(account_ids))
         rows = self._connection.execute(
@@ -165,7 +174,7 @@ class PostgresFriendGameRepository:
         actor = _actor_id(context)
         row = self._participant_session(actor, game_id)
         other = row[2] if actor == row[1] else row[1]
-        self._lock_active_accounts(actor, other)
+        self._ensure_active_accounts(actor, other)
         self._require_friendship(actor, other)
         return self._session_view(row, actor, include_challenge=True)
 
@@ -174,24 +183,25 @@ class PostgresFriendGameRepository:
         allowed = (None, "pending", "active", "completed", "declined")
         if status not in allowed:
             raise PostgresFriendGameError("This game status filter is not available.")
-        self._lock_active_accounts(actor)
-        rows = self._connection.execute(
-            """
+        self._ensure_active_accounts(actor)
+        query = """
             SELECT id, challenger_id, opponent_id, game_type, status,
                    challenge_data, opponent_challenge_data,
                    challenger_score, opponent_score, created_at
             FROM friend_game_sessions
             WHERE (challenger_id = %s OR opponent_id = %s)
-              AND (%s IS NULL OR status = %s)
-            ORDER BY created_at DESC, id
-            """,
-            (actor, actor, status, status),
-        ).fetchall()
+        """
+        parameters = [actor, actor]
+        if status is not None:
+            query += " AND status = %s"
+            parameters.append(status)
+        query += " ORDER BY created_at DESC, id"
+        rows = self._connection.execute(query, tuple(parameters)).fetchall()
         result = []
         for row in rows:
             other = row[2] if actor == row[1] else row[1]
             try:
-                self._lock_active_accounts(actor, other)
+                self._ensure_active_accounts(actor, other)
                 self._require_friendship(actor, other)
             except PostgresFriendGameError:
                 continue
