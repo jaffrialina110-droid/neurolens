@@ -202,6 +202,31 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.assertEqual(pending_count, 1)
         self.assertEqual(event_count, 1)
 
+    def test_blocking_friend_revokes_existing_game_session_access(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(self.context("account-a"), "account-b")
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+        games.accept_challenge(self.context("account-b"), game_id)
+        self.connection.commit()
+
+        friends.block_user(self.context("account-a"), "account-b")
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            games.get_session(self.context("account-a"), game_id)
+        with self.assertRaises(ValueError):
+            games.get_session(self.context("account-b"), game_id)
+        self.assertEqual(games.list_sessions(self.context("account-a")), [])
+        self.assertEqual(games.list_sessions(self.context("account-b")), [])
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
