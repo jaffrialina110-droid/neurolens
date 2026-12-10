@@ -432,7 +432,7 @@ class PostgresFriendRepository:
         if type(limit) is not int or not 1 <= limit <= 20:
             raise PostgresFriendRepositoryError("Search limit is outside the allowed range.")
         self._lock_active_accounts(actor)
-        escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        escaped = query.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_")
         pattern = "%" + escaped + "%"
         return self._connection.execute(
             """
@@ -441,8 +441,8 @@ class PostgresFriendRepository:
             JOIN friend_request_preferences AS p ON p.user_id = u.id
             WHERE u.active IS TRUE AND u.id <> %s
               AND p.discoverable IS TRUE AND p.allow_requests IS TRUE
-              AND (u.username ILIKE %s ESCAPE E'\\'
-                   OR u.display_name ILIKE %s ESCAPE E'\\')
+              AND (u.username ILIKE %s ESCAPE '!'
+                   OR u.display_name ILIKE %s ESCAPE '!')
               AND NOT EXISTS (
                   SELECT 1 FROM friend_blocks AS b
                   WHERE (b.blocker_id = %s AND b.blocked_id = u.id)
