@@ -694,5 +694,15 @@ class StagingAppContractTests(unittest.TestCase):
             status_source,
         )
 
+
+    def test_research_library_description_is_not_duplicated(self):
+        source = self._function_source("page_research_library")
+        description = (
+            "Search scientific publications in neuroscience, mental health, "
+            "cognition, behavior and related fields."
+        )
+        self.assertEqual(source.count(description), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
