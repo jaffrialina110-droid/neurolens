@@ -57,7 +57,7 @@ def _account_label(connection, user_id):
 
 def render_neurosocial(st, connection, authenticated_context):
     """Render NeuroSocial only for a server-verified legacy account context."""
-    if not isinstance(authenticated_context, AuthenticatedLegacyContext):
+    if type(authenticated_context) is not AuthenticatedLegacyContext:
         raise FriendStoreError("A verified NeuroLens account is required.")
     st.title("NeuroSocial")
     st.caption(
