@@ -55,6 +55,13 @@ class NeuroSocialPageContractTests(unittest.TestCase):
 
         from modules.authenticated_context import AuthenticatedLegacyContext
 
+        forged = AuthenticatedLegacyContext(
+            legacy_user_id="user-a", username="a", email="a@example.test",
+            display_name="A", role="user",
+        )
+        with self.assertRaises(FriendStoreError):
+            module.render_neurosocial(object(), object(), forged)
+
         class DerivedContext(AuthenticatedLegacyContext):
             pass
 
@@ -66,7 +73,7 @@ class NeuroSocialPageContractTests(unittest.TestCase):
             module.render_neurosocial(object(), object(), derived)
 
     def test_renderer_checks_typed_context_before_any_ui_calls(self):
-        guard = self.render_source.index("if not isinstance(authenticated_context, AuthenticatedLegacyContext):")
+        guard = self.render_source.index("if not is_verified_authenticated_context(authenticated_context):")
         rejection = self.render_source.index("raise FriendStoreError", guard)
         first_ui = self.render_source.index("st.title(")
         self.assertIn("type(authenticated_context) is not AuthenticatedLegacyContext", self.render_source)
