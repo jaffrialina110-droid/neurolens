@@ -10,7 +10,7 @@ import sqlite3
 import uuid
 from contextlib import contextmanager
 
-from modules.authenticated_context import AuthenticatedLegacyContext
+from modules.authenticated_context import is_verified_authenticated_context
 
 
 class FriendGameError(ValueError):
@@ -21,7 +21,7 @@ GAME_TYPES = ("memory_sequence", "attention_search")
 
 
 def _actor_id(context):
-    if type(context) is not AuthenticatedLegacyContext:
+    if not is_verified_authenticated_context(context):
         raise FriendGameError("A verified legacy account context is required.")
     if (
         context.identity_source != "legacy_app"
