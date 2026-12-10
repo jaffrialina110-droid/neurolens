@@ -396,6 +396,33 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             games.list_sessions(self.context("account-b")), []
         )
 
+    def test_declined_game_challenge_cannot_be_accepted_or_answered(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "attention_search"
+        )
+        self.connection.commit()
+        games.decline_challenge(self.context("account-b"), game_id)
+        self.connection.commit()
+
+        self.assertEqual(
+            games.get_session(self.context("account-a"), game_id)["status"],
+            "declined",
+        )
+        with self.assertRaises(ValueError):
+            games.accept_challenge(self.context("account-b"), game_id)
+        with self.assertRaises(ValueError):
+            games.submit_answer(self.context("account-a"), game_id, 0)
+        self.connection.rollback()
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
