@@ -471,9 +471,14 @@ def list_friends(connection, context):
           END
         WHERE (f.user_low_id = ? OR f.user_high_id = ?)
           AND friend.active = 1
+          AND NOT EXISTS (
+              SELECT 1 FROM friend_blocks AS b
+              WHERE (b.blocker_id = ? AND b.blocked_id = friend.id)
+                 OR (b.blocker_id = friend.id AND b.blocked_id = ?)
+          )
         ORDER BY f.created_at, friend_id
         """,
-        (actor, actor, actor, actor),
+        (actor, actor, actor, actor, actor, actor),
     ).fetchall()
 
 

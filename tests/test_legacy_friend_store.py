@@ -187,6 +187,18 @@ class LegacyFriendStoreTests(unittest.TestCase):
         unblock_user(self.db, self.a, "user-b")
         send_friend_request(self.db, self.a, "user-b", "req-unblocked")
 
+    def test_friends_list_hides_blocked_accounts_even_if_stale_friendship_remains(self):
+        self.db.execute(
+            "INSERT INTO friendships(user_low_id, user_high_id) VALUES ('user-a', 'user-b')"
+        )
+        self.db.execute(
+            "INSERT INTO friend_blocks(blocker_id, blocked_id) VALUES ('user-b', 'user-a')"
+        )
+        self.db.commit()
+
+        self.assertEqual(list_friends(self.db, self.a), [])
+        self.assertEqual(list_friends(self.db, self.b), [])
+
     def test_block_cancels_requests_in_both_directions(self):
         send_friend_request(self.db, self.a, "user-b", "req-a-b")
         block_user(self.db, self.b, "user-a")
