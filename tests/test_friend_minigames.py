@@ -215,6 +215,25 @@ class FriendMiniGameTests(unittest.TestCase):
             list_game_sessions(self.db, self.a, "all")
         self.assertNotEqual(first, second)
 
+    def test_block_record_alone_revokes_game_access_even_if_friendship_row_remains(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        accept_game_challenge(self.db, self.b, game_id)
+
+        # Simulate inconsistent legacy data: a block exists but an old
+        # friendship row was not removed by an earlier application version.
+        self.db.execute(
+            "INSERT INTO friend_blocks(blocker_id, blocked_id) VALUES ('b', 'a')"
+        )
+        self.db.commit()
+
+        self.assertEqual(list_game_sessions(self.db, self.a), [])
+        with self.assertRaises(FriendGameError):
+            get_game_session(self.db, self.a, game_id)
+        with self.assertRaises(FriendGameError):
+            submit_game_answer(self.db, self.a, game_id, "123456")
+        with self.assertRaises(FriendGameError):
+            create_game_challenge(self.db, self.a, "b", "attention_search")
+
     def test_blocking_friend_revokes_pending_challenge_acceptance(self):
         game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
 

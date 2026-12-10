@@ -98,10 +98,15 @@ def _require_friendship(connection, first, second):
     low, high = (first, second) if first < second else (second, first)
     row = connection.execute(
         """
-        SELECT 1 FROM friendships
-        WHERE user_low_id = ? AND user_high_id = ?
+        SELECT 1 FROM friendships AS f
+        WHERE f.user_low_id = ? AND f.user_high_id = ?
+          AND NOT EXISTS (
+              SELECT 1 FROM friend_blocks AS b
+              WHERE (b.blocker_id = ? AND b.blocked_id = ?)
+                 OR (b.blocker_id = ? AND b.blocked_id = ?)
+          )
         """,
-        (low, high),
+        (low, high, first, second, second, first),
     ).fetchone()
     if row is None:
         raise FriendGameError("A confirmed friendship is required to play.")
