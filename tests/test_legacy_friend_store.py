@@ -3,7 +3,7 @@
 import sqlite3
 import unittest
 
-from modules.authenticated_context import AuthenticatedLegacyContext
+from modules.authenticated_context import from_server_current_user
 from modules.legacy_friend_store import (
     FriendStoreError,
     accept_friend_request,
@@ -52,18 +52,18 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.db.execute("UPDATE users SET active = 0 WHERE id = 'inactive'")
         self.db.commit()
         init_friend_schema(self.db)
-        self.a = AuthenticatedLegacyContext(
-            legacy_user_id="user-a", username="a", email="a@example.test",
-            display_name="A", role="user",
-        )
-        self.b = AuthenticatedLegacyContext(
-            legacy_user_id="user-b", username="b", email="b@example.test",
-            display_name="B", role="user",
-        )
-        self.c = AuthenticatedLegacyContext(
-            legacy_user_id="user-c", username="c", email="c@example.test",
-            display_name="C", role="user",
-        )
+        self.a = from_server_current_user(lambda: {
+            "id": "user-a", "username": "a", "email": "a@example.test",
+            "display_name": "A", "role": "user",
+        })
+        self.b = from_server_current_user(lambda: {
+            "id": "user-b", "username": "b", "email": "b@example.test",
+            "display_name": "B", "role": "user",
+        })
+        self.c = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "C", "role": "user",
+        })
 
     def tearDown(self):
         self.db.close()
