@@ -64,7 +64,6 @@ class FriendMiniGameTests(unittest.TestCase):
         challenger_view = get_game_session(self.db, self.a, game_id)
         opponent_view = get_game_session(self.db, self.b, game_id)
         self.assertEqual(challenger_view["challenge"]["sequence"], "123456")
-        self.assertEqual(opponent_view["challenge"]["sequence"], "654321")
         self.assertIsNone(opponent_view["challenge"])
         accept_game_challenge(self.db, self.b, game_id)
         accepted_opponent_view = get_game_session(self.db, self.b, game_id)
@@ -96,10 +95,11 @@ class FriendMiniGameTests(unittest.TestCase):
     def test_memory_sequence_scores_are_computed_server_side(self):
         game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
         a_challenge = get_game_session(self.db, self.a, game_id)["challenge"]
+        self.assertIsNone(get_game_session(self.db, self.b, game_id)["challenge"])
+        accept_game_challenge(self.db, self.b, game_id)
         b_challenge = get_game_session(self.db, self.b, game_id)["challenge"]
         a_sequence = a_challenge["sequence"]
         b_sequence = b_challenge["sequence"]
-        accept_game_challenge(self.db, self.b, game_id)
         self.assertEqual(submit_game_answer(self.db, self.a, game_id, a_sequence), 6)
         wrong = "".join("9" if digit != "9" else "8" for digit in b_sequence)
         self.assertEqual(submit_game_answer(self.db, self.b, game_id, wrong), 0)
@@ -112,13 +112,14 @@ class FriendMiniGameTests(unittest.TestCase):
     def test_attention_search_answer_is_validated_and_scored(self):
         game_id = create_game_challenge(self.db, self.a, "b", "attention_search")
         a_challenge = get_game_session(self.db, self.a, game_id)["challenge"]
+        self.assertIsNone(get_game_session(self.db, self.b, game_id)["challenge"])
+        accept_game_challenge(self.db, self.b, game_id)
         b_challenge = get_game_session(self.db, self.b, game_id)["challenge"]
         a_target = a_challenge["target_index"]
         b_target = b_challenge["target_index"]
         self.assertEqual(a_challenge["target_symbol"], "◆")
         self.assertEqual(a_challenge["symbols"][a_target], a_challenge["target_symbol"])
         self.assertEqual(b_challenge["symbols"][b_target], b_challenge["target_symbol"])
-        accept_game_challenge(self.db, self.b, game_id)
         with self.assertRaises(FriendGameError):
             submit_game_answer(self.db, self.a, game_id, True)
         self.assertEqual(submit_game_answer(self.db, self.a, game_id, a_target), 1)
