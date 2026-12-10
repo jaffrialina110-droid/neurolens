@@ -138,6 +138,24 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             "completed",
         )
 
+    def test_friend_search_treats_like_wildcards_as_literal_text(self):
+        self.connection.execute(
+            "UPDATE users SET username = %s WHERE id = %s",
+            ("bravo%_special", "account-b"),
+        )
+        self.connection.execute(
+            """
+            INSERT INTO friend_request_preferences(user_id, allow_requests, discoverable)
+            VALUES (%s, TRUE, TRUE)
+            """,
+            ("account-b",),
+        )
+        self.connection.commit()
+
+        repository = PostgresFriendRepository(self.connection)
+        matches = repository.search_friend_candidates(self.context("account-a"), "%_")
+        self.assertEqual([row[0] for row in matches], ["account-b"])
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
