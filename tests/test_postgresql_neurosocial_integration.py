@@ -227,6 +227,48 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.assertEqual(games.list_sessions(self.context("account-a")), [])
         self.assertEqual(games.list_sessions(self.context("account-b")), [])
 
+    def test_friend_discovery_respects_opt_out_and_block_preferences(self):
+        repository = PostgresFriendRepository(self.connection)
+        self.connection.execute(
+            """
+            INSERT INTO friend_request_preferences(user_id, allow_requests, discoverable)
+            VALUES (%s, TRUE, TRUE)
+            """,
+            ("account-b",),
+        )
+        self.connection.commit()
+
+        self.assertEqual(
+            [row[0] for row in repository.search_friend_candidates(
+                self.context("account-a"), "bravo"
+            )],
+            ["account-b"],
+        )
+
+        repository.set_discovery_preference(self.context("account-b"), False)
+        self.connection.commit()
+        self.assertEqual(
+            repository.search_friend_candidates(self.context("account-a"), "bravo"),
+            [],
+        )
+
+        repository.set_discovery_preference(self.context("account-b"), True)
+        repository.set_request_preference(self.context("account-b"), False)
+        self.connection.commit()
+        self.assertEqual(
+            repository.search_friend_candidates(self.context("account-a"), "bravo"),
+            [],
+        )
+
+        repository.set_request_preference(self.context("account-b"), True)
+        self.connection.commit()
+        repository.block_user(self.context("account-b"), "account-a")
+        self.connection.commit()
+        self.assertEqual(
+            repository.search_friend_candidates(self.context("account-a"), "bravo"),
+            [],
+        )
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
