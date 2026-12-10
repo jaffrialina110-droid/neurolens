@@ -121,6 +121,19 @@ class LegacyFriendStoreTests(unittest.TestCase):
         with self.assertRaises(FriendStoreError):
             send_friend_request(self.db, self.a, "user-b", "req-second")
 
+    def test_reciprocal_pending_friend_request_is_rejected(self):
+        send_friend_request(self.db, self.a, "user-b", "req-a-to-b")
+        with self.assertRaises(FriendStoreError):
+            send_friend_request(self.db, self.b, "user-a", "req-b-to-a")
+        self.assertEqual(
+            [row[0] for row in list_incoming_requests(self.db, self.b)],
+            ["req-a-to-b"],
+        )
+        self.assertEqual(
+            [row[0] for row in list_outgoing_requests(self.db, self.a)],
+            ["req-a-to-b"],
+        )
+
     def test_block_removes_friendship_and_cancels_pending_requests(self):
         send_friend_request(self.db, self.a, "user-b", "req-block")
         accept_friend_request(self.db, self.b, "req-block")
