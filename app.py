@@ -4250,7 +4250,6 @@ def page_research_library():
 
     st.write(
         "Search scientific publications in neuroscience, mental health, cognition, behavior and related fields."
-        "mental health, cognition, behavior and related fields."
     )
 
     st.caption(
