@@ -435,9 +435,14 @@ def list_incoming_requests(connection, context):
         JOIN users AS requester ON requester.id = r.requester_id
         WHERE r.recipient_id = ? AND r.status = 'pending'
           AND requester.active = 1
+          AND NOT EXISTS (
+              SELECT 1 FROM friend_blocks AS b
+              WHERE (b.blocker_id = ? AND b.blocked_id = requester.id)
+                 OR (b.blocker_id = requester.id AND b.blocked_id = ?)
+          )
         ORDER BY r.created_at, r.id
         """,
-        (actor,),
+        (actor, actor, actor),
     ).fetchall()
 
 
@@ -450,9 +455,14 @@ def list_outgoing_requests(connection, context):
         JOIN users AS recipient ON recipient.id = r.recipient_id
         WHERE r.requester_id = ? AND r.status = 'pending'
           AND recipient.active = 1
+          AND NOT EXISTS (
+              SELECT 1 FROM friend_blocks AS b
+              WHERE (b.blocker_id = ? AND b.blocked_id = recipient.id)
+                 OR (b.blocker_id = recipient.id AND b.blocked_id = ?)
+          )
         ORDER BY r.created_at, r.id
         """,
-        (actor,),
+        (actor, actor, actor),
     ).fetchall()
 
 
