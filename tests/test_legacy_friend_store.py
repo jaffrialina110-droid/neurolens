@@ -282,6 +282,16 @@ class LegacyFriendStoreTests(unittest.TestCase):
             ["user-b"],
         )
 
+    def test_friend_discovery_excludes_accounts_deactivated_after_opt_in(self):
+        set_discovery_preference(self.db, self.b, True)
+        self.assertEqual(
+            [row[0] for row in search_friend_candidates(self.db, self.a, "user")],
+            ["user-b"],
+        )
+        self.db.execute("UPDATE users SET active = 0 WHERE id = 'user-b'")
+        self.db.commit()
+        self.assertEqual(search_friend_candidates(self.db, self.a, "user"), [])
+
     def test_friend_discovery_treats_like_wildcards_as_literal_text(self):
         set_discovery_preference(self.db, self.b, True)
         set_discovery_preference(self.db, self.c, True)
