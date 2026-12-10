@@ -18,6 +18,16 @@ This document defines the boundary required before the NeuroSocial UI can be con
 
 Therefore, simply setting `NEUROLENS_DB_PATH`, pointing the friend store at the Phase 1 database, or adding a hosted database URL will not create a safe or compatible staging connection.
 
+## Implementation progress (staging branch)
+
+- `modules/staging_database_config.py` is implemented and CI-verified: it accepts only an explicit staging marker and dedicated PostgreSQL URL, with no SQLite or legacy-secret fallback.
+- `modules/staging_postgres.py` adds an isolated connection boundary: lazy optional psycopg loading, TLS required, a bounded connection timeout, a staging application name, no automatic commit, rollback cleanup, and connection close.
+- Unit tests use an injected fake connector. They do not contact a database and do not prove provider isolation, PostgreSQL schema compatibility, real transaction behavior, hosted durability, or backup/restore.
+- The connection factory is not imported by `app.py`, is not wired to the NeuroSocial UI, and does not initialize or migrate a schema.
+- The psycopg driver is not yet a project dependency. Add and pin it only after the staging provider and deployment target are approved.
+
+The PostgreSQL repository, schema migrations, live database integration tests, and two-account hosted tests remain **not implemented**. Do not treat this connection boundary as a usable NeuroSocial backend.
+
 ## Required isolation model
 
 1. Create a new staging-only managed database or isolated database instance.
