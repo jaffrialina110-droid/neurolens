@@ -185,6 +185,14 @@ class PostgresFriendRepository:
         ).fetchone()
         if updated is None:
             raise PostgresFriendRepositoryError("This incoming request is unavailable.")
+        self._connection.execute(
+            """
+            UPDATE friend_requests
+            SET status = 'declined', updated_at = CURRENT_TIMESTAMP
+            WHERE requester_id = %s AND recipient_id = %s AND status = 'pending'
+            """,
+            (actor, requester),
+        )
         return request_id
 
     def decline_friend_request(self, context, request_id):
