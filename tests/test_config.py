@@ -45,6 +45,18 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(settings.supabase_anon_key, "")
         self.assertEqual(settings.gemini_api_key, "")
 
+    def test_streamlit_privileged_secrets_are_never_anon_fallbacks(self):
+        # Also protect the Streamlit secrets path, not only environment variables.
+        secrets = {
+            "SUPABASE_KEY": "legacy-privileged-key",
+            "SUPABASE_SERVICE_ROLE_KEY": "service-role-secret",
+        }
+        with patch("modules.config.st.secrets", secrets):
+            with patch.dict(os.environ, {}, clear=True):
+                settings = get_settings()
+        self.assertEqual(settings.supabase_url, "")
+        self.assertEqual(settings.supabase_anon_key, "")
+
     def test_missing_secrets_are_empty(self):
         with patch("modules.config._secret", return_value=""):
             settings = get_settings()
