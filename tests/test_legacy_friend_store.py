@@ -174,6 +174,26 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(list_outgoing_requests(self.db, self.a), [])
 
+    def test_incoming_requests_hide_stale_records_after_either_side_blocks(self):
+        self.db.execute(
+            "INSERT INTO friend_requests(id, requester_id, recipient_id) VALUES ('stale-incoming', 'user-a', 'user-b')"
+        )
+        self.db.execute(
+            "INSERT INTO friend_blocks(blocker_id, blocked_id) VALUES ('user-a', 'user-b')"
+        )
+        self.db.commit()
+        self.assertEqual(list_incoming_requests(self.db, self.b), [])
+
+    def test_outgoing_requests_hide_stale_records_after_either_side_blocks(self):
+        self.db.execute(
+            "INSERT INTO friend_requests(id, requester_id, recipient_id) VALUES ('stale-outgoing', 'user-a', 'user-b')"
+        )
+        self.db.execute(
+            "INSERT INTO friend_blocks(blocker_id, blocked_id) VALUES ('user-b', 'user-a')"
+        )
+        self.db.commit()
+        self.assertEqual(list_outgoing_requests(self.db, self.a), [])
+
     def test_block_removes_friendship_and_cancels_pending_requests(self):
         send_friend_request(self.db, self.a, "user-b", "req-block")
         accept_friend_request(self.db, self.b, "req-block")
