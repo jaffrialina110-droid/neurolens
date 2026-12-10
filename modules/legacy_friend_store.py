@@ -306,6 +306,18 @@ def send_friend_request(connection, context, recipient_id, request_id):
                 pair,
             ).fetchone():
                 raise FriendStoreError("These accounts are already friends.")
+            pending_request = connection.execute(
+                """
+                SELECT 1 FROM friend_requests
+                WHERE status = 'pending'
+                  AND ((requester_id = ? AND recipient_id = ?)
+                    OR (requester_id = ? AND recipient_id = ?))
+                LIMIT 1
+                """,
+                (actor, recipient_id, recipient_id, actor),
+            ).fetchone()
+            if pending_request is not None:
+                raise FriendStoreError("A friend request is already pending between these accounts.")
             preference = connection.execute(
                 "SELECT allow_requests FROM friend_request_preferences WHERE user_id = ?",
                 (recipient_id,),
