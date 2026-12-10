@@ -6,7 +6,7 @@ database, authenticated connection factory, and end-to-end tests are approved.
 
 import uuid
 
-from modules.authenticated_context import AuthenticatedLegacyContext
+from modules.authenticated_context import is_verified_authenticated_context
 from modules.legacy_friend_store import (
     FriendStoreError,
     accept_friend_request,
@@ -57,7 +57,7 @@ def _account_label(connection, user_id):
 
 def render_neurosocial(st, connection, authenticated_context):
     """Render NeuroSocial only for a server-verified legacy account context."""
-    if type(authenticated_context) is not AuthenticatedLegacyContext:
+    if not is_verified_authenticated_context(authenticated_context):
         raise FriendStoreError("A verified NeuroLens account is required.")
     st.title("NeuroSocial")
     st.caption(
