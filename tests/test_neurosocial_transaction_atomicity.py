@@ -60,7 +60,7 @@ class NeuroSocialTransactionAtomicityTests(unittest.TestCase):
         )
         self.db.commit()
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(sqlite3.IntegrityError):
             send_friend_request(
                 self.db, self.a, "account-b", "atomic-request"
             )
