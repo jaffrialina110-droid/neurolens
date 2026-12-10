@@ -67,11 +67,15 @@ class StorageBoundaryContractTests(unittest.TestCase):
 
     def test_staging_docs_keep_legacy_and_phase_one_db_settings_separate(self):
         docs = (ROOT / "docs/STAGING_PREVIEW_SETUP.md").read_text(encoding="utf-8")
+        normalized_docs = " ".join(docs.split())
         self.assertIn("`NEUROLENS_DB_PATH`", docs)
         self.assertIn("`NEUROLENS_DB`", docs)
         self.assertIn("not interchangeable", docs)
         self.assertIn("different schemas", docs)
-        self.assertIn("Do not copy legacy Supabase credentials into staging.", docs)
+        self.assertIn(
+            "Do not copy legacy Supabase credentials into staging.",
+            normalized_docs,
+        )
 
     def test_account_adapter_remains_read_only_and_standalone(self):
         for forbidden in ("sqlite3.connect", "INSERT INTO", "UPDATE users", "DELETE FROM"):
