@@ -341,6 +341,35 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(status, "pending")
 
+    def test_user_reporting_enforces_daily_limit_and_rejects_self_reports(self):
+        repository = PostgresFriendRepository(self.connection)
+
+        with self.assertRaises(ValueError):
+            repository.report_user(
+                self.context("account-a"), "account-a", "other", "Self report."
+            )
+
+        report_ids = [
+            repository.report_user(
+                self.context("account-a"), "account-b", "spam", f"Report {index}"
+            )
+            for index in range(5)
+        ]
+        self.assertEqual(len(set(report_ids)), 5)
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            repository.report_user(
+                self.context("account-a"), "account-b", "spam", "Sixth report."
+            )
+        self.connection.rollback()
+
+        saved_count = self.connection.execute(
+            "SELECT COUNT(*) FROM friend_reports WHERE reporter_id = %s",
+            ("account-a",),
+        ).fetchone()[0]
+        self.assertEqual(saved_count, 5)
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
