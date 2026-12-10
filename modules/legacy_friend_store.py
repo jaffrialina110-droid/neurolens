@@ -359,6 +359,9 @@ def accept_friend_request(connection, context, request_id):
         if row is None or row[1] != actor:
             raise FriendStoreError("This incoming request is unavailable.")
         requester = row[0]
+        # A request must not create a friendship with an account that has
+        # since been deactivated while the request was pending.
+        _require_existing_user(connection, requester)
         if _blocked_either_way(connection, actor, requester):
             raise FriendStoreError("This friend request is not available.")
         low, high = _friend_pair(actor, requester)
