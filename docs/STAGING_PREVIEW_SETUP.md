@@ -93,3 +93,25 @@ Therefore:
 - Do not assume a restart/redeploy-safe SQLite volume exists on Community Cloud.
 - Do not migrate to Supabase or another provider without a separately reviewed
   schema, encryption, access-control, migration, backup, and rollback plan.
+
+## Database path variables are not interchangeable
+
+The repository currently contains two separate SQLite code paths:
+
+- The active legacy app in `app.py` reads the server-side
+  `NEUROLENS_DB_PATH` setting and uses the legacy schema, including TEXT user
+  IDs and encrypted Private Vault data.
+- The separate Phase 1 foundation in `modules/storage.py` reads
+  `NEUROLENS_DB` (default: `neurolens.sqlite3`) and uses its own schema,
+  including INTEGER user IDs.
+
+These settings point to different stores with different schemas. Do not copy
+one variable into the other, point one module at the other's database, or
+assume changing either setting migrates data or provides hosted durability.
+A path setting selects a local file only.
+
+The legacy app's `SUPABASE_KEY` configuration is also separate from
+`modules/config.py`'s explicit `SUPABASE_ANON_KEY` setting. Do not copy
+legacy Supabase credentials into staging. Review the credential's role and
+permissions first; never place a service-role key in a client-facing or
+untrusted runtime.
