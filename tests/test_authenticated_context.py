@@ -3,6 +3,7 @@ import unittest
 from modules.authenticated_context import (
     AuthenticatedLegacyContext,
     from_server_current_user,
+    is_verified_authenticated_context,
 )
 from modules.account_adapter import AccountContextError
 
@@ -30,9 +31,17 @@ class ServerCurrentUserContextTests(unittest.TestCase):
         self.assertIsInstance(context, AuthenticatedLegacyContext)
         self.assertEqual(context.legacy_user_id, "legacy-id-007")
         self.assertEqual(context.identity_source, "legacy_app")
+        self.assertTrue(is_verified_authenticated_context(context))
         self.assertFalse(hasattr(context, "password_hash"))
         with self.assertRaises((AttributeError, TypeError)):
             context.legacy_user_id = "changed"
+
+    def test_directly_constructed_context_is_not_server_verified(self):
+        forged = AuthenticatedLegacyContext(
+            legacy_user_id="legacy-id-007", username="member",
+            email="member@example.test", display_name="Member", role="user",
+        )
+        self.assertFalse(is_verified_authenticated_context(forged))
 
     def test_rejects_non_callable_instead_of_accepting_client_user_data(self):
         with self.assertRaises(AccountContextError):
