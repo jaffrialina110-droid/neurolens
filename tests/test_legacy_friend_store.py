@@ -282,6 +282,11 @@ class LegacyFriendStoreTests(unittest.TestCase):
             ["user-b"],
         )
 
+    def test_friend_discovery_hides_member_who_blocked_searching_account(self):
+        set_discovery_preference(self.db, self.b, True)
+        block_user(self.db, self.b, "user-a")
+        self.assertEqual(search_friend_candidates(self.db, self.a, "user"), [])
+
     def test_friend_discovery_excludes_accounts_deactivated_after_opt_in(self):
         set_discovery_preference(self.db, self.b, True)
         self.assertEqual(
