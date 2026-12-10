@@ -204,3 +204,288 @@ class PostgresFriendRepository:
         if updated is None:
             raise PostgresFriendRepositoryError("This incoming request is unavailable.")
         return request_id
+
+
+    def cancel_friend_request(self, context, request_id):
+        """Cancel only an outgoing pending request owned by the actor."""
+        actor = self._actor_id(context)
+        if type(request_id) is not str or not request_id.strip() or len(request_id) > 128:
+            raise PostgresFriendRepositoryError("A valid request identifier is required.")
+        updated = self._connection.execute(
+            """
+            UPDATE friend_requests
+            SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+            WHERE id = %s AND requester_id = %s AND status = 'pending'
+            RETURNING id
+            """,
+            (request_id, actor),
+        ).fetchone()
+        if updated is None:
+            raise PostgresFriendRepositoryError("This outgoing request is unavailable.")
+        return request_id
+
+    def list_incoming_requests(self, context):
+        actor = self._actor_id(context)
+        self._lock_active_accounts(actor)
+        return self._connection.execute(
+            """
+            SELECT r.id, r.requester_id, r.created_at
+            FROM friend_requests AS r
+            JOIN users AS requester ON requester.id = r.requester_id
+            WHERE r.recipient_id = %s AND r.status = 'pending'
+              AND requester.active IS TRUE
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_blocks AS b
+                  WHERE (b.blocker_id = %s AND b.blocked_id = requester.id)
+                     OR (b.blocker_id = requester.id AND b.blocked_id = %s)
+              )
+            ORDER BY r.created_at, r.id
+            """,
+            (actor, actor, actor),
+        ).fetchall()
+
+    def list_outgoing_requests(self, context):
+        actor = self._actor_id(context)
+        self._lock_active_accounts(actor)
+        return self._connection.execute(
+            """
+            SELECT r.id, r.recipient_id, r.created_at
+            FROM friend_requests AS r
+            JOIN users AS recipient ON recipient.id = r.recipient_id
+            WHERE r.requester_id = %s AND r.status = 'pending'
+              AND recipient.active IS TRUE
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_blocks AS b
+                  WHERE (b.blocker_id = %s AND b.blocked_id = recipient.id)
+                     OR (b.blocker_id = recipient.id AND b.blocked_id = %s)
+              )
+            ORDER BY r.created_at, r.id
+            """,
+            (actor, actor, actor),
+        ).fetchall()
+
+    def list_friends(self, context):
+        actor = self._actor_id(context)
+        self._lock_active_accounts(actor)
+        return self._connection.execute(
+            """
+            SELECT friend.id, friend.username, friend.display_name, f.created_at
+            FROM friendships AS f
+            JOIN users AS friend
+              ON friend.id = CASE
+                  WHEN f.user_low_id = %s THEN f.user_high_id
+                  ELSE f.user_low_id
+              END
+            WHERE (f.user_low_id = %s OR f.user_high_id = %s)
+              AND friend.active IS TRUE
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_blocks AS b
+                  WHERE (b.blocker_id = %s AND b.blocked_id = friend.id)
+                     OR (b.blocker_id = friend.id AND b.blocked_id = %s)
+              )
+            ORDER BY friend.display_name, friend.id
+            """,
+            (actor, actor, actor, actor, actor),
+        ).fetchall()
+
+    def remove_friend(self, context, friend_id):
+        actor = self._actor_id(context)
+        if type(friend_id) is not str or not friend_id.strip() or friend_id == actor:
+            raise PostgresFriendRepositoryError("A valid friend account is required.")
+        low, high = sorted((actor, friend_id))
+        deleted = self._connection.execute(
+            """
+            DELETE FROM friendships
+            WHERE user_low_id = %s AND user_high_id = %s
+            RETURNING user_low_id
+            """,
+            (low, high),
+        ).fetchone()
+        if deleted is None:
+            raise PostgresFriendRepositoryError("This friendship is unavailable.")
+        return True
+
+    def block_user(self, context, blocked_id):
+        actor = self._actor_id(context)
+        if type(blocked_id) is not str or not blocked_id.strip() or blocked_id == actor:
+            raise PostgresFriendRepositoryError("A valid account is required.")
+        self._lock_active_accounts(actor, blocked_id)
+        self._connection.execute(
+            """
+            INSERT INTO friend_blocks(blocker_id, blocked_id)
+            VALUES (%s, %s)
+            ON CONFLICT (blocker_id, blocked_id) DO NOTHING
+            """,
+            (actor, blocked_id),
+        )
+        low, high = sorted((actor, blocked_id))
+        self._connection.execute(
+            "DELETE FROM friendships WHERE user_low_id = %s AND user_high_id = %s",
+            (low, high),
+        )
+        self._connection.execute(
+            """
+            UPDATE friend_requests
+            SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+            WHERE status = 'pending'
+              AND ((requester_id = %s AND recipient_id = %s)
+                OR (requester_id = %s AND recipient_id = %s))
+            """,
+            (actor, blocked_id, blocked_id, actor),
+        )
+        return True
+
+    def unblock_user(self, context, blocked_id):
+        actor = self._actor_id(context)
+        if type(blocked_id) is not str or not blocked_id.strip() or blocked_id == actor:
+            raise PostgresFriendRepositoryError("A valid account is required.")
+        deleted = self._connection.execute(
+            """
+            DELETE FROM friend_blocks
+            WHERE blocker_id = %s AND blocked_id = %s
+            RETURNING blocked_id
+            """,
+            (actor, blocked_id),
+        ).fetchone()
+        return deleted is not None
+
+    def list_blocked_users(self, context):
+        actor = self._actor_id(context)
+        self._lock_active_accounts(actor)
+        return self._connection.execute(
+            """
+            SELECT b.blocked_id, u.username, u.display_name, b.created_at
+            FROM friend_blocks AS b
+            JOIN users AS u ON u.id = b.blocked_id
+            WHERE b.blocker_id = %s
+            ORDER BY b.created_at, b.blocked_id
+            """,
+            (actor,),
+        ).fetchall()
+
+    def set_request_preference(self, context, allow_requests):
+        actor = self._actor_id(context)
+        if type(allow_requests) is not bool:
+            raise PostgresFriendRepositoryError("Request preference must be a boolean.")
+        self._lock_active_accounts(actor)
+        self._connection.execute(
+            """
+            INSERT INTO friend_request_preferences(user_id, allow_requests)
+            VALUES (%s, %s)
+            ON CONFLICT (user_id) DO UPDATE SET
+                allow_requests = EXCLUDED.allow_requests,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (actor, allow_requests),
+        )
+        return allow_requests
+
+    def set_discovery_preference(self, context, discoverable):
+        actor = self._actor_id(context)
+        if type(discoverable) is not bool:
+            raise PostgresFriendRepositoryError("Discovery preference must be a boolean.")
+        self._lock_active_accounts(actor)
+        self._connection.execute(
+            """
+            INSERT INTO friend_request_preferences(user_id, discoverable)
+            VALUES (%s, %s)
+            ON CONFLICT (user_id) DO UPDATE SET
+                discoverable = EXCLUDED.discoverable,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (actor, discoverable),
+        )
+        return discoverable
+
+    def get_discovery_preference(self, context):
+        actor = self._actor_id(context)
+        self._lock_active_accounts(actor)
+        row = self._connection.execute(
+            "SELECT discoverable FROM friend_request_preferences WHERE user_id = %s",
+            (actor,),
+        ).fetchone()
+        return False if row is None else bool(row[0])
+
+    def get_request_preference(self, context):
+        actor = self._actor_id(context)
+        self._lock_active_accounts(actor)
+        row = self._connection.execute(
+            "SELECT allow_requests FROM friend_request_preferences WHERE user_id = %s",
+            (actor,),
+        ).fetchone()
+        return True if row is None else bool(row[0])
+
+    def search_friend_candidates(self, context, query, limit=10):
+        actor = self._actor_id(context)
+        if type(query) is not str or not 2 <= len(query.strip()) <= 64:
+            raise PostgresFriendRepositoryError(
+                "Enter at least two and no more than 64 search characters."
+            )
+        if type(limit) is not int or not 1 <= limit <= 20:
+            raise PostgresFriendRepositoryError("Search limit is outside the allowed range.")
+        self._lock_active_accounts(actor)
+        escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = "%" + escaped + "%"
+        return self._connection.execute(
+            """
+            SELECT u.id, u.username, u.display_name
+            FROM users AS u
+            JOIN friend_request_preferences AS p ON p.user_id = u.id
+            WHERE u.active IS TRUE AND u.id <> %s
+              AND p.discoverable IS TRUE AND p.allow_requests IS TRUE
+              AND (u.username ILIKE %s ESCAPE '\\'
+                   OR u.display_name ILIKE %s ESCAPE '\\')
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_blocks AS b
+                  WHERE (b.blocker_id = %s AND b.blocked_id = u.id)
+                     OR (b.blocker_id = u.id AND b.blocked_id = %s)
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM friendships AS f
+                  WHERE (f.user_low_id = %s AND f.user_high_id = u.id)
+                     OR (f.user_high_id = %s AND f.user_low_id = u.id)
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_requests AS r
+                  WHERE r.status = 'pending'
+                    AND ((r.requester_id = %s AND r.recipient_id = u.id)
+                      OR (r.requester_id = u.id AND r.recipient_id = %s))
+              )
+            ORDER BY u.display_name, u.id
+            LIMIT %s
+            """,
+            (actor, pattern, pattern, actor, actor, actor, actor, actor, actor, limit),
+        ).fetchall()
+
+    def report_user(self, context, reported_id, category, details=""):
+        actor = self._actor_id(context)
+        categories = {
+            "spam", "harassment", "impersonation",
+            "inappropriate_content", "other",
+        }
+        if type(reported_id) is not str or not reported_id.strip() or reported_id == actor:
+            raise PostgresFriendRepositoryError("A valid account to report is required.")
+        if type(category) is not str or category not in categories:
+            raise PostgresFriendRepositoryError("Choose an available report category.")
+        if type(details) is not str or len(details) > 500:
+            raise PostgresFriendRepositoryError("Report details must be 500 characters or fewer.")
+        self._lock_active_accounts(actor, reported_id)
+        count = self._connection.execute(
+            """
+            SELECT COUNT(*) FROM friend_reports
+            WHERE reporter_id = %s
+              AND created_at >= CURRENT_TIMESTAMP - INTERVAL '1 day'
+            """,
+            (actor,),
+        ).fetchone()[0]
+        if count >= 5:
+            raise PostgresFriendRepositoryError("Daily report limit reached.")
+        report_id = str(uuid.uuid4())
+        self._connection.execute(
+            """
+            INSERT INTO friend_reports(id, reporter_id, reported_id, category, details)
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            (report_id, actor, reported_id, category, details.strip()),
+        )
+        return report_id
