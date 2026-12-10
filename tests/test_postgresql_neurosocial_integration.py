@@ -269,6 +269,78 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             [],
         )
 
+    def test_outgoing_friend_request_can_only_be_cancelled_by_requester(self):
+        repository = PostgresFriendRepository(self.connection)
+        request_id = repository.send_friend_request(self.context("account-a"), "account-b")
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            repository.cancel_friend_request(self.context("account-b"), request_id)
+        self.connection.rollback()
+
+        self.assertEqual(
+            [row[0] for row in repository.list_outgoing_requests(self.context("account-a"))],
+            [request_id],
+        )
+        repository.cancel_friend_request(self.context("account-a"), request_id)
+        self.connection.commit()
+        self.assertEqual(repository.list_outgoing_requests(self.context("account-a")), [])
+        status = self.connection.execute(
+            "SELECT status FROM friend_requests WHERE id = %s", (request_id,)
+        ).fetchone()[0]
+        self.assertEqual(status, "cancelled")
+
+    def test_user_reports_are_stored_with_validated_category_and_details(self):
+        repository = PostgresFriendRepository(self.connection)
+        report_id = repository.report_user(
+            self.context("account-a"), "account-b", "harassment", "Repeated unwanted messages."
+        )
+        self.connection.commit()
+
+        row = self.connection.execute(
+            """
+            SELECT reporter_id, reported_id, category, details, status
+            FROM friend_reports WHERE id = %s
+            """,
+            (report_id,),
+        ).fetchone()
+        self.assertEqual(
+            row,
+            (
+                "account-a", "account-b", "harassment",
+                "Repeated unwanted messages.", "pending",
+            ),
+        )
+
+        with self.assertRaises(ValueError):
+            repository.report_user(
+                self.context("account-a"), "account-b", "unknown_category"
+            )
+        self.connection.rollback()
+
+    def test_deactivated_accounts_cannot_send_or_accept_friend_requests(self):
+        repository = PostgresFriendRepository(self.connection)
+        request_id = repository.send_friend_request(self.context("account-a"), "account-b")
+        self.connection.commit()
+
+        self.connection.execute(
+            "UPDATE users SET active = FALSE WHERE id = %s", ("account-a",)
+        )
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            repository.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.rollback()
+
+        with self.assertRaises(ValueError):
+            repository.send_friend_request(self.context("account-b"), "account-a")
+        self.connection.rollback()
+
+        status = self.connection.execute(
+            "SELECT status FROM friend_requests WHERE id = %s", (request_id,)
+        ).fetchone()[0]
+        self.assertEqual(status, "pending")
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
