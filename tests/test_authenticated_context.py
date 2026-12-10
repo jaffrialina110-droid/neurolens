@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 
 from modules.authenticated_context import (
     AuthenticatedLegacyContext,
@@ -35,6 +36,11 @@ class ServerCurrentUserContextTests(unittest.TestCase):
         self.assertFalse(hasattr(context, "password_hash"))
         with self.assertRaises((AttributeError, TypeError)):
             context.legacy_user_id = "changed"
+
+    def test_copied_identity_fields_do_not_preserve_server_verification(self):
+        issued = from_server_current_user(lambda: self.user)
+        copied = replace(issued)
+        self.assertFalse(is_verified_authenticated_context(copied))
 
     def test_directly_constructed_context_is_not_server_verified(self):
         forged = AuthenticatedLegacyContext(
