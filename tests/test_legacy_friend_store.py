@@ -112,6 +112,14 @@ class LegacyFriendStoreTests(unittest.TestCase):
         )
         self.assertFalse(self.db.in_transaction)
 
+    def test_friends_list_hides_deactivated_accounts(self):
+        self.db.execute(
+            "INSERT INTO friendships(user_low_id, user_high_id) VALUES ('inactive', 'user-a')"
+        )
+        self.db.commit()
+
+        self.assertEqual(list_friends(self.db, self.a), [])
+
     def test_decline_is_recipient_only(self):
         send_friend_request(self.db, self.a, "user-b", "req-decline")
         with self.assertRaises(FriendStoreError):
