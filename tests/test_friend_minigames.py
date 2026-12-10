@@ -4,7 +4,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from modules.authenticated_context import from_server_current_user
+from modules.authenticated_context import AuthenticatedLegacyContext, from_server_current_user
 from modules.legacy_friend_store import (
     accept_friend_request,
     block_user,
@@ -120,6 +120,11 @@ class FriendMiniGameTests(unittest.TestCase):
         self.db.commit()
 
         self.assertEqual(list_game_sessions(self.db, self.a), [])
+
+    def test_directly_constructed_context_is_rejected_by_game_service(self):
+        forged = AuthenticatedLegacyContext("a", "a", "a@example.test", "A", "user")
+        with self.assertRaises(FriendGameError):
+            create_game_challenge(self.db, forged, "b", "memory_sequence")
 
     def test_only_confirmed_friends_can_create_challenges(self):
         with self.assertRaises(FriendGameError):
