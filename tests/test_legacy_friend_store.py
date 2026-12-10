@@ -92,6 +92,26 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertEqual([row[0] for row in list_friends(self.db, self.b)], ["user-a"])
         self.assertEqual(list_incoming_requests(self.db, self.b), [])
 
+    def test_accept_rejects_request_from_account_deactivated_after_send(self):
+        send_friend_request(self.db, self.a, "user-b", "req-inactive-sender")
+        self.db.execute("UPDATE users SET active = 0 WHERE id = 'user-a'")
+        self.db.commit()
+
+        with self.assertRaises(FriendStoreError):
+            accept_friend_request(self.db, self.b, "req-inactive-sender")
+
+        self.assertEqual(
+            self.db.execute(
+                "SELECT status FROM friend_requests WHERE id = 'req-inactive-sender'"
+            ).fetchone()[0],
+            "pending",
+        )
+        self.assertEqual(
+            self.db.execute("SELECT COUNT(*) FROM friendships").fetchone()[0],
+            0,
+        )
+        self.assertFalse(self.db.in_transaction)
+
     def test_decline_is_recipient_only(self):
         send_friend_request(self.db, self.a, "user-b", "req-decline")
         with self.assertRaises(FriendStoreError):
