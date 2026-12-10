@@ -45,6 +45,21 @@ class NeuroSocialPageContractTests(unittest.TestCase):
             ["st", "connection", "authenticated_context"],
         )
 
+    def test_renderer_rejects_unverified_context_before_rendering(self):
+        import importlib
+        from modules.legacy_friend_store import FriendStoreError
+
+        module = importlib.import_module("modules.neurosocial_page")
+        with self.assertRaises(FriendStoreError):
+            module.render_neurosocial(object(), object(), {"legacy_user_id": "forged"})
+
+    def test_renderer_checks_typed_context_before_any_ui_calls(self):
+        guard = self.render_source.index("if not isinstance(authenticated_context, AuthenticatedLegacyContext):")
+        rejection = self.render_source.index("raise FriendStoreError", guard)
+        first_ui = self.render_source.index("st.title(")
+        self.assertLess(guard, rejection)
+        self.assertLess(rejection, first_ui)
+
     def test_page_calls_friend_request_and_privacy_services(self):
         required = {
             "get_request_preference",
