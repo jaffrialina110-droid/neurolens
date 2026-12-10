@@ -162,6 +162,18 @@ class LegacyFriendStoreTests(unittest.TestCase):
             ["req-a-to-b"],
         )
 
+    def test_incoming_requests_hide_deactivated_requesters(self):
+        send_friend_request(self.db, self.a, "user-b", "inactive-incoming")
+        self.db.execute("UPDATE users SET active = 0 WHERE id = 'user-a'")
+        self.db.commit()
+        self.assertEqual(list_incoming_requests(self.db, self.b), [])
+
+    def test_outgoing_requests_hide_deactivated_recipients(self):
+        send_friend_request(self.db, self.a, "user-b", "inactive-outgoing")
+        self.db.execute("UPDATE users SET active = 0 WHERE id = 'user-b'")
+        self.db.commit()
+        self.assertEqual(list_outgoing_requests(self.db, self.a), [])
+
     def test_block_removes_friendship_and_cancels_pending_requests(self):
         send_friend_request(self.db, self.a, "user-b", "req-block")
         accept_friend_request(self.db, self.b, "req-block")
