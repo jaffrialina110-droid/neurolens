@@ -7,6 +7,7 @@ from unittest.mock import patch
 from modules.authenticated_context import AuthenticatedLegacyContext
 from modules.legacy_friend_store import (
     accept_friend_request,
+    block_user,
     init_friend_schema,
     send_friend_request,
     remove_friend,
@@ -213,6 +214,18 @@ class FriendMiniGameTests(unittest.TestCase):
         with self.assertRaises(FriendGameError):
             list_game_sessions(self.db, self.a, "all")
         self.assertNotEqual(first, second)
+
+    def test_blocking_friend_revokes_existing_game_session_access(self):
+        game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
+        accept_game_challenge(self.db, self.b, game_id)
+
+        block_user(self.db, self.b, "a")
+
+        self.assertEqual(list_game_sessions(self.db, self.a), [])
+        with self.assertRaises(FriendGameError):
+            get_game_session(self.db, self.a, game_id)
+        with self.assertRaises(FriendGameError):
+            submit_game_answer(self.db, self.a, game_id, "123456")
 
     def test_removing_friend_revokes_existing_game_session_access(self):
         game_id = create_game_challenge(self.db, self.a, "b", "memory_sequence")
