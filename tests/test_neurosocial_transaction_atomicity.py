@@ -5,6 +5,7 @@ import unittest
 
 from modules.authenticated_context import AuthenticatedLegacyContext
 from modules.legacy_friend_store import (
+    FriendStoreError,
     accept_friend_request,
     init_friend_schema,
     send_friend_request,
@@ -60,7 +61,7 @@ class NeuroSocialTransactionAtomicityTests(unittest.TestCase):
         )
         self.db.commit()
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(FriendStoreError):
             send_friend_request(
                 self.db, self.a, "account-b", "atomic-request"
             )
