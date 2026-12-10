@@ -228,6 +228,7 @@ def list_game_sessions(connection, context, status=None):
     for row in rows:
         other = row[2] if actor == row[1] else row[1]
         try:
+            _require_active_user(connection, other)
             _require_friendship(connection, actor, other)
         except FriendGameError:
             continue
