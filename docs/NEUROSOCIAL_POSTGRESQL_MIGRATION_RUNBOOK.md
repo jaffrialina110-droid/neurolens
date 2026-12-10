@@ -1,0 +1,97 @@
+# NeuroSocial PostgreSQL staging migrations
+
+**Status: migration files and static contract tests only.** No PostgreSQL server has
+been selected or connected, and these files have not been executed against a
+database. Do not describe NeuroSocial as PostgreSQL-backed or hosted-ready.
+
+## Safety boundary
+
+- Use only a newly provisioned, dedicated, disposable staging database.
+- Never point these migrations at production, the current live app database, or a
+  database containing real user records.
+- Do not copy production users, journal entries, private journey/vault content,
+  credentials, or secrets into staging.
+- Keep the connection URL in the host's secret manager. Never commit it, print it,
+  place it in browser/client state, or include it in logs.
+- A database name containing the word `staging` is not proof of isolation.
+  Verify provider project ID, host, database, owner, network policy, and backup
+  target independently before running anything.
+- Run only after a reviewer confirms the exact target and the expected schema.
+
+## Migration order
+
+1. Provision an empty staging database and establish its approved parent
+   `users` table through a separately reviewed staging-only setup.
+2. Verify the parent table has:
+   - `id`: text/varchar primary key
+   - `active`: boolean
+   - `username`: text/varchar
+   - `display_name`: text/varchar
+3. Run `001_neurosocial_friend_graph.sql`.
+4. Review the created friend graph tables and indexes.
+5. Run `002_neurosocial_friend_games.sql`.
+6. Verify game table constraints and indexes.
+7. Run the provider-specific backup and restore rehearsal before any application
+   integration is considered.
+
+The migration scripts deliberately do not create or alter the parent `users`
+table. Migration 001 checks its required columns/types before creating friend
+graph tables. Migration 002 requires `users`, `friendships`, and
+`friend_blocks` to exist first.
+
+## Manual execution template
+
+Use a trusted administrator workstation or provider console, with credentials
+injected securely by the approved secret manager. Do not paste credentials into
+shell history or CI logs.
+
+Example command shape only (replace the file paths as appropriate; never put a
+literal credential in this document):
+
+```sh
+psql "$NEUROLENS_STAGING_DATABASE_URL" \
+  --set ON_ERROR_STOP=1 \
+  --single-transaction \
+  --file migrations/postgresql/001_neurosocial_friend_graph.sql
+
+psql "$NEUROLENS_STAGING_DATABASE_URL" \
+  --set ON_ERROR_STOP=1 \
+  --single-transaction \
+  --file migrations/postgresql/002_neurosocial_friend_games.sql
+```
+
+The example assumes `psql` receives the URL from a secure environment injection.
+Do not run until the target has been independently verified as disposable
+staging. If either migration fails, stop and inspect the database state; do not
+blindly retry or run against another environment.
+
+## Required post-migration verification
+
+- Confirm the current database/provider project is the approved staging target.
+- Confirm the expected tables and indexes exist in the intended schema.
+- Inspect constraints and foreign keys; verify they reference the staging
+  `users(id)` table.
+- Verify no production records were copied or modified.
+- Exercise rollback using synthetic test records inside a disposable test
+  transaction/database.
+- Run concurrency tests for duplicate pending requests and game submissions.
+- Run cross-account access tests for challenge payloads, scores, blocks, and
+  revoked friendships.
+- Complete backup/restore and restart-persistence tests.
+- Record migration version/checksum and reviewer approval without recording
+  secrets or personal data.
+
+## Not yet implemented
+
+- No PostgreSQL connection factory or repository adapter.
+- No provider selection, credentials, schema execution, migration runner, or
+  migration tracking table.
+- No row-level security policy or production data migration.
+- No app entry-point wiring; `modules/neurosocial_page.py` remains unwired.
+- No hosted staging two-account test, concurrency test, or backup/restore proof.
+
+The PostgreSQL adapter must be implemented separately from the SQLite store.
+Do not mechanically translate SQLite SQL or replace a SQLite connection with a
+PostgreSQL connection string. Preserve transaction boundaries, locking,
+account authorization, and fail-closed behavior with PostgreSQL-specific
+queries and tests.
