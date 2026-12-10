@@ -4,7 +4,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from modules.authenticated_context import AuthenticatedLegacyContext
+from modules.authenticated_context import from_server_current_user
 from modules.legacy_friend_store import (
     accept_friend_request,
     block_user,
@@ -41,9 +41,18 @@ class FriendMiniGameTests(unittest.TestCase):
         )
         self.db.commit()
         init_friend_schema(self.db)
-        self.a = AuthenticatedLegacyContext("a", "a", "a@example.test", "A", "user")
-        self.b = AuthenticatedLegacyContext("b", "b", "b@example.test", "B", "user")
-        self.c = AuthenticatedLegacyContext("c", "c", "c@example.test", "C", "user")
+        self.a = from_server_current_user(lambda: {
+            "id": "a", "username": "a", "email": "a@example.test",
+            "display_name": "A", "role": "user",
+        })
+        self.b = from_server_current_user(lambda: {
+            "id": "b", "username": "b", "email": "b@example.test",
+            "display_name": "B", "role": "user",
+        })
+        self.c = from_server_current_user(lambda: {
+            "id": "c", "username": "c", "email": "c@example.test",
+            "display_name": "C", "role": "user",
+        })
         send_friend_request(self.db, self.a, "b", "friend-ab")
         accept_friend_request(self.db, self.b, "friend-ab")
         init_friend_game_schema(self.db)
