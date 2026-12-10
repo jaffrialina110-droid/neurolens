@@ -4,7 +4,7 @@ on:
   push:
     branches: [neurolens-platform-phase1, neurolens-staging-preview]
   pull_request:
-    branches: [main]
+    branches: [main, neurolens-staging-preview]
     paths:
       - "app.py"
       - "modules/**"
