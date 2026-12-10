@@ -165,7 +165,7 @@ class PostgresFriendGameRepository:
         }
         if include_challenge:
             result["challenge"] = (
-                None if actor == row[2] and row[4] == "pending"
+                None if actor == row[2] and row[4] in ("pending", "declined")
                 else PostgresFriendGameRepository._my_challenge(row, actor)
             )
         return result
