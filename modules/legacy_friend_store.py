@@ -9,7 +9,7 @@ import sqlite3
 import uuid
 from contextlib import contextmanager
 
-from modules.authenticated_context import AuthenticatedLegacyContext
+from modules.authenticated_context import is_verified_authenticated_context
 
 
 class FriendStoreError(ValueError):
@@ -17,7 +17,7 @@ class FriendStoreError(ValueError):
 
 
 def _actor_id(context):
-    if type(context) is not AuthenticatedLegacyContext:
+    if not is_verified_authenticated_context(context):
         raise FriendStoreError("A verified legacy account context is required.")
     if (
         context.identity_source != "legacy_app"
