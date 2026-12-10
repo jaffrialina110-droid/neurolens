@@ -469,7 +469,7 @@ def list_friends(connection, context):
           AND friend.active = 1
         ORDER BY f.created_at, friend_id
         """,
-        (actor, actor, actor, actor, actor),
+        (actor, actor, actor, actor),
     ).fetchall()
 
 
