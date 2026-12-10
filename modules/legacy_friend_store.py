@@ -457,13 +457,19 @@ def list_friends(connection, context):
     _require_existing_user(connection, actor)
     return connection.execute(
         """
-        SELECT CASE WHEN user_low_id = ? THEN user_high_id ELSE user_low_id END AS friend_id,
-               created_at
-        FROM friendships
-        WHERE user_low_id = ? OR user_high_id = ?
-        ORDER BY created_at, friend_id
+        SELECT CASE WHEN f.user_low_id = ? THEN f.user_high_id ELSE f.user_low_id END AS friend_id,
+               f.created_at
+        FROM friendships AS f
+        JOIN users AS friend
+          ON friend.id = CASE
+              WHEN f.user_low_id = ? THEN f.user_high_id
+              ELSE f.user_low_id
+          END
+        WHERE (f.user_low_id = ? OR f.user_high_id = ?)
+          AND friend.active = 1
+        ORDER BY f.created_at, friend_id
         """,
-        (actor, actor, actor),
+        (actor, actor, actor, actor, actor),
     ).fetchall()
 
 
