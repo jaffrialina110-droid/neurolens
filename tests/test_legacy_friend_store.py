@@ -455,6 +455,36 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.db.rollback()
         self.assertEqual(list_pending_friend_reports(self.db, moderator), [])
 
+    def test_moderator_account_delete_is_blocked_by_append_only_audit_trigger(self):
+        # Reproduce the current FK/trigger lifecycle conflict with FK checks enabled.
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute(
+            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
+        )
+        self.db.commit()
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Lifecycle test")
+        review_friend_report(self.db, moderator, report_id, "reviewed")
+
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            self.db.execute("DELETE FROM users WHERE id = 'user-c'")
+        self.db.rollback()
+
+        self.assertEqual(
+            self.db.execute("SELECT COUNT(*) FROM users WHERE id = 'user-c'").fetchone()[0],
+            1,
+        )
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM friend_report_moderation_events WHERE report_id = ?",
+                (report_id,),
+            ).fetchone()[0],
+            1,
+        )
+
     def test_report_cannot_be_reviewed_twice_and_invalid_decisions_reject(self):
         self.db.execute("UPDATE staff_members SET role = 'Admin', status = 'active' WHERE user_id = 'user-c'")
         self.db.commit()
