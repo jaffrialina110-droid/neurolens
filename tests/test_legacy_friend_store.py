@@ -408,5 +408,28 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertEqual(search_friend_candidates(self.db, self.a, "user"), [])
 
 
+
+    def test_friend_discovery_search_is_rate_limited_per_authenticated_account(self):
+        for index in range(60):
+            search_friend_candidates(self.db, self.a, "user")
+
+        with self.assertRaisesRegex(FriendStoreError, "search limit"):
+            search_friend_candidates(self.db, self.a, "user")
+
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM friend_discovery_search_events WHERE user_id = 'user-a'"
+            ).fetchone()[0],
+            60,
+        )
+
+    def test_friend_discovery_search_rate_limit_is_isolated_between_accounts(self):
+        for index in range(60):
+            search_friend_candidates(self.db, self.a, "user")
+
+        # A different authenticated account has its own independent quota.
+        self.assertEqual(search_friend_candidates(self.db, self.b, "user"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
