@@ -3,8 +3,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from modules.authenticated_context import from_server_current_user
-from modules.postgres_neurosocial_services import PostgresNeuroSocialServices
+from modules.authenticated_context import from_server_current_user, is_verified_postgres_context
+from modules.postgres_neurosocial_services import PostgresNeuroSocialServices\nfrom modules.postgres_neurosocial_identity import resolve_neurosocial_context
 
 
 def trusted_context():
