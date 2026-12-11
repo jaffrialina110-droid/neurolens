@@ -30,6 +30,7 @@ def _authorized_actor(connection):
         SELECT 1
         FROM neurosocial_identity_link_admins
         WHERE db_role = %s AND active IS TRUE
+        FOR SHARE
         """,
         (actor,),
     ).fetchone()
@@ -52,8 +53,8 @@ def provision_neurosocial_identity_link(
     approval_reference = _required_text(approval_reference, "approval reference")
     verification_method = _required_text(verification_method, "verification method")
 
-    actor = _authorized_actor(connection)
     with connection.transaction():
+        actor = _authorized_actor(connection)
         account = connection.execute(
             "SELECT id FROM users WHERE id = %s AND active IS TRUE",
             (postgres_user_id,),
@@ -89,8 +90,8 @@ def revoke_neurosocial_identity_link(
     approval_reference = _required_text(approval_reference, "approval reference")
     verification_method = _required_text(verification_method, "verification method")
 
-    actor = _authorized_actor(connection)
     with connection.transaction():
+        actor = _authorized_actor(connection)
         row = connection.execute(
             """
             UPDATE neurosocial_identity_links
