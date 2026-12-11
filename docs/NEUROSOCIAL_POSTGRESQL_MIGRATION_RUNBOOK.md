@@ -171,6 +171,26 @@
            RAISE EXCEPTION 'Runtime identity-link privileges do not match least-privilege policy';
        END IF;
 
+       IF NOT has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_admins', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.users', 'id', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.users', 'active', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'identity_provider', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'external_subject', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'user_id', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'status', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'identity_provider', 'INSERT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'external_subject', 'INSERT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'user_id', 'INSERT')
+          OR has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'status', 'INSERT')
+          OR has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'revoked_at', 'INSERT')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'status', 'UPDATE')
+          OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'revoked_at', 'UPDATE')
+          OR has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'identity_provider', 'UPDATE')
+          OR has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'external_subject', 'UPDATE')
+          OR has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'user_id', 'UPDATE') THEN
+           RAISE EXCEPTION 'Admin identity-link privileges do not match the restricted column policy';
+       END IF;
+
        IF NOT has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'INSERT')
           OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'UPDATE')
           OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'DELETE')
