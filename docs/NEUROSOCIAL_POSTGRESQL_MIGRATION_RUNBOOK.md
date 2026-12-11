@@ -119,6 +119,94 @@
            'neurosocial_identity_link_audit_audit_id_seq', 'USAGE') AS admin_audit_sequence_usage;
    ```
    Expected: roles can log in but have no elevated attributes; no membership grants broad privileges; protected tables are owned only by the dedicated migration owner; runtime has no schema CREATE; admin has no schema CREATE; admin has audit sequence USAGE only as required. Review default privileges and inherited grants as well. Adapt current_schema() to the explicitly verified target schema if the session search path contains more than one schema.
+   For a machine-enforced gate, run the following assertion block after replacing the role names, schema and migration-owner name with the approved staging values. It raises an exception on the first failed condition; a successful completion means only that these listed checks passed, not that the provider or application is production-ready:
+   ```sql
+   DO $
+   DECLARE
+       target_schema text := current_schema();
+       expected_owner text := 'neurosocial_migration_owner';
+       role_row record;
+       object_row record;
+   BEGIN
+       FOR role_row IN
+           SELECT * FROM pg_roles
+           WHERE rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin')
+       LOOP
+           IF NOT role_row.rolcanlogin
+              OR role_row.rolsuper OR role_row.rolcreatedb
+              OR role_row.rolcreaterole OR role_row.rolreplication
+              OR role_row.rolbypassrls THEN
+               RAISE EXCEPTION 'Unsafe attributes on role %', role_row.rolname;
+           END IF;
+       END LOOP;
+
+       IF (SELECT count(*) FROM pg_roles
+           WHERE rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin')) <> 2 THEN
+           RAISE EXCEPTION 'Both dedicated login roles must exist';
+       END IF;
+
+       IF EXISTS (
+           SELECT 1 FROM pg_auth_members membership
+           JOIN pg_roles member ON member.oid = membership.member
+           WHERE member.rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin')
+       ) THEN
+           RAISE EXCEPTION 'Dedicated login roles must not inherit or SET ROLE into other roles';
+       END IF;
+
+       IF NOT has_schema_privilege('neurosocial_runtime', target_schema, 'USAGE')
+          OR has_schema_privilege('neurosocial_runtime', target_schema, 'CREATE')
+          OR has_schema_privilege('neurosocial_identity_admin', target_schema, 'CREATE') THEN
+           RAISE EXCEPTION 'Unexpected schema privileges';
+       END IF;
+
+       IF NOT has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'identity_provider', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'external_subject', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'user_id', 'SELECT')
+          OR NOT has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'status', 'SELECT')
+          OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'INSERT')
+          OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'UPDATE')
+          OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'DELETE')
+          OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_link_admins', 'SELECT')
+          OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_link_audit', 'SELECT') THEN
+           RAISE EXCEPTION 'Runtime identity-link privileges do not match least-privilege policy';
+       END IF;
+
+       IF NOT has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'INSERT')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'UPDATE')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'DELETE')
+          OR NOT has_sequence_privilege('neurosocial_identity_admin',
+              target_schema || '.neurosocial_identity_link_audit_audit_id_seq', 'USAGE') THEN
+           RAISE EXCEPTION 'Admin audit privileges do not match insert-only policy';
+       END IF;
+
+       IF (SELECT owner.rolname
+           FROM pg_namespace namespace
+           JOIN pg_roles owner ON owner.oid = namespace.nspowner
+           WHERE namespace.nspname = target_schema) <> expected_owner THEN
+           RAISE EXCEPTION 'Target schema must be owned by %', expected_owner;
+       END IF;
+
+       FOR object_row IN
+           SELECT relation.relname, owner.rolname AS owner_name
+           FROM pg_class relation
+           JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+           JOIN pg_roles owner ON owner.oid = relation.relowner
+           WHERE namespace.nspname = target_schema
+             AND relation.relname IN (
+                 'users', 'neurosocial_identity_links',
+                 'neurosocial_identity_link_admins', 'neurosocial_identity_link_audit',
+                 'neurosocial_identity_link_audit_audit_id_seq'
+             )
+       LOOP
+           IF object_row.owner_name <> expected_owner THEN
+               RAISE EXCEPTION 'Object % has unexpected owner %',
+                   object_row.relname, object_row.owner_name;
+           END IF;
+       END LOOP;
+   END $;
+   ```
+   This strict profile expects no role memberships at all and a dedicated migration owner for the listed objects. If the approved provider design needs a different arrangement, revise the policy and tests before running this gate; do not weaken it ad hoc during deployment.
+
 14. Run the provider-specific backup and restore rehearsal before any application integration is considered.
 
 The migration scripts deliberately do not create or alter the parent `users` table. Migration 001 checks its required columns/types before creating friend graph tables. Migration 002 requires `users`, `friendships`, and `friend_blocks` to exist first. Migrations 003 and 004 extend the existing game schema and add explicit external identity-link metadata; migration 005 adds a database-role allowlist and audit log. None of these migrations provisions or copies user accounts.
