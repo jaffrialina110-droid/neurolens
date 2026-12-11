@@ -60,3 +60,41 @@ def from_server_current_user(current_user_fn):
     context = AuthenticatedLegacyContext(**values)
     object.__setattr__(context, "_verification_token", _VERIFICATION_TOKEN)
     return context
+
+
+@dataclass(frozen=True)
+class PostgresAuthenticatedContext:
+    """Server-issued PostgreSQL identity; never construct from client input."""
+
+    postgres_user_id: str
+    legacy_user_id: str
+    identity_source: str = "postgres_identity_link"
+    _verification_token: object = field(default=None, init=False, repr=False, compare=False)
+
+
+_POSTGRES_VERIFICATION_TOKEN = object()
+
+
+def _issue_postgres_authenticated_context(legacy_context, postgres_user_id):
+    """Issue a mapped context only after the identity-link resolver succeeds."""
+    if not is_verified_authenticated_context(legacy_context):
+        raise AccountContextError("A verified legacy account is required.")
+    if type(postgres_user_id) is not str or not postgres_user_id.strip() or postgres_user_id != postgres_user_id.strip():
+        raise AccountContextError("A valid mapped account is required.")
+    context = PostgresAuthenticatedContext(
+        postgres_user_id=postgres_user_id,
+        legacy_user_id=legacy_context.legacy_user_id,
+    )
+    object.__setattr__(context, "_verification_token", _POSTGRES_VERIFICATION_TOKEN)
+    return context
+
+
+def is_verified_postgres_context(context):
+    """Accept only a mapped context issued by the server-side resolver."""
+    return (
+        type(context) is PostgresAuthenticatedContext
+        and context._verification_token is _POSTGRES_VERIFICATION_TOKEN
+        and context.identity_source == "postgres_identity_link"
+        and type(context.postgres_user_id) is str
+        and bool(context.postgres_user_id.strip())
+    )
