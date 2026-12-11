@@ -264,6 +264,34 @@ class LegacyFriendStoreTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(count, 20)
 
+    def test_declined_friend_request_has_seven_day_resend_cooldown(self):
+        send_friend_request(self.db, self.a, "user-b", "cooldown-first")
+        decline_friend_request(self.db, self.b, "cooldown-first")
+
+        with self.assertRaisesRegex(FriendStoreError, "Wait seven days"):
+            send_friend_request(self.db, self.a, "user-b", "cooldown-second")
+
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM friend_requests WHERE requester_id = 'user-a' AND recipient_id = 'user-b'"
+            ).fetchone()[0],
+            1,
+        )
+        self.assertFalse(self.db.in_transaction)
+
+    def test_decline_cooldown_does_not_block_request_to_another_member(self):
+        self.db.execute(
+            "INSERT INTO users(id, username, display_name, active) VALUES ('user-d', 'user-d', 'User D', 1)"
+        )
+        self.db.commit()
+        send_friend_request(self.db, self.a, "user-b", "cooldown-other-first")
+        decline_friend_request(self.db, self.b, "cooldown-other-first")
+
+        self.assertEqual(
+            send_friend_request(self.db, self.a, "user-d", "cooldown-other-target"),
+            "cooldown-other-target",
+        )
+
     def test_friend_request_rate_limit_caps_daily_incoming_requests(self):
         senders = [(f"sender-{index}", f"sender-{index}", f"Sender {index}", 1)
                    for index in range(30)]
