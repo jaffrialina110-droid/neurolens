@@ -83,11 +83,11 @@ blindly retry or run against another environment.
 
 ## Not yet implemented
 
-- No PostgreSQL connection factory or repository adapter.
+- No approved hosted PostgreSQL connection, provider credentials, migration runner, or migration tracking table. Isolated PostgreSQL repositories and the service facade exist on the staging branch, but are not wired to the app and do not prove hosted readiness.
 - No provider selection, credentials, schema execution, migration runner, or
   migration tracking table.
 - No row-level security policy or production data migration.
-- No app entry-point wiring; `modules/neurosocial_page.py` remains unwired.
+- No app entry-point wiring; `modules/neurosocial_page.py` remains unwired and still uses the SQLite friend/game service functions.
 - No hosted staging two-account test, concurrency test, or backup/restore proof.
 
 The PostgreSQL adapter must be implemented separately from the SQLite store.
