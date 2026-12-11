@@ -22,6 +22,8 @@ from modules.legacy_friend_store import (
     list_outgoing_requests,
     remove_friend,
     report_user,
+    list_pending_friend_reports,
+    review_friend_report,
     send_friend_request,
     set_request_preference,
     set_discovery_preference,
@@ -377,6 +379,68 @@ class LegacyFriendStoreTests(unittest.TestCase):
             report_user(self.db, self.a, "user-b", "made_up_category")
         with self.assertRaises(FriendStoreError):
             report_user(self.db, self.a, "user-a", "spam")
+
+    def test_non_moderator_cannot_list_or_review_reports(self):
+        report_id = report_user(
+            self.db, self.a, "user-b", "spam", "Suspicious repeated requests"
+        )
+        with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
+            list_pending_friend_reports(self.db, self.a)
+        with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
+            review_friend_report(self.db, self.a, report_id, "actioned")
+
+    def test_moderator_can_list_and_review_report_with_audit_event(self):
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "moderator",
+        })
+        report_id = report_user(
+            self.db, self.a, "user-b", "harassment", "Repeated unwanted contact"
+        )
+        pending = list_pending_friend_reports(self.db, moderator)
+        self.assertEqual([row[0] for row in pending], [report_id])
+
+        self.assertTrue(
+            review_friend_report(
+                self.db, moderator, report_id, "actioned", "Reviewed and actioned."
+            )
+        )
+        self.assertEqual(
+            self.db.execute(
+                "SELECT status FROM friend_reports WHERE id = ?", (report_id,)
+            ).fetchone()[0],
+            "actioned",
+        )
+        audit = self.db.execute(
+            """
+            SELECT report_id, moderator_id, decision, moderator_note
+            FROM friend_report_moderation_events WHERE report_id = ?
+            """,
+            (report_id,),
+        ).fetchone()
+        self.assertEqual(
+            audit, (report_id, "user-c", "actioned", "Reviewed and actioned.")
+        )
+        self.assertEqual(list_pending_friend_reports(self.db, moderator), [])
+
+    def test_report_cannot_be_reviewed_twice_and_invalid_decisions_reject(self):
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "admin",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Spam")
+        with self.assertRaises(FriendStoreError):
+            review_friend_report(self.db, moderator, report_id, "ban")
+        review_friend_report(self.db, moderator, report_id, "dismissed")
+        with self.assertRaisesRegex(FriendStoreError, "no longer pending"):
+            review_friend_report(self.db, moderator, report_id, "actioned")
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM friend_report_moderation_events WHERE report_id = ?",
+                (report_id,),
+            ).fetchone()[0],
+            1,
+        )
 
     def test_report_details_are_bounded_and_daily_reports_are_limited(self):
         with self.assertRaises(FriendStoreError):
