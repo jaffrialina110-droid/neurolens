@@ -135,7 +135,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
               AND status = 'active'
             """
         ).fetchone()
-        self.assertEqual(linked[0], "account-a")
+        self.assertEqual(linked[0], "account-d")
 
         with self.assertRaises(psycopg.errors.UniqueViolation):
             self.connection.execute(
