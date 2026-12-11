@@ -55,6 +55,18 @@ class PostgresNeuroSocialServicesTests(unittest.TestCase):
         self.assertIn("FROM friend_requests AS request", sql)
         self.assertEqual(params, ("pg-account-b", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a"))
 
+    def test_account_label_hides_unrelated_and_blocked_accounts(self):
+        self.connection.execute.side_effect = [
+            Mock(fetchone=Mock(return_value=("pg-account-a",))),
+            Mock(fetchone=Mock(return_value=None)),
+        ]
+        self.assertEqual(self.services.account_label(self.context, "pg-account-c"), "Unavailable account")
+        sql, params = self.connection.execute.call_args_list[1].args
+        self.assertIn("FROM friendships AS friendship", sql)
+        self.assertIn("FROM friend_requests AS request", sql)
+        self.assertNotIn("friend_blocks", sql)
+        self.assertEqual(params, ("pg-account-c", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a"))
+
     def test_account_label_rejects_unverified_context(self):
         with self.assertRaises(ValueError):
             self.services.account_label({"legacy_user_id":"forged"}, "pg-account-b")
