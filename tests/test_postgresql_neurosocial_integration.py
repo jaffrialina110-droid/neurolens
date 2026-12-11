@@ -553,6 +553,69 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             6,
         )
 
+    def test_concurrent_answers_from_both_players_complete_game_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+        games.accept_challenge(self.context("account-b"), game_id)
+        self.connection.commit()
+
+        answer_a = games.get_session(
+            self.context("account-a"), game_id
+        )["challenge"]["sequence"]
+        answer_b = games.get_session(
+            self.context("account-b"), game_id
+        )["challenge"]["sequence"]
+
+        barrier = Barrier(2)
+        dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
+
+        def submit(account_id, answer):
+            connection = psycopg.connect(dsn)
+            try:
+                connection.execute(
+                    sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
+                )
+                barrier.wait(timeout=10)
+                repository = PostgresFriendGameRepository(connection)
+                score = repository.submit_answer(
+                    self.context(account_id), game_id, answer
+                )
+                connection.commit()
+                return score
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [
+                pool.submit(submit, "account-a", answer_a),
+                pool.submit(submit, "account-b", answer_b),
+            ]
+            scores = [future.result(timeout=15) for future in futures]
+
+        self.assertEqual(scores, [6, 6])
+        row = self.connection.execute(
+            """
+            SELECT status, challenger_score, opponent_score
+            FROM friend_game_sessions WHERE id = %s
+            """,
+            (game_id,),
+        ).fetchone()
+        self.assertEqual(row, ("completed", 6, 6))
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
