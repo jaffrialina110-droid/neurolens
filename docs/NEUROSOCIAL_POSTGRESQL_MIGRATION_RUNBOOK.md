@@ -306,6 +306,27 @@ psql "$NEUROLENS_STAGING_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transactio
 
 The example assumes `psql` receives the URL from a secure environment injection. Do not run until the target has been independently verified as disposable staging. If either migration fails, stop and inspect the database state; do not blindly retry or run against another environment.
 
+## Account deactivation and deletion behavior
+
+- Deactivation: the identity resolver joins the mapped account to
+  `users` and requires `active IS TRUE`. A deactivated PostgreSQL account
+  therefore fails closed for NeuroSocial identity resolution without needing
+  to delete its mapping. Reactivation, if approved by the account policy, does
+  not itself create or change an identity link.
+- Deletion: `neurosocial_identity_links.user_id` references `users(id)`
+  with `ON DELETE CASCADE`. Deleting a PostgreSQL account removes its live
+  identity mapping. The current identity audit table deliberately has no
+  foreign key to `users`, so the historical audit row remains.
+- Privacy implication: the retained audit row contains the legacy subject,
+  PostgreSQL user ID, actor database role, approval reference, and verification
+  method. This is not anonymous data. Before hosted rollout, the data
+  controller must approve a documented retention period, access restrictions,
+  deletion/erasure handling, and any legally required pseudonymization. Do not
+  promise complete erasure while these audit identifiers are retained.
+- Do not manually delete identity-link or audit rows to satisfy a user request.
+  Follow the approved retention and privacy process; preserve evidence only
+  where a valid policy or legal basis requires it.
+
 ## Revoked identity links and account recovery
 
 Revocation is terminal for the existing legacy subject in the current schema. The
