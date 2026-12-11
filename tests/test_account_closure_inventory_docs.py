@@ -25,7 +25,7 @@ class AccountClosureInventoryTests(unittest.TestCase):
             name.lower()
             for name in re.findall(r"\| `([A-Za-z_][A-Za-z0-9_]*)` \|", INVENTORY)
         }
-        self.assertEqual(len(source_tables), 18)
+        self.assertEqual(len(source_tables), 19)
         self.assertEqual(source_tables - documented_tables, set())
 
     def test_inventory_is_explicitly_non_destructive_and_not_a_release_approval(self):
