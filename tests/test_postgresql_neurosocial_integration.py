@@ -63,6 +63,16 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         )
         for migration in MIGRATIONS:
             self.connection.execute(migration.read_text(encoding="utf-8"))
+        self.connection.execute(
+            """
+            INSERT INTO neurosocial_identity_links
+                (identity_provider, external_subject, user_id)
+            VALUES
+                ('legacy_app', 'account-a', 'account-a'),
+                ('legacy_app', 'account-b', 'account-b'),
+                ('legacy_app', 'account-c', 'account-c')
+            """
+        )
         self.connection.commit()
 
     def tearDown(self):
@@ -86,19 +96,16 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         })
 
     def context(self, account_id):
-        """Provision an explicit synthetic mapping and return its mapped context."""
+        """Resolve a pre-provisioned synthetic link on an isolated connection."""
         legacy = self.legacy_context(account_id)
-        self.connection.execute(
-            """
-            INSERT INTO neurosocial_identity_links
-                (identity_provider, external_subject, user_id)
-            VALUES ('legacy_app', %s, %s)
-            ON CONFLICT (identity_provider, external_subject) DO NOTHING
-            """,
-            (account_id, account_id),
-        )
-        self.connection.commit()
-        return resolve_neurosocial_context(self.connection, legacy)
+        connection = psycopg.connect(os.environ["NEUROLENS_TEST_POSTGRES_DSN"])
+        try:
+            connection.execute(
+                sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
+            )
+            return resolve_neurosocial_context(connection, legacy)
+        finally:
+            connection.close()
 
     def test_identity_links_require_explicit_provisioning_and_can_be_revoked(self):
         # No account mapping is inferred from equal IDs or created at login.
