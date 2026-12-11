@@ -34,6 +34,7 @@ MIGRATIONS = (
     ROOT / "migrations/postgresql/003_neurosocial_blocked_game_cancellation.sql",
     ROOT / "migrations/postgresql/004_neurosocial_identity_links.sql",
     ROOT / "migrations/postgresql/005_neurosocial_identity_link_admin.sql",
+    ROOT / "migrations/postgresql/006_neurosocial_friend_mutes.sql",
 )
 
 
@@ -948,6 +949,56 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             games.submit_answer(self.context("account-a"), game_id, answer_a)
         with self.assertRaises(ValueError):
             games.submit_answer(self.context("account-b"), game_id, answer_b)
+
+    def test_friend_mute_hides_discovery_and_both_request_directions(self):
+        friends = PostgresFriendRepository(self.connection)
+        actor = self.context("account-a")
+        other = self.context("account-b")
+        friends.set_discovery_preference(other, True)
+        self.connection.commit()
+
+        self.assertEqual(
+            [row[0] for row in friends.search_friend_candidates(actor, "bravo")],
+            ["account-b"],
+        )
+        self.assertTrue(friends.mute_user(actor, "account-b"))
+        self.connection.commit()
+
+        self.assertEqual(friends.search_friend_candidates(actor, "bravo"), [])
+        self.assertEqual(friends.list_muted_users(actor)[0][0], "account-b")
+        with self.assertRaisesRegex(ValueError, "not available"):
+            friends.send_friend_request(actor, "account-b")
+        with self.assertRaisesRegex(ValueError, "not available"):
+            friends.send_friend_request(other, "account-a")
+        self.connection.rollback()
+
+    def test_friend_mute_hides_pending_requests_but_preserves_existing_friendship(self):
+        friends = PostgresFriendRepository(self.connection)
+        actor = self.context("account-a")
+        other = self.context("account-b")
+
+        request_id = friends.send_friend_request(other, "account-a")
+        self.connection.commit()
+        self.assertEqual(len(friends.list_incoming_requests(actor)), 1)
+
+        friends.mute_user(actor, "account-b")
+        self.connection.commit()
+        self.assertEqual(friends.list_incoming_requests(actor), [])
+        self.assertEqual(friends.list_outgoing_requests(other), [])
+        self.connection.rollback()
+
+        request_id = friends.send_friend_request(other, "account-a")
+        self.connection.commit()
+        friends.accept_friend_request(actor, request_id)
+        self.connection.commit()
+        self.assertEqual([row[0] for row in friends.list_friends(actor)], ["account-b"])
+
+        friends.mute_user(actor, "account-b")
+        self.connection.commit()
+        self.assertEqual([row[0] for row in friends.list_friends(actor)], ["account-b"])
+        self.assertTrue(friends.unmute_user(actor, "account-b"))
+        self.connection.commit()
+        self.assertEqual([row[0] for row in friends.list_friends(actor)], ["account-b"])
 
     def test_friend_discovery_respects_opt_out_and_block_preferences(self):
         repository = PostgresFriendRepository(self.connection)
