@@ -70,6 +70,12 @@ class NeuroSocialPostgresRunbookTests(unittest.TestCase):
     def test_fail_closed_role_assertion_gate_is_documented(self):
         for fragment in (
             "DO $",
+            "No target schema is selected; set and verify search_path first",
+            "trg_neurosocial_identity_audit_immutable",
+            "neurosocial_reject_identity_audit_mutation",
+            "Append-only audit trigger is missing, disabled, or misconfigured",
+            "trigger_row.tgenabled IN ('O', 'A', 'B')",
+            "table owner or superuser can still bypass or disable it",
             "RAISE EXCEPTION 'Unsafe attributes on role %'",
             "Dedicated login roles must not inherit or SET ROLE into other roles",
             "Runtime identity-link privileges do not match least-privilege policy",
