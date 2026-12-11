@@ -216,7 +216,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         )
 
     def test_verified_legacy_identity_resolves_only_through_active_link(self):
-        context = self.legacy_context("legacy-user-42")
+        context = self.legacy_context("legacy-user-43")
         with self.assertRaises(ValueError):
             resolve_neurosocial_account_id(self.connection, context)
 
@@ -224,7 +224,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             """
             INSERT INTO neurosocial_identity_links
                 (identity_provider, external_subject, user_id)
-            VALUES ('legacy_app', 'legacy-user-42', 'account-d')
+            VALUES ('legacy_app', 'legacy-user-43', 'account-d')
             """
         )
         self.connection.commit()
@@ -238,7 +238,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             UPDATE neurosocial_identity_links
             SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP
             WHERE identity_provider = 'legacy_app'
-              AND external_subject = 'legacy-user-42'
+              AND external_subject = 'legacy-user-43'
             """
         )
         self.connection.commit()
