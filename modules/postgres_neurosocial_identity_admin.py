@@ -30,7 +30,6 @@ def _authorized_actor(connection):
         SELECT 1
         FROM neurosocial_identity_link_admins
         WHERE db_role = %s AND active IS TRUE
-        FOR SHARE
         """,
         (actor,),
     ).fetchone()
