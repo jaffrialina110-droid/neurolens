@@ -97,6 +97,7 @@ def revoke_neurosocial_identity_link(
     approval_reference = _required_text(approval_reference, "approval reference")
     verification_method = _required_text(verification_method, "verification method")
 
+    _validate_connection(connection)
     with connection.transaction():
         actor = _authorized_actor(connection)
         row = connection.execute(
