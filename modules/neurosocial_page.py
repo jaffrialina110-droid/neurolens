@@ -17,15 +17,18 @@ from modules.legacy_friend_store import (
     get_request_preference,
     list_blocked_users,
     list_friends,
+    list_muted_users,
     list_incoming_requests,
     list_outgoing_requests,
     remove_friend,
     report_user,
+    mute_user,
     search_friend_candidates,
     send_friend_request,
     unblock_user,
     set_discovery_preference,
     set_request_preference,
+    unmute_user,
 )
 from modules.friend_minigames import (
     FriendGameError,
@@ -184,7 +187,7 @@ def render_neurosocial(st, connection, authenticated_context):
             friend_id = friend[0]
             with st.container(border=True):
                 st.write(_account_label(connection, friend_id))
-                remove_col, block_col, report_col = st.columns(3)
+                remove_col, block_col, mute_col, report_col = st.columns(4)
                 if remove_col.button("Remove", key=f"neurosocial_remove_{friend_id}"):
                     try:
                         remove_friend(connection, authenticated_context, friend_id)
@@ -194,6 +197,13 @@ def render_neurosocial(st, connection, authenticated_context):
                 if block_col.button("Block", key=f"neurosocial_block_{friend_id}"):
                     try:
                         block_user(connection, authenticated_context, friend_id)
+                        st.rerun()
+                    except Exception as exc:
+                        _show_error(st, exc)
+                if mute_col.button("Mute", key=f"neurosocial_mute_{friend_id}"):
+                    try:
+                        mute_user(connection, authenticated_context, friend_id)
+                        st.success("Member muted. Their requests and discovery are hidden from you.")
                         st.rerun()
                     except Exception as exc:
                         _show_error(st, exc)
@@ -336,6 +346,25 @@ def render_neurosocial(st, connection, authenticated_context):
                         f"Scores — You: {session['my_score']} · "
                         f"Friend: {session['friend_score']}"
                     )
+    except Exception as exc:
+        _show_error(st, exc)
+
+    st.divider()
+    st.subheader("Muted accounts")
+    st.caption("Mute hides a member from discovery and requests without blocking them or removing an existing friendship.")
+    try:
+        muted = list_muted_users(connection, authenticated_context)
+        if not muted:
+            st.caption("You have not muted any accounts.")
+        for muted_id, _created in muted:
+            left, right = st.columns([4, 1])
+            left.write(_account_label(connection, muted_id))
+            if right.button("Unmute", key=f"neurosocial_unmute_{muted_id}"):
+                try:
+                    unmute_user(connection, authenticated_context, muted_id)
+                    st.rerun()
+                except Exception as exc:
+                    _show_error(st, exc)
     except Exception as exc:
         _show_error(st, exc)
 
