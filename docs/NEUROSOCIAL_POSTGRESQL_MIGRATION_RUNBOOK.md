@@ -98,7 +98,8 @@ blindly retry or run against another environment.
 - No provider selection, credentials, hosted schema execution, migration runner, or
   migration tracking table.
 - No row-level security policy or production data migration.
-- No approved identity-link provisioning/revocation workflow or runtime identity resolver. Migration 004 only creates the mapping table; it does not automatically link accounts.
+- A read-only identity resolver and service-facade method now exist and have unit/integration coverage. They fail closed when no active mapping exists. They are not yet wired into every repository operation or the Streamlit UI.
+- No approved identity-link provisioning/revocation workflow exists. Migration 004 only creates the mapping table; it does not automatically link accounts. Until repository-level resolution is enforced, do not use the PostgreSQL repositories with real accounts or expose them to users.
 - No app entry-point wiring; `modules/neurosocial_page.py` remains unwired and still uses the SQLite friend/game service functions.
 - No hosted staging two-account test, concurrency test, or backup/restore proof.
 
