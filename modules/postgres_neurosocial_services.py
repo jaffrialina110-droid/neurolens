@@ -10,6 +10,7 @@ accessor, and the PostgreSQL repositories re-check that context.
 from modules.authenticated_context import is_verified_authenticated_context
 from modules.postgres_friend_repository import PostgresFriendRepository
 from modules.postgres_friend_game_repository import PostgresFriendGameRepository
+from modules.postgres_neurosocial_identity import resolve_neurosocial_account_id
 
 
 class PostgresNeuroSocialServices:
@@ -21,6 +22,10 @@ class PostgresNeuroSocialServices:
         self._connection = connection
         self._friends = PostgresFriendRepository(connection)
         self._games = PostgresFriendGameRepository(connection)
+
+    def resolve_account_id(self, context):
+        """Resolve this verified legacy session through an explicit active link."""
+        return resolve_neurosocial_account_id(self._connection, context)
 
     def account_label(self, context, user_id):
         """Return a safe public label for an active account in this database."""
