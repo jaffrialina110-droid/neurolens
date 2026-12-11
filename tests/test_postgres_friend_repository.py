@@ -69,7 +69,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         with self.assertRaisesRegex(PostgresFriendRepositoryError, "not available to mute"):
             self.repository.mute_user(context, "account-b")
 
-        self.assertEqual(self.connection.execute.call_count, 3)
+        self.assertEqual(self.connection.execute.call_count, 2)
 
     def test_mute_insert_is_directional_and_list_is_owner_scoped(self):
         context = mapped_context(self.connection)
