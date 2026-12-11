@@ -631,5 +631,27 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             games.get_session(self.context("account-c"), game_id)
 
 
+    def test_nonparticipant_cannot_list_or_read_another_users_game_session(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+
+        outsider = self.context("account-c")
+        self.assertEqual(games.list_sessions(outsider), [])
+        self.assertEqual(games.list_sessions(outsider, "pending"), [])
+        with self.assertRaises(ValueError):
+            games.get_session(outsider, game_id)
+
+
 if __name__ == "__main__":
     unittest.main()
