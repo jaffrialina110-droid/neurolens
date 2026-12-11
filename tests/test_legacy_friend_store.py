@@ -264,6 +264,30 @@ class LegacyFriendStoreTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(count, 20)
 
+    def test_friend_request_rate_limit_caps_daily_incoming_requests(self):
+        senders = [(f"sender-{index}", f"sender-{index}", f"Sender {index}", 1)
+                   for index in range(30)]
+        self.db.executemany(
+            "INSERT INTO users(id, username, display_name, active) VALUES (?, ?, ?, ?)",
+            senders,
+        )
+        self.db.executemany(
+            "INSERT INTO friend_request_events(id, requester_id, recipient_id) VALUES (?, ?, ?)",
+            [(f"incoming-{index}", f"sender-{index}", "user-b") for index in range(30)],
+        )
+        self.db.commit()
+
+        with self.assertRaisesRegex(FriendStoreError, "incoming friend request limit"):
+            send_friend_request(self.db, self.a, "user-b", "incoming-over-limit")
+
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM friend_requests WHERE recipient_id = 'user-b'"
+            ).fetchone()[0],
+            0,
+        )
+        self.assertFalse(self.db.in_transaction)
+
     def test_blocked_users_can_be_listed_and_unblocked(self):
         block_user(self.db, self.a, "user-b")
         self.assertEqual([row[0] for row in list_blocked_users(self.db, self.a)], ["user-b"])
