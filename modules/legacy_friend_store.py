@@ -140,6 +140,18 @@ def init_friend_schema(connection):
         CREATE INDEX IF NOT EXISTS ix_friend_report_moderation_events_report
             ON friend_report_moderation_events(report_id, created_at);
 
+        CREATE TRIGGER IF NOT EXISTS trg_friend_report_moderation_events_no_update
+        BEFORE UPDATE ON friend_report_moderation_events
+        BEGIN
+            SELECT RAISE(ABORT, 'NeuroSocial moderation audit events are append-only');
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_friend_report_moderation_events_no_delete
+        BEFORE DELETE ON friend_report_moderation_events
+        BEGIN
+            SELECT RAISE(ABORT, 'NeuroSocial moderation audit events are append-only');
+        END;
+
         CREATE TABLE IF NOT EXISTS friend_report_appeals (
             id TEXT PRIMARY KEY,
             report_id TEXT NOT NULL,
