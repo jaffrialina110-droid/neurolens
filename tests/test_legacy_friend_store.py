@@ -441,6 +441,18 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertEqual(
             audit, (report_id, "user-c", "reviewed", "Reviewed the evidence.")
         )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            self.db.execute(
+                "UPDATE friend_report_moderation_events SET moderator_note = 'tampered' WHERE report_id = ?",
+                (report_id,),
+            )
+        self.db.rollback()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            self.db.execute(
+                "DELETE FROM friend_report_moderation_events WHERE report_id = ?",
+                (report_id,),
+            )
+        self.db.rollback()
         self.assertEqual(list_pending_friend_reports(self.db, moderator), [])
 
     def test_report_cannot_be_reviewed_twice_and_invalid_decisions_reject(self):
