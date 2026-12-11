@@ -518,6 +518,44 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertEqual(list_friend_report_history(self.db, moderator, 1), [])
         self.assertEqual(list_friend_report_appeal_history(self.db, moderator, 1), [])
 
+    def test_revoked_moderator_cannot_review_pending_appeal(self):
+        self.db.execute(
+            "INSERT INTO staff_members(user_id, role, status) VALUES ('user-c', 'Moderator', 'active')"
+        )
+        self.db.commit()
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Appeal access test")
+        review_friend_report(self.db, moderator, report_id, "reviewed")
+        appeal_id = submit_friend_report_appeal(
+            self.db, self.a, report_id, "Please reconsider this decision."
+        )
+
+        self.db.execute(
+            "UPDATE staff_members SET status = 'revoked' WHERE user_id = 'user-c'"
+        )
+        self.db.commit()
+
+        with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
+            review_friend_report_appeal(
+                self.db, moderator, appeal_id, "accepted", "Attempt after revocation."
+            )
+        self.assertEqual(
+            self.db.execute(
+                "SELECT status FROM friend_report_appeals WHERE id = ?", (appeal_id,)
+            ).fetchone()[0],
+            "pending",
+        )
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM friend_report_appeal_events WHERE appeal_id = ?",
+                (appeal_id,),
+            ).fetchone()[0],
+            0,
+        )
+
     def test_revoked_moderator_cannot_read_moderation_or_appeal_audit_history(self):
         self.db.execute(
             "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
