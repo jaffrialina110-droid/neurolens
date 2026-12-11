@@ -24,6 +24,9 @@ from modules.legacy_friend_store import (
     report_user,
     list_pending_friend_reports,
     list_friend_report_history,
+    list_pending_friend_report_appeals,
+    review_friend_report_appeal,
+    submit_friend_report_appeal,
     review_friend_report,
     send_friend_request,
     set_request_preference,
@@ -488,6 +491,59 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertEqual(history[0][4], "Checked evidence.")
         with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
             list_friend_report_history(self.db, self.a)
+
+    def test_report_participant_can_submit_one_appeal_after_review(self):
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "moderator",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Report details")
+        review_friend_report(self.db, moderator, report_id, "dismissed", "Insufficient evidence.")
+        appeal_id = submit_friend_report_appeal(
+            self.db, self.a, report_id, "I have additional context to provide."
+        )
+        with self.assertRaisesRegex(FriendStoreError, "already been submitted"):
+            submit_friend_report_appeal(self.db, self.a, report_id, "Second appeal")
+        self.assertEqual(
+            self.db.execute(
+                "SELECT status FROM friend_report_appeals WHERE id = ?", (appeal_id,)
+            ).fetchone()[0],
+            "pending",
+        )
+
+    def test_non_participant_cannot_appeal_and_pending_report_cannot_be_appealed(self):
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Report details")
+        with self.assertRaisesRegex(FriendStoreError, "cannot be appealed yet"):
+            submit_friend_report_appeal(self.db, self.a, report_id, "More context")
+        with self.assertRaisesRegex(FriendStoreError, "only a report involving"):
+            submit_friend_report_appeal(self.db, self.c, report_id, "Not my report")
+
+    def test_moderator_can_review_appeal_but_involved_account_cannot(self):
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "moderator",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "harassment", "Report details")
+        review_friend_report(self.db, moderator, report_id, "reviewed")
+        appeal_id = submit_friend_report_appeal(self.db, self.a, report_id, "Additional context")
+        with self.assertRaisesRegex(FriendStoreError, "involving your own account"):
+            review_friend_report_appeal(self.db, self.a, appeal_id, "accepted")
+        pending = list_pending_friend_report_appeals(self.db, moderator)
+        self.assertEqual([row[0] for row in pending], [appeal_id])
+        self.assertTrue(
+            review_friend_report_appeal(
+                self.db, moderator, appeal_id, "accepted", "Appeal reviewed."
+            )
+        )
+        row = self.db.execute(
+            "SELECT status, reviewer_id, reviewer_note, reviewed_at "
+            "FROM friend_report_appeals WHERE id = ?", (appeal_id,)
+        ).fetchone()
+        self.assertEqual(row[:3], ("accepted", "user-c", "Appeal reviewed."))
+        self.assertIsNotNone(row[3])
+        self.assertEqual(list_pending_friend_report_appeals(self.db, moderator), [])
+        with self.assertRaisesRegex(FriendStoreError, "no longer pending"):
+            review_friend_report_appeal(self.db, moderator, appeal_id, "rejected")
 
     def test_report_details_are_bounded_and_daily_reports_are_limited(self):
         with self.assertRaises(FriendStoreError):
