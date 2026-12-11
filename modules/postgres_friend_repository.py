@@ -316,6 +316,10 @@ class PostgresFriendRepository:
         actor = self._actor_id(context)
         if type(friend_id) is not str or not friend_id.strip() or friend_id == actor:
             raise PostgresFriendRepositoryError("A valid friend account is required.")
+        # Serialize friend removal with challenge creation/submission and
+        # blocking. The shared account-first lock order prevents a game action
+        # from passing its friendship check while this removal is in flight.
+        self._lock_active_accounts(actor, friend_id)
         low, high = sorted((actor, friend_id))
         deleted = self._connection.execute(
             """
@@ -327,6 +331,16 @@ class PostgresFriendRepository:
         ).fetchone()
         if deleted is None:
             raise PostgresFriendRepositoryError("This friendship is unavailable.")
+        self._connection.execute(
+            """
+            UPDATE friend_game_sessions
+            SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+            WHERE status IN ('pending', 'active')
+              AND ((challenger_id = %s AND opponent_id = %s)
+                OR (challenger_id = %s AND opponent_id = %s))
+            """,
+            (actor, friend_id, friend_id, actor),
+        )
         return True
 
     def block_user(self, context, blocked_id):
