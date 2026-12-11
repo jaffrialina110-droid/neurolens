@@ -83,6 +83,9 @@ def init_friend_schema(connection):
             ON friend_requests(requester_id, recipient_id)
             WHERE status = 'pending';
 
+        CREATE INDEX IF NOT EXISTS ix_friend_requests_decline_cooldown
+            ON friend_requests(requester_id, recipient_id, status, updated_at);
+
         CREATE TABLE IF NOT EXISTS friend_discovery_search_events (
             id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
@@ -328,6 +331,21 @@ def send_friend_request(connection, context, recipient_id, request_id):
             ).fetchone()[0]
             if recent_requests >= 20:
                 raise FriendStoreError("Daily friend request limit reached.")
+            recently_declined = connection.execute(
+                """
+                SELECT 1 FROM friend_requests
+                WHERE requester_id = ?
+                  AND recipient_id = ?
+                  AND status = 'declined'
+                  AND updated_at >= datetime('now', '-7 days')
+                LIMIT 1
+                """,
+                (actor, recipient_id),
+            ).fetchone()
+            if recently_declined is not None:
+                raise FriendStoreError(
+                    "This request was recently declined. Wait seven days before sending another."
+                )
             recent_incoming = connection.execute(
                 """
                 SELECT COUNT(*) FROM friend_request_events
