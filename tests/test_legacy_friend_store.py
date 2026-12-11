@@ -455,6 +455,51 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.db.rollback()
         self.assertEqual(list_pending_friend_reports(self.db, moderator), [])
 
+    def test_appeal_reviewer_account_delete_preserves_appeal_audit_event(self):
+        # The appeal row's reviewer FK is SET NULL; the audit event has no reviewer FK.
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute(
+            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
+        )
+        self.db.execute(
+            "UPDATE friend_reports SET status = 'reviewed' WHERE id = 'appeal-retention-report'"
+        )
+        self.db.commit()
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Appeal retention test")
+        self.db.execute(
+            "UPDATE friend_reports SET status = 'reviewed' WHERE id = ?", (report_id,)
+        )
+        self.db.commit()
+        appeal_id = submit_friend_report_appeal(
+            self.db, self.a, report_id, "Please reconsider this report."
+        )
+        self.assertTrue(
+            review_friend_report_appeal(
+                self.db, moderator, appeal_id, "accepted", "Appeal reviewed."
+            )
+        )
+
+        self.db.execute("DELETE FROM users WHERE id = 'user-c'")
+        self.db.commit()
+
+        appeal = self.db.execute(
+            "SELECT reviewer_id, status FROM friend_report_appeals WHERE id = ?",
+            (appeal_id,),
+        ).fetchone()
+        self.assertEqual(appeal, (None, "accepted"))
+        audit = self.db.execute(
+            """
+            SELECT appeal_id, report_id, reviewer_id, decision
+            FROM friend_report_appeal_events WHERE appeal_id = ?
+            """,
+            (appeal_id,),
+        ).fetchone()
+        self.assertEqual(audit, (appeal_id, report_id, "user-c", "accepted"))
+
     def test_reporter_account_delete_preserves_moderation_audit_event(self):
         # Report deletion cascades from its reporter, but the audit event has no report FK.
         self.db.execute("PRAGMA foreign_keys = ON")
