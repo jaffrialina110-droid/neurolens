@@ -6,7 +6,7 @@ from unittest.mock import Mock
 from modules.authenticated_context import from_server_current_user
 from modules.postgres_neurosocial_identity import (
     NeuroSocialIdentityResolutionError,
-    resolve_neurosocial_account_id,
+    resolve_neurosocial_account_id,\n    resolve_neurosocial_context,
 )
 
 
@@ -36,6 +36,14 @@ class NeuroSocialIdentityResolutionTests(unittest.TestCase):
         self.assertIn("link.status = 'active'", sql)
         self.assertIn("account.active IS TRUE", sql)
         self.assertEqual(params, ("legacy_app", "legacy-user-42"))
+
+    def test_resolves_a_server_issued_postgres_context(self):
+        self.connection.execute.return_value.fetchone.return_value = ("pg-account-a",)
+        context = resolve_neurosocial_context(self.connection, trusted_context())
+        from modules.authenticated_context import is_verified_postgres_context
+        self.assertTrue(is_verified_postgres_context(context))
+        self.assertEqual(context.postgres_user_id, "pg-account-a")
+        self.assertEqual(context.legacy_user_id, "legacy-user-42")
 
     def test_rejects_unverified_identity_before_database_query(self):
         with self.assertRaises(NeuroSocialIdentityResolutionError):
