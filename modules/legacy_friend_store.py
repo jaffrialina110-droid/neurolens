@@ -126,6 +126,9 @@ def init_friend_schema(connection):
             FOREIGN KEY(reported_id) REFERENCES users(id) ON DELETE CASCADE
         );
 
+        CREATE INDEX IF NOT EXISTS ix_friend_reports_status_created
+            ON friend_reports(status, created_at, id);
+
         CREATE TABLE IF NOT EXISTS friend_report_moderation_events (
             id TEXT PRIMARY KEY,
             report_id TEXT NOT NULL,
