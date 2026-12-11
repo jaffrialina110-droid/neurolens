@@ -732,7 +732,7 @@ def review_friend_report(connection, context, report_id, decision, moderator_not
     moderator_id = _require_friend_moderator(context)
     if type(report_id) is not str or not report_id.strip() or len(report_id) > 128:
         raise FriendStoreError("A valid report identifier is required.")
-    if decision not in {"reviewed", "dismissed", "actioned"}:
+    if type(decision) is not str or decision not in {"reviewed", "dismissed", "actioned"}:
         raise FriendStoreError("Choose a valid moderation decision.")
     if type(moderator_note) is not str or len(moderator_note) > 500:
         raise FriendStoreError("Moderator notes must be 500 characters or fewer.")
