@@ -1,0 +1,62 @@
+"""Regression tests for the NeuroSocial PostgreSQL staging runbook."""
+
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNBOOK = ROOT / "docs/NEUROSOCIAL_POSTGRESQL_MIGRATION_RUNBOOK.md"
+
+
+class NeuroSocialPostgresRunbookTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = RUNBOOK.read_text(encoding="utf-8")
+
+    def test_column_level_runtime_reads_use_column_privilege_checks(self):
+        self.assertIn(
+            "has_column_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'identity_provider', 'SELECT')",
+            self.source,
+        )
+        self.assertIn(
+            "has_column_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'external_subject', 'SELECT')",
+            self.source,
+        )
+        self.assertIn(
+            "has_column_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'user_id', 'SELECT')",
+            self.source,
+        )
+        self.assertIn(
+            "has_column_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'status', 'SELECT')",
+            self.source,
+        )
+
+    def test_runtime_write_and_sensitive_table_access_are_checked(self):
+        for privilege in ("INSERT", "UPDATE", "DELETE"):
+            self.assertIn(
+                f"has_table_privilege('neurosocial_runtime', 'neurosocial_identity_links', '{privilege}')",
+                self.source,
+            )
+        self.assertIn(
+            "has_table_privilege('neurosocial_runtime', 'neurosocial_identity_link_admins', 'SELECT')",
+            self.source,
+        )
+        self.assertIn(
+            "has_table_privilege('neurosocial_runtime', 'neurosocial_identity_link_audit', 'SELECT')",
+            self.source,
+        )
+
+    def test_admin_audit_is_insert_only(self):
+        for privilege in ("INSERT", "UPDATE", "DELETE"):
+            self.assertIn(
+                f"has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', '{privilege}')",
+                self.source,
+            )
+
+    def test_runbook_does_not_claim_hosted_readiness(self):
+        self.assertIn("No hosted PostgreSQL provider has been selected or connected", self.source)
+        self.assertIn("No database role has been allowlisted", self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()
