@@ -111,6 +111,8 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertIn("DELETE FROM friendships", sql_text)
         self.assertIn("UPDATE friend_requests", sql_text)
         self.assertIn("requester_id = %s AND recipient_id = %s", sql_text)
+        self.assertIn("UPDATE friend_game_sessions", sql_text)
+        self.assertIn("status = 'cancelled'", sql_text)
 
     def test_report_category_and_details_are_validated_before_database_access(self):
         from modules.authenticated_context import from_server_current_user
