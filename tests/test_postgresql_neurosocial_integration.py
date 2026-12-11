@@ -160,7 +160,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.assertEqual(revoked, ("revoked", True))
 
     def test_verified_legacy_identity_resolves_only_through_active_link(self):
-        context = self.context("legacy-user-42")
+        context = self.legacy_context("legacy-user-42")
         with self.assertRaises(ValueError):
             resolve_neurosocial_account_id(self.connection, context)
 
