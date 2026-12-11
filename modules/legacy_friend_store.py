@@ -527,9 +527,14 @@ def list_incoming_requests(connection, context):
               WHERE (b.blocker_id = ? AND b.blocked_id = requester.id)
                  OR (b.blocker_id = requester.id AND b.blocked_id = ?)
           )
+          AND NOT EXISTS (
+              SELECT 1 FROM friend_mutes AS m
+              WHERE (m.muter_id = ? AND m.muted_id = requester.id)
+                 OR (m.muter_id = requester.id AND m.muted_id = ?)
+          )
         ORDER BY r.created_at, r.id
         """,
-        (actor, actor, actor),
+        (actor, actor, actor, actor, actor),
     ).fetchall()
 
 
@@ -547,9 +552,14 @@ def list_outgoing_requests(connection, context):
               WHERE (b.blocker_id = ? AND b.blocked_id = recipient.id)
                  OR (b.blocker_id = recipient.id AND b.blocked_id = ?)
           )
+          AND NOT EXISTS (
+              SELECT 1 FROM friend_mutes AS m
+              WHERE (m.muter_id = ? AND m.muted_id = recipient.id)
+                 OR (m.muter_id = recipient.id AND m.muted_id = ?)
+          )
         ORDER BY r.created_at, r.id
         """,
-        (actor, actor, actor),
+        (actor, actor, actor, actor, actor),
     ).fetchall()
 
 
