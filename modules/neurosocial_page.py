@@ -113,10 +113,10 @@ def render_neurosocial(st, connection, authenticated_context):
                 st.info("No discoverable members matched that search.")
             for candidate in candidates:
                 member_id, username, display_name = candidate
-                left, right = st.columns([4, 1])
+                left, add_col, mute_col = st.columns([4, 1, 1])
                 left.write(f"**{display_name or username}**")
                 left.caption(username)
-                if right.button("Add", key=f"neurosocial_add_{member_id}"):
+                if add_col.button("Add", key=f"neurosocial_add_{member_id}"):
                     try:
                         send_friend_request(
                             connection,
@@ -125,6 +125,13 @@ def render_neurosocial(st, connection, authenticated_context):
                             uuid.uuid4().hex,
                         )
                         st.success("Friend request sent.")
+                        st.rerun()
+                    except Exception as exc:
+                        _show_error(st, exc)
+                if mute_col.button("Mute", key=f"neurosocial_search_mute_{member_id}"):
+                    try:
+                        mute_user(connection, authenticated_context, member_id)
+                        st.success("Member muted and hidden from discovery and requests.")
                         st.rerun()
                     except Exception as exc:
                         _show_error(st, exc)
