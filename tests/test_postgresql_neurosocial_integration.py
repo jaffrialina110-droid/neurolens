@@ -390,6 +390,49 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         ).fetchall()
         self.assertEqual(events, [("linked",), ("revoked",)])
 
+    def test_account_deletion_cascades_identity_link_but_preserves_minimal_audit(self):
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO neurosocial_identity_link_admins (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.commit()
+
+        provision_neurosocial_identity_link(
+            self.connection,
+            "legacy-account-deletion-case",
+            "account-e",
+            "TEST-APPROVAL-DELETE-SETUP",
+            "verified-account-ownership-and-consent",
+        )
+        self.connection.commit()
+
+        self.connection.execute("DELETE FROM users WHERE id = %s", ("account-e",))
+        self.connection.commit()
+
+        link = self.connection.execute(
+            """
+            SELECT 1 FROM neurosocial_identity_links
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = %s
+            """,
+            ("legacy-account-deletion-case",),
+        ).fetchone()
+        self.assertIsNone(link)
+
+        audit = self.connection.execute(
+            """
+            SELECT event_type, external_subject, user_id, approval_reference
+            FROM neurosocial_identity_link_audit
+            WHERE external_subject = %s
+            """,
+            ("legacy-account-deletion-case",),
+        ).fetchall()
+        self.assertEqual(
+            audit,
+            [("linked", "legacy-account-deletion-case", "account-e", "TEST-APPROVAL-DELETE-SETUP")],
+        )
+
     def test_unallowlisted_admin_cannot_revoke_existing_identity_link(self):
         from modules.postgres_neurosocial_identity_admin import NeuroSocialIdentityAdministrationError
 
