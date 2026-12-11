@@ -140,6 +140,26 @@ def init_friend_schema(connection):
         CREATE INDEX IF NOT EXISTS ix_friend_report_moderation_events_report
             ON friend_report_moderation_events(report_id, created_at);
 
+        CREATE TABLE IF NOT EXISTS friend_report_appeals (
+            id TEXT PRIMARY KEY,
+            report_id TEXT NOT NULL,
+            appellant_id TEXT NOT NULL,
+            appeal_details TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'accepted', 'rejected')),
+            reviewer_id TEXT,
+            reviewer_note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            reviewed_at TEXT,
+            UNIQUE(report_id, appellant_id),
+            FOREIGN KEY(report_id) REFERENCES friend_reports(id) ON DELETE CASCADE,
+            FOREIGN KEY(appellant_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(reviewer_id) REFERENCES users(id) ON DELETE SET NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_friend_report_appeals_status_created
+            ON friend_report_appeals(status, created_at);
+
         CREATE TABLE IF NOT EXISTS friendships (
             user_low_id TEXT NOT NULL,
             user_high_id TEXT NOT NULL,
@@ -782,6 +802,93 @@ def review_friend_report(connection, context, report_id, decision, moderator_not
             """,
             (uuid.uuid4().hex, report_id, moderator_id, decision, moderator_note.strip()),
         )
+    return True
+
+
+def submit_friend_report_appeal(connection, context, report_id, appeal_details):
+    actor = _actor_id(context)
+    if type(report_id) is not str or not report_id.strip() or len(report_id) > 128:
+        raise FriendStoreError("A valid report identifier is required.")
+    if type(appeal_details) is not str or not appeal_details.strip() or len(appeal_details) > 500:
+        raise FriendStoreError("Appeal details must contain 1–500 characters.")
+    appeal_id = uuid.uuid4().hex
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        report = connection.execute(
+            "SELECT reporter_id, reported_id, status FROM friend_reports WHERE id = ?",
+            (report_id,),
+        ).fetchone()
+        if report is None or actor not in {report[0], report[1]}:
+            raise FriendStoreError("You may appeal only a report involving your account.")
+        if report[2] == "pending":
+            raise FriendStoreError("A pending report cannot be appealed yet.")
+        try:
+            connection.execute(
+                """
+                INSERT INTO friend_report_appeals
+                    (id, report_id, appellant_id, appeal_details)
+                VALUES (?, ?, ?, ?)
+                """,
+                (appeal_id, report_id, actor, appeal_details.strip()),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise FriendStoreError("An appeal has already been submitted for this report.") from exc
+    return appeal_id
+
+
+def list_pending_friend_report_appeals(connection, context, limit=50):
+    moderator_id, _role = _require_friend_moderator(context)
+    if type(limit) is not int or limit < 1 or limit > 100:
+        raise FriendStoreError("Appeal queue limit is outside the allowed range.")
+    _require_existing_user(connection, moderator_id)
+    return connection.execute(
+        """
+        SELECT a.id, a.report_id, a.appellant_id, a.appeal_details,
+               a.created_at, r.reporter_id, r.reported_id, r.category, r.status
+        FROM friend_report_appeals AS a
+        JOIN friend_reports AS r ON r.id = a.report_id
+        WHERE a.status = 'pending'
+        ORDER BY a.created_at, a.id
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+
+
+def review_friend_report_appeal(connection, context, appeal_id, decision, reviewer_note=""):
+    reviewer_id, _role = _require_friend_moderator(context)
+    if type(appeal_id) is not str or not appeal_id.strip() or len(appeal_id) > 128:
+        raise FriendStoreError("A valid appeal identifier is required.")
+    if type(decision) is not str or decision not in {"accepted", "rejected"}:
+        raise FriendStoreError("Choose a valid appeal decision.")
+    if type(reviewer_note) is not str or len(reviewer_note) > 500:
+        raise FriendStoreError("Reviewer notes must be 500 characters or fewer.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, reviewer_id)
+        appeal = connection.execute(
+            """
+            SELECT a.status, r.reporter_id, r.reported_id
+            FROM friend_report_appeals AS a
+            JOIN friend_reports AS r ON r.id = a.report_id
+            WHERE a.id = ?
+            """,
+            (appeal_id,),
+        ).fetchone()
+        if appeal is None or appeal[0] != "pending":
+            raise FriendStoreError("This appeal is no longer pending or is unavailable.")
+        if reviewer_id in {appeal[1], appeal[2]}:
+            raise FriendStoreError("You cannot review an appeal involving your own account.")
+        result = connection.execute(
+            """
+            UPDATE friend_report_appeals
+            SET status = ?, reviewer_id = ?, reviewer_note = ?,
+                reviewed_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status = 'pending'
+            """,
+            (decision, reviewer_id, reviewer_note.strip(), appeal_id),
+        )
+        if result.rowcount != 1:
+            raise FriendStoreError("This appeal was already reviewed.")
     return True
 
 
