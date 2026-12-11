@@ -25,3 +25,7 @@ CREATE TABLE IF NOT EXISTS neurosocial_identity_links (
 CREATE INDEX IF NOT EXISTS ix_neurosocial_identity_links_active_user
     ON neurosocial_identity_links(user_id)
     WHERE status = 'active';
+
+-- No implicit access for PUBLIC. A DBA must grant runtime SELECT and
+-- restricted admin DML explicitly to dedicated database roles.
+REVOKE ALL ON neurosocial_identity_links FROM PUBLIC;
