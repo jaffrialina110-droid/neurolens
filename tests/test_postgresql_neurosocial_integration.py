@@ -453,6 +453,11 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         friends.remove_friend(self.context("account-a"), "account-b")
         self.connection.commit()
 
+        status = self.connection.execute(
+            "SELECT status FROM friend_game_sessions WHERE id = %s",
+            (game_id,),
+        ).fetchone()[0]
+        self.assertEqual(status, "cancelled")
         with self.assertRaises(ValueError):
             games.get_session(self.context("account-a"), game_id)
         self.assertEqual(
