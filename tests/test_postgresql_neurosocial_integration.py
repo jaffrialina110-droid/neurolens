@@ -26,6 +26,7 @@ MIGRATIONS = (
     ROOT / "migrations/postgresql/001_neurosocial_friend_graph.sql",
     ROOT / "migrations/postgresql/002_neurosocial_friend_games.sql",
     ROOT / "migrations/postgresql/003_neurosocial_blocked_game_cancellation.sql",
+    ROOT / "migrations/postgresql/004_neurosocial_identity_links.sql",
 )
 
 
@@ -82,6 +83,65 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             "display_name": account_id,
             "role": "user",
         })
+
+    def test_identity_links_require_explicit_provisioning_and_can_be_revoked(self):
+        # No account mapping is inferred from equal IDs or created at login.
+        self.assertIsNone(
+            self.connection.execute(
+                """
+                SELECT user_id FROM neurosocial_identity_links
+                WHERE identity_provider = 'legacy_app'
+                  AND external_subject = 'legacy-user-42'
+                  AND status = 'active'
+                """
+            ).fetchone()
+        )
+        self.connection.execute(
+            """
+            INSERT INTO neurosocial_identity_links
+                (identity_provider, external_subject, user_id)
+            VALUES ('legacy_app', 'legacy-user-42', 'account-a')
+            """
+        )
+        self.connection.commit()
+        linked = self.connection.execute(
+            """
+            SELECT user_id FROM neurosocial_identity_links
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = 'legacy-user-42'
+              AND status = 'active'
+            """
+        ).fetchone()
+        self.assertEqual(linked[0], "account-a")
+
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            self.connection.execute(
+                """
+                INSERT INTO neurosocial_identity_links
+                    (identity_provider, external_subject, user_id)
+                VALUES ('legacy_app', 'legacy-user-42', 'account-b')
+                """
+            )
+        self.connection.rollback()
+
+        self.connection.execute(
+            """
+            UPDATE neurosocial_identity_links
+            SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = 'legacy-user-42'
+            """
+        )
+        self.connection.commit()
+        revoked = self.connection.execute(
+            """
+            SELECT status, revoked_at IS NOT NULL
+            FROM neurosocial_identity_links
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = 'legacy-user-42'
+            """
+        ).fetchone()
+        self.assertEqual(revoked, ("revoked", True))
 
     def test_friend_request_acceptance_listing_and_block_revocation(self):
         repository = PostgresFriendRepository(self.connection)
