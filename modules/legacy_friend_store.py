@@ -781,11 +781,12 @@ def review_friend_report(connection, context, report_id, decision, moderator_not
         raise FriendStoreError("A valid report identifier is required.")
     if type(decision) is not str or decision not in {"reviewed", "dismissed", "actioned"}:
         raise FriendStoreError("Choose a valid moderation decision.")
-    if decision == "actioned" and role not in {"owner", "admin"}:
-        raise FriendStoreError("Only an owner or admin can action a report.")
     if type(moderator_note) is not str or len(moderator_note) > 500:
         raise FriendStoreError("Moderator notes must be 500 characters or fewer.")
     with _write_transaction(connection):
+        moderator_id, role = _require_friend_moderator(connection, context)
+        if decision == "actioned" and role not in {"owner", "admin"}:
+            raise FriendStoreError("Only an owner or admin can action a report.")
         _require_existing_user(connection, moderator_id)
         report = connection.execute(
             "SELECT status, reporter_id, reported_id FROM friend_reports WHERE id = ?",
@@ -871,6 +872,7 @@ def review_friend_report_appeal(connection, context, appeal_id, decision, review
     if type(reviewer_note) is not str or len(reviewer_note) > 500:
         raise FriendStoreError("Reviewer notes must be 500 characters or fewer.")
     with _write_transaction(connection):
+        reviewer_id, _role = _require_friend_moderator(connection, context)
         _require_existing_user(connection, reviewer_id)
         appeal = connection.execute(
             """
