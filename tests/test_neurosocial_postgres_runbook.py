@@ -55,10 +55,13 @@ class NeuroSocialPostgresRunbookTests(unittest.TestCase):
 
     def test_role_membership_and_ownership_catalog_checks_are_documented(self):
         for fragment in (
-            "FROM pg_auth_members AS membership",
+            "WITH RECURSIVE role_memberships AS (",
+            "JOIN pg_auth_members AS membership ON membership.member = chain.granted_oid",
             "rolsuper, rolcreatedb",
             "rolcreaterole, rolreplication, rolbypassrls",
             "relation.relowner",
+            "schema_owner.rolname AS schema_owner",
+            "neurosocial_identity_link_audit_audit_id_seq",
             "has_schema_privilege('neurosocial_runtime', current_schema(), 'CREATE')",
             "has_sequence_privilege('neurosocial_identity_admin'",
         ):
