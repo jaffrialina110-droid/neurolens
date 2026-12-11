@@ -6513,6 +6513,38 @@ def initialize_staff_tables():
     """)
 
     db_execute("""
+        CREATE TABLE IF NOT EXISTS staff_role_audit_events (
+            id TEXT PRIMARY KEY,
+            actor_user_id TEXT NOT NULL,
+            target_user_id TEXT NOT NULL,
+            action TEXT NOT NULL,
+            previous_role TEXT,
+            new_role TEXT,
+            previous_status TEXT,
+            new_status TEXT,
+            created_at TEXT NOT NULL
+        )
+    """)
+    db_execute("""
+        CREATE INDEX IF NOT EXISTS idx_staff_role_audit_target_created
+        ON staff_role_audit_events(target_user_id, created_at DESC)
+    """)
+    db_execute("""
+        CREATE TRIGGER IF NOT EXISTS trg_staff_role_audit_no_update
+        BEFORE UPDATE ON staff_role_audit_events
+        BEGIN
+            SELECT RAISE(ABORT, 'Staff role audit events are append-only');
+        END
+    """)
+    db_execute("""
+        CREATE TRIGGER IF NOT EXISTS trg_staff_role_audit_no_delete
+        BEFORE DELETE ON staff_role_audit_events
+        BEGIN
+            SELECT RAISE(ABORT, 'Staff role audit events are append-only');
+        END
+    """)
+
+    db_execute("""
         CREATE TABLE IF NOT EXISTS research_projects (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL,
@@ -6589,55 +6621,159 @@ def staff_has_permission(user_id, permission):
 
 def create_staff_member(user_id, role):
     if (
-        not isinstance(user_id, str)
+        type(user_id) is not str
         or not user_id.strip()
         or type(role) is not str
         or role not in STAFF_ROLES
     ):
         return False
 
-    # Staff-role assignments require a currently valid login as well as
-    # owner identity; a stale owner-shaped session object is not authority.
     if not require_login() or not is_neurolens_owner():
         return False
 
-    existing_user = db_fetch_one(
-        "SELECT id FROM users WHERE id = ?",
-        (user_id.strip(),)
-    )
-    if not existing_user:
+    actor_user_id = st.session_state.get("user_id")
+    if type(actor_user_id) is not str or not actor_user_id.strip():
         return False
 
     initialize_staff_tables()
+    connection = get_local_db()
+    try:
+        target = connection.execute(
+            "SELECT id FROM users WHERE id = ?",
+            (user_id.strip(),),
+        ).fetchone()
+        if target is None:
+            return False
 
-    return db_execute(
-        """
-        INSERT INTO staff_members
-        (user_id, role, status, created_at)
-        VALUES (?, ?, 'active', ?)
-        ON CONFLICT(user_id)
-        DO UPDATE SET role = excluded.role, status = 'active'
-        """,
-        (user_id, role, datetime.now().isoformat())
-    )
+        previous = connection.execute(
+            "SELECT role, status FROM staff_members WHERE user_id = ?",
+            (user_id.strip(),),
+        ).fetchone()
+        previous_role = previous[0] if previous is not None else None
+        previous_status = previous[1] if previous is not None else None
+
+        if previous is None:
+            action = "role_assigned"
+        elif previous_status != "active":
+            action = "role_reactivated"
+        elif previous_role != role:
+            action = "role_changed"
+        else:
+            action = "role_confirmed"
+
+        now = datetime.now().isoformat()
+        connection.execute(
+            """
+            INSERT INTO staff_members
+            (user_id, role, status, created_at)
+            VALUES (?, ?, 'active', ?)
+            ON CONFLICT(user_id)
+            DO UPDATE SET role = excluded.role, status = 'active'
+            """,
+            (user_id.strip(), role, now),
+        )
+        connection.execute(
+            """
+            INSERT INTO staff_role_audit_events
+            (id, actor_user_id, target_user_id, action,
+             previous_role, new_role, previous_status, new_status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)
+            """,
+            (
+                secrets.token_hex(16),
+                actor_user_id,
+                user_id.strip(),
+                action,
+                previous_role,
+                role,
+                previous_status,
+                now,
+            ),
+        )
+        connection.commit()
+        return True
+    except sqlite3.Error:
+        connection.rollback()
+        return False
+    finally:
+        connection.close()
 
 
 def deactivate_staff_member(user_id):
-    # Revoke staff access without deleting the audit-relevant staff record.
     if type(user_id) is not str or not user_id.strip():
         return False
     if not require_login() or not is_neurolens_owner():
         return False
 
+    actor_user_id = st.session_state.get("user_id")
+    if type(actor_user_id) is not str or not actor_user_id.strip():
+        return False
+
     initialize_staff_tables()
-    return db_execute(
+    connection = get_local_db()
+    try:
+        previous = connection.execute(
+            "SELECT role, status FROM staff_members WHERE user_id = ?",
+            (user_id.strip(),),
+        ).fetchone()
+        if previous is None or previous[1] != "active":
+            return False
+
+        now = datetime.now().isoformat()
+        connection.execute(
+            """
+            UPDATE staff_members
+            SET status = 'inactive'
+            WHERE user_id = ? AND status = 'active'
+            """,
+            (user_id.strip(),),
+        )
+        connection.execute(
+            """
+            INSERT INTO staff_role_audit_events
+            (id, actor_user_id, target_user_id, action,
+             previous_role, new_role, previous_status, new_status, created_at)
+            VALUES (?, ?, ?, 'role_deactivated', ?, ?, 'active', 'inactive', ?)
+            """,
+            (
+                secrets.token_hex(16),
+                actor_user_id,
+                user_id.strip(),
+                previous[0],
+                previous[0],
+                now,
+            ),
+        )
+        connection.commit()
+        return True
+    except sqlite3.Error:
+        connection.rollback()
+        return False
+    finally:
+        connection.close()
+
+
+def get_staff_role_audit_events(limit=50):
+    if (
+        type(limit) is not int
+        or limit < 1
+        or limit > 100
+        or not require_login()
+        or not is_neurolens_owner()
+    ):
+        return []
+
+    initialize_staff_tables()
+    return db_fetch_all(
         """
-        UPDATE staff_members
-        SET status = 'inactive'
-        WHERE user_id = ? AND status = 'active'
+        SELECT id, actor_user_id, target_user_id, action,
+               previous_role, new_role, previous_status, new_status, created_at
+        FROM staff_role_audit_events
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
         """,
-        (user_id.strip(),)
-    )
+        (limit,),
+    ) or []
 
 
 def create_staff_task(title, description, category, assigned_to, created_by):
