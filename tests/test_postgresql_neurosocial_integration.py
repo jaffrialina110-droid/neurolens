@@ -443,23 +443,36 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.connection.commit()
 
         games = PostgresFriendGameRepository(self.connection)
-        game_id = games.create_challenge(
+        pending_game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "attention_search"
+        )
+        self.connection.commit()
+        active_game_id = games.create_challenge(
             self.context("account-a"), "account-b", "memory_sequence"
         )
         self.connection.commit()
-        games.accept_challenge(self.context("account-b"), game_id)
+        games.accept_challenge(self.context("account-b"), active_game_id)
         self.connection.commit()
 
         friends.remove_friend(self.context("account-a"), "account-b")
         self.connection.commit()
 
-        status = self.connection.execute(
-            "SELECT status FROM friend_game_sessions WHERE id = %s",
-            (game_id,),
-        ).fetchone()[0]
-        self.assertEqual(status, "cancelled")
+        statuses = self.connection.execute(
+            """
+            SELECT id, status FROM friend_game_sessions
+            WHERE id = ANY(%s)
+            """,
+            ([pending_game_id, active_game_id],),
+        ).fetchall()
+        self.assertEqual(
+            {game_id: status for game_id, status in statuses},
+            {
+                pending_game_id: "cancelled",
+                active_game_id: "cancelled",
+            },
+        )
         with self.assertRaises(ValueError):
-            games.get_session(self.context("account-a"), game_id)
+            games.get_session(self.context("account-a"), active_game_id)
         self.assertEqual(
             games.list_sessions(self.context("account-b")), []
         )
