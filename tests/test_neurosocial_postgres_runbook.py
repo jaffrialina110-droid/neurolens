@@ -74,6 +74,8 @@ class NeuroSocialPostgresRunbookTests(unittest.TestCase):
             "Dedicated login roles must not inherit or SET ROLE into other roles",
             "Runtime identity-link privileges do not match least-privilege policy",
             "Admin audit privileges do not match insert-only policy",
+            "Admin identity-link privileges do not match the restricted column policy",
+            "has_column_privilege('neurosocial_identity_admin'",
             "One or more expected tables/sequences are missing",
             "expected_owner text := 'neurosocial_migration_owner'",
         ):
