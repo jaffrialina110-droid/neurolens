@@ -40,6 +40,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
 
     def test_search_candidates_exclude_muted_accounts_in_either_direction(self):
         context = mapped_context(self.connection)
+        self.connection.reset_mock()
         lock_result = Mock()
         lock_result.fetchall.return_value = [("account-a", True)]
         search_result = Mock()
@@ -60,6 +61,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
 
     def test_mute_rejects_blocked_pair_and_does_not_insert(self):
         context = mapped_context(self.connection)
+        self.connection.reset_mock()
         lock_result = Mock()
         lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
         blocked_result = Mock()
@@ -73,6 +75,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
 
     def test_mute_insert_is_directional_and_list_is_owner_scoped(self):
         context = mapped_context(self.connection)
+        self.connection.reset_mock()
         lock_result = Mock()
         lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
         blocked_result = Mock()
@@ -88,6 +91,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
 
     def test_incoming_requests_are_hidden_when_either_account_muted_the_other(self):
         context = mapped_context(self.connection)
+        self.connection.reset_mock()
         lock_result = Mock()
         lock_result.fetchall.return_value = [("account-a", True)]
         query_result = Mock()
