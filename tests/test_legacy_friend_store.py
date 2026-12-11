@@ -71,7 +71,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
             )
         """)
         self.db.execute(
-            "INSERT INTO staff_members(user_id, role, status) VALUES ('user-c', 'Moderator', 'active')"
+            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
         )
         self.db.commit()
         init_friend_schema(self.db)
@@ -499,7 +499,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
 
     def test_audit_history_limits_reject_invalid_values(self):
         self.db.execute(
-            "INSERT INTO staff_members(user_id, role, status) VALUES ('user-c', 'Moderator', 'active')"
+            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
         )
         self.db.commit()
         moderator = from_server_current_user(lambda: {
@@ -520,7 +520,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
 
     def test_revoked_moderator_cannot_review_pending_appeal(self):
         self.db.execute(
-            "INSERT INTO staff_members(user_id, role, status) VALUES ('user-c', 'Moderator', 'active')"
+            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
         )
         self.db.commit()
         moderator = from_server_current_user(lambda: {
