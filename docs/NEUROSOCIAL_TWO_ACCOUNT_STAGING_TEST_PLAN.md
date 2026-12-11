@@ -17,6 +17,7 @@ This is a manual acceptance-test plan, not evidence of a deployed or working hos
 - [ ] Database contains only synthetic test fixtures.
 - [ ] Acting identity comes from a verified authenticated session, not a user-controlled UI field.
 - [ ] Migrations are reviewed and applied only to staging.
+- [ ] PostgreSQL migrations 001–006 are applied in order on the disposable staging database; migration 006 creates only the directional `friend_mutes` table and its lookup index.
 - [ ] Staging backup and restore have been tested on a disposable staging copy.
 - [ ] CI passes for the exact commit under test.
 - [ ] No staging feature has been wired into the live entrypoint.
