@@ -327,6 +327,27 @@ The example assumes `psql` receives the URL from a secure environment injection.
   Follow the approved retention and privacy process; preserve evidence only
   where a valid policy or legal basis requires it.
 
+## NeuroSocial social-data deletion and moderation retention
+
+The current foreign-key policy cascades account deletion through friend-request
+preferences, friend requests, request events, reports, friendships, blocks, and
+friend game sessions. A game session involving a deleted participant is removed;
+it cannot subsequently be listed or opened through the participant repository.
+Deactivated accounts are different: their rows remain, but game-session
+operations require both participants to remain active and access is denied
+while either participant is inactive.
+
+Important moderation limitation: `friend_reports` currently references both
+reporter and reported accounts with `ON DELETE CASCADE`. Deleting either
+account therefore deletes the report record. This schema does not provide
+moderation-case retention after account deletion. Before public launch, the
+data controller and moderation owner must decide whether a narrowly scoped,
+pseudonymized report record must be retained for a defined period. Any change
+must specify purpose, lawful basis, access controls, retention/deletion dates,
+and a process for data-subject requests; it must not silently retain report
+details indefinitely. Until that policy and a reviewed migration exist, do not
+claim that deleted-account reports remain available to moderators.
+
 ## Revoked identity links and account recovery
 
 Revocation is terminal for the existing legacy subject in the current schema. The
