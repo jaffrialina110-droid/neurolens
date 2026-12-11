@@ -577,6 +577,9 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         answer = games.get_session(
             self.context("account-a"), game_id
         )["challenge"]["sequence"]
+        # get_session locks both participant accounts; finish this read
+        # transaction before starting independent concurrent submissions.
+        self.connection.commit()
 
         barrier = Barrier(2)
         dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
@@ -642,6 +645,9 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         answer_b = games.get_session(
             self.context("account-b"), game_id
         )["challenge"]["sequence"]
+        # Each get_session uses account-first row locks. Release them before
+        # the worker connections exercise concurrent submissions.
+        self.connection.commit()
 
         barrier = Barrier(2)
         dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
