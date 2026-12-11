@@ -23,6 +23,7 @@ from modules.legacy_friend_store import (
     remove_friend,
     report_user,
     list_pending_friend_reports,
+    list_friend_report_history,
     review_friend_report,
     send_friend_request,
     set_request_preference,
@@ -441,6 +442,52 @@ class LegacyFriendStoreTests(unittest.TestCase):
             ).fetchone()[0],
             1,
         )
+
+    def test_moderator_cannot_action_reports_but_admin_can(self):
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "moderator",
+        })
+        admin = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "admin",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Spam")
+        with self.assertRaisesRegex(FriendStoreError, "Only an owner or admin"):
+            review_friend_report(self.db, moderator, report_id, "actioned")
+        self.assertTrue(
+            review_friend_report(self.db, admin, report_id, "actioned", "Admin action.")
+        )
+
+    def test_moderator_cannot_review_report_involving_their_own_account(self):
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "moderator",
+        })
+        report_id = report_user(self.db, self.a, "user-c", "harassment", "Report about C")
+        with self.assertRaisesRegex(FriendStoreError, "involving your own account"):
+            review_friend_report(self.db, moderator, report_id, "dismissed")
+        self.assertEqual(
+            self.db.execute(
+                "SELECT status FROM friend_reports WHERE id = ?", (report_id,)
+            ).fetchone()[0],
+            "pending",
+        )
+
+    def test_moderation_history_is_available_to_moderators_and_audited(self):
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "moderator",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "History test")
+        review_friend_report(self.db, moderator, report_id, "reviewed", "Checked evidence.")
+        history = list_friend_report_history(self.db, moderator)
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0][1], report_id)
+        self.assertEqual(history[0][3], "reviewed")
+        self.assertEqual(history[0][4], "Checked evidence.")
+        with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
+            list_friend_report_history(self.db, self.a)
 
     def test_report_details_are_bounded_and_daily_reports_are_limited(self):
         with self.assertRaises(FriendStoreError):
