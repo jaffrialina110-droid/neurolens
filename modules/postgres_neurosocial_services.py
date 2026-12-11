@@ -51,71 +51,71 @@ class PostgresNeuroSocialServices:
 
     # Friend graph and privacy preferences.
     def get_request_preference(self, context):
-        return self._friends.get_request_preference(context)
+        return self._friends.get_request_preference(self._mapped_context(context))
 
     def set_request_preference(self, context, allow_requests):
-        return self._friends.set_request_preference(context, allow_requests)
+        return self._friends.set_request_preference(self._mapped_context(context), allow_requests)
 
     def get_discovery_preference(self, context):
-        return self._friends.get_discovery_preference(context)
+        return self._friends.get_discovery_preference(self._mapped_context(context))
 
     def set_discovery_preference(self, context, discoverable):
-        return self._friends.set_discovery_preference(context, discoverable)
+        return self._friends.set_discovery_preference(self._mapped_context(context), discoverable)
 
     def search_friend_candidates(self, context, query, limit=10):
-        return self._friends.search_friend_candidates(context, query, limit)
+        return self._friends.search_friend_candidates(self._mapped_context(context), query, limit)
 
     def send_friend_request(self, context, recipient_id):
-        return self._friends.send_friend_request(context, recipient_id)
+        return self._friends.send_friend_request(self._mapped_context(context), recipient_id)
 
     def list_incoming_requests(self, context):
-        return self._friends.list_incoming_requests(context)
+        return self._friends.list_incoming_requests(self._mapped_context(context))
 
     def list_outgoing_requests(self, context):
-        return self._friends.list_outgoing_requests(context)
+        return self._friends.list_outgoing_requests(self._mapped_context(context))
 
     def accept_friend_request(self, context, request_id):
-        return self._friends.accept_friend_request(context, request_id)
+        return self._friends.accept_friend_request(self._mapped_context(context), request_id)
 
     def decline_friend_request(self, context, request_id):
-        return self._friends.decline_friend_request(context, request_id)
+        return self._friends.decline_friend_request(self._mapped_context(context), request_id)
 
     def cancel_friend_request(self, context, request_id):
-        return self._friends.cancel_friend_request(context, request_id)
+        return self._friends.cancel_friend_request(self._mapped_context(context), request_id)
 
     def list_friends(self, context):
-        return self._friends.list_friends(context)
+        return self._friends.list_friends(self._mapped_context(context))
 
     def remove_friend(self, context, friend_id):
-        return self._friends.remove_friend(context, friend_id)
+        return self._friends.remove_friend(self._mapped_context(context), friend_id)
 
     def block_user(self, context, blocked_id):
-        return self._friends.block_user(context, blocked_id)
+        return self._friends.block_user(self._mapped_context(context), blocked_id)
 
     def list_blocked_users(self, context):
-        return self._friends.list_blocked_users(context)
+        return self._friends.list_blocked_users(self._mapped_context(context))
 
     def unblock_user(self, context, blocked_id):
-        return self._friends.unblock_user(context, blocked_id)
+        return self._friends.unblock_user(self._mapped_context(context), blocked_id)
 
     def report_user(self, context, reported_id, category, details=""):
-        return self._friends.report_user(context, reported_id, category, details)
+        return self._friends.report_user(self._mapped_context(context), reported_id, category, details)
 
     # Friend mini-games. The UI-facing names intentionally match its service API.
     def create_game_challenge(self, context, friend_id, game_type):
-        return self._games.create_challenge(context, friend_id, game_type)
+        return self._games.create_challenge(self._mapped_context(context), friend_id, game_type)
 
     def list_game_sessions(self, context):
-        return self._games.list_sessions(context)
+        return self._games.list_sessions(self._mapped_context(context))
 
     def get_game_session(self, context, game_id):
-        return self._games.get_session(context, game_id)
+        return self._games.get_session(self._mapped_context(context), game_id)
 
     def accept_game_challenge(self, context, game_id):
-        return self._games.accept_challenge(context, game_id)
+        return self._games.accept_challenge(self._mapped_context(context), game_id)
 
     def decline_game_challenge(self, context, game_id):
-        return self._games.decline_challenge(context, game_id)
+        return self._games.decline_challenge(self._mapped_context(context), game_id)
 
     def submit_game_answer(self, context, game_id, answer):
-        return self._games.submit_answer(context, game_id, answer)
+        return self._games.submit_answer(self._mapped_context(context), game_id, answer)
