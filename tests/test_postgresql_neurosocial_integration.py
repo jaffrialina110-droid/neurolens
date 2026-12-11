@@ -452,6 +452,46 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             "pending",
         )
 
+    def test_game_answers_are_rejected_before_acceptance_and_after_completion(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            games.submit_answer(self.context("account-a"), game_id, "123456")
+        self.connection.rollback()
+
+        games.accept_challenge(self.context("account-b"), game_id)
+        self.connection.commit()
+        challenge_a = games.get_session(self.context("account-a"), game_id)["challenge"]
+        challenge_b = games.get_session(self.context("account-b"), game_id)["challenge"]
+        games.submit_answer(
+            self.context("account-a"), game_id, challenge_a["sequence"]
+        )
+        self.connection.commit()
+        games.submit_answer(
+            self.context("account-b"), game_id, challenge_b["sequence"]
+        )
+        self.connection.commit()
+
+        self.assertEqual(
+            games.get_session(self.context("account-a"), game_id)["status"],
+            "completed",
+        )
+        with self.assertRaises(ValueError):
+            games.submit_answer(self.context("account-a"), game_id, "000000")
+        self.connection.rollback()
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
