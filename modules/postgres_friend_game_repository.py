@@ -234,6 +234,8 @@ class PostgresFriendGameRepository:
         row = self._participant_session(actor, game_id, lock=True)
         if row[2] != actor or row[4] != "pending":
             raise PostgresFriendGameError("This incoming game challenge is unavailable.")
+        self._lock_active_accounts(actor, row[1])
+        self._require_friendship(actor, row[1])
         updated = self._connection.execute(
             """
             UPDATE friend_game_sessions
