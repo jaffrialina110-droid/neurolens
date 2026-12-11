@@ -1,7 +1,7 @@
 """Security contract tests for the isolated PostgreSQL friend repository."""
 import unittest
 from unittest.mock import Mock
-from modules.authenticated_context import AuthenticatedLegacyContext, from_server_current_user
+from modules.authenticated_context import AuthenticatedLegacyContext, PostgresAuthenticatedContext, from_server_current_user
 from modules.postgres_neurosocial_identity import resolve_neurosocial_context
 from modules.postgres_friend_repository import PostgresFriendRepository, PostgresFriendRepositoryError
 
@@ -17,7 +17,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
 
     def test_rejects_legacy_and_browser_context(self):
         direct = AuthenticatedLegacyContext("legacy-a","a","a@example.test","A","user")
-        for context in (direct, {"legacy_user_id":"legacy-a"}):
+        for context in (direct, PostgresAuthenticatedContext("account-a", "legacy-a"), {"legacy_user_id":"legacy-a"}):
             with self.assertRaises(PostgresFriendRepositoryError):
                 self.repository.send_friend_request(context, "account-b")
         self.connection.execute.assert_not_called()
