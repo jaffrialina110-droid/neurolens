@@ -595,6 +595,49 @@ class LegacyFriendStoreTests(unittest.TestCase):
             0,
         )
 
+    def test_moderator_audit_history_is_limited_to_their_own_reviews(self):
+        self.db.execute("UPDATE users SET role = 'owner' WHERE id = 'user-a'")
+        self.db.executemany(
+            "INSERT INTO staff_members(user_id, role, status) VALUES (?, 'Moderator', 'active')",
+            [('user-b',), ('user-c',)],
+        )
+        self.db.commit()
+        owner = from_server_current_user(lambda: {
+            "id": "user-a", "username": "a", "email": "a@example.test",
+            "display_name": "User A", "role": "owner",
+        })
+        moderator_c = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+        moderator_b = from_server_current_user(lambda: {
+            "id": "user-b", "username": "b", "email": "b@example.test",
+            "display_name": "User B", "role": "user",
+        })
+
+        report_for_c = report_user(self.db, owner, "user-b", "spam", "Case reviewed by C")
+        review_friend_report(self.db, moderator_c, report_for_c, "reviewed", "C note")
+        appeal_for_c = submit_friend_report_appeal(self.db, owner, report_for_c, "Appeal for C")
+        review_friend_report_appeal(self.db, moderator_c, appeal_for_c, "accepted", "C appeal note")
+
+        report_for_b = report_user(self.db, owner, "user-c", "spam", "Case reviewed by B")
+        review_friend_report(self.db, moderator_b, report_for_b, "reviewed", "B note")
+        appeal_for_b = submit_friend_report_appeal(self.db, owner, report_for_b, "Appeal for B")
+        review_friend_report_appeal(self.db, moderator_b, appeal_for_b, "accepted", "B appeal note")
+
+        c_moderation = list_friend_report_history(self.db, moderator_c)
+        b_moderation = list_friend_report_history(self.db, moderator_b)
+        self.assertEqual([row[1] for row in c_moderation], [report_for_c])
+        self.assertEqual([row[1] for row in b_moderation], [report_for_b])
+
+        c_appeals = list_friend_report_appeal_history(self.db, moderator_c)
+        b_appeals = list_friend_report_appeal_history(self.db, moderator_b)
+        self.assertEqual([row[1] for row in c_appeals], [appeal_for_c])
+        self.assertEqual([row[1] for row in b_appeals], [appeal_for_b])
+
+        self.assertEqual(len(list_friend_report_history(self.db, owner)), 2)
+        self.assertEqual(len(list_friend_report_appeal_history(self.db, owner)), 2)
+
     def test_revoked_moderator_cannot_read_moderation_or_appeal_audit_history(self):
         self.db.execute(
             "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
