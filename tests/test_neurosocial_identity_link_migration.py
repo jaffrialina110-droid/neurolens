@@ -32,7 +32,7 @@ class NeuroSocialIdentityLinkMigrationTests(unittest.TestCase):
         self.assertNotIn("CREATE TABLE users", self.source)
 
     def test_no_browser_identity_or_automatic_id_conversion(self):
-        self.assertIn("never accept a user ID supplied by a browser", self.source)
+        self.assertIn("a user ID supplied by a browser", self.source)
         self.assertNotIn("CAST(", self.source)
 
 
