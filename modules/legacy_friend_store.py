@@ -105,6 +105,9 @@ def init_friend_schema(connection):
         CREATE INDEX IF NOT EXISTS ix_friend_request_events_recent
             ON friend_request_events(requester_id, created_at);
 
+        CREATE INDEX IF NOT EXISTS ix_friend_request_events_recipient_recent
+            ON friend_request_events(recipient_id, created_at);
+
         CREATE TABLE IF NOT EXISTS friend_reports (
             id TEXT PRIMARY KEY,
             reporter_id TEXT NOT NULL,
@@ -325,6 +328,16 @@ def send_friend_request(connection, context, recipient_id, request_id):
             ).fetchone()[0]
             if recent_requests >= 20:
                 raise FriendStoreError("Daily friend request limit reached.")
+            recent_incoming = connection.execute(
+                """
+                SELECT COUNT(*) FROM friend_request_events
+                WHERE recipient_id = ?
+                  AND created_at >= datetime('now', '-1 day')
+                """,
+                (recipient_id,),
+            ).fetchone()[0]
+            if recent_incoming >= 30:
+                raise FriendStoreError("This account has reached its daily incoming friend request limit.")
             if _blocked_either_way(connection, actor, recipient_id):
                 raise FriendStoreError("This friend request is not available.")
             pair = _friend_pair(actor, recipient_id)
