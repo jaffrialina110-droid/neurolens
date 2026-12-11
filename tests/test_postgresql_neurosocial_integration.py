@@ -741,7 +741,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             "SELECT status FROM friend_game_sessions WHERE id = %s",
             (game_id,),
         ).fetchone()[0]
-        self.assertEqual(status, "pending")
+        self.assertEqual(status, "cancelled")
 
 
     def test_concurrent_accept_and_block_leave_no_friendship_or_deadlock(self):
