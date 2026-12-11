@@ -55,15 +55,20 @@ class PostgresNeuroSocialServicesTests(unittest.TestCase):
         self.connection.execute.return_value.fetchone.return_value = (
             "synthetic_a", "Synthetic A"
         )
-        self.assertEqual(self.services.account_label("synthetic-user-a"), "Synthetic A")
+        self.assertEqual(self.services.account_label(self.context, "synthetic-user-a"), "Synthetic A")
         sql, params = self.connection.execute.call_args.args
         self.assertIn("id = %s AND active IS TRUE", sql)
         self.assertEqual(params, ("synthetic-user-a",))
 
+    def test_account_label_rejects_unverified_context_before_query(self):
+        with self.assertRaises(ValueError):
+            self.services.account_label({"legacy_user_id": "forged"}, "synthetic-user-b")
+        self.connection.execute.assert_not_called()
+
     def test_missing_account_has_non_enumerating_label(self):
         self.connection.execute.return_value.fetchone.return_value = None
         self.assertEqual(
-            self.services.account_label("missing-user"),
+            self.services.account_label(self.context, "missing-user"),
             "Unavailable account",
         )
 
