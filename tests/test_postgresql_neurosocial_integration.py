@@ -58,7 +58,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             """
             INSERT INTO users(id, username, display_name)
             VALUES ('account-a', 'alpha', 'Alpha'), ('account-b', 'bravo', 'Bravo'),
-                   ('account-c', 'charlie', 'Charlie')
+                   ('account-c', 'charlie', 'Charlie'), ('account-d', 'delta', 'Delta')
             """
         )
         for migration in MIGRATIONS:
@@ -175,7 +175,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             """
             INSERT INTO neurosocial_identity_links
                 (identity_provider, external_subject, user_id)
-            VALUES ('legacy_app', 'legacy-user-42', 'account-a')
+            VALUES ('legacy_app', 'legacy-user-42', 'account-d')
             """
         )
         self.connection.commit()
@@ -196,7 +196,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_neurosocial_account_id(self.connection, context)
 
-        self.connection.execute("UPDATE users SET active = FALSE WHERE id = 'account-a'")
+        self.connection.execute("UPDATE users SET active = FALSE WHERE id = 'account-d'")
         self.connection.commit()
         with self.assertRaises(ValueError):
             resolve_neurosocial_account_id(self.connection, context)
