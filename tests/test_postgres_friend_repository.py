@@ -38,6 +38,68 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertIn("FOR UPDATE", lock_sql)
         self.assertEqual(set(lock_params[0]), {"account-a", "account-b"})
 
+    def test_search_candidates_exclude_muted_accounts_in_either_direction(self):
+        context = mapped_context(self.connection)
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True)]
+        search_result = Mock()
+        search_result.fetchall.return_value = []
+        self.connection.execute.side_effect = [lock_result, search_result]
+
+        self.repository.search_friend_candidates(context, "member")
+
+        sql, params = self.connection.execute.call_args_list[1].args
+        self.assertIn("FROM friend_mutes", sql)
+        self.assertIn("m.muter_id = %s AND m.muted_id = u.id", sql)
+        self.assertIn("m.muter_id = u.id AND m.muted_id = %s", sql)
+        self.assertEqual(params, (
+            "account-a", "%member%", "%member%",
+            "account-a", "account-a", "account-a", "account-a",
+            "account-a", "account-a", "account-a", "account-a", 10,
+        ))
+
+    def test_mute_rejects_blocked_pair_and_does_not_insert(self):
+        context = mapped_context(self.connection)
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        blocked_result = Mock()
+        blocked_result.fetchone.return_value = (1,)
+        self.connection.execute.side_effect = [lock_result, blocked_result]
+
+        with self.assertRaisesRegex(PostgresFriendRepositoryError, "not available to mute"):
+            self.repository.mute_user(context, "account-b")
+
+        self.assertEqual(self.connection.execute.call_count, 3)
+
+    def test_mute_insert_is_directional_and_list_is_owner_scoped(self):
+        context = mapped_context(self.connection)
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        blocked_result = Mock()
+        blocked_result.fetchone.return_value = None
+        insert_result = Mock()
+        self.connection.execute.side_effect = [lock_result, blocked_result, insert_result]
+
+        self.assertTrue(self.repository.mute_user(context, "account-b"))
+
+        insert_sql, insert_params = self.connection.execute.call_args_list[2].args
+        self.assertIn("INSERT INTO friend_mutes(muter_id, muted_id)", insert_sql)
+        self.assertEqual(insert_params, ("account-a", "account-b"))
+
+    def test_incoming_requests_are_hidden_when_either_account_muted_the_other(self):
+        context = mapped_context(self.connection)
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True)]
+        query_result = Mock()
+        query_result.fetchall.return_value = []
+        self.connection.execute.side_effect = [lock_result, query_result]
+
+        self.repository.list_incoming_requests(context)
+
+        sql, params = self.connection.execute.call_args_list[1].args
+        self.assertIn("FROM friend_mutes", sql)
+        self.assertEqual(params, ("account-a",) * 5)
+
     def test_requires_connection(self):
         with self.assertRaises(PostgresFriendRepositoryError):
             PostgresFriendRepository(object())
