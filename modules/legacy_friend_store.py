@@ -160,6 +160,20 @@ def init_friend_schema(connection):
         CREATE INDEX IF NOT EXISTS ix_friend_report_appeals_status_created
             ON friend_report_appeals(status, created_at);
 
+        CREATE TABLE IF NOT EXISTS friend_report_appeal_events (
+            id TEXT PRIMARY KEY,
+            appeal_id TEXT NOT NULL,
+            report_id TEXT NOT NULL,
+            reviewer_id TEXT NOT NULL,
+            decision TEXT NOT NULL
+                CHECK (decision IN ('accepted', 'rejected')),
+            reviewer_note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_friend_report_appeal_events_appeal
+            ON friend_report_appeal_events(appeal_id, created_at);
+
         CREATE TABLE IF NOT EXISTS friendships (
             user_low_id TEXT NOT NULL,
             user_high_id TEXT NOT NULL,
@@ -872,6 +886,23 @@ def list_pending_friend_report_appeals(connection, context, limit=50):
     ).fetchall()
 
 
+def list_friend_report_appeal_history(connection, context, limit=50):
+    reviewer_id, _role = _require_friend_moderator(connection, context)
+    if type(limit) is not int or limit < 1 or limit > 100:
+        raise FriendStoreError("Appeal history limit is outside the allowed range.")
+    _require_existing_user(connection, reviewer_id)
+    return connection.execute(
+        """
+        SELECT id, appeal_id, report_id, reviewer_id, decision,
+               reviewer_note, created_at
+        FROM friend_report_appeal_events
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+
+
 def review_friend_report_appeal(connection, context, appeal_id, decision, reviewer_note=""):
     reviewer_id, _role = _require_friend_moderator(connection, context)
     if type(appeal_id) is not str or not appeal_id.strip() or len(appeal_id) > 128:
@@ -885,7 +916,7 @@ def review_friend_report_appeal(connection, context, appeal_id, decision, review
         _require_existing_user(connection, reviewer_id)
         appeal = connection.execute(
             """
-            SELECT a.status, r.reporter_id, r.reported_id
+            SELECT a.status, r.reporter_id, r.reported_id, a.report_id
             FROM friend_report_appeals AS a
             JOIN friend_reports AS r ON r.id = a.report_id
             WHERE a.id = ?
@@ -907,6 +938,17 @@ def review_friend_report_appeal(connection, context, appeal_id, decision, review
         )
         if result.rowcount != 1:
             raise FriendStoreError("This appeal was already reviewed.")
+        connection.execute(
+            """
+            INSERT INTO friend_report_appeal_events
+                (id, appeal_id, report_id, reviewer_id, decision, reviewer_note)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                uuid.uuid4().hex, appeal_id, appeal[3], reviewer_id,
+                decision, reviewer_note.strip(),
+            ),
+        )
     return True
 
 
