@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 
 from modules.authenticated_context import from_server_current_user
 from modules.postgres_neurosocial_services import PostgresNeuroSocialServices
+from modules.postgres_neurosocial_identity import resolve_neurosocial_account_id
 
 
 def trusted_context():
@@ -50,6 +51,13 @@ class PostgresNeuroSocialServicesTests(unittest.TestCase):
         )
         PostgresFriendRepository.assert_called_once_with(self.connection)
         PostgresFriendGameRepository.assert_called_once_with(self.connection)
+
+    def test_resolve_account_id_uses_explicit_identity_link(self):
+        self.connection.execute.return_value.fetchone.return_value = ("pg-account-a",)
+        self.assertEqual(self.services.resolve_account_id(self.context), "pg-account-a")
+        sql, params = self.connection.execute.call_args.args
+        self.assertIn("neurosocial_identity_links", sql)
+        self.assertEqual(params, ("legacy_app", "synthetic-user-a"))
 
     def test_account_label_uses_postgres_parameter_binding_and_active_scope(self):
         self.connection.execute.return_value.fetchone.return_value = (
