@@ -109,6 +109,14 @@ class NeuroSocialPageContractTests(unittest.TestCase):
         self.assertIn('neurosocial_search_mute_{member_id}', self.source)
         self.assertIn('mute_user(connection, authenticated_context, member_id)', self.source)
 
+    def test_existing_friend_mute_and_muted_list_unmute_controls_are_visible(self):
+        self.assertIn('neurosocial_mute_{friend_id}', self.source)
+        self.assertIn('mute_user(connection, authenticated_context, friend_id)', self.source)
+        self.assertIn('st.subheader("Muted accounts")', self.source)
+        self.assertIn('neurosocial_unmute_{muted_id}', self.source)
+        self.assertIn('unmute_user(connection, authenticated_context, muted_id)', self.source)
+        self.assertIn('list_muted_users(connection, authenticated_context)', self.source)
+
     def test_page_calls_friend_minigame_services(self):
         required = {
             "create_game_challenge",
