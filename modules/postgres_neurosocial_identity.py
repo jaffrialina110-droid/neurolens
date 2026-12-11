@@ -5,7 +5,7 @@ or trusts a client-supplied identity. A trusted app session context and an
 active mapping plus active PostgreSQL account are both required.
 """
 
-from modules.authenticated_context import is_verified_authenticated_context
+from modules.authenticated_context import (\n    is_verified_authenticated_context,\n    _issue_postgres_authenticated_context,\n)
 
 
 class NeuroSocialIdentityResolutionError(ValueError):
@@ -40,3 +40,14 @@ def resolve_neurosocial_account_id(connection, context):
             "This account is not linked to an active NeuroSocial account."
         )
     return row[0]
+
+
+def resolve_neurosocial_context(connection, legacy_context):
+    """Return a server-issued PostgreSQL context for an active explicit link."""
+    account_id = resolve_neurosocial_account_id(connection, legacy_context)
+    try:
+        return _issue_postgres_authenticated_context(legacy_context, account_id)
+    except Exception as exc:
+        raise NeuroSocialIdentityResolutionError(
+            "The linked NeuroSocial account could not be verified."
+        ) from exc
