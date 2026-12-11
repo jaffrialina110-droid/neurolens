@@ -696,6 +696,65 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.assertEqual(repository.list_friends(self.context("account-a")), [])
         self.assertTrue(repository.list_blocked_users(self.context("account-a")))
 
+    def test_unblocking_does_not_restore_cancelled_friend_request(self):
+        repository = PostgresFriendRepository(self.connection)
+        old_request_id = repository.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+
+        repository.block_user(self.context("account-b"), "account-a")
+        self.connection.commit()
+        old_status = self.connection.execute(
+            "SELECT status FROM friend_requests WHERE id = %s",
+            (old_request_id,),
+        ).fetchone()[0]
+        self.assertEqual(old_status, "cancelled")
+
+        self.assertTrue(repository.unblock_user(self.context("account-b"), "account-a"))
+        self.connection.commit()
+        self.assertEqual(
+            repository.list_incoming_requests(self.context("account-b")), []
+        )
+        self.assertEqual(
+            repository.list_outgoing_requests(self.context("account-a")), []
+        )
+
+        new_request_id = repository.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        self.assertNotEqual(new_request_id, old_request_id)
+        self.assertEqual(
+            [row[0] for row in repository.list_incoming_requests(self.context("account-b"))],
+            [new_request_id],
+        )
+
+    def test_unblocking_does_not_restore_removed_friendship(self):
+        repository = PostgresFriendRepository(self.connection)
+        request_id = repository.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        repository.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        repository.block_user(self.context("account-a"), "account-b")
+        self.connection.commit()
+        self.assertEqual(repository.list_friends(self.context("account-a")), [])
+
+        self.assertTrue(repository.unblock_user(self.context("account-a"), "account-b"))
+        self.connection.commit()
+        self.assertEqual(repository.list_friends(self.context("account-a")), [])
+        self.assertFalse(repository.unblock_user(self.context("account-a"), "account-b"))
+
+        new_request_id = repository.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        self.assertNotEqual(new_request_id, request_id)
+        self.assertEqual(repository.list_friends(self.context("account-a")), [])
+
     def test_game_challenge_is_private_until_accepted_and_scores_are_server_computed(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
