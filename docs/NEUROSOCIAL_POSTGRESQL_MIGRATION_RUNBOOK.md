@@ -186,6 +186,17 @@
            RAISE EXCEPTION 'Target schema must be owned by %', expected_owner;
        END IF;
 
+       IF (SELECT count(*) FROM pg_class relation
+           JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+           WHERE namespace.nspname = target_schema
+             AND relation.relname IN (
+                 'users', 'neurosocial_identity_links',
+                 'neurosocial_identity_link_admins', 'neurosocial_identity_link_audit',
+                 'neurosocial_identity_link_audit_audit_id_seq'
+             )) <> 5 THEN
+           RAISE EXCEPTION 'One or more expected tables/sequences are missing';
+       END IF;
+
        FOR object_row IN
            SELECT relation.relname, owner.rolname AS owner_name
            FROM pg_class relation
