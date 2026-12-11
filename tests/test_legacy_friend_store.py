@@ -316,6 +316,32 @@ class LegacyFriendStoreTests(unittest.TestCase):
         )
         self.assertFalse(self.db.in_transaction)
 
+    def test_mute_hides_member_from_discovery_and_blocks_requests_both_ways(self):
+        set_discovery_preference(self.db, self.b, True)
+        self.assertEqual(
+            [row[0] for row in search_friend_candidates(self.db, self.a, "user")],
+            ["user-b"],
+        )
+        mute_user(self.db, self.a, "user-b")
+        self.assertEqual(search_friend_candidates(self.db, self.a, "user"), [])
+        with self.assertRaisesRegex(FriendStoreError, "not available"):
+            send_friend_request(self.db, self.a, "user-b", "muted-outgoing")
+        with self.assertRaisesRegex(FriendStoreError, "not available"):
+            send_friend_request(self.db, self.b, "user-a", "muted-incoming")
+        self.assertEqual([row[0] for row in list_muted_users(self.db, self.a)], ["user-b"])
+        unmute_user(self.db, self.a, "user-b")
+        self.assertEqual(
+            [row[0] for row in search_friend_candidates(self.db, self.a, "user")],
+            ["user-b"],
+        )
+
+    def test_mute_cannot_target_self_or_blocked_account(self):
+        with self.assertRaises(FriendStoreError):
+            mute_user(self.db, self.a, "user-a")
+        block_user(self.db, self.a, "user-b")
+        with self.assertRaisesRegex(FriendStoreError, "not available to mute"):
+            mute_user(self.db, self.a, "user-b")
+
     def test_blocked_users_can_be_listed_and_unblocked(self):
         block_user(self.db, self.a, "user-b")
         self.assertEqual([row[0] for row in list_blocked_users(self.db, self.a)], ["user-b"])
