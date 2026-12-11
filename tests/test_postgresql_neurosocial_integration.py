@@ -678,5 +678,33 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             games.get_session(outsider, game_id)
 
 
+    def test_blocked_friend_cannot_decline_existing_game_challenge(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+
+        friends.block_user(self.context("account-a"), "account-b")
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            games.decline_challenge(self.context("account-b"), game_id)
+        self.connection.rollback()
+        status = self.connection.execute(
+            "SELECT status FROM friend_game_sessions WHERE id = %s",
+            (game_id,),
+        ).fetchone()[0]
+        self.assertEqual(status, "pending")
+
+
 if __name__ == "__main__":
     unittest.main()
