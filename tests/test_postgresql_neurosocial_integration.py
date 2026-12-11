@@ -337,6 +337,28 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(audit, 1)
 
+    def test_unallowlisted_admin_cannot_revoke_existing_identity_link(self):
+        from modules.postgres_neurosocial_identity_admin import NeuroSocialIdentityAdministrationError
+
+        with self.assertRaises(NeuroSocialIdentityAdministrationError):
+            revoke_neurosocial_identity_link(
+                self.connection,
+                "account-a",
+                "TEST-APPROVAL-UNAUTHORIZED-REVOKE",
+                "verified-revocation-request",
+            )
+        self.connection.rollback()
+
+        row = self.connection.execute(
+            """
+            SELECT status, revoked_at
+            FROM neurosocial_identity_links
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = 'account-a'
+            """
+        ).fetchone()
+        self.assertEqual(row, ("active", None))
+
     def test_identity_audit_rejects_update_and_delete(self):
         actor = self.connection.execute("SELECT session_user").fetchone()[0]
         self.connection.execute(
