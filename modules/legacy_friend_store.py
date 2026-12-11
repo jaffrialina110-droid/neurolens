@@ -706,13 +706,33 @@ def list_blocked_users(connection, context):
 
 def _require_friend_moderator(context):
     actor = _actor_id(context)
-    if context.role.strip().lower() not in {"owner", "admin", "moderator"}:
+    role = context.role.strip().lower()
+    if role not in {"owner", "admin", "moderator"}:
         raise FriendStoreError("Moderator permission is required.")
-    return actor
+    return actor, role
+
+
+def list_friend_report_history(connection, context, limit=50):
+    moderator_id, _role = _require_friend_moderator(context)
+    if type(limit) is not int or limit < 1 or limit > 100:
+        raise FriendStoreError("Moderation history limit is outside the allowed range.")
+    _require_existing_user(connection, moderator_id)
+    return connection.execute(
+        """
+        SELECT e.id, e.report_id, e.moderator_id, e.decision,
+               e.moderator_note, e.created_at,
+               r.reporter_id, r.reported_id, r.category, r.status
+        FROM friend_report_moderation_events AS e
+        LEFT JOIN friend_reports AS r ON r.id = e.report_id
+        ORDER BY e.created_at DESC, e.id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
 
 
 def list_pending_friend_reports(connection, context, limit=50):
-    moderator_id = _require_friend_moderator(context)
+    moderator_id, _role = _require_friend_moderator(context)
     if type(limit) is not int or limit < 1 or limit > 100:
         raise FriendStoreError("Moderation queue limit is outside the allowed range.")
     _require_existing_user(connection, moderator_id)
@@ -729,21 +749,25 @@ def list_pending_friend_reports(connection, context, limit=50):
 
 
 def review_friend_report(connection, context, report_id, decision, moderator_note=""):
-    moderator_id = _require_friend_moderator(context)
+    moderator_id, role = _require_friend_moderator(context)
     if type(report_id) is not str or not report_id.strip() or len(report_id) > 128:
         raise FriendStoreError("A valid report identifier is required.")
     if type(decision) is not str or decision not in {"reviewed", "dismissed", "actioned"}:
         raise FriendStoreError("Choose a valid moderation decision.")
+    if decision == "actioned" and role not in {"owner", "admin"}:
+        raise FriendStoreError("Only an owner or admin can action a report.")
     if type(moderator_note) is not str or len(moderator_note) > 500:
         raise FriendStoreError("Moderator notes must be 500 characters or fewer.")
     with _write_transaction(connection):
         _require_existing_user(connection, moderator_id)
         report = connection.execute(
-            "SELECT status FROM friend_reports WHERE id = ?",
+            "SELECT status, reporter_id, reported_id FROM friend_reports WHERE id = ?",
             (report_id,),
         ).fetchone()
         if report is None or report[0] != "pending":
             raise FriendStoreError("This report is no longer pending or is unavailable.")
+        if moderator_id in {report[1], report[2]}:
+            raise FriendStoreError("You cannot moderate a report involving your own account.")
         result = connection.execute(
             "UPDATE friend_reports SET status = ? WHERE id = ? AND status = 'pending'",
             (decision, report_id),
