@@ -19,7 +19,7 @@ except ImportError:  # pragma: no cover - exercised only in configured CI
 from modules.authenticated_context import from_server_current_user
 from modules.postgres_friend_repository import PostgresFriendRepository
 from modules.postgres_friend_game_repository import PostgresFriendGameRepository
-from modules.postgres_neurosocial_identity import resolve_neurosocial_account_id
+from modules.postgres_neurosocial_identity import resolve_neurosocial_account_id, resolve_neurosocial_context
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,7 +76,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             self.admin.close()
 
     @staticmethod
-    def context(account_id):
+    def legacy_context(account_id):
         return from_server_current_user(lambda: {
             "id": account_id,
             "username": account_id,
@@ -84,6 +84,21 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             "display_name": account_id,
             "role": "user",
         })
+
+    def context(self, account_id):
+        """Provision an explicit synthetic mapping and return its mapped context."""
+        legacy = self.legacy_context(account_id)
+        self.connection.execute(
+            """
+            INSERT INTO neurosocial_identity_links
+                (identity_provider, external_subject, user_id)
+            VALUES ('legacy_app', %s, %s)
+            ON CONFLICT (identity_provider, external_subject) DO NOTHING
+            """,
+            (account_id, account_id),
+        )
+        self.connection.commit()
+        return resolve_neurosocial_context(self.connection, legacy)
 
     def test_identity_links_require_explicit_provisioning_and_can_be_revoked(self):
         # No account mapping is inferred from equal IDs or created at login.
