@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock
 
-from modules.authenticated_context import AuthenticatedLegacyContext, from_server_current_user
+from modules.authenticated_context import AuthenticatedLegacyContext, from_server_current_user\nfrom modules.postgres_neurosocial_identity import resolve_neurosocial_context
 from modules.postgres_friend_game_repository import (
     PostgresFriendGameError,
     PostgresFriendGameRepository,
@@ -36,7 +36,7 @@ class PostgresFriendGameRepositoryTests(unittest.TestCase):
 
     def test_rejects_invalid_game_type_before_database_access(self):
         with self.assertRaises(PostgresFriendGameError):
-            self.repository.create_challenge(verified_context(), "account-b", "unknown")
+            self.repository.create_challenge(verified_context(self.connection), "account-b", "unknown")
         self.connection.execute.assert_not_called()
 
     def test_create_challenge_uses_active_account_locks_and_private_payloads(self):
@@ -45,7 +45,7 @@ class PostgresFriendGameRepositoryTests(unittest.TestCase):
         ]
         self.connection.execute.return_value.fetchone.return_value = (1,)
         game_id = self.repository.create_challenge(
-            verified_context(), "account-b", "memory_sequence"
+            verified_context(self.connection), "account-b", "memory_sequence"
         )
         self.assertTrue(game_id)
         calls = self.connection.execute.call_args_list
