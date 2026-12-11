@@ -9,7 +9,7 @@ import json
 import secrets
 import uuid
 
-from modules.authenticated_context import is_verified_authenticated_context
+from modules.authenticated_context import is_verified_postgres_context
 
 
 class PostgresFriendGameError(ValueError):
@@ -20,17 +20,9 @@ GAME_TYPES = ("memory_sequence", "attention_search")
 
 
 def _actor_id(context):
-    if not is_verified_authenticated_context(context):
-        raise PostgresFriendGameError("A verified server account context is required.")
-    actor = context.legacy_user_id
-    if (
-        context.identity_source != "legacy_app"
-        or type(actor) is not str
-        or not actor.strip()
-        or actor != actor.strip()
-    ):
-        raise PostgresFriendGameError("The authenticated account context is invalid.")
-    return actor
+    if not is_verified_postgres_context(context):
+        raise PostgresFriendGameError("A verified linked PostgreSQL account context is required.")
+    return context.postgres_user_id
 
 
 def _new_challenge(game_type):
