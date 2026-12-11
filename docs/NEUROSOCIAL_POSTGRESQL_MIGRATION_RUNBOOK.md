@@ -32,7 +32,20 @@
 7. Run `004_neurosocial_identity_links.sql` and verify explicit identity-link uniqueness and revocation constraints.
 8. Run `005_neurosocial_identity_link_admin.sql` and verify the database-role allowlist, append-only audit trigger, and restricted table privileges.
 9. Before provisioning any mapping, a DBA must create/enable a dedicated database login role for the approved identity administrator and explicitly insert that role into `neurosocial_identity_link_admins`. Do not allowlist the ordinary application/web role.
-10. Run the provider-specific backup and restore rehearsal before any application integration is considered.
+10. Grant only the minimum column/table permissions needed by the admin module. Example role name below is a placeholder:
+   ```sql
+   GRANT SELECT (id, active) ON users TO neurosocial_identity_admin;
+   GRANT SELECT ON neurosocial_identity_link_admins TO neurosocial_identity_admin;
+   GRANT SELECT (identity_provider, external_subject, user_id, status)
+       ON neurosocial_identity_links TO neurosocial_identity_admin;
+   GRANT INSERT (identity_provider, external_subject, user_id)
+       ON neurosocial_identity_links TO neurosocial_identity_admin;
+   GRANT UPDATE (status, revoked_at)
+       ON neurosocial_identity_links TO neurosocial_identity_admin;
+   GRANT INSERT ON neurosocial_identity_link_audit TO neurosocial_identity_admin;
+   ```
+   The DBA—not the admin module—must manage the allowlist. Do not grant the admin role DDL, user-table write, audit UPDATE/DELETE, or broad access to private user data.
+11. Run the provider-specific backup and restore rehearsal before any application integration is considered.
 
 The migration scripts deliberately do not create or alter the parent `users`
 table. Migration 001 checks its required columns/types before creating friend
