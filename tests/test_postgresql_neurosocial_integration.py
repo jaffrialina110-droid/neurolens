@@ -239,6 +239,44 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             ],
         )
 
+    def test_unallowlisted_and_inactive_admins_cannot_provision_identity_links(self):
+        from modules.postgres_neurosocial_identity_admin import NeuroSocialIdentityAdministrationError
+
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        with self.assertRaises(NeuroSocialIdentityAdministrationError):
+            provision_neurosocial_identity_link(
+                self.connection,
+                "legacy-unapproved-admin",
+                "account-e",
+                "TEST-APPROVAL-DENIED",
+                "verified-account-ownership-and-consent",
+            )
+        self.connection.rollback()
+
+        self.connection.execute(
+            "INSERT INTO neurosocial_identity_link_admins (db_role, active) VALUES (%s, FALSE)",
+            (actor,),
+        )
+        self.connection.commit()
+        with self.assertRaises(NeuroSocialIdentityAdministrationError):
+            provision_neurosocial_identity_link(
+                self.connection,
+                "legacy-inactive-admin",
+                "account-e",
+                "TEST-APPROVAL-INACTIVE",
+                "verified-account-ownership-and-consent",
+            )
+        self.connection.rollback()
+
+        rows = self.connection.execute(
+            """
+            SELECT external_subject FROM neurosocial_identity_links
+            WHERE external_subject IN (%s, %s)
+            """,
+            ("legacy-unapproved-admin", "legacy-inactive-admin"),
+        ).fetchall()
+        self.assertEqual(rows, [])
+
     def test_identity_audit_rejects_update_and_delete(self):
         actor = self.connection.execute("SELECT session_user").fetchone()[0]
         self.connection.execute(
