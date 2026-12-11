@@ -50,9 +50,11 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
         self.assertIn("INSERT INTO neurosocial_identity_link_audit", audit_sql)
 
     def test_revoke_requires_active_link_and_writes_audit(self):
-        self.connection.execute.return_value.fetchone.side_effect = [
-            ("approved_admin_role",), (1,), ("pg-user-7",),
-            ("pg-user-7",), ("pg-user-7",),
+        self.connection.execute.side_effect = [
+            Mock(fetchone=Mock(return_value=("approved_admin_role",))),
+            Mock(fetchone=Mock(return_value=(1,))),
+            Mock(fetchone=Mock(return_value=("pg-user-7",))),
+            Mock(),
         ]
         result = revoke_neurosocial_identity_link(
             self.connection, "legacy-7", "CASE-124", "account-ownership-revocation-review"
