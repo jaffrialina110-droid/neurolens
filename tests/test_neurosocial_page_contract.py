@@ -105,6 +105,10 @@ class NeuroSocialPageContractTests(unittest.TestCase):
         }
         self.assertTrue(required.issubset(self.called_functions))
 
+    def test_search_results_offer_mute_control(self):
+        self.assertIn('neurosocial_search_mute_{member_id}', self.source)
+        self.assertIn('mute_user(connection, authenticated_context, member_id)', self.source)
+
     def test_page_calls_friend_minigame_services(self):
         required = {
             "create_game_challenge",
