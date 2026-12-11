@@ -71,7 +71,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
             )
         """)
         self.db.execute(
-            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
+            "INSERT INTO staff_members(user_id, role, status) VALUES ('user-c', 'Moderator', 'active')"
         )
         self.db.commit()
         init_friend_schema(self.db)
@@ -597,9 +597,8 @@ class LegacyFriendStoreTests(unittest.TestCase):
 
     def test_moderator_audit_history_is_limited_to_their_own_reviews(self):
         self.db.execute("UPDATE users SET role = 'owner' WHERE id = 'user-a'")
-        self.db.executemany(
-            "INSERT INTO staff_members(user_id, role, status) VALUES (?, 'Moderator', 'active')",
-            [('user-b',), ('user-c',)],
+        self.db.execute(
+            "INSERT INTO staff_members(user_id, role, status) VALUES ('user-b', 'Moderator', 'active')"
         )
         self.db.commit()
         owner = from_server_current_user(lambda: {
