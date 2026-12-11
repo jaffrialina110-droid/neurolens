@@ -25,15 +25,16 @@
 6. Run `003_neurosocial_blocked_game_cancellation.sql` and verify cancelled-game status constraints and indexes.
 7. Run `004_neurosocial_identity_links.sql` and verify explicit identity-link uniqueness, revocation constraints, and the `REVOKE ALL ... FROM PUBLIC` statement.
 8. Run `005_neurosocial_identity_link_admin.sql` and verify the database-role allowlist, append-only audit trigger, and restricted table privileges.
-9. A DBA must create/enable two separate, dedicated login roles: one runtime role for the application and one identity-administrator role. Neither role may own the schema/tables or inherit privileges from a broad owner/admin role. Do not use the migration-owner login for application traffic.
-10. Before provisioning any mapping, a DBA must explicitly insert only the dedicated administrator login role into `neurosocial_identity_link_admins`. Never allowlist the ordinary application/runtime role.
-11. Grant the runtime role read-only access to only the identity-link columns required by the resolver:
+9. Run `006_neurosocial_friend_mutes.sql` and verify the directional mute table, account foreign keys, self-mute constraint, and reverse-lookup index. This migration does not remove or modify existing friendships or requests.
+10. A DBA must create/enable two separate, dedicated login roles: one runtime role for the application and one identity-administrator role. Neither role may own the schema/tables or inherit privileges from a broad owner/admin role. Do not use the migration-owner login for application traffic.
+11. Before provisioning any mapping, a DBA must explicitly insert only the dedicated administrator login role into `neurosocial_identity_link_admins`. Never allowlist the ordinary application/runtime role.
+12. Grant the runtime role read-only access to only the identity-link columns required by the resolver:
    ```sql
    GRANT SELECT (identity_provider, external_subject, user_id, status)
        ON neurosocial_identity_links TO neurosocial_runtime;
    ```
    Do not grant INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, or TRIGGER on this table to the runtime role.
-12. Grant only the minimum permissions needed by the admin module. Example role names below are placeholders and must be replaced with the approved dedicated login roles:
+13. Grant only the minimum permissions needed by the admin module. Example role names below are placeholders and must be replaced with the approved dedicated login roles:
    ```sql
    GRANT SELECT (id, active) ON users TO neurosocial_identity_admin;
    GRANT SELECT ON neurosocial_identity_link_admins TO neurosocial_identity_admin;
@@ -48,7 +49,7 @@
        TO neurosocial_identity_admin;
    ```
    The sequence grant is required for the audit table's generated identity value. The DBA—not the admin module—must manage the allowlist. Do not grant the admin role DDL, user-table write, audit UPDATE/DELETE, or broad access to private user data. Do not grant either role table ownership.
-13. Verify effective privileges for both login roles, including inherited role memberships, before enabling application traffic:
+14. Verify effective privileges for both login roles, including inherited role memberships, before enabling application traffic:
    ```sql
    SELECT
        has_column_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'identity_provider', 'SELECT') AS runtime_can_read_provider,
