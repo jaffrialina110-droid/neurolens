@@ -572,9 +572,13 @@ class LegacyFriendStoreTests(unittest.TestCase):
         report_id = report_user(self.db, self.a, "user-b", "harassment", "Report details")
         review_friend_report(self.db, moderator, report_id, "reviewed")
         appeal_id = submit_friend_report_appeal(self.db, self.a, report_id, "Additional context")
+        self.db.execute(
+            "INSERT INTO staff_members(user_id, role, status) VALUES ('user-a', 'Moderator', 'active')"
+        )
+        self.db.commit()
         involved_moderator = from_server_current_user(lambda: {
             "id": "user-a", "username": "a", "email": "a@example.test",
-            "display_name": "User A", "role": "moderator",
+            "display_name": "User A", "role": "user",
         })
         with self.assertRaisesRegex(FriendStoreError, "involving your own account"):
             review_friend_report_appeal(self.db, involved_moderator, appeal_id, "accepted")
