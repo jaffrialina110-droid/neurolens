@@ -373,6 +373,19 @@ class LegacyFriendStoreTests(unittest.TestCase):
             ["user-b"],
         )
 
+    def test_mute_preserves_existing_friendship_until_explicit_removal(self):
+        send_friend_request(self.db, self.a, "user-b", "mute-friendship-request")
+        accept_friend_request(self.db, self.b, "mute-friendship-request")
+        self.assertEqual([row[0] for row in list_friends(self.db, self.a)], ["user-b"])
+
+        mute_user(self.db, self.a, "user-b")
+
+        self.assertEqual([row[0] for row in list_friends(self.db, self.a)], ["user-b"])
+        self.assertEqual([row[0] for row in list_muted_users(self.db, self.a)], ["user-b"])
+
+        unmute_user(self.db, self.a, "user-b")
+        self.assertEqual([row[0] for row in list_friends(self.db, self.a)], ["user-b"])
+
     def test_mute_hides_existing_pending_requests_from_both_request_lists(self):
         send_friend_request(self.db, self.a, "user-b", "mute-existing-pending")
         self.assertEqual(len(list_outgoing_requests(self.db, self.a)), 1)
