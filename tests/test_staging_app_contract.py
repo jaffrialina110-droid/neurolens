@@ -218,8 +218,8 @@ class StagingAppContractTests(unittest.TestCase):
         source = ast.get_source_segment(self.source, function)
         self.assertIn("is_neurolens_owner()", source)
         self.assertIn("SELECT id FROM users WHERE id = ?", source)
-        self.assertIn("if not existing_user:", source)
-        self.assertLess(source.index("if not existing_user:"), source.index("INSERT INTO staff_members"))
+        self.assertIn("if target is None:", source)
+        self.assertLess(source.index("if target is None:"), source.index("INSERT INTO staff_members"))
 
     def test_owner_dashboard_exposes_staff_management_only_inside_owner_page(self):
         source = self._function_source("page_owner_control_center")
@@ -393,7 +393,7 @@ class StagingAppContractTests(unittest.TestCase):
 
     def test_staff_member_creation_validates_inputs_and_returns_database_result(self):
         source = self._function_source("create_staff_member")
-        self.assertIn("not isinstance(user_id, str)", source)
+        self.assertIn("type(user_id) is not str", source)
         self.assertIn("not user_id.strip()", source)
         self.assertIn("type(role) is not str", source)
         self.assertIn("role not in STAFF_ROLES", source)
