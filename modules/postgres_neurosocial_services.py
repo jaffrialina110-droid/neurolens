@@ -40,13 +40,40 @@ class PostgresNeuroSocialServices:
             raise ValueError("A verified NeuroLens account is required.")
         if type(user_id) is not str or not user_id.strip() or user_id != user_id.strip():
             raise ValueError("A valid account is required.")
+        mapped = self._mapped_context(context)
+        actor_id = mapped.postgres_user_id
         row = self._connection.execute(
             """
-            SELECT username, display_name
-            FROM users
-            WHERE id = %s AND active IS TRUE
+            SELECT account.username, account.display_name
+            FROM users AS account
+            WHERE account.id = %s
+              AND account.active IS TRUE
+              AND (
+                  account.id = %s
+                  OR EXISTS (
+                      SELECT 1 FROM friendships AS friendship
+                      WHERE (friendship.user_low_id = %s AND friendship.user_high_id = account.id)
+                         OR (friendship.user_low_id = account.id AND friendship.user_high_id = %s)
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM friend_requests AS request
+                      WHERE request.status = 'pending'
+                        AND ((request.requester_id = %s AND request.recipient_id = account.id)
+                          OR (request.requester_id = account.id AND request.recipient_id = %s))
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM friend_blocks AS block
+                      WHERE (block.blocker_id = %s AND block.blocked_id = account.id)
+                         OR (block.blocker_id = account.id AND block.blocked_id = %s)
+                  )
+              )
             """,
-            (user_id,),
+            (
+                user_id, actor_id,
+                actor_id, actor_id,
+                actor_id, actor_id,
+                actor_id, actor_id,
+            ),
         ).fetchone()
         if row is None:
             return "Unavailable account"
