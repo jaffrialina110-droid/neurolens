@@ -18,6 +18,13 @@ def _required_text(value, field, limit=200):
     return value
 
 
+def _validate_connection(connection):
+    if connection is None or not callable(getattr(connection, "execute", None)) or not callable(
+        getattr(connection, "transaction", None)
+    ):
+        raise NeuroSocialIdentityAdministrationError("An administrative database connection is required.")
+
+
 def _authorized_actor(connection):
     if connection is None or not callable(getattr(connection, "execute", None)):
         raise NeuroSocialIdentityAdministrationError("An administrative database connection is required.")
@@ -52,6 +59,7 @@ def provision_neurosocial_identity_link(
     approval_reference = _required_text(approval_reference, "approval reference")
     verification_method = _required_text(verification_method, "verification method")
 
+    _validate_connection(connection)
     with connection.transaction():
         actor = _authorized_actor(connection)
         account = connection.execute(
