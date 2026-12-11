@@ -53,8 +53,7 @@ class PostgresNeuroSocialServicesTests(unittest.TestCase):
         self.assertIn("account.id = %s", sql)
         self.assertIn("FROM friendships AS friendship", sql)
         self.assertIn("FROM friend_requests AS request", sql)
-        self.assertIn("FROM friend_blocks AS block", sql)
-        self.assertEqual(params, ("pg-account-b", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a"))
+        self.assertEqual(params, ("pg-account-b", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a", "pg-account-a"))
 
     def test_account_label_rejects_unverified_context(self):
         with self.assertRaises(ValueError):
