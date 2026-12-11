@@ -815,10 +815,12 @@ def list_pending_friend_reports(connection, context, limit=50):
         SELECT r.id, r.reporter_id, r.reported_id, r.category, r.details, r.created_at
         FROM friend_reports AS r
         WHERE r.status = 'pending'
+          AND r.reporter_id != ?
+          AND r.reported_id != ?
         ORDER BY r.created_at, r.id
         LIMIT ?
         """,
-        (limit,),
+        (moderator_id, moderator_id, limit),
     ).fetchall()
 
 
@@ -903,10 +905,12 @@ def list_pending_friend_report_appeals(connection, context, limit=50):
         FROM friend_report_appeals AS a
         JOIN friend_reports AS r ON r.id = a.report_id
         WHERE a.status = 'pending'
+          AND r.reporter_id != ?
+          AND r.reported_id != ?
         ORDER BY a.created_at, a.id
         LIMIT ?
         """,
-        (limit,),
+        (moderator_id, moderator_id, limit),
     ).fetchall()
 
 
