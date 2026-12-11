@@ -497,6 +497,51 @@ class LegacyFriendStoreTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(audit, (appeal_id, report_id, "user-c", "accepted"))
 
+    def test_reporter_account_delete_preserves_appeal_audit_event(self):
+        # Reporter deletion cascades through report and appeal rows, but not the audit event.
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute(
+            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
+        )
+        self.db.commit()
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Appeal cascade test")
+        self.db.execute(
+            "UPDATE friend_reports SET status = 'reviewed' WHERE id = ?", (report_id,)
+        )
+        self.db.commit()
+        appeal_id = submit_friend_report_appeal(
+            self.db, self.a, report_id, "Please reconsider this report."
+        )
+        review_friend_report_appeal(
+            self.db, moderator, appeal_id, "rejected", "Decision recorded."
+        )
+
+        self.db.execute("DELETE FROM users WHERE id = 'user-a'")
+        self.db.commit()
+
+        self.assertIsNone(
+            self.db.execute(
+                "SELECT id FROM friend_reports WHERE id = ?", (report_id,)
+            ).fetchone()
+        )
+        self.assertIsNone(
+            self.db.execute(
+                "SELECT id FROM friend_report_appeals WHERE id = ?", (appeal_id,)
+            ).fetchone()
+        )
+        audit = self.db.execute(
+            """
+            SELECT appeal_id, report_id, reviewer_id, decision
+            FROM friend_report_appeal_events WHERE appeal_id = ?
+            """,
+            (appeal_id,),
+        ).fetchone()
+        self.assertEqual(audit, (appeal_id, report_id, "user-c", "rejected"))
+
     def test_reporter_account_delete_preserves_moderation_audit_event(self):
         # Report deletion cascades from its reporter, but the audit event has no report FK.
         self.db.execute("PRAGMA foreign_keys = ON")
