@@ -526,8 +526,12 @@ class LegacyFriendStoreTests(unittest.TestCase):
         report_id = report_user(self.db, self.a, "user-b", "harassment", "Report details")
         review_friend_report(self.db, moderator, report_id, "reviewed")
         appeal_id = submit_friend_report_appeal(self.db, self.a, report_id, "Additional context")
+        involved_moderator = from_server_current_user(lambda: {
+            "id": "user-a", "username": "a", "email": "a@example.test",
+            "display_name": "User A", "role": "moderator",
+        })
         with self.assertRaisesRegex(FriendStoreError, "involving your own account"):
-            review_friend_report_appeal(self.db, self.a, appeal_id, "accepted")
+            review_friend_report_appeal(self.db, involved_moderator, appeal_id, "accepted")
         pending = list_pending_friend_report_appeals(self.db, moderator)
         self.assertEqual([row[0] for row in pending], [appeal_id])
         self.assertTrue(
