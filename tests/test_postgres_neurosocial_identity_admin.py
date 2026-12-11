@@ -45,7 +45,7 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
             self.connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-and-consent-review"
         )
         self.assertEqual(result["status"], "linked")
-        self.assertEqual(self.connection.execute.call_count, 4)
+        self.assertEqual(self.connection.execute.call_count, 5)
         audit_sql = self.connection.execute.call_args_list[-1].args[0]
         self.assertIn("INSERT INTO neurosocial_identity_link_audit", audit_sql)
 
