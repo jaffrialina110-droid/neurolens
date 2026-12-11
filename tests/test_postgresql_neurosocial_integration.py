@@ -20,6 +20,7 @@ from modules.authenticated_context import from_server_current_user
 from modules.postgres_friend_repository import PostgresFriendRepository
 from modules.postgres_friend_game_repository import PostgresFriendGameRepository
 from modules.postgres_neurosocial_identity import resolve_neurosocial_account_id, resolve_neurosocial_context
+from modules.postgres_neurosocial_services import PostgresNeuroSocialServices
 from modules.postgres_neurosocial_identity_admin import (
     provision_neurosocial_identity_link,
     revoke_neurosocial_identity_link,
@@ -170,6 +171,29 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             """
         ).fetchone()
         self.assertEqual(revoked, ("revoked", True))
+
+    def test_account_labels_respect_pending_requests_and_blocks(self):
+        services = PostgresNeuroSocialServices(self.connection)
+        legacy_actor = self.legacy_context("account-a")
+        self.assertEqual(
+            services.account_label(legacy_actor, "account-b"),
+            "Unavailable account",
+        )
+
+        friends = PostgresFriendRepository(self.connection)
+        friends.send_friend_request(self.context("account-a"), "account-b")
+        self.connection.commit()
+        self.assertEqual(
+            services.account_label(legacy_actor, "account-b"),
+            "Bravo",
+        )
+
+        friends.block_user(self.context("account-a"), "account-b")
+        self.connection.commit()
+        self.assertEqual(
+            services.account_label(legacy_actor, "account-b"),
+            "Unavailable account",
+        )
 
     def test_admin_identity_link_provisioning_and_revocation_are_audited(self):
         actor = self.connection.execute("SELECT session_user").fetchone()[0]
