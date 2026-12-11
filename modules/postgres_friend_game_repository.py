@@ -98,6 +98,19 @@ class PostgresFriendGameRepository:
         if row is None:
             raise PostgresFriendGameError("A confirmed, unblocked friendship is required to play.")
 
+    def _locked_participant_session(self, actor, game_id):
+        """Lock accounts before the game row, matching friend-graph lock order."""
+        initial = self._participant_session(actor, game_id)
+        other = initial[2] if actor == initial[1] else initial[1]
+        self._lock_active_accounts(actor, other)
+
+        row = self._participant_session(actor, game_id, lock=True)
+        if row[1:3] != initial[1:3]:
+            raise PostgresFriendGameError("This game session is unavailable.")
+        other = row[2] if actor == row[1] else row[1]
+        self._require_friendship(actor, other)
+        return row, other
+
     def create_challenge(self, context, friend_id, game_type):
         actor = _actor_id(context)
         if type(friend_id) is not str or not friend_id.strip() or friend_id == actor:
@@ -172,10 +185,7 @@ class PostgresFriendGameRepository:
 
     def get_session(self, context, game_id):
         actor = _actor_id(context)
-        row = self._participant_session(actor, game_id)
-        other = row[2] if actor == row[1] else row[1]
-        self._ensure_active_accounts(actor, other)
-        self._require_friendship(actor, other)
+        row, _other = self._locked_participant_session(actor, game_id)
         return self._session_view(row, actor, include_challenge=True)
 
     def list_sessions(self, context, status=None):
@@ -210,11 +220,9 @@ class PostgresFriendGameRepository:
 
     def accept_challenge(self, context, game_id):
         actor = _actor_id(context)
-        row = self._participant_session(actor, game_id, lock=True)
+        row, _other = self._locked_participant_session(actor, game_id)
         if row[2] != actor or row[4] != "pending":
             raise PostgresFriendGameError("This incoming game challenge is unavailable.")
-        self._lock_active_accounts(actor, row[1])
-        self._require_friendship(actor, row[1])
         self._my_challenge(row, actor)
         updated = self._connection.execute(
             """
@@ -231,11 +239,9 @@ class PostgresFriendGameRepository:
 
     def decline_challenge(self, context, game_id):
         actor = _actor_id(context)
-        row = self._participant_session(actor, game_id, lock=True)
+        row, _other = self._locked_participant_session(actor, game_id)
         if row[2] != actor or row[4] != "pending":
             raise PostgresFriendGameError("This incoming game challenge is unavailable.")
-        self._lock_active_accounts(actor, row[1])
-        self._require_friendship(actor, row[1])
         updated = self._connection.execute(
             """
             UPDATE friend_game_sessions
@@ -251,10 +257,7 @@ class PostgresFriendGameRepository:
 
     def submit_answer(self, context, game_id, answer):
         actor = _actor_id(context)
-        row = self._participant_session(actor, game_id, lock=True)
-        other = row[2] if actor == row[1] else row[1]
-        self._lock_active_accounts(actor, other)
-        self._require_friendship(actor, other)
+        row, _other = self._locked_participant_session(actor, game_id)
         if row[4] != "active":
             raise PostgresFriendGameError("This game is not accepting answers.")
         if actor == row[1]:
