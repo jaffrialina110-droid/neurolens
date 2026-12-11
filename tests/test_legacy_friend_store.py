@@ -91,6 +91,13 @@ class LegacyFriendStoreTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
+    def test_pending_report_queue_has_status_and_ordering_index(self):
+        indexes = {
+            row[1]
+            for row in self.db.execute("PRAGMA index_list(friend_reports)").fetchall()
+        }
+        self.assertIn("ix_friend_reports_status_created", indexes)
+
     def test_request_send_and_lists_are_scoped_to_authenticated_account(self):
         send_friend_request(self.db, self.a, "user-b", "req-1")
         self.assertEqual([row[0] for row in list_outgoing_requests(self.db, self.a)], ["req-1"])
