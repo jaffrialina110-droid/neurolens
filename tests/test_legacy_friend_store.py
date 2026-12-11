@@ -613,7 +613,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
                 (appeal_id,),
             )
         with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
-            list_friend_report_appeal_history(self.db, self.a)
+            list_friend_report_appeal_history(self.db, self.b)
         with self.assertRaisesRegex(FriendStoreError, "no longer pending"):
             review_friend_report_appeal(self.db, moderator, appeal_id, "rejected")
 
