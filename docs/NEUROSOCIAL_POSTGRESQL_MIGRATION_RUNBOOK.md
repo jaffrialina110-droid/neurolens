@@ -32,13 +32,14 @@ database. Do not describe NeuroSocial as PostgreSQL-backed or hosted-ready.
 5. Run `002_neurosocial_friend_games.sql`.
 6. Run `003_neurosocial_blocked_game_cancellation.sql` and verify cancelled-game status constraints and indexes.
 7. Run `004_neurosocial_identity_links.sql` and verify explicit identity-link uniqueness and revocation constraints.
-8. Run the provider-specific backup and restore rehearsal before any application
-   integration is considered.
+8. Run `005_neurosocial_identity_link_admin.sql` and verify the database-role allowlist, append-only audit trigger, and restricted table privileges.
+9. Before provisioning any mapping, a DBA must create/enable a dedicated database login role for the approved identity administrator and explicitly insert that role into `neurosocial_identity_link_admins`. Do not allowlist the ordinary application/web role.
+10. Run the provider-specific backup and restore rehearsal before any application integration is considered.
 
 The migration scripts deliberately do not create or alter the parent `users`
 table. Migration 001 checks its required columns/types before creating friend
 graph tables. Migration 002 requires `users`, `friendships`, and
-`friend_blocks` to exist first. Migrations 003 and 004 extend the existing game schema and add explicit external identity-link metadata; neither provisions or copies user accounts.
+`friend_blocks` to exist first. Migrations 003 and 004 extend the existing game schema and add explicit external identity-link metadata; migration 005 adds a database-role allowlist and audit log. None of these migrations provisions or copies user accounts.
 
 ## Manual execution template
 
@@ -69,6 +70,11 @@ psql "$NEUROLENS_STAGING_DATABASE_URL" \
   --set ON_ERROR_STOP=1 \
   --single-transaction \
   --file migrations/postgresql/004_neurosocial_identity_links.sql
+
+psql "$NEUROLENS_STAGING_DATABASE_URL" \
+  --set ON_ERROR_STOP=1 \
+  --single-transaction \
+  --file migrations/postgresql/005_neurosocial_identity_link_admin.sql
 ```
 
 The example assumes `psql` receives the URL from a secure environment injection.
@@ -94,12 +100,12 @@ blindly retry or run against another environment.
 
 ## Not yet implemented
 
-- No approved hosted PostgreSQL connection, provider credentials, migration runner, or migration tracking table. Isolated PostgreSQL repositories and the service facade exist on the staging branch, but are not wired to the app and do not prove hosted readiness.
+- No approved hosted PostgreSQL connection, provider credentials, migration runner, or migration tracking table. Isolated PostgreSQL repositories, the service facade, and the new admin workflow exist on the staging branch, but are not wired to the app and do not prove hosted readiness.
 - No provider selection, credentials, hosted schema execution, migration runner, or
   migration tracking table.
 - No row-level security policy or production data migration.
 - A read-only identity resolver and service-facade method now exist and have unit/integration coverage. They fail closed when no active mapping exists. They are not yet wired into every repository operation or the Streamlit UI.
-- No approved identity-link provisioning/revocation workflow exists. Migration 004 only creates the mapping table; it does not automatically link accounts. Until repository-level resolution is enforced, do not use the PostgreSQL repositories with real accounts or expose them to users.
+- A restricted server-side identity-link provisioning/revocation module and migration 005 now exist on the staging branch. They require a DBA-allowlisted dedicated database login role, an active target account, and approval/verification references; link changes and revocations are audited transactionally. The module is not wired to an admin UI or app entry point. No database role has been allowlisted and no link has been provisioned in a real staging database. Human ownership/consent verification remains a prerequisite and is not performed by this code.
 - No app entry-point wiring; `modules/neurosocial_page.py` remains unwired and still uses the SQLite friend/game service functions.
 - No hosted staging two-account test, concurrency test, or backup/restore proof.
 
