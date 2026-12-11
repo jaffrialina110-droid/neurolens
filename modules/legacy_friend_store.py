@@ -145,6 +145,19 @@ def init_friend_schema(connection):
             FOREIGN KEY(blocker_id) REFERENCES users(id) ON DELETE CASCADE,
             FOREIGN KEY(blocked_id) REFERENCES users(id) ON DELETE CASCADE
         );
+
+        CREATE TABLE IF NOT EXISTS friend_mutes (
+            muter_id TEXT NOT NULL,
+            muted_id TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(muter_id, muted_id),
+            CHECK (muter_id <> muted_id),
+            FOREIGN KEY(muter_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(muted_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_friend_mutes_muted
+            ON friend_mutes(muted_id, muter_id);
         """
     )
 
@@ -263,6 +276,11 @@ def search_friend_candidates(connection, context, query, limit=10):
                      OR (b.blocker_id = u.id AND b.blocked_id = ?)
               )
               AND NOT EXISTS (
+                  SELECT 1 FROM friend_mutes AS m
+                  WHERE (m.muter_id = ? AND m.muted_id = u.id)
+                     OR (m.muter_id = u.id AND m.muted_id = ?)
+              )
+              AND NOT EXISTS (
                   SELECT 1 FROM friendships AS f
                   WHERE (f.user_low_id = ? AND f.user_high_id = u.id)
                      OR (f.user_high_id = ? AND f.user_low_id = u.id)
@@ -277,7 +295,7 @@ def search_friend_candidates(connection, context, query, limit=10):
             LIMIT ?
             """,
             (
-                actor, pattern, pattern, actor, actor, actor, actor, actor, actor, limit,
+                actor, pattern, pattern, actor, actor, actor, actor, actor, actor, actor, actor, limit,
             ),
         ).fetchall()
 
@@ -357,6 +375,17 @@ def send_friend_request(connection, context, recipient_id, request_id):
             if recent_incoming >= 30:
                 raise FriendStoreError("This account has reached its daily incoming friend request limit.")
             if _blocked_either_way(connection, actor, recipient_id):
+                raise FriendStoreError("This friend request is not available.")
+            muted_relationship = connection.execute(
+                """
+                SELECT 1 FROM friend_mutes
+                WHERE (muter_id = ? AND muted_id = ?)
+                   OR (muter_id = ? AND muted_id = ?)
+                LIMIT 1
+                """,
+                (actor, recipient_id, recipient_id, actor),
+            ).fetchone()
+            if muted_relationship is not None:
                 raise FriendStoreError("This friend request is not available.")
             pair = _friend_pair(actor, recipient_id)
             if connection.execute(
@@ -564,6 +593,49 @@ def remove_friend(connection, context, friend_id):
         if result.rowcount != 1:
             raise FriendStoreError("This friendship is unavailable.")
     return True
+
+
+def mute_user(connection, context, muted_id):
+    actor = _actor_id(context)
+    if type(muted_id) is not str or not muted_id.strip() or muted_id == actor:
+        raise FriendStoreError("A valid account is required.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        _require_existing_user(connection, muted_id)
+        if _blocked_either_way(connection, actor, muted_id):
+            raise FriendStoreError("This account is not available to mute.")
+        connection.execute(
+            "INSERT OR IGNORE INTO friend_mutes(muter_id, muted_id) VALUES (?, ?)",
+            (actor, muted_id),
+        )
+    return True
+
+
+def unmute_user(connection, context, muted_id):
+    actor = _actor_id(context)
+    if type(muted_id) is not str or not muted_id.strip():
+        raise FriendStoreError("A valid account is required.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        result = connection.execute(
+            "DELETE FROM friend_mutes WHERE muter_id = ? AND muted_id = ?",
+            (actor, muted_id),
+        )
+        if result.rowcount != 1:
+            raise FriendStoreError("This mute is unavailable.")
+    return True
+
+
+def list_muted_users(connection, context):
+    actor = _actor_id(context)
+    _require_existing_user(connection, actor)
+    return connection.execute(
+        """
+        SELECT muted_id, created_at FROM friend_mutes
+        WHERE muter_id = ? ORDER BY created_at, muted_id
+        """,
+        (actor,),
+    ).fetchall()
 
 
 def block_user(connection, context, blocked_id):
