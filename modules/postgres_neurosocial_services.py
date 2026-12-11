@@ -62,9 +62,15 @@ class PostgresNeuroSocialServices:
                           OR (request.requester_id = account.id AND request.recipient_id = %s))
                   )
               )
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_blocks AS block
+                  WHERE (block.blocker_id = %s AND block.blocked_id = account.id)
+                     OR (block.blocker_id = account.id AND block.blocked_id = %s)
+              )
             """,
             (
                 user_id, actor_id,
+                actor_id, actor_id,
                 actor_id, actor_id,
                 actor_id, actor_id,
             ),
