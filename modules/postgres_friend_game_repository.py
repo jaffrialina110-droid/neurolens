@@ -190,7 +190,7 @@ class PostgresFriendGameRepository:
 
     def list_sessions(self, context, status=None):
         actor = _actor_id(context)
-        allowed = (None, "pending", "active", "completed", "declined")
+        allowed = (None, "pending", "active", "completed", "declined", "cancelled")
         if status not in allowed:
             raise PostgresFriendGameError("This game status filter is not available.")
         self._ensure_active_accounts(actor)
