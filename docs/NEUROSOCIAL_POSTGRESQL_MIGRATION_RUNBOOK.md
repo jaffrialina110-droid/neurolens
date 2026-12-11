@@ -30,14 +30,15 @@ database. Do not describe NeuroSocial as PostgreSQL-backed or hosted-ready.
 3. Run `001_neurosocial_friend_graph.sql`.
 4. Review the created friend graph tables and indexes.
 5. Run `002_neurosocial_friend_games.sql`.
-6. Verify game table constraints and indexes.
-7. Run the provider-specific backup and restore rehearsal before any application
+6. Run `003_neurosocial_blocked_game_cancellation.sql` and verify cancelled-game status constraints and indexes.
+7. Run `004_neurosocial_identity_links.sql` and verify explicit identity-link uniqueness and revocation constraints.
+8. Run the provider-specific backup and restore rehearsal before any application
    integration is considered.
 
 The migration scripts deliberately do not create or alter the parent `users`
 table. Migration 001 checks its required columns/types before creating friend
 graph tables. Migration 002 requires `users`, `friendships`, and
-`friend_blocks` to exist first.
+`friend_blocks` to exist first. Migrations 003 and 004 extend the existing game schema and add explicit external identity-link metadata; neither provisions or copies user accounts.
 
 ## Manual execution template
 
@@ -58,6 +59,16 @@ psql "$NEUROLENS_STAGING_DATABASE_URL" \
   --set ON_ERROR_STOP=1 \
   --single-transaction \
   --file migrations/postgresql/002_neurosocial_friend_games.sql
+
+psql "$NEUROLENS_STAGING_DATABASE_URL" \
+  --set ON_ERROR_STOP=1 \
+  --single-transaction \
+  --file migrations/postgresql/003_neurosocial_blocked_game_cancellation.sql
+
+psql "$NEUROLENS_STAGING_DATABASE_URL" \
+  --set ON_ERROR_STOP=1 \
+  --single-transaction \
+  --file migrations/postgresql/004_neurosocial_identity_links.sql
 ```
 
 The example assumes `psql` receives the URL from a secure environment injection.
@@ -84,9 +95,10 @@ blindly retry or run against another environment.
 ## Not yet implemented
 
 - No approved hosted PostgreSQL connection, provider credentials, migration runner, or migration tracking table. Isolated PostgreSQL repositories and the service facade exist on the staging branch, but are not wired to the app and do not prove hosted readiness.
-- No provider selection, credentials, schema execution, migration runner, or
+- No provider selection, credentials, hosted schema execution, migration runner, or
   migration tracking table.
 - No row-level security policy or production data migration.
+- No approved identity-link provisioning/revocation workflow or runtime identity resolver. Migration 004 only creates the mapping table; it does not automatically link accounts.
 - No app entry-point wiring; `modules/neurosocial_page.py` remains unwired and still uses the SQLite friend/game service functions.
 - No hosted staging two-account test, concurrency test, or backup/restore proof.
 
