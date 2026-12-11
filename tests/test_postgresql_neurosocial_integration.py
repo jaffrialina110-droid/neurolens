@@ -275,7 +275,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         barrier = Barrier(2)
         dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
 
-        def attempt(sender, recipient):
+        contexts = {account_id: self.context(account_id) for account_id in (\"account-a\", \"account-b\")}\n\n        def attempt(sender, recipient, actor_context):
             connection = psycopg.connect(dsn)
             try:
                 connection.execute(
@@ -285,7 +285,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
                 repository = PostgresFriendRepository(connection)
                 try:
                     request_id = repository.send_friend_request(
-                        self.context(sender), recipient
+                        actor_context, recipient
                     )
                     connection.commit()
                     return ("created", request_id)
