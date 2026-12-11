@@ -337,6 +337,59 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(audit, 1)
 
+    def test_revoked_identity_subject_cannot_be_relinked_implicitly(self):
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO neurosocial_identity_link_admins (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.commit()
+
+        provision_neurosocial_identity_link(
+            self.connection,
+            "legacy-terminal-revocation",
+            "account-d",
+            "TEST-APPROVAL-RELINK-SETUP",
+            "verified-account-ownership-and-consent",
+        )
+        self.connection.commit()
+        revoke_neurosocial_identity_link(
+            self.connection,
+            "legacy-terminal-revocation",
+            "TEST-APPROVAL-RELINK-REVOKE",
+            "verified-revocation-request",
+        )
+        self.connection.commit()
+
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            provision_neurosocial_identity_link(
+                self.connection,
+                "legacy-terminal-revocation",
+                "account-e",
+                "TEST-APPROVAL-RELINK-NEW",
+                "verified-account-ownership-and-consent",
+            )
+        self.connection.rollback()
+
+        row = self.connection.execute(
+            """
+            SELECT user_id, status, revoked_at IS NOT NULL
+            FROM neurosocial_identity_links
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = %s
+            """,
+            ("legacy-terminal-revocation",),
+        ).fetchone()
+        self.assertEqual(row, ("account-d", "revoked", True))
+        events = self.connection.execute(
+            """
+            SELECT event_type FROM neurosocial_identity_link_audit
+            WHERE external_subject = %s ORDER BY audit_id
+            """,
+            ("legacy-terminal-revocation",),
+        ).fetchall()
+        self.assertEqual(events, [("linked",), ("revoked",)])
+
     def test_unallowlisted_admin_cannot_revoke_existing_identity_link(self):
         from modules.postgres_neurosocial_identity_admin import NeuroSocialIdentityAdministrationError
 
