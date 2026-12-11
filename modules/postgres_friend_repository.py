@@ -357,6 +357,18 @@ class PostgresFriendRepository:
             """,
             (actor, blocked_id, blocked_id, actor),
         )
+        # Account rows are locked before game-session rows, matching the
+        # repository's account-first lock order and preventing stale challenges.
+        self._connection.execute(
+            """
+            UPDATE friend_game_sessions
+            SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+            WHERE status IN ('pending', 'active')
+              AND ((challenger_id = %s AND opponent_id = %s)
+                OR (challenger_id = %s AND opponent_id = %s))
+            """,
+            (actor, blocked_id, blocked_id, actor),
+        )
         return True
 
     def unblock_user(self, context, blocked_id):
