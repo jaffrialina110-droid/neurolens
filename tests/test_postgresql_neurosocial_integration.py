@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = (
     ROOT / "migrations/postgresql/001_neurosocial_friend_graph.sql",
     ROOT / "migrations/postgresql/002_neurosocial_friend_games.sql",
+    ROOT / "migrations/postgresql/003_neurosocial_blocked_game_cancellation.sql",
 )
 
 
@@ -201,6 +202,43 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(pending_count, 1)
         self.assertEqual(event_count, 1)
+
+    def test_blocking_friend_cancels_pending_and_active_game_sessions(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        pending_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+        active_id = games.create_challenge(
+            self.context("account-b"), "account-a", "attention_search"
+        )
+        self.connection.commit()
+        games.accept_challenge(self.context("account-a"), active_id)
+        self.connection.commit()
+
+        friends.block_user(self.context("account-a"), "account-b")
+        self.connection.commit()
+
+        statuses = self.connection.execute(
+            """
+            SELECT id, status FROM friend_game_sessions
+            WHERE id = ANY(%s)
+            ORDER BY id
+            """,
+            ([pending_id, active_id],),
+        ).fetchall()
+        self.assertEqual(
+            {game_id: status for game_id, status in statuses},
+            {pending_id: "cancelled", active_id: "cancelled"},
+        )
 
     def test_blocking_friend_revokes_existing_game_session_access(self):
         friends = PostgresFriendRepository(self.connection)
