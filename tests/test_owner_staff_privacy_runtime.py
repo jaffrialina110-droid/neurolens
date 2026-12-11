@@ -341,17 +341,15 @@ class OwnerStaffMutationBoundaryTests(unittest.TestCase):
     def setUp(self):
         self.authorization = {"login": True, "owner": True}
         self.database_calls = []
+        self.connection = StaffRoleAuditRuntimeTests.FakeConnection()
         self.namespace = {
+            "st": SimpleNamespace(session_state={"user_id": "owner-A"}),
             "require_login": lambda: self.authorization["login"],
             "is_neurolens_owner": lambda: self.authorization["owner"],
-            "db_fetch_one": lambda query, values=(): (
-                self.database_calls.append(("read", query, values))
-                or {"id": values[0]}
-            ),
             "initialize_staff_tables": lambda: self.database_calls.append(("init",)),
-            "db_execute": lambda query, values=(): (
-                self.database_calls.append(("write", query, values)) or True
-            ),
+            "get_local_db": lambda: self.database_calls.append(("connect",)) or self.connection,
+            "sqlite3": sqlite3,
+            "secrets": secrets,
             "datetime": __import__("datetime").datetime,
             "STAFF_ROLES": {"Admin": [], "Researcher": [], "Moderator": [], "Support Staff": []},
         }
@@ -378,11 +376,18 @@ class OwnerStaffMutationBoundaryTests(unittest.TestCase):
 
     def test_active_owner_can_create_staff_member(self):
         self.assertTrue(self.namespace["create_staff_member"]("staff-A", "Researcher"))
-        self.assertTrue(any(call[0] == "write" for call in self.database_calls))
+        self.assertTrue(self.connection.committed)
+        self.assertEqual(self.connection.events[0][1:4], (
+            "owner-A", "staff-A", "role_assigned"
+        ))
 
     def test_active_owner_can_deactivate_staff_member(self):
+        self.connection.staff["staff-A"] = {
+            "role": "Researcher", "status": "active"
+        }
         self.assertTrue(self.namespace["deactivate_staff_member"]("staff-A"))
-        self.assertTrue(any(call[0] == "write" for call in self.database_calls))
+        self.assertTrue(self.connection.committed)
+        self.assertEqual(self.connection.events[0][3], "role_deactivated")
 
 
 class OwnerControlCenterPageGuardTests(unittest.TestCase):
