@@ -126,6 +126,20 @@ def init_friend_schema(connection):
             FOREIGN KEY(reported_id) REFERENCES users(id) ON DELETE CASCADE
         );
 
+        CREATE TABLE IF NOT EXISTS friend_report_moderation_events (
+            id TEXT PRIMARY KEY,
+            report_id TEXT NOT NULL,
+            moderator_id TEXT NOT NULL,
+            decision TEXT NOT NULL
+                CHECK (decision IN ('reviewed', 'dismissed', 'actioned')),
+            moderator_note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(moderator_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_friend_report_moderation_events_report
+            ON friend_report_moderation_events(report_id, created_at);
+
         CREATE TABLE IF NOT EXISTS friendships (
             user_low_id TEXT NOT NULL,
             user_high_id TEXT NOT NULL,
@@ -688,6 +702,63 @@ def list_blocked_users(connection, context):
         """,
         (actor,),
     ).fetchall()
+
+
+def _require_friend_moderator(context):
+    actor = _actor_id(context)
+    if context.role.strip().lower() not in {"owner", "admin", "moderator"}:
+        raise FriendStoreError("Moderator permission is required.")
+    return actor
+
+
+def list_pending_friend_reports(connection, context, limit=50):
+    moderator_id = _require_friend_moderator(context)
+    if type(limit) is not int or limit < 1 or limit > 100:
+        raise FriendStoreError("Moderation queue limit is outside the allowed range.")
+    _require_existing_user(connection, moderator_id)
+    return connection.execute(
+        """
+        SELECT r.id, r.reporter_id, r.reported_id, r.category, r.details, r.created_at
+        FROM friend_reports AS r
+        WHERE r.status = 'pending'
+        ORDER BY r.created_at, r.id
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+
+
+def review_friend_report(connection, context, report_id, decision, moderator_note=""):
+    moderator_id = _require_friend_moderator(context)
+    if type(report_id) is not str or not report_id.strip() or len(report_id) > 128:
+        raise FriendStoreError("A valid report identifier is required.")
+    if decision not in {"reviewed", "dismissed", "actioned"}:
+        raise FriendStoreError("Choose a valid moderation decision.")
+    if type(moderator_note) is not str or len(moderator_note) > 500:
+        raise FriendStoreError("Moderator notes must be 500 characters or fewer.")
+    with _write_transaction(connection):
+        _require_existing_user(connection, moderator_id)
+        report = connection.execute(
+            "SELECT status FROM friend_reports WHERE id = ?",
+            (report_id,),
+        ).fetchone()
+        if report is None or report[0] != "pending":
+            raise FriendStoreError("This report is no longer pending or is unavailable.")
+        result = connection.execute(
+            "UPDATE friend_reports SET status = ? WHERE id = ? AND status = 'pending'",
+            (decision, report_id),
+        )
+        if result.rowcount != 1:
+            raise FriendStoreError("This report was already reviewed.")
+        connection.execute(
+            """
+            INSERT INTO friend_report_moderation_events
+                (id, report_id, moderator_id, decision, moderator_note)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (uuid.uuid4().hex, report_id, moderator_id, decision, moderator_note.strip()),
+        )
+    return True
 
 
 def report_user(connection, context, reported_id, category, details=""):
