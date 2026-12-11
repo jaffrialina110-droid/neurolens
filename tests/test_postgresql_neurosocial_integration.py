@@ -181,7 +181,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.connection.commit()
         self.assertEqual(
             resolve_neurosocial_account_id(self.connection, context),
-            "account-a",
+            "account-d",
         )
 
         self.connection.execute(
