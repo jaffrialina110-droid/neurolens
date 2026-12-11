@@ -51,7 +51,8 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
 
     def test_revoke_requires_active_link_and_writes_audit(self):
         self.connection.execute.return_value.fetchone.side_effect = [
-            ("approved_admin_role",), (1,), ("pg-user-7",)
+            ("approved_admin_role",), (1,), ("pg-user-7",),
+            ("pg-user-7",), ("pg-user-7",),
         ]
         result = revoke_neurosocial_identity_link(
             self.connection, "legacy-7", "CASE-124", "account-ownership-revocation-review"
