@@ -275,7 +275,9 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         barrier = Barrier(2)
         dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
 
-        contexts = {account_id: self.context(account_id) for account_id in (\"account-a\", \"account-b\")}\n\n        def attempt(sender, recipient, actor_context):
+        contexts = {account_id: self.context(account_id) for account_id in ("account-a", "account-b")}
+
+        def attempt(sender, recipient, actor_context):
             connection = psycopg.connect(dsn)
             try:
                 connection.execute(
@@ -284,9 +286,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
                 barrier.wait(timeout=10)
                 repository = PostgresFriendRepository(connection)
                 try:
-                    request_id = repository.send_friend_request(
-                        actor_context, recipient
-                    )
+                    request_id = repository.send_friend_request(actor_context, recipient)
                     connection.commit()
                     return ("created", request_id)
                 except ValueError as exc:
@@ -297,7 +297,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(
-                lambda pair: attempt(*pair),
+                lambda pair: attempt(pair[0], pair[1], contexts[pair[0]]),
                 (("account-a", "account-b"), ("account-b", "account-a")),
             ))
 
