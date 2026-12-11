@@ -457,8 +457,14 @@ class PostgresFriendRepository:
     def unmute_user(self, context, muted_id):
         """Remove only the actor's mute; existing friendship is unchanged."""
         actor = self._actor_id(context)
-        if type(muted_id) is not str or not muted_id.strip() or muted_id != muted_id.strip():
+        if (
+            type(muted_id) is not str
+            or not muted_id.strip()
+            or muted_id != muted_id.strip()
+            or len(muted_id) > 128
+        ):
             raise PostgresFriendRepositoryError("A valid account is required.")
+        self._lock_active_accounts(actor)
         deleted = self._connection.execute(
             """
             DELETE FROM friend_mutes
