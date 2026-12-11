@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock
 
-from modules.authenticated_context import AuthenticatedLegacyContext, from_server_current_user
+from modules.authenticated_context import AuthenticatedLegacyContext, from_server_current_user\nfrom modules.postgres_neurosocial_identity import resolve_neurosocial_context
 from modules.postgres_friend_repository import (
     PostgresFriendRepository,
     PostgresFriendRepositoryError,
@@ -31,7 +31,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.connection.execute.assert_not_called()
 
     def test_rejects_self_request_before_database_access(self):
-        context = from_server_current_user(lambda: {
+        context = mapped_context(self.connection)\n        legacy_unused = from_server_current_user(lambda: {
             "id": "account-a", "username": "a", "email": "a@example.test",
             "display_name": "A", "role": "user",
         })
@@ -44,7 +44,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
             PostgresFriendRepository(object())
 
     def test_repository_uses_postgresql_locking_and_bound_parameters(self):
-        context = from_server_current_user(lambda: {
+        context = mapped_context(self.connection)\n        legacy_unused = from_server_current_user(lambda: {
             "id": "account-a", "username": "a", "email": "a@example.test",
             "display_name": "A", "role": "user",
         })
@@ -61,7 +61,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertNotIn("account-a", first_sql)
 
     def test_recipient_scope_is_part_of_decline_update(self):
-        context = from_server_current_user(lambda: {
+        context = mapped_context(self.connection)\n        legacy_unused = from_server_current_user(lambda: {
             "id": "account-a", "username": "a", "email": "a@example.test",
             "display_name": "A", "role": "user",
         })
@@ -97,7 +97,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
 
     def test_block_operation_cancels_both_directions_and_removes_friendship(self):
         from modules.authenticated_context import from_server_current_user
-        context = from_server_current_user(lambda: {
+        context = mapped_context(self.connection)\n        legacy_unused = from_server_current_user(lambda: {
             "id": "account-a", "username": "a", "email": "a@example.test",
             "display_name": "A", "role": "user",
         })
@@ -116,7 +116,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
 
     def test_report_category_and_details_are_validated_before_database_access(self):
         from modules.authenticated_context import from_server_current_user
-        context = from_server_current_user(lambda: {
+        context = mapped_context(self.connection)\n        legacy_unused = from_server_current_user(lambda: {
             "id": "account-a", "username": "a", "email": "a@example.test",
             "display_name": "A", "role": "user",
         })
@@ -128,7 +128,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
 
     def test_discovery_search_rejects_short_query_before_database_access(self):
         from modules.authenticated_context import from_server_current_user
-        context = from_server_current_user(lambda: {
+        context = mapped_context(self.connection)\n        legacy_unused = from_server_current_user(lambda: {
             "id": "account-a", "username": "a", "email": "a@example.test",
             "display_name": "A", "role": "user",
         })
