@@ -137,10 +137,27 @@ class PostgresFriendRepository:
         return request_id
 
     def accept_friend_request(self, context, request_id):
-        """Accept only the recipient-owned pending request; create pair once."""
+        """Accept a recipient-owned request using the shared account-first lock order."""
         actor = self._actor_id(context)
         if type(request_id) is not str or not request_id.strip() or len(request_id) > 128:
             raise PostgresFriendRepositoryError("A valid request identifier is required.")
+
+        # Read the pair without locking the request row. All pair-changing
+        # operations lock account rows in sorted order before touching requests.
+        request = self._connection.execute(
+            """
+            SELECT requester_id, recipient_id FROM friend_requests
+            WHERE id = %s AND status = 'pending'
+            """,
+            (request_id,),
+        ).fetchone()
+        if request is None or request[1] != actor:
+            raise PostgresFriendRepositoryError("This incoming request is unavailable.")
+        requester = request[0]
+        self._lock_active_accounts(actor, requester)
+
+        # Re-read and lock after acquiring both account locks. A concurrent
+        # block may have cancelled the request while this transaction waited.
         request = self._connection.execute(
             """
             SELECT requester_id, recipient_id FROM friend_requests
@@ -149,10 +166,9 @@ class PostgresFriendRepository:
             """,
             (request_id,),
         ).fetchone()
-        if request is None or request[1] != actor:
+        if request is None or request[0] != requester or request[1] != actor:
             raise PostgresFriendRepositoryError("This incoming request is unavailable.")
-        requester = request[0]
-        self._lock_active_accounts(actor, requester)
+
         blocked = self._connection.execute(
             """
             SELECT 1 FROM friend_blocks
