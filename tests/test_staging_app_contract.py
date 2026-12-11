@@ -397,8 +397,11 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("not user_id.strip()", source)
         self.assertIn("type(role) is not str", source)
         self.assertIn("role not in STAFF_ROLES", source)
-        self.assertIn("return db_execute(", source)
-        self.assertNotIn("return True", source)
+        self.assertIn("connection.execute(", source)
+        self.assertIn("connection.commit()", source)
+        self.assertIn("connection.rollback()", source)
+        self.assertIn("connection.close()", source)
+        self.assertIn("return True", source)
 
     def test_staff_task_reads_resolve_role_from_persisted_staff_record(self):
         source = self._function_source("get_staff_tasks")
