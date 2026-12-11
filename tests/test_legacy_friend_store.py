@@ -45,7 +45,8 @@ class LegacyFriendStoreTests(unittest.TestCase):
                 id TEXT PRIMARY KEY,
                 username TEXT NOT NULL DEFAULT '',
                 display_name TEXT NOT NULL DEFAULT '',
-                active INTEGER NOT NULL DEFAULT 1
+                active INTEGER NOT NULL DEFAULT 1,
+                role TEXT NOT NULL DEFAULT 'user'
             )
             """
         )
@@ -394,9 +395,11 @@ class LegacyFriendStoreTests(unittest.TestCase):
             review_friend_report(self.db, self.a, report_id, "actioned")
 
     def test_moderator_can_list_and_review_report_with_audit_event(self):
+        self.db.execute("UPDATE users SET role = 'moderator' WHERE id = 'user-c'")
+        self.db.commit()
         moderator = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
-            "display_name": "User C", "role": "moderator",
+            "display_name": "User C", "role": "user",
         })
         report_id = report_user(
             self.db, self.a, "user-b", "harassment", "Repeated unwanted contact"
@@ -428,9 +431,11 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertEqual(list_pending_friend_reports(self.db, moderator), [])
 
     def test_report_cannot_be_reviewed_twice_and_invalid_decisions_reject(self):
+        self.db.execute("UPDATE users SET role = 'admin' WHERE id = 'user-c'")
+        self.db.commit()
         moderator = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
-            "display_name": "User C", "role": "admin",
+            "display_name": "User C", "role": "user",
         })
         report_id = report_user(self.db, self.a, "user-b", "spam", "Spam")
         with self.assertRaises(FriendStoreError):
@@ -451,9 +456,11 @@ class LegacyFriendStoreTests(unittest.TestCase):
             "id": "user-c", "username": "c", "email": "c@example.test",
             "display_name": "User C", "role": "moderator",
         })
+        self.db.execute("UPDATE users SET role = 'admin' WHERE id = 'user-c'")
+        self.db.commit()
         admin = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
-            "display_name": "User C", "role": "admin",
+            "display_name": "User C", "role": "user",
         })
         report_id = report_user(self.db, self.a, "user-b", "spam", "Spam")
         with self.assertRaisesRegex(FriendStoreError, "Only an owner or admin"):
@@ -461,6 +468,33 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertTrue(
             review_friend_report(self.db, admin, report_id, "actioned", "Admin action.")
         )
+
+    def test_moderator_role_is_read_from_active_database_account_not_session_snapshot(self):
+        self.db.execute("UPDATE users SET role = 'moderator' WHERE id = 'user-c'")
+        self.db.commit()
+        stale_user_context = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Role source test")
+        self.assertTrue(list_pending_friend_reports(self.db, stale_user_context))
+
+        self.db.execute("UPDATE users SET role = 'user' WHERE id = 'user-c'")
+        self.db.commit()
+        with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
+            list_pending_friend_reports(self.db, stale_user_context)
+
+    def test_inactive_account_loses_moderator_access_immediately(self):
+        self.db.execute("UPDATE users SET role = 'moderator' WHERE id = 'user-c'")
+        self.db.commit()
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "moderator",
+        })
+        self.db.execute("UPDATE users SET active = 0 WHERE id = 'user-c'")
+        self.db.commit()
+        with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
+            list_pending_friend_reports(self.db, moderator)
 
     def test_moderator_cannot_review_report_involving_their_own_account(self):
         moderator = from_server_current_user(lambda: {
