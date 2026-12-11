@@ -60,7 +60,18 @@ class LegacyFriendStoreTests(unittest.TestCase):
             ],
         )
         self.db.execute("UPDATE users SET active = 0 WHERE id = 'inactive'")
-        self.db.execute("UPDATE users SET role = 'moderator' WHERE id = 'user-c'")
+        self.db.execute("""
+            CREATE TABLE staff_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL UNIQUE,
+                role TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        self.db.execute(
+            "INSERT INTO staff_members(user_id, role, status) VALUES ('user-c', 'Moderator', 'active')"
+        )
         self.db.commit()
         init_friend_schema(self.db)
         self.a = from_server_current_user(lambda: {
@@ -396,7 +407,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
             review_friend_report(self.db, self.a, report_id, "actioned")
 
     def test_moderator_can_list_and_review_report_with_audit_event(self):
-        self.db.execute("UPDATE users SET role = 'moderator' WHERE id = 'user-c'")
+        self.db.execute("UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'")
         self.db.commit()
         moderator = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
@@ -432,7 +443,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertEqual(list_pending_friend_reports(self.db, moderator), [])
 
     def test_report_cannot_be_reviewed_twice_and_invalid_decisions_reject(self):
-        self.db.execute("UPDATE users SET role = 'admin' WHERE id = 'user-c'")
+        self.db.execute("UPDATE staff_members SET role = 'Admin', status = 'active' WHERE user_id = 'user-c'")
         self.db.commit()
         moderator = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
@@ -460,7 +471,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
         report_id = report_user(self.db, self.a, "user-b", "spam", "Spam")
         with self.assertRaisesRegex(FriendStoreError, "Only an owner or admin"):
             review_friend_report(self.db, moderator, report_id, "actioned")
-        self.db.execute("UPDATE users SET role = 'admin' WHERE id = 'user-c'")
+        self.db.execute("UPDATE staff_members SET role = 'Admin', status = 'active' WHERE user_id = 'user-c'")
         self.db.commit()
         admin = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
@@ -471,7 +482,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
         )
 
     def test_moderator_role_is_read_from_active_database_account_not_session_snapshot(self):
-        self.db.execute("UPDATE users SET role = 'moderator' WHERE id = 'user-c'")
+        self.db.execute("UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'")
         self.db.commit()
         stale_user_context = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
@@ -480,13 +491,13 @@ class LegacyFriendStoreTests(unittest.TestCase):
         report_id = report_user(self.db, self.a, "user-b", "spam", "Role source test")
         self.assertTrue(list_pending_friend_reports(self.db, stale_user_context))
 
-        self.db.execute("UPDATE users SET role = 'user' WHERE id = 'user-c'")
+        self.db.execute("UPDATE staff_members SET status = 'revoked' WHERE user_id = 'user-c'")
         self.db.commit()
         with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
             list_pending_friend_reports(self.db, stale_user_context)
 
     def test_inactive_account_loses_moderator_access_immediately(self):
-        self.db.execute("UPDATE users SET role = 'moderator' WHERE id = 'user-c'")
+        self.db.execute("UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'")
         self.db.commit()
         moderator = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
