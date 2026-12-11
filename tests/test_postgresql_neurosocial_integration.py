@@ -19,6 +19,7 @@ except ImportError:  # pragma: no cover - exercised only in configured CI
 from modules.authenticated_context import from_server_current_user
 from modules.postgres_friend_repository import PostgresFriendRepository
 from modules.postgres_friend_game_repository import PostgresFriendGameRepository
+from modules.postgres_neurosocial_identity import resolve_neurosocial_account_id
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,6 +143,41 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             """
         ).fetchone()
         self.assertEqual(revoked, ("revoked", True))
+
+    def test_verified_legacy_identity_resolves_only_through_active_link(self):
+        context = self.context("legacy-user-42")
+        with self.assertRaises(ValueError):
+            resolve_neurosocial_account_id(self.connection, context)
+
+        self.connection.execute(
+            """
+            INSERT INTO neurosocial_identity_links
+                (identity_provider, external_subject, user_id)
+            VALUES ('legacy_app', 'legacy-user-42', 'account-a')
+            """
+        )
+        self.connection.commit()
+        self.assertEqual(
+            resolve_neurosocial_account_id(self.connection, context),
+            "account-a",
+        )
+
+        self.connection.execute(
+            """
+            UPDATE neurosocial_identity_links
+            SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = 'legacy-user-42'
+            """
+        )
+        self.connection.commit()
+        with self.assertRaises(ValueError):
+            resolve_neurosocial_account_id(self.connection, context)
+
+        self.connection.execute("UPDATE users SET active = FALSE WHERE id = 'account-a'")
+        self.connection.commit()
+        with self.assertRaises(ValueError):
+            resolve_neurosocial_account_id(self.connection, context)
 
     def test_friend_request_acceptance_listing_and_block_revocation(self):
         repository = PostgresFriendRepository(self.connection)
