@@ -706,5 +706,27 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.assertEqual(status, "pending")
 
 
+    def test_blocked_pending_friend_request_cannot_be_accepted(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+
+        friends.block_user(self.context("account-a"), "account-b")
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.rollback()
+
+        status = self.connection.execute(
+            "SELECT status FROM friend_requests WHERE id = %s",
+            (request_id,),
+        ).fetchone()[0]
+        self.assertEqual(status, "cancelled")
+        self.assertEqual(friends.list_friends(self.context("account-a")), [])
+
+
 if __name__ == "__main__":
     unittest.main()
