@@ -53,6 +53,17 @@ class NeuroSocialPostgresRunbookTests(unittest.TestCase):
                 self.source,
             )
 
+    def test_role_membership_and_ownership_catalog_checks_are_documented(self):
+        for fragment in (
+            "FROM pg_auth_members AS membership",
+            "rolsuper, rolcreatedb",
+            "rolcreaterole, rolreplication, rolbypassrls",
+            "relation.relowner",
+            "has_schema_privilege('neurosocial_runtime', current_schema(), 'CREATE')",
+            "has_sequence_privilege('neurosocial_identity_admin'",
+        ):
+            self.assertIn(fragment, self.source)
+
     def test_runbook_does_not_claim_hosted_readiness(self):
         self.assertIn("No hosted PostgreSQL provider has been selected or connected", self.source)
         self.assertIn("No database role has been allowlisted", self.source)
