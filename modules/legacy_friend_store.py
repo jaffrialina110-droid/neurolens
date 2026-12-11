@@ -787,10 +787,24 @@ def _require_friend_moderator(connection, context):
 
 
 def list_friend_report_history(connection, context, limit=50):
-    moderator_id, _role = _require_friend_moderator(connection, context)
+    moderator_id, role = _require_friend_moderator(connection, context)
     if type(limit) is not int or limit < 1 or limit > 100:
         raise FriendStoreError("Moderation history limit is outside the allowed range.")
     _require_existing_user(connection, moderator_id)
+    if role == "moderator":
+        return connection.execute(
+            """
+            SELECT e.id, e.report_id, e.moderator_id, e.decision,
+                   e.moderator_note, e.created_at,
+                   r.reporter_id, r.reported_id, r.category, r.status
+            FROM friend_report_moderation_events AS e
+            LEFT JOIN friend_reports AS r ON r.id = e.report_id
+            WHERE e.moderator_id = ?
+            ORDER BY e.created_at DESC, e.id DESC
+            LIMIT ?
+            """,
+            (moderator_id, limit),
+        ).fetchall()
     return connection.execute(
         """
         SELECT e.id, e.report_id, e.moderator_id, e.decision,
@@ -915,10 +929,22 @@ def list_pending_friend_report_appeals(connection, context, limit=50):
 
 
 def list_friend_report_appeal_history(connection, context, limit=50):
-    reviewer_id, _role = _require_friend_moderator(connection, context)
+    reviewer_id, role = _require_friend_moderator(connection, context)
     if type(limit) is not int or limit < 1 or limit > 100:
         raise FriendStoreError("Appeal history limit is outside the allowed range.")
     _require_existing_user(connection, reviewer_id)
+    if role == "moderator":
+        return connection.execute(
+            """
+            SELECT id, appeal_id, report_id, reviewer_id, decision,
+                   reviewer_note, created_at
+            FROM friend_report_appeal_events
+            WHERE reviewer_id = ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+            """,
+            (reviewer_id, limit),
+        ).fetchall()
     return connection.execute(
         """
         SELECT id, appeal_id, report_id, reviewer_id, decision,
