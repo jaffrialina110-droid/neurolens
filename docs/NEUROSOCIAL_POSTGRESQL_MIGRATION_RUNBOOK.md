@@ -121,7 +121,7 @@
    Expected: roles can log in but have no elevated attributes; no membership grants broad privileges; protected tables are owned only by the dedicated migration owner; runtime has no schema CREATE; admin has no schema CREATE; admin has audit sequence USAGE only as required. Review default privileges and inherited grants as well. Adapt current_schema() to the explicitly verified target schema if the session search path contains more than one schema.
    For a machine-enforced gate, run the following assertion block after replacing the role names, schema and migration-owner name with the approved staging values. It raises an exception on the first failed condition; a successful completion means only that these listed checks passed, not that the provider or application is production-ready:
    ```sql
-   DO $
+   DO $gate$
    DECLARE
        target_schema text := current_schema();
        expected_owner text := 'neurosocial_migration_owner';
@@ -214,7 +214,7 @@
                    object_row.relname, object_row.owner_name;
            END IF;
        END LOOP;
-   END $;
+   END $gate$;
    ```
    This strict profile expects no role memberships at all and a dedicated migration owner for the listed objects. If the approved provider design needs a different arrangement, revise the policy and tests before running this gate; do not weaken it ad hoc during deployment.
 
