@@ -66,6 +66,9 @@ Use synthetic usernames and reserved non-real email addresses. Record only synth
 - [ ] Removing a friendship removes it from both accounts.
 - [ ] Blocking removes the friendship and cancels pending requests in either direction.
 - [ ] Blocked accounts cannot discover or send requests to each other.
+- [ ] Muting a member hides discovery and pending requests in both directions without deleting an existing friendship.
+- [ ] Unmuting restores eligible discovery/request behavior; it does not automatically recreate cancelled requests.
+- [ ] Muted accounts list and unmute action are private to the account that created the mute.
 - [ ] Block list is visible only to its owner; unblock removes only that owner's block.
 - [ ] Reports accept only the allowed categories and details within 500 characters.
 - [ ] Self-reports, invalid categories, oversized details, and daily-limit overflow are rejected.
