@@ -42,7 +42,7 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
                 self.connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-review"
             )
         self.assertEqual(self.connection.execute.call_count, 2)
-        self.connection.transaction.assert_not_called()
+        self.connection.transaction.assert_called_once()
 
     def test_provision_rejects_inactive_or_missing_target_account(self):
         self.connection.execute.return_value.fetchone.side_effect = [
