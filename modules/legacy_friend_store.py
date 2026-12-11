@@ -174,6 +174,18 @@ def init_friend_schema(connection):
         CREATE INDEX IF NOT EXISTS ix_friend_report_appeal_events_appeal
             ON friend_report_appeal_events(appeal_id, created_at);
 
+        CREATE TRIGGER IF NOT EXISTS trg_friend_report_appeal_events_no_update
+        BEFORE UPDATE ON friend_report_appeal_events
+        BEGIN
+            SELECT RAISE(ABORT, 'NeuroSocial appeal audit events are append-only');
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_friend_report_appeal_events_no_delete
+        BEFORE DELETE ON friend_report_appeal_events
+        BEGIN
+            SELECT RAISE(ABORT, 'NeuroSocial appeal audit events are append-only');
+        END;
+
         CREATE TABLE IF NOT EXISTS friendships (
             user_low_id TEXT NOT NULL,
             user_high_id TEXT NOT NULL,
