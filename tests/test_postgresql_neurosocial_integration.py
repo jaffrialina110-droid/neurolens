@@ -20,6 +20,10 @@ from modules.authenticated_context import from_server_current_user
 from modules.postgres_friend_repository import PostgresFriendRepository
 from modules.postgres_friend_game_repository import PostgresFriendGameRepository
 from modules.postgres_neurosocial_identity import resolve_neurosocial_account_id, resolve_neurosocial_context
+from modules.postgres_neurosocial_identity_admin import (
+    provision_neurosocial_identity_link,
+    revoke_neurosocial_identity_link,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +32,7 @@ MIGRATIONS = (
     ROOT / "migrations/postgresql/002_neurosocial_friend_games.sql",
     ROOT / "migrations/postgresql/003_neurosocial_blocked_game_cancellation.sql",
     ROOT / "migrations/postgresql/004_neurosocial_identity_links.sql",
+    ROOT / "migrations/postgresql/005_neurosocial_identity_link_admin.sql",
 )
 
 
@@ -165,6 +170,50 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             """
         ).fetchone()
         self.assertEqual(revoked, ("revoked", True))
+
+    def test_admin_identity_link_provisioning_and_revocation_are_audited(self):
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO neurosocial_identity_link_admins (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.commit()
+
+        linked = provision_neurosocial_identity_link(
+            self.connection,
+            "legacy-admin-test",
+            "account-e",
+            "TEST-APPROVAL-001",
+            "verified-account-ownership-and-consent",
+        )
+        self.assertEqual(linked["status"], "linked")
+        self.connection.commit()
+
+        revoked = revoke_neurosocial_identity_link(
+            self.connection,
+            "legacy-admin-test",
+            "TEST-APPROVAL-002",
+            "verified-revocation-request",
+        )
+        self.assertEqual(revoked["status"], "revoked")
+        self.connection.commit()
+
+        audit = self.connection.execute(
+            """
+            SELECT event_type, actor_db_role, approval_reference
+            FROM neurosocial_identity_link_audit
+            WHERE external_subject = %s
+            ORDER BY audit_id
+            """,
+            ("legacy-admin-test",),
+        ).fetchall()
+        self.assertEqual(
+            audit,
+            [
+                ("linked", actor, "TEST-APPROVAL-001"),
+                ("revoked", actor, "TEST-APPROVAL-002"),
+            ],
+        )
 
     def test_verified_legacy_identity_resolves_only_through_active_link(self):
         context = self.legacy_context("legacy-user-42")
