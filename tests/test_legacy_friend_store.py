@@ -25,6 +25,7 @@ from modules.legacy_friend_store import (
     list_pending_friend_reports,
     list_friend_report_history,
     list_pending_friend_report_appeals,
+    list_friend_report_appeal_history,
     review_friend_report_appeal,
     submit_friend_report_appeal,
     review_friend_report,
@@ -596,6 +597,13 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertEqual(row[:3], ("accepted", "user-c", "Appeal reviewed."))
         self.assertIsNotNone(row[3])
         self.assertEqual(list_pending_friend_report_appeals(self.db, moderator), [])
+        history = list_friend_report_appeal_history(self.db, moderator)
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0][1:6], (
+            appeal_id, report_id, "user-c", "accepted", "Appeal reviewed."
+        ))
+        with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
+            list_friend_report_appeal_history(self.db, self.a)
         with self.assertRaisesRegex(FriendStoreError, "no longer pending"):
             review_friend_report_appeal(self.db, moderator, appeal_id, "rejected")
 
