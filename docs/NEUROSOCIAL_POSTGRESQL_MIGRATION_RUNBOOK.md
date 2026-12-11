@@ -51,12 +51,18 @@
 13. Verify effective privileges for both login roles, including inherited role memberships, before enabling application traffic:
    ```sql
    SELECT
-       has_table_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'SELECT') AS runtime_can_read,
+       has_column_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'identity_provider', 'SELECT') AS runtime_can_read_provider,
+       has_column_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'external_subject', 'SELECT') AS runtime_can_read_subject,
+       has_column_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'user_id', 'SELECT') AS runtime_can_read_user_id,
+       has_column_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'status', 'SELECT') AS runtime_can_read_status,
        has_table_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'INSERT') AS runtime_can_insert,
        has_table_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'UPDATE') AS runtime_can_update,
        has_table_privilege('neurosocial_runtime', 'neurosocial_identity_links', 'DELETE') AS runtime_can_delete,
-       has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', 'INSERT') AS admin_can_audit;
-   ```
+       has_table_privilege('neurosocial_runtime', 'neurosocial_identity_link_admins', 'SELECT') AS runtime_can_read_admin_allowlist,
+       has_table_privilege('neurosocial_runtime', 'neurosocial_identity_link_audit', 'SELECT') AS runtime_can_read_audit,
+       has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', 'INSERT') AS admin_can_audit,
+       has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', 'UPDATE') AS admin_can_update_audit,
+       has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', 'DELETE') AS admin_can_delete_audit;   ```
    Expected: runtime can read; runtime INSERT/UPDATE/DELETE are false; admin can insert audit records. Also inspect `pg_auth_members`, table ownership, schema privileges, and sequence privileges; `has_table_privilege` alone does not prove there are no inherited or ownership-based bypasses. Verify the runtime role cannot read the admin allowlist or audit table and cannot modify identity links.
 14. Run the provider-specific backup and restore rehearsal before any application integration is considered.
 
