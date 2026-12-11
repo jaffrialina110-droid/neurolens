@@ -607,11 +607,15 @@ class LegacyFriendStoreTests(unittest.TestCase):
                 "UPDATE friend_report_appeal_events SET reviewer_note = 'tampered' WHERE appeal_id = ?",
                 (appeal_id,),
             )
+        # SQLite leaves the connection in a transaction after a statement-level
+        # trigger abort. Roll it back before exercising the next store operation.
+        self.db.rollback()
         with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
             self.db.execute(
                 "DELETE FROM friend_report_appeal_events WHERE appeal_id = ?",
                 (appeal_id,),
             )
+        self.db.rollback()
         with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
             list_friend_report_appeal_history(self.db, self.b)
         with self.assertRaisesRegex(FriendStoreError, "no longer pending"):
