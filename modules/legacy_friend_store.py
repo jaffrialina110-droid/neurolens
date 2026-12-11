@@ -83,6 +83,16 @@ def init_friend_schema(connection):
             ON friend_requests(requester_id, recipient_id)
             WHERE status = 'pending';
 
+        CREATE TABLE IF NOT EXISTS friend_discovery_search_events (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            searched_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_friend_discovery_search_events_recent
+            ON friend_discovery_search_events(user_id, searched_at);
+
         CREATE TABLE IF NOT EXISTS friend_request_events (
             id TEXT PRIMARY KEY,
             requester_id TEXT NOT NULL,
@@ -203,50 +213,67 @@ def search_friend_candidates(connection, context, query, limit=10):
         raise FriendStoreError("Enter at least two and no more than 64 search characters.")
     if type(limit) is not int or limit < 1 or limit > 20:
         raise FriendStoreError("Search limit is outside the allowed range.")
-    _require_existing_user(connection, actor)
-    # Treat SQL LIKE metacharacters as literal search text so a query such
-    # as "%%" cannot enumerate every opted-in account.
-    escaped_query = (
-        query.strip()
-        .replace("\\", "\\\\")
-        .replace("%", "\\%")
-        .replace("_", "\\_")
-    )
-    pattern = "%" + escaped_query + "%"
-    return connection.execute(
-        """
-        SELECT u.id, u.username, u.display_name
-        FROM users AS u
-        JOIN friend_request_preferences AS p ON p.user_id = u.id
-        WHERE u.active = 1
-          AND u.id <> ?
-          AND p.discoverable = 1
-          AND p.allow_requests = 1
-          AND (u.username LIKE ? ESCAPE '\\' COLLATE NOCASE
-               OR u.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE)
-          AND NOT EXISTS (
-              SELECT 1 FROM friend_blocks AS b
-              WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
-                 OR (b.blocker_id = u.id AND b.blocked_id = ?)
-          )
-          AND NOT EXISTS (
-              SELECT 1 FROM friendships AS f
-              WHERE (f.user_low_id = ? AND f.user_high_id = u.id)
-                 OR (f.user_high_id = ? AND f.user_low_id = u.id)
-          )
-          AND NOT EXISTS (
-              SELECT 1 FROM friend_requests AS r
-              WHERE r.status = 'pending'
-                AND ((r.requester_id = ? AND r.recipient_id = u.id)
-                  OR (r.requester_id = u.id AND r.recipient_id = ?))
-          )
-        ORDER BY u.display_name COLLATE NOCASE, u.id
-        LIMIT ?
-        """,
-        (
-            actor, pattern, pattern, actor, actor, actor, actor, actor, actor, limit,
-        ),
-    ).fetchall()
+    # Record searches transactionally so parallel requests cannot bypass the
+    # per-account limit. Old events are retained for one hour only.
+    with _write_transaction(connection):
+        _require_existing_user(connection, actor)
+        recent_searches = connection.execute(
+            """
+            SELECT COUNT(*) FROM friend_discovery_search_events
+            WHERE user_id = ?
+              AND searched_at >= datetime('now', '-1 hour')
+            """,
+            (actor,),
+        ).fetchone()[0]
+        if recent_searches >= 60:
+            raise FriendStoreError("Friend search limit reached. Try again later.")
+        connection.execute(
+            "INSERT INTO friend_discovery_search_events(id, user_id) VALUES (?, ?)",
+            (uuid.uuid4().hex, actor),
+        )
+        # Treat SQL LIKE metacharacters as literal search text so a query such
+        # as "%%" cannot enumerate every opted-in account.
+        escaped_query = (
+            query.strip()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        pattern = "%" + escaped_query + "%"
+        return connection.execute(
+            """
+            SELECT u.id, u.username, u.display_name
+            FROM users AS u
+            JOIN friend_request_preferences AS p ON p.user_id = u.id
+            WHERE u.active = 1
+              AND u.id <> ?
+              AND p.discoverable = 1
+              AND p.allow_requests = 1
+              AND (u.username LIKE ? ESCAPE '\\' COLLATE NOCASE
+                   OR u.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE)
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_blocks AS b
+                  WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
+                     OR (b.blocker_id = u.id AND b.blocked_id = ?)
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM friendships AS f
+                  WHERE (f.user_low_id = ? AND f.user_high_id = u.id)
+                     OR (f.user_high_id = ? AND f.user_low_id = u.id)
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_requests AS r
+                  WHERE r.status = 'pending'
+                    AND ((r.requester_id = ? AND r.recipient_id = u.id)
+                      OR (r.requester_id = u.id AND r.recipient_id = ?))
+              )
+            ORDER BY u.display_name COLLATE NOCASE, u.id
+            LIMIT ?
+            """,
+            (
+                actor, pattern, pattern, actor, actor, actor, actor, actor, actor, limit,
+            ),
+        ).fetchall()
 
 
 def get_request_preference(connection, context):
