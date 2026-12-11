@@ -107,13 +107,15 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
     def test_unmute_deletes_only_the_current_actors_directional_mute(self):
         context = mapped_context(self.connection)
         self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True)]
         delete_result = Mock()
         delete_result.fetchone.return_value = ("account-b",)
-        self.connection.execute.return_value = delete_result
+        self.connection.execute.side_effect = [lock_result, delete_result]
 
         self.assertTrue(self.repository.unmute_user(context, "account-b"))
 
-        sql, params = self.connection.execute.call_args.args
+        sql, params = self.connection.execute.call_args_list[1].args
         self.assertIn("DELETE FROM friend_mutes", sql)
         self.assertIn("muter_id = %s AND muted_id = %s", sql)
         self.assertEqual(params, ("account-a", "account-b"))
