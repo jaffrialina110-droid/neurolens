@@ -724,16 +724,23 @@ def list_blocked_users(connection, context):
     ).fetchall()
 
 
-def _require_friend_moderator(context):
+def _require_friend_moderator(connection, context):
+    """Authorize from the active account row, never a cached session role."""
     actor = _actor_id(context)
-    role = context.role.strip().lower()
+    row = connection.execute(
+        "SELECT role FROM users WHERE id = ? AND active = 1",
+        (actor,),
+    ).fetchone()
+    if row is None or type(row[0]) is not str:
+        raise FriendStoreError("Moderator permission is required.")
+    role = row[0].strip().lower()
     if role not in {"owner", "admin", "moderator"}:
         raise FriendStoreError("Moderator permission is required.")
     return actor, role
 
 
 def list_friend_report_history(connection, context, limit=50):
-    moderator_id, _role = _require_friend_moderator(context)
+    moderator_id, _role = _require_friend_moderator(connection, context)
     if type(limit) is not int or limit < 1 or limit > 100:
         raise FriendStoreError("Moderation history limit is outside the allowed range.")
     _require_existing_user(connection, moderator_id)
@@ -752,7 +759,7 @@ def list_friend_report_history(connection, context, limit=50):
 
 
 def list_pending_friend_reports(connection, context, limit=50):
-    moderator_id, _role = _require_friend_moderator(context)
+    moderator_id, _role = _require_friend_moderator(connection, context)
     if type(limit) is not int or limit < 1 or limit > 100:
         raise FriendStoreError("Moderation queue limit is outside the allowed range.")
     _require_existing_user(connection, moderator_id)
@@ -769,7 +776,7 @@ def list_pending_friend_reports(connection, context, limit=50):
 
 
 def review_friend_report(connection, context, report_id, decision, moderator_note=""):
-    moderator_id, role = _require_friend_moderator(context)
+    moderator_id, role = _require_friend_moderator(connection, context)
     if type(report_id) is not str or not report_id.strip() or len(report_id) > 128:
         raise FriendStoreError("A valid report identifier is required.")
     if type(decision) is not str or decision not in {"reviewed", "dismissed", "actioned"}:
@@ -837,7 +844,7 @@ def submit_friend_report_appeal(connection, context, report_id, appeal_details):
 
 
 def list_pending_friend_report_appeals(connection, context, limit=50):
-    moderator_id, _role = _require_friend_moderator(context)
+    moderator_id, _role = _require_friend_moderator(connection, context)
     if type(limit) is not int or limit < 1 or limit > 100:
         raise FriendStoreError("Appeal queue limit is outside the allowed range.")
     _require_existing_user(connection, moderator_id)
@@ -856,7 +863,7 @@ def list_pending_friend_report_appeals(connection, context, limit=50):
 
 
 def review_friend_report_appeal(connection, context, appeal_id, decision, reviewer_note=""):
-    reviewer_id, _role = _require_friend_moderator(context)
+    reviewer_id, _role = _require_friend_moderator(connection, context)
     if type(appeal_id) is not str or not appeal_id.strip() or len(appeal_id) > 128:
         raise FriendStoreError("A valid appeal identifier is required.")
     if type(decision) is not str or decision not in {"accepted", "rejected"}:
