@@ -81,6 +81,18 @@ class PostgresFriendRepository:
         if blocked is not None:
             raise PostgresFriendRepositoryError("This friend request is not available.")
 
+        muted = self._connection.execute(
+            """
+            SELECT 1 FROM friend_mutes
+            WHERE (muter_id = %s AND muted_id = %s)
+               OR (muter_id = %s AND muted_id = %s)
+            LIMIT 1
+            """,
+            (actor, recipient_id, recipient_id, actor),
+        ).fetchone()
+        if muted is not None:
+            raise PostgresFriendRepositoryError("This friend request is not available.")
+
         low, high = sorted((actor, recipient_id))
         friendship = self._connection.execute(
             "SELECT 1 FROM friendships WHERE user_low_id = %s AND user_high_id = %s",
@@ -255,9 +267,14 @@ class PostgresFriendRepository:
                   WHERE (b.blocker_id = %s AND b.blocked_id = requester.id)
                      OR (b.blocker_id = requester.id AND b.blocked_id = %s)
               )
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_mutes AS m
+                  WHERE (m.muter_id = %s AND m.muted_id = requester.id)
+                     OR (m.muter_id = requester.id AND m.muted_id = %s)
+              )
             ORDER BY r.created_at, r.id
             """,
-            (actor, actor, actor),
+            (actor, actor, actor, actor, actor),
         ).fetchall()
 
     def list_outgoing_requests(self, context):
@@ -275,9 +292,14 @@ class PostgresFriendRepository:
                   WHERE (b.blocker_id = %s AND b.blocked_id = recipient.id)
                      OR (b.blocker_id = recipient.id AND b.blocked_id = %s)
               )
+              AND NOT EXISTS (
+                  SELECT 1 FROM friend_mutes AS m
+                  WHERE (m.muter_id = %s AND m.muted_id = recipient.id)
+                     OR (m.muter_id = recipient.id AND m.muted_id = %s)
+              )
             ORDER BY r.created_at, r.id
             """,
-            (actor, actor, actor),
+            (actor, actor, actor, actor, actor),
         ).fetchall()
 
     def list_friends(self, context):
@@ -405,6 +427,65 @@ class PostgresFriendRepository:
             (actor,),
         ).fetchall()
 
+    def mute_user(self, context, muted_id):
+        """Hide a member from discovery and requests without removing friendship."""
+        actor = self._actor_id(context)
+        if type(muted_id) is not str or not muted_id.strip() or muted_id != muted_id.strip() or muted_id == actor:
+            raise PostgresFriendRepositoryError("A valid account is required.")
+        self._lock_active_accounts(actor, muted_id)
+        blocked = self._connection.execute(
+            """
+            SELECT 1 FROM friend_blocks
+            WHERE (blocker_id = %s AND blocked_id = %s)
+               OR (blocker_id = %s AND blocked_id = %s)
+            LIMIT 1
+            """,
+            (actor, muted_id, muted_id, actor),
+        ).fetchone()
+        if blocked is not None:
+            raise PostgresFriendRepositoryError("This account is not available to mute.")
+        self._connection.execute(
+            """
+            INSERT INTO friend_mutes(muter_id, muted_id)
+            VALUES (%s, %s)
+            ON CONFLICT (muter_id, muted_id) DO NOTHING
+            """,
+            (actor, muted_id),
+        )
+        return True
+
+    def unmute_user(self, context, muted_id):
+        """Remove only the actor's mute; existing friendship is unchanged."""
+        actor = self._actor_id(context)
+        if type(muted_id) is not str or not muted_id.strip() or muted_id != muted_id.strip():
+            raise PostgresFriendRepositoryError("A valid account is required.")
+        deleted = self._connection.execute(
+            """
+            DELETE FROM friend_mutes
+            WHERE muter_id = %s AND muted_id = %s
+            RETURNING muted_id
+            """,
+            (actor, muted_id),
+        ).fetchone()
+        if deleted is None:
+            raise PostgresFriendRepositoryError("This mute is unavailable.")
+        return True
+
+    def list_muted_users(self, context):
+        """Return only the current actor's muted accounts."""
+        actor = self._actor_id(context)
+        self._lock_active_accounts(actor)
+        return self._connection.execute(
+            """
+            SELECT m.muted_id, u.username, u.display_name, m.created_at
+            FROM friend_mutes AS m
+            JOIN users AS u ON u.id = m.muted_id
+            WHERE m.muter_id = %s
+            ORDER BY m.created_at, m.muted_id
+            """,
+            (actor,),
+        ).fetchall()
+
     def set_request_preference(self, context, allow_requests):
         actor = self._actor_id(context)
         if type(allow_requests) is not bool:
@@ -483,6 +564,11 @@ class PostgresFriendRepository:
                      OR (b.blocker_id = u.id AND b.blocked_id = %s)
               )
               AND NOT EXISTS (
+                  SELECT 1 FROM friend_mutes AS m
+                  WHERE (m.muter_id = %s AND m.muted_id = u.id)
+                     OR (m.muter_id = u.id AND m.muted_id = %s)
+              )
+              AND NOT EXISTS (
                   SELECT 1 FROM friendships AS f
                   WHERE (f.user_low_id = %s AND f.user_high_id = u.id)
                      OR (f.user_high_id = %s AND f.user_low_id = u.id)
@@ -496,7 +582,7 @@ class PostgresFriendRepository:
             ORDER BY u.display_name, u.id
             LIMIT %s
             """,
-            (actor, pattern, pattern, actor, actor, actor, actor, actor, actor, limit),
+            (actor, pattern, pattern, actor, actor, actor, actor, actor, actor, actor, actor, limit),
         ).fetchall()
 
     def report_user(self, context, reported_id, category, details=""):
