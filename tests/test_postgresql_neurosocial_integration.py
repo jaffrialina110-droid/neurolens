@@ -1326,6 +1326,41 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             games.get_session(self.context("account-c"), game_id)
 
 
+    def test_deactivated_game_participant_cannot_read_or_list_sessions(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+
+        self.connection.execute(
+            "UPDATE users SET active = FALSE WHERE id = %s", ("account-b",)
+        )
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            games.get_session(self.context("account-a"), game_id)
+        self.connection.rollback()
+        self.assertEqual(games.list_sessions(self.context("account-a")), [])
+
+        with self.assertRaises(ValueError):
+            games.list_sessions(self.context("account-b"))
+        self.connection.rollback()
+
+        row = self.connection.execute(
+            "SELECT status FROM friend_game_sessions WHERE id = %s",
+            (game_id,),
+        ).fetchone()
+        self.assertEqual(row[0], "pending")
+
     def test_nonparticipant_cannot_list_or_read_another_users_game_session(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(
