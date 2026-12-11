@@ -35,6 +35,12 @@ class NeuroSocialIdentityLinkMigrationTests(unittest.TestCase):
         self.assertIn("a user ID supplied by a browser", self.source)
         self.assertNotIn("CAST(", self.source)
 
+    def test_identity_links_are_not_publicly_accessible_by_default(self):
+        self.assertIn(
+            "REVOKE ALL ON neurosocial_identity_links FROM PUBLIC",
+            self.source,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
