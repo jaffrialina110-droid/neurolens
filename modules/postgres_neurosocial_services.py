@@ -7,6 +7,7 @@ operation receives the immutable context issued by the trusted app session
 accessor, and the PostgreSQL repositories re-check that context.
 """
 
+from modules.authenticated_context import is_verified_authenticated_context
 from modules.postgres_friend_repository import PostgresFriendRepository
 from modules.postgres_friend_game_repository import PostgresFriendGameRepository
 
@@ -21,8 +22,10 @@ class PostgresNeuroSocialServices:
         self._friends = PostgresFriendRepository(connection)
         self._games = PostgresFriendGameRepository(connection)
 
-    def account_label(self, user_id):
+    def account_label(self, context, user_id):
         """Return a safe public label for an active account in this database."""
+        if not is_verified_authenticated_context(context):
+            raise ValueError("A verified NeuroLens account is required.")
         if type(user_id) is not str or not user_id.strip() or user_id != user_id.strip():
             raise ValueError("A valid account is required.")
         row = self._connection.execute(
