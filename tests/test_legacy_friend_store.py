@@ -407,6 +407,45 @@ class LegacyFriendStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
             review_friend_report(self.db, self.a, report_id, "actioned")
 
+    def test_moderator_queues_hide_reports_and_appeals_involving_their_account(self):
+        self.db.execute(
+            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
+        )
+        self.db.execute("UPDATE users SET role = 'owner' WHERE id = 'user-a'")
+        self.db.commit()
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+
+        own_report_id = report_user(self.db, moderator, "user-b", "harassment", "Report involving moderator")
+        unrelated_report_id = report_user(self.db, self.a, "user-b", "spam", "Unrelated report")
+        pending_ids = [row[0] for row in list_pending_friend_reports(self.db, moderator)]
+        self.assertNotIn(own_report_id, pending_ids)
+        self.assertIn(unrelated_report_id, pending_ids)
+
+        # An owner reviews the moderator's report, after which the moderator appeals it.
+        owner = from_server_current_user(lambda: {
+            "id": "user-a", "username": "a", "email": "a@example.test",
+            "display_name": "User A", "role": "owner",
+        })
+        review_friend_report(self.db, owner, own_report_id, "dismissed", "Initial review.")
+        appeal_id = submit_friend_report_appeal(
+            self.db, moderator, own_report_id, "I am appealing this decision."
+        )
+        pending_appeal_ids = [
+            row[0] for row in list_pending_friend_report_appeals(self.db, moderator)
+        ]
+        self.assertNotIn(appeal_id, pending_appeal_ids)
+
+        # The case remains pending; hiding it from the involved moderator does not delete it.
+        self.assertEqual(
+            self.db.execute(
+                "SELECT status FROM friend_report_appeals WHERE id = ?", (appeal_id,)
+            ).fetchone()[0],
+            "pending",
+        )
+
     def test_moderator_can_list_and_review_report_with_audit_event(self):
         self.db.execute("UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'")
         self.db.commit()
