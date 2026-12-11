@@ -6,7 +6,7 @@ the SQLite friend store. It is not wired into app.py or any public UI.
 
 import uuid
 
-from modules.authenticated_context import is_verified_authenticated_context
+from modules.authenticated_context import is_verified_postgres_context
 
 
 class PostgresFriendRepositoryError(ValueError):
@@ -23,17 +23,9 @@ class PostgresFriendRepository:
 
     @staticmethod
     def _actor_id(context):
-        if not is_verified_authenticated_context(context):
-            raise PostgresFriendRepositoryError("A verified server account context is required.")
-        actor = context.legacy_user_id
-        if (
-            context.identity_source != "legacy_app"
-            or type(actor) is not str
-            or not actor.strip()
-            or actor != actor.strip()
-        ):
-            raise PostgresFriendRepositoryError("The authenticated account context is invalid.")
-        return actor
+        if not is_verified_postgres_context(context):
+            raise PostgresFriendRepositoryError("A verified linked PostgreSQL account context is required.")
+        return context.postgres_user_id
 
     def _lock_active_accounts(self, *account_ids):
         unique_ids = sorted(set(account_ids))
