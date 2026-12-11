@@ -239,6 +239,83 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             ],
         )
 
+    def test_identity_audit_rejects_update_and_delete(self):
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO neurosocial_identity_link_admins (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.commit()
+        provision_neurosocial_identity_link(
+            self.connection,
+            "legacy-audit-immutable",
+            "account-e",
+            "TEST-APPROVAL-AUDIT",
+            "verified-account-ownership-and-consent",
+        )
+        self.connection.commit()
+
+        with self.assertRaises(psycopg.errors.RaiseException):
+            self.connection.execute(
+                "UPDATE neurosocial_identity_link_audit SET approval_reference = %s WHERE external_subject = %s",
+                ("TAMPERED", "legacy-audit-immutable"),
+            )
+        self.connection.rollback()
+
+        with self.assertRaises(psycopg.errors.RaiseException):
+            self.connection.execute(
+                "DELETE FROM neurosocial_identity_link_audit WHERE external_subject = %s",
+                ("legacy-audit-immutable",),
+            )
+        self.connection.rollback()
+
+        audit = self.connection.execute(
+            "SELECT approval_reference FROM neurosocial_identity_link_audit WHERE external_subject = %s",
+            ("legacy-audit-immutable",),
+        ).fetchone()
+        self.assertEqual(audit[0], "TEST-APPROVAL-AUDIT")
+
+    def test_failed_audit_insert_rolls_back_identity_link_provisioning(self):
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO neurosocial_identity_link_admins (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.execute(
+            """
+            CREATE FUNCTION reject_neurosocial_test_audit_insert()
+            RETURNS TRIGGER LANGUAGE plpgsql AS $
+            BEGIN
+                RAISE EXCEPTION 'simulated audit storage failure';
+            END;
+            $
+            """
+        )
+        self.connection.execute(
+            """
+            CREATE TRIGGER trg_test_reject_neurosocial_audit
+            BEFORE INSERT ON neurosocial_identity_link_audit
+            FOR EACH ROW EXECUTE FUNCTION reject_neurosocial_test_audit_insert()
+            """
+        )
+        self.connection.commit()
+
+        with self.assertRaises(psycopg.errors.RaiseException):
+            provision_neurosocial_identity_link(
+                self.connection,
+                "legacy-audit-failure",
+                "account-e",
+                "TEST-APPROVAL-FAIL",
+                "verified-account-ownership-and-consent",
+            )
+        self.connection.rollback()
+
+        link = self.connection.execute(
+            "SELECT 1 FROM neurosocial_identity_links WHERE external_subject = %s",
+            ("legacy-audit-failure",),
+        ).fetchone()
+        self.assertIsNone(link)
+
     def test_verified_legacy_identity_resolves_only_through_active_link(self):
         context = self.legacy_context("legacy-user-43")
         with self.assertRaises(ValueError):
