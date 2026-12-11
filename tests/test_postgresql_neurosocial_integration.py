@@ -706,6 +706,74 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.assertEqual(status, "pending")
 
 
+    def test_concurrent_accept_and_block_leave_no_friendship_or_deadlock(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        repository = PostgresFriendRepository(self.connection)
+        request_id = repository.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+
+        barrier = Barrier(2)
+        dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
+
+        def accept_request():
+            connection = psycopg.connect(dsn)
+            try:
+                connection.execute(
+                    sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
+                )
+                barrier.wait(timeout=10)
+                try:
+                    PostgresFriendRepository(connection).accept_friend_request(
+                        self.context("account-b"), request_id
+                    )
+                    connection.commit()
+                    return "accepted"
+                except ValueError:
+                    connection.rollback()
+                    return "rejected"
+            finally:
+                connection.close()
+
+        def block_account():
+            connection = psycopg.connect(dsn)
+            try:
+                connection.execute(
+                    sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
+                )
+                barrier.wait(timeout=10)
+                PostgresFriendRepository(connection).block_user(
+                    self.context("account-a"), "account-b"
+                )
+                connection.commit()
+                return "blocked"
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            accept_future = pool.submit(accept_request)
+            block_future = pool.submit(block_account)
+            self.assertIn(accept_future.result(timeout=15), ("accepted", "rejected"))
+            self.assertEqual(block_future.result(timeout=15), "blocked")
+
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM friendships WHERE user_low_id = %s AND user_high_id = %s",
+                ("account-a", "account-b"),
+            ).fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM friend_blocks WHERE blocker_id = %s AND blocked_id = %s",
+                ("account-a", "account-b"),
+            ).fetchone()[0],
+            1,
+        )
+
     def test_blocked_pending_friend_request_cannot_be_accepted(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(
