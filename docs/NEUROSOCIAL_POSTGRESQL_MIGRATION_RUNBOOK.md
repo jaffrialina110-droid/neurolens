@@ -229,6 +229,8 @@
            SELECT 1
            FROM pg_trigger trigger_row
            JOIN pg_proc trigger_function ON trigger_function.oid = trigger_row.tgfoid
+           JOIN pg_namespace trigger_function_schema
+             ON trigger_function_schema.oid = trigger_function.pronamespace
            WHERE trigger_row.tgrelid = to_regclass(
                format('%I.%I', target_schema, 'neurosocial_identity_link_audit')
            )
@@ -238,7 +240,9 @@
              AND (trigger_row.tgtype & 24) = 24
              AND (trigger_row.tgtype & 2) = 2
              AND (trigger_row.tgtype & 1) = 1
+             AND trigger_function_schema.nspname = target_schema
              AND trigger_function.proname = 'neurosocial_reject_identity_audit_mutation'
+             AND trigger_function.prorettype = 'trigger'::regtype
        ) THEN
            RAISE EXCEPTION 'Append-only audit trigger is missing, disabled, or misconfigured';
        END IF;
@@ -246,7 +250,7 @@
        IF (SELECT owner.rolname
            FROM pg_namespace namespace
            JOIN pg_roles owner ON owner.oid = namespace.nspowner
-           WHERE namespace.nspname = target_schema) <> expected_owner THEN
+           WHERE namespace.nspname = target_schema) IS DISTINCT FROM expected_owner THEN
            RAISE EXCEPTION 'Target schema must be owned by %', expected_owner;
        END IF;
 
