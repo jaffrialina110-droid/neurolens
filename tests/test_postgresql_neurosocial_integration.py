@@ -473,6 +473,14 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             games.get_session(self.context("account-a"), active_game_id)
+        with self.assertRaises(ValueError):
+            games.submit_answer(
+                self.context("account-a"), active_game_id, "123456"
+            )
+        with self.assertRaises(ValueError):
+            games.submit_answer(
+                self.context("account-b"), active_game_id, "123456"
+            )
         self.assertEqual(
             games.list_sessions(self.context("account-b")), []
         )
