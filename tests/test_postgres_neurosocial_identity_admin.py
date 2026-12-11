@@ -33,6 +33,32 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
             )
         self.assertEqual(self.connection.execute.call_count, 2)
 
+    def test_inactive_allowlisted_role_is_rejected(self):
+        self.connection.execute.return_value.fetchone.side_effect = [
+            ("approved_admin_role",), None
+        ]
+        with self.assertRaises(NeuroSocialIdentityAdministrationError):
+            provision_neurosocial_identity_link(
+                self.connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-review"
+            )
+        self.assertEqual(self.connection.execute.call_count, 2)
+        self.connection.transaction.assert_not_called()
+
+    def test_provision_rejects_inactive_or_missing_target_account(self):
+        self.connection.execute.return_value.fetchone.side_effect = [
+            ("approved_admin_role",), (1,), None
+        ]
+        with self.assertRaises(NeuroSocialIdentityAdministrationError):
+            provision_neurosocial_identity_link(
+                self.connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-review"
+            )
+        self.assertEqual(self.connection.execute.call_count, 3)
+        self.connection.transaction.assert_called_once()
+        self.assertNotIn(
+            "INSERT INTO neurosocial_identity_links",
+            self.connection.execute.call_args_list[-1].args[0],
+        )
+
     def test_provision_rejects_invalid_or_missing_evidence_reference(self):
         with self.assertRaises(NeuroSocialIdentityAdministrationError):
             provision_neurosocial_identity_link(
