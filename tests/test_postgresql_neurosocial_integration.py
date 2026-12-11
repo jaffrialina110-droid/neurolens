@@ -277,6 +277,66 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         ).fetchall()
         self.assertEqual(rows, [])
 
+    def test_concurrent_identity_provisioning_cannot_link_one_subject_twice(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO neurosocial_identity_link_admins (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.commit()
+
+        barrier = Barrier(2)
+        dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
+
+        def attempt(target_id):
+            connection = psycopg.connect(dsn)
+            try:
+                connection.execute(
+                    sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
+                )
+                barrier.wait(timeout=10)
+                try:
+                    result = provision_neurosocial_identity_link(
+                        connection,
+                        "legacy-concurrent-single-subject",
+                        target_id,
+                        "TEST-APPROVAL-CONCURRENT-" + target_id,
+                        "verified-account-ownership-and-consent",
+                    )
+                    connection.commit()
+                    return ("linked", result["postgres_user_id"])
+                except psycopg.errors.UniqueViolation:
+                    connection.rollback()
+                    return ("rejected", target_id)
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(attempt, ("account-d", "account-e")))
+
+        self.assertEqual(sorted(item[0] for item in results), ["linked", "rejected"])
+        mapping = self.connection.execute(
+            """
+            SELECT user_id FROM neurosocial_identity_links
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = %s
+              AND status = 'active'
+            """,
+            ("legacy-concurrent-single-subject",),
+        ).fetchall()
+        self.assertEqual(len(mapping), 1)
+        audit = self.connection.execute(
+            """
+            SELECT COUNT(*) FROM neurosocial_identity_link_audit
+            WHERE external_subject = %s AND event_type = 'linked'
+            """,
+            ("legacy-concurrent-single-subject",),
+        ).fetchone()[0]
+        self.assertEqual(audit, 1)
+
     def test_identity_audit_rejects_update_and_delete(self):
         actor = self.connection.execute("SELECT session_user").fetchone()[0]
         self.connection.execute(
