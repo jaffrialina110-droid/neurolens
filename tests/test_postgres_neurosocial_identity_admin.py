@@ -88,6 +88,26 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
         self.assertEqual(result["status"], "revoked")
         self.assertIn("INSERT INTO neurosocial_identity_link_audit", self.connection.execute.call_args_list[-1].args[0])
 
+    def test_revoke_rejects_unallowlisted_database_session_role(self):
+        self.connection.execute.return_value.fetchone.side_effect = [
+            ("ordinary_app_role",), None
+        ]
+        with self.assertRaises(NeuroSocialIdentityAdministrationError):
+            revoke_neurosocial_identity_link(
+                self.connection, "legacy-7", "CASE-124", "revocation-review"
+            )
+        self.assertEqual(self.connection.execute.call_count, 2)
+        self.connection.transaction.assert_called_once()
+
+    def test_connection_without_transaction_support_is_rejected(self):
+        invalid_connection = Mock()
+        invalid_connection.transaction = None
+        with self.assertRaises(NeuroSocialIdentityAdministrationError):
+            provision_neurosocial_identity_link(
+                invalid_connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-review"
+            )
+        invalid_connection.execute.assert_not_called()
+
     def test_revoke_fails_when_no_active_link_exists(self):
         self.connection.execute.return_value.fetchone.side_effect = [
             ("approved_admin_role",), (1,), None
