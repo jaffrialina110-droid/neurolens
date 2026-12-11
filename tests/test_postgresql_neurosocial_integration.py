@@ -284,11 +284,11 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.connection.execute(
             """
             CREATE FUNCTION reject_neurosocial_test_audit_insert()
-            RETURNS TRIGGER LANGUAGE plpgsql AS $
+            RETURNS TRIGGER LANGUAGE plpgsql AS $trigger$
             BEGIN
                 RAISE EXCEPTION 'simulated audit storage failure';
             END;
-            $
+            $trigger$
             """
         )
         self.connection.execute(
