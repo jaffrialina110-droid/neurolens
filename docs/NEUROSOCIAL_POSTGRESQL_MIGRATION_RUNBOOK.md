@@ -62,8 +62,43 @@
        has_table_privilege('neurosocial_runtime', 'neurosocial_identity_link_audit', 'SELECT') AS runtime_can_read_audit,
        has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', 'INSERT') AS admin_can_audit,
        has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', 'UPDATE') AS admin_can_update_audit,
-       has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', 'DELETE') AS admin_can_delete_audit;   ```
+       has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', 'DELETE') AS admin_can_delete_audit;
+   ```
    Expected: runtime can read; runtime INSERT/UPDATE/DELETE are false; admin can insert audit records. Also inspect `pg_auth_members`, table ownership, schema privileges, and sequence privileges; `has_table_privilege` alone does not prove there are no inherited or ownership-based bypasses. Verify the runtime role cannot read the admin allowlist or audit table and cannot modify identity links.
+   Run these catalog checks while connected as a DBA. Review every returned membership; neither dedicated login may inherit a broad owner or administrator role. Both roles should be non-superuser, non-createdb, non-createrole, non-replication, and must not have BYPASSRLS:
+   ```sql
+   SELECT rolname, rolcanlogin, rolinherit, rolsuper, rolcreatedb,
+          rolcreaterole, rolreplication, rolbypassrls
+   FROM pg_roles
+   WHERE rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin');
+
+   SELECT member_role.rolname AS member_role,
+          granted_role.rolname AS granted_role,
+          membership.admin_option, membership.inherit_option, membership.set_option
+   FROM pg_auth_members AS membership
+   JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
+   JOIN pg_roles AS member_role ON member_role.oid = membership.member
+   WHERE member_role.rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin');
+
+   SELECT namespace.nspname AS schema_name,
+          relation.relname AS object_name, owner.rolname AS object_owner
+   FROM pg_class AS relation
+   JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+   JOIN pg_roles AS owner ON owner.oid = relation.relowner
+   WHERE namespace.nspname = current_schema()
+     AND relation.relname IN (
+       'users', 'neurosocial_identity_links',
+       'neurosocial_identity_link_admins', 'neurosocial_identity_link_audit'
+     );
+
+   SELECT
+       has_schema_privilege('neurosocial_runtime', current_schema(), 'USAGE') AS runtime_schema_usage,
+       has_schema_privilege('neurosocial_runtime', current_schema(), 'CREATE') AS runtime_schema_create,
+       has_schema_privilege('neurosocial_identity_admin', current_schema(), 'CREATE') AS admin_schema_create,
+       has_sequence_privilege('neurosocial_identity_admin',
+           'neurosocial_identity_link_audit_audit_id_seq', 'USAGE') AS admin_audit_sequence_usage;
+   ```
+   Expected: roles can log in but have no elevated attributes; no membership grants broad privileges; protected tables are owned only by the dedicated migration owner; runtime has no schema CREATE; admin has no schema CREATE; admin has audit sequence USAGE only as required. Review default privileges and inherited grants as well. Adapt current_schema() to the explicitly verified target schema if the session search path contains more than one schema.
 14. Run the provider-specific backup and restore rehearsal before any application integration is considered.
 
 The migration scripts deliberately do not create or alter the parent `users` table. Migration 001 checks its required columns/types before creating friend graph tables. Migration 002 requires `users`, `friendships`, and `friend_blocks` to exist first. Migrations 003 and 004 extend the existing game schema and add explicit external identity-link metadata; migration 005 adds a database-role allowlist and audit log. None of these migrations provisions or copies user accounts.
