@@ -338,6 +338,16 @@ class LegacyFriendStoreTests(unittest.TestCase):
             ["user-b"],
         )
 
+    def test_mute_hides_existing_pending_requests_from_both_request_lists(self):
+        send_friend_request(self.db, self.a, "user-b", "mute-existing-pending")
+        self.assertEqual(len(list_outgoing_requests(self.db, self.a)), 1)
+        self.assertEqual(len(list_incoming_requests(self.db, self.b)), 1)
+
+        mute_user(self.db, self.a, "user-b")
+
+        self.assertEqual(list_outgoing_requests(self.db, self.a), [])
+        self.assertEqual(list_incoming_requests(self.db, self.b), [])
+
     def test_mute_cannot_target_self_or_blocked_account(self):
         with self.assertRaises(FriendStoreError):
             mute_user(self.db, self.a, "user-a")
