@@ -497,6 +497,27 @@ class LegacyFriendStoreTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(audit, (appeal_id, report_id, "user-c", "accepted"))
 
+    def test_audit_history_limits_reject_invalid_values(self):
+        self.db.execute(
+            "INSERT INTO staff_members(user_id, role, status) VALUES ('user-c', 'Moderator', 'active')"
+        )
+        self.db.commit()
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+
+        for invalid_limit in (0, -1, 101, True, 1.5, "10", None):
+            with self.subTest(function="moderation", limit=invalid_limit):
+                with self.assertRaisesRegex(FriendStoreError, "Moderation history limit"):
+                    list_friend_report_history(self.db, moderator, invalid_limit)
+            with self.subTest(function="appeal", limit=invalid_limit):
+                with self.assertRaisesRegex(FriendStoreError, "Appeal history limit"):
+                    list_friend_report_appeal_history(self.db, moderator, invalid_limit)
+
+        self.assertEqual(list_friend_report_history(self.db, moderator, 1), [])
+        self.assertEqual(list_friend_report_appeal_history(self.db, moderator, 1), [])
+
     def test_revoked_moderator_cannot_read_moderation_or_appeal_audit_history(self):
         self.db.execute(
             "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
