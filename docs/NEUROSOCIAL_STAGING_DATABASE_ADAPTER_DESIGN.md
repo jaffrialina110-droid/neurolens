@@ -21,12 +21,13 @@ Therefore, simply setting `NEUROLENS_DB_PATH`, pointing the friend store at the 
 ## Implementation progress (staging branch)
 
 - `modules/staging_database_config.py` is implemented and CI-verified: it accepts only an explicit staging marker and dedicated PostgreSQL URL, with no SQLite or legacy-secret fallback.
+- `modules/postgres_neurosocial_services.py` provides a tested service seam matching the friend, privacy, request, block, report, and mini-game operations needed by a future PostgreSQL UI. Its account-label lookup uses PostgreSQL parameter binding and returns a generic label for unavailable accounts.
 - `modules/staging_postgres.py` adds an isolated connection boundary: lazy optional psycopg loading, TLS required, a bounded connection timeout, a staging application name, no automatic commit, rollback cleanup, and connection close.
 - Unit tests use an injected fake connector. They do not contact a database and do not prove provider isolation, PostgreSQL schema compatibility, real transaction behavior, hosted durability, or backup/restore.
 - The connection factory is not imported by `app.py`, is not wired to the NeuroSocial UI, and does not initialize or migrate a schema.
 - The psycopg driver is not yet a project dependency. Add and pin it only after the staging provider and deployment target are approved.
 
-The PostgreSQL repository, schema migrations, live database integration tests, and two-account hosted tests remain **not implemented**. Do not treat this connection boundary as a usable NeuroSocial backend.
+PostgreSQL friend/game repositories and `modules/postgres_neurosocial_services.py` now exist on the staging branch, with disposable-PostgreSQL integration tests and service-contract tests. The service facade accepts a caller-owned connection and delegates to the repositories; it does not authenticate users, manage transactions, close connections, or open a database itself. The repositories and service facade are still not connected to the Streamlit page. Migrations have not been run against a hosted database, and two-account hosted tests remain **not implemented**. Do not treat these isolated components as a usable hosted NeuroSocial backend.
 
 ## Required isolation model
 
