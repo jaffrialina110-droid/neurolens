@@ -227,6 +227,31 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.assertEqual(games.list_sessions(self.context("account-a")), [])
         self.assertEqual(games.list_sessions(self.context("account-b")), [])
 
+    def test_blocking_friend_prevents_answers_in_existing_game(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(self.context("account-a"), "account-b")
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+        games.accept_challenge(self.context("account-b"), game_id)
+        self.connection.commit()
+
+        answer_a = games.get_session(self.context("account-a"), game_id)["challenge"]["sequence"]
+        answer_b = games.get_session(self.context("account-b"), game_id)["challenge"]["sequence"]
+        friends.block_user(self.context("account-a"), "account-b")
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            games.submit_answer(self.context("account-a"), game_id, answer_a)
+        with self.assertRaises(ValueError):
+            games.submit_answer(self.context("account-b"), game_id, answer_b)
+
     def test_friend_discovery_respects_opt_out_and_block_preferences(self):
         repository = PostgresFriendRepository(self.connection)
         self.connection.execute(
