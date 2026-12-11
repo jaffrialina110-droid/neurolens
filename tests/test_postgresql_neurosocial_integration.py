@@ -433,6 +433,72 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             [("linked", "legacy-account-deletion-case", "account-e", "TEST-APPROVAL-DELETE-SETUP")],
         )
 
+    def test_account_deletion_cascades_social_graph_and_game_records(self):
+        self.connection.execute(
+            "INSERT INTO friend_request_preferences (user_id) VALUES ('account-b')"
+        )
+        self.connection.execute(
+            """
+            INSERT INTO friend_requests (id, requester_id, recipient_id, status)
+            VALUES ('delete-request', 'account-a', 'account-b', 'pending')
+            """
+        )
+        self.connection.execute(
+            """
+            INSERT INTO friend_request_events (id, requester_id, recipient_id)
+            VALUES ('delete-event', 'account-a', 'account-b')
+            """
+        )
+        self.connection.execute(
+            """
+            INSERT INTO friend_reports (id, reporter_id, reported_id, category)
+            VALUES ('delete-report', 'account-a', 'account-b', 'other')
+            """
+        )
+        self.connection.execute(
+            """
+            INSERT INTO friendships (user_low_id, user_high_id)
+            VALUES ('account-a', 'account-b')
+            """
+        )
+        self.connection.execute(
+            """
+            INSERT INTO friend_blocks (blocker_id, blocked_id)
+            VALUES ('account-a', 'account-b')
+            """
+        )
+        self.connection.execute(
+            """
+            INSERT INTO friend_game_sessions
+                (id, challenger_id, opponent_id, game_type, challenge_data)
+            VALUES (
+                'delete-game', 'account-a', 'account-b', 'memory_sequence',
+                '{"sequence": [2, 4, 8]}'
+            )
+            """
+        )
+        self.connection.commit()
+
+        self.connection.execute("DELETE FROM users WHERE id = %s", ("account-b",))
+        self.connection.commit()
+
+        checks = {
+            "friend_request_preferences": ("user_id",),
+            "friend_requests": ("requester_id", "recipient_id"),
+            "friend_request_events": ("requester_id", "recipient_id"),
+            "friend_reports": ("reporter_id", "reported_id"),
+            "friendships": ("user_low_id", "user_high_id"),
+            "friend_blocks": ("blocker_id", "blocked_id"),
+            "friend_game_sessions": ("challenger_id", "opponent_id"),
+        }
+        for table, columns in checks.items():
+            predicate = " OR ".join(f"{column} = %s" for column in columns)
+            row = self.connection.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE {predicate}",
+                tuple("account-b" for _ in columns),
+            ).fetchone()
+            self.assertEqual(row[0], 0, f"{table} retained rows for deleted account")
+
     def test_unallowlisted_admin_cannot_revoke_existing_identity_link(self):
         from modules.postgres_neurosocial_identity_admin import NeuroSocialIdentityAdministrationError
 
