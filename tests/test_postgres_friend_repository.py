@@ -104,6 +104,36 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertIn("FROM friend_mutes", sql)
         self.assertEqual(params, ("account-a",) * 5)
 
+    def test_unmute_deletes_only_the_current_actors_directional_mute(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        delete_result = Mock()
+        delete_result.fetchone.return_value = ("account-b",)
+        self.connection.execute.return_value = delete_result
+
+        self.assertTrue(self.repository.unmute_user(context, "account-b"))
+
+        sql, params = self.connection.execute.call_args.args
+        self.assertIn("DELETE FROM friend_mutes", sql)
+        self.assertIn("muter_id = %s AND muted_id = %s", sql)
+        self.assertEqual(params, ("account-a", "account-b"))
+
+    def test_muted_account_list_is_scoped_to_current_actor(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True)]
+        list_result = Mock()
+        list_result.fetchall.return_value = [("account-b", "b", "B", "2026-01-01")]
+        self.connection.execute.side_effect = [lock_result, list_result]
+
+        rows = self.repository.list_muted_users(context)
+
+        self.assertEqual(rows, [("account-b", "b", "B", "2026-01-01")])
+        sql, params = self.connection.execute.call_args_list[1].args
+        self.assertIn("WHERE m.muter_id = %s", sql)
+        self.assertEqual(params, ("account-a",))
+
     def test_requires_connection(self):
         with self.assertRaises(PostgresFriendRepositoryError):
             PostgresFriendRepository(object())
