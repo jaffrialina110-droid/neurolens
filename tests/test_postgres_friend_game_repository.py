@@ -1,7 +1,7 @@
 """Security contract tests for PostgreSQL friend mini-game repository."""
 import unittest
 from unittest.mock import Mock
-from modules.authenticated_context import AuthenticatedLegacyContext, from_server_current_user
+from modules.authenticated_context import AuthenticatedLegacyContext, PostgresAuthenticatedContext, from_server_current_user
 from modules.postgres_neurosocial_identity import resolve_neurosocial_context
 from modules.postgres_friend_game_repository import PostgresFriendGameError, PostgresFriendGameRepository
 
@@ -17,7 +17,7 @@ class PostgresFriendGameRepositoryTests(unittest.TestCase):
 
     def test_rejects_legacy_or_forged_context(self):
         direct = AuthenticatedLegacyContext("legacy-a","a","a@example.test","A","user")
-        for context in (direct, {"postgres_user_id":"account-a"}):
+        for context in (direct, PostgresAuthenticatedContext("account-a", "legacy-a"), {"postgres_user_id":"account-a"}):
             with self.assertRaises(PostgresFriendGameError):
                 self.repository.create_challenge(context, "account-b", "memory_sequence")
         self.connection.execute.assert_not_called()
