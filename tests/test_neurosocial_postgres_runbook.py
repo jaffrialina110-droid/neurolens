@@ -67,6 +67,18 @@ class NeuroSocialPostgresRunbookTests(unittest.TestCase):
         ):
             self.assertIn(fragment, self.source)
 
+    def test_fail_closed_role_assertion_gate_is_documented(self):
+        for fragment in (
+            "DO $",
+            "RAISE EXCEPTION 'Unsafe attributes on role %'",
+            "Dedicated login roles must not inherit or SET ROLE into other roles",
+            "Runtime identity-link privileges do not match least-privilege policy",
+            "Admin audit privileges do not match insert-only policy",
+            "One or more expected tables/sequences are missing",
+            "expected_owner text := 'neurosocial_migration_owner'",
+        ):
+            self.assertIn(fragment, self.source)
+
     def test_runbook_does_not_claim_hosted_readiness(self):
         self.assertIn("No hosted PostgreSQL provider has been selected or connected", self.source)
         self.assertIn("No database role has been allowlisted", self.source)
