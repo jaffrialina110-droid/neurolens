@@ -98,6 +98,14 @@ class LegacyFriendStoreTests(unittest.TestCase):
         }
         self.assertIn("ix_friend_reports_status_created", indexes)
 
+        indexed_columns = [
+            row[2]
+            for row in self.db.execute(
+                "PRAGMA index_info(ix_friend_reports_status_created)"
+            ).fetchall()
+        ]
+        self.assertEqual(indexed_columns, ["status", "created_at", "id"])
+
     def test_request_send_and_lists_are_scoped_to_authenticated_account(self):
         send_friend_request(self.db, self.a, "user-b", "req-1")
         self.assertEqual([row[0] for row in list_outgoing_requests(self.db, self.a)], ["req-1"])
