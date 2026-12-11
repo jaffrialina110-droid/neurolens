@@ -306,6 +306,35 @@ psql "$NEUROLENS_STAGING_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transactio
 
 The example assumes `psql` receives the URL from a secure environment injection. Do not run until the target has been independently verified as disposable staging. If either migration fails, stop and inspect the database state; do not blindly retry or run against another environment.
 
+## Revoked identity links and account recovery
+
+Revocation is terminal for the existing legacy subject in the current schema. The
+identity-link primary key retains the historical row, including its revoked
+status and timestamp; the unique provider/account constraint also prevents
+silently assigning the same PostgreSQL account to another legacy subject.
+Consequently, the normal provisioning function cannot reactivate or overwrite a
+revoked mapping.
+
+If a person disputes a revocation or needs account recovery:
+
+1. Keep the existing mapping revoked while the case is reviewed. Do not delete
+   the row, edit its status manually, or bypass the unique constraints.
+2. Verify account ownership and current consent through the approved human
+   support process using independent evidence. A previous approval reference
+   is not sufficient by itself.
+3. Require a separately reviewed recovery decision and a new auditable
+   administrative workflow before changing the schema or mapping. That future
+   workflow must preserve the original link/revocation history, record the
+   recovery approvers and evidence reference, prevent concurrent competing
+   mappings, and emit an append-only audit event in the same transaction.
+4. Until such a workflow is designed, reviewed, migrated, and tested, do not
+   relink the same legacy subject. Escalate the case for manual resolution
+   outside the application.
+
+This is an intentional fail-closed limitation, not a completed self-service
+account recovery feature. Never tell a user that recovery or relinking is
+available merely because the admin provisioning function exists.
+
 ## Required post-migration verification
 
 - Confirm the current database/provider project is the approved staging target.
