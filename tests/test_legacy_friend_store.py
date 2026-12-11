@@ -455,6 +455,37 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.db.rollback()
         self.assertEqual(list_pending_friend_reports(self.db, moderator), [])
 
+    def test_reporter_account_delete_preserves_moderation_audit_event(self):
+        # Report deletion cascades from its reporter, but the audit event has no report FK.
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute(
+            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
+        )
+        self.db.commit()
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Retention test")
+        review_friend_report(self.db, moderator, report_id, "reviewed")
+
+        self.db.execute("DELETE FROM users WHERE id = 'user-a'")
+        self.db.commit()
+
+        self.assertIsNone(
+            self.db.execute(
+                "SELECT id FROM friend_reports WHERE id = ?", (report_id,)
+            ).fetchone()
+        )
+        audit = self.db.execute(
+            """
+            SELECT report_id, moderator_id, decision
+            FROM friend_report_moderation_events WHERE report_id = ?
+            """,
+            (report_id,),
+        ).fetchone()
+        self.assertEqual(audit, (report_id, "user-c", "reviewed"))
+
     def test_moderator_account_delete_is_blocked_by_append_only_audit_trigger(self):
         # Reproduce the current FK/trigger lifecycle conflict with FK checks enabled.
         self.db.execute("PRAGMA foreign_keys = ON")
