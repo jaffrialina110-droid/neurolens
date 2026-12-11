@@ -58,7 +58,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             """
             INSERT INTO users(id, username, display_name)
             VALUES ('account-a', 'alpha', 'Alpha'), ('account-b', 'bravo', 'Bravo'),
-                   ('account-c', 'charlie', 'Charlie'), ('account-d', 'delta', 'Delta')
+                   ('account-c', 'charlie', 'Charlie'), ('account-d', 'delta', 'Delta'), ('account-e', 'echo', 'Echo')
             """
         )
         for migration in MIGRATIONS:
@@ -123,7 +123,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             """
             INSERT INTO neurosocial_identity_links
                 (identity_provider, external_subject, user_id)
-            VALUES ('legacy_app', 'legacy-user-42', 'account-a')
+            VALUES ('legacy_app', 'legacy-user-42', 'account-d')
             """
         )
         self.connection.commit()
@@ -142,7 +142,7 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
                 """
                 INSERT INTO neurosocial_identity_links
                     (identity_provider, external_subject, user_id)
-                VALUES ('legacy_app', 'legacy-user-42', 'account-b')
+                VALUES ('legacy_app', 'legacy-user-42', 'account-e')
                 """
             )
         self.connection.rollback()
