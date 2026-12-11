@@ -461,9 +461,6 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.db.execute(
             "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
         )
-        self.db.execute(
-            "UPDATE friend_reports SET status = 'reviewed' WHERE id = 'appeal-retention-report'"
-        )
         self.db.commit()
         moderator = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
