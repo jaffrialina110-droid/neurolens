@@ -97,6 +97,12 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
                 self.connection, "legacy-7", "CASE-124", "review"
             )
 
+    def test_invalid_database_connection_is_rejected_for_revocation(self):
+        with self.assertRaises(NeuroSocialIdentityAdministrationError):
+            revoke_neurosocial_identity_link(
+                None, "legacy-7", "CASE-124", "revocation-review"
+            )
+
     def test_invalid_database_connection_is_rejected(self):
         with self.assertRaises(NeuroSocialIdentityAdministrationError):
             provision_neurosocial_identity_link(
