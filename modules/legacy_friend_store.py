@@ -725,18 +725,27 @@ def list_blocked_users(connection, context):
 
 
 def _require_friend_moderator(connection, context):
-    """Authorize from the active account row, never a cached session role."""
+    """Authorize from persisted active staff assignment, not session role."""
     actor = _actor_id(context)
     row = connection.execute(
-        "SELECT role FROM users WHERE id = ? AND active = 1",
+        """
+        SELECT u.role, s.role
+        FROM users AS u
+        LEFT JOIN staff_members AS s
+          ON s.user_id = u.id AND s.status = 'active'
+        WHERE u.id = ? AND u.active = 1
+        """,
         (actor,),
     ).fetchone()
-    if row is None or type(row[0]) is not str:
+    if row is None:
         raise FriendStoreError("Moderator permission is required.")
-    role = row[0].strip().lower()
-    if role not in {"owner", "admin", "moderator"}:
+    account_role = row[0].strip().lower() if type(row[0]) is str else ""
+    staff_role = row[1].strip().lower() if type(row[1]) is str else ""
+    if account_role == "owner":
+        return actor, "owner"
+    if staff_role not in {"admin", "moderator"}:
         raise FriendStoreError("Moderator permission is required.")
-    return actor, role
+    return actor, staff_role
 
 
 def list_friend_report_history(connection, context, limit=50):
