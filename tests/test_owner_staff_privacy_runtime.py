@@ -5,6 +5,8 @@ database spies, proving rejected private-table requests do not reach SQLite
 and Staff reads remain scoped to the authenticated account.
 """
 import ast
+import secrets
+import sqlite3
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -192,6 +194,143 @@ class StaffPrivateDataBoundaryRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(self.database_reads, [])
         self.assertEqual(self.initializations, [])
+
+
+
+class StaffRoleAuditRuntimeTests(unittest.TestCase):
+    class FakeConnection:
+        def __init__(self, staff=None, fail_audit=False):
+            self.users = {"staff-A"}
+            self.staff = dict(staff or {})
+            self.events = []
+            self.fail_audit = fail_audit
+            self._staff_before = dict(self.staff)
+            self._events_before = list(self.events)
+            self.committed = False
+            self.rolled_back = False
+            self.closed = False
+
+        class Cursor:
+            def __init__(self, row=None):
+                self.row = row
+
+            def fetchone(self):
+                return self.row
+
+        def execute(self, query, values=()):
+            normalized = " ".join(query.lower().split())
+            if "select id from users" in normalized:
+                return self.Cursor((values[0],) if values[0] in self.users else None)
+            if "select role, status from staff_members" in normalized:
+                row = self.staff.get(values[0])
+                return self.Cursor((row["role"], row["status"]) if row else None)
+            if "insert into staff_members" in normalized:
+                user_id, role, _created = values
+                self.staff[user_id] = {"role": role, "status": "active"}
+                return self.Cursor()
+            if "update staff_members" in normalized:
+                user_id = values[0]
+                if user_id in self.staff and self.staff[user_id]["status"] == "active":
+                    self.staff[user_id]["status"] = "inactive"
+                return self.Cursor()
+            if "insert into staff_role_audit_events" in normalized:
+                if self.fail_audit:
+                    raise sqlite3.IntegrityError("simulated audit insert failure")
+                self.events.append(values)
+                return self.Cursor()
+            raise AssertionError(f"Unexpected SQL: {query}")
+
+        def commit(self):
+            self.committed = True
+            self._staff_before = dict(self.staff)
+            self._events_before = list(self.events)
+
+        def rollback(self):
+            self.rolled_back = True
+            self.staff = dict(self._staff_before)
+            self.events = list(self._events_before)
+
+        def close(self):
+            self.closed = True
+
+    def _load(self, connection, owner=True):
+        calls = []
+        session = SimpleNamespace(session_state={"user_id": "owner-A"})
+        namespace = {
+            "st": session,
+            "require_login": lambda: True,
+            "is_neurolens_owner": lambda: owner,
+            "initialize_staff_tables": lambda: calls.append("schema"),
+            "get_local_db": lambda: calls.append("connect") or connection,
+            "sqlite3": sqlite3,
+            "secrets": secrets,
+            "datetime": __import__("datetime").datetime,
+            "STAFF_ROLES": {"Admin": [], "Researcher": [], "Moderator": [], "Support Staff": []},
+            "db_fetch_all": lambda query, values=(): calls.append(("history", query, values)) or [],
+        }
+        exec(
+            extract_functions((
+                "create_staff_member",
+                "deactivate_staff_member",
+                "get_staff_role_audit_events",
+            )),
+            namespace,
+        )
+        return namespace, calls
+
+    def test_assignment_records_actor_target_action_and_commits_together(self):
+        connection = self.FakeConnection()
+        namespace, _calls = self._load(connection)
+        self.assertTrue(namespace["create_staff_member"]("staff-A", "Researcher"))
+        self.assertTrue(connection.committed)
+        self.assertEqual(connection.events[0][1:4], ("owner-A", "staff-A", "role_assigned"))
+        self.assertEqual(connection.events[0][4:8], (None, "Researcher", None, "active"))
+        self.assertTrue(connection.closed)
+
+    def test_role_change_records_previous_and_new_role(self):
+        connection = self.FakeConnection({
+            "staff-A": {"role": "Researcher", "status": "active"}
+        })
+        namespace, _calls = self._load(connection)
+        self.assertTrue(namespace["create_staff_member"]("staff-A", "Admin"))
+        self.assertEqual(connection.events[0][3:8], (
+            "role_changed", "Researcher", "Admin", "active", "active"
+        ))
+
+    def test_deactivation_records_role_and_status_transition(self):
+        connection = self.FakeConnection({
+            "staff-A": {"role": "Moderator", "status": "active"}
+        })
+        namespace, _calls = self._load(connection)
+        self.assertTrue(namespace["deactivate_staff_member"]("staff-A"))
+        self.assertEqual(connection.staff["staff-A"]["status"], "inactive")
+        self.assertEqual(connection.events[0][3:8], (
+            "role_deactivated", "Moderator", "Moderator", "active", "inactive"
+        ))
+        self.assertTrue(connection.committed)
+
+    def test_failed_audit_insert_rolls_back_staff_assignment(self):
+        connection = self.FakeConnection(fail_audit=True)
+        namespace, _calls = self._load(connection)
+        self.assertFalse(namespace["create_staff_member"]("staff-A", "Researcher"))
+        self.assertEqual(connection.staff, {})
+        self.assertEqual(connection.events, [])
+        self.assertTrue(connection.rolled_back)
+
+    def test_non_owner_cannot_open_staff_audit_database_connection(self):
+        connection = self.FakeConnection()
+        namespace, calls = self._load(connection, owner=False)
+        self.assertFalse(namespace["create_staff_member"]("staff-A", "Researcher"))
+        self.assertEqual(calls, [])
+        self.assertFalse(connection.committed)
+
+    def test_audit_history_is_owner_only_and_limits_are_bounded(self):
+        connection = self.FakeConnection()
+        namespace, calls = self._load(connection, owner=False)
+        self.assertEqual(namespace["get_staff_role_audit_events"](), [])
+        self.assertEqual(namespace["get_staff_role_audit_events"](0), [])
+        self.assertEqual(calls, [])
+
 
 
 if __name__ == "__main__":
