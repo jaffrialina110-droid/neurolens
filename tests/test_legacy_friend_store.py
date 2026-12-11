@@ -406,14 +406,14 @@ class LegacyFriendStoreTests(unittest.TestCase):
 
         self.assertTrue(
             review_friend_report(
-                self.db, moderator, report_id, "actioned", "Reviewed and actioned."
+                self.db, moderator, report_id, "reviewed", "Reviewed the evidence."
             )
         )
         self.assertEqual(
             self.db.execute(
                 "SELECT status FROM friend_reports WHERE id = ?", (report_id,)
             ).fetchone()[0],
-            "actioned",
+            "reviewed",
         )
         audit = self.db.execute(
             """
@@ -423,7 +423,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
             (report_id,),
         ).fetchone()
         self.assertEqual(
-            audit, (report_id, "user-c", "actioned", "Reviewed and actioned.")
+            audit, (report_id, "user-c", "reviewed", "Reviewed the evidence.")
         )
         self.assertEqual(list_pending_friend_reports(self.db, moderator), [])
 
