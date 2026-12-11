@@ -497,6 +497,35 @@ class LegacyFriendStoreTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(audit, (appeal_id, report_id, "user-c", "accepted"))
 
+    def test_revoked_moderator_cannot_read_moderation_or_appeal_audit_history(self):
+        self.db.execute(
+            "UPDATE staff_members SET role = 'Moderator', status = 'active' WHERE user_id = 'user-c'"
+        )
+        self.db.commit()
+        moderator = from_server_current_user(lambda: {
+            "id": "user-c", "username": "c", "email": "c@example.test",
+            "display_name": "User C", "role": "user",
+        })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Access review test")
+        review_friend_report(self.db, moderator, report_id, "reviewed")
+        appeal_id = submit_friend_report_appeal(
+            self.db, self.a, report_id, "Please reconsider."
+        )
+        review_friend_report_appeal(
+            self.db, moderator, appeal_id, "accepted", "Reviewed."
+        )
+
+        # Revoking the persisted staff assignment must immediately remove access.
+        self.db.execute(
+            "UPDATE staff_members SET status = 'inactive' WHERE user_id = 'user-c'"
+        )
+        self.db.commit()
+
+        with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
+            list_friend_report_history(self.db, moderator)
+        with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
+            list_friend_report_appeal_history(self.db, moderator)
+
     def test_reporter_account_delete_preserves_appeal_audit_event(self):
         # Reporter deletion cascades through report and appeal rows, but not the audit event.
         self.db.execute("PRAGMA foreign_keys = ON")
