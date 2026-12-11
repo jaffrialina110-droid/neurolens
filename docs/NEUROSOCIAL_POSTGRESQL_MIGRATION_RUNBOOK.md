@@ -166,9 +166,31 @@
           OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'INSERT')
           OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'UPDATE')
           OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'DELETE')
+          OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'TRUNCATE')
+          OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'REFERENCES')
+          OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'TRIGGER')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'identity_provider', 'INSERT')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'external_subject', 'INSERT')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'user_id', 'INSERT')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'status', 'INSERT')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'revoked_at', 'INSERT')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'identity_provider', 'UPDATE')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'external_subject', 'UPDATE')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'user_id', 'UPDATE')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'status', 'UPDATE')
+          OR has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'revoked_at', 'UPDATE')
           OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_link_admins', 'SELECT')
           OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_link_audit', 'SELECT') THEN
            RAISE EXCEPTION 'Runtime identity-link privileges do not match least-privilege policy';
+       END IF;
+
+       IF has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'DELETE')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'TRUNCATE')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'REFERENCES')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'TRIGGER')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'INSERT')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'UPDATE') THEN
+           RAISE EXCEPTION 'Admin identity-link table privileges are broader than approved column grants';
        END IF;
 
        IF NOT has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_admins', 'SELECT')
