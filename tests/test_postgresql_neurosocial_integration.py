@@ -492,6 +492,67 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             games.submit_answer(self.context("account-a"), game_id, "000000")
         self.connection.rollback()
 
+    def test_concurrent_duplicate_game_answers_are_accepted_only_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+        games.accept_challenge(self.context("account-b"), game_id)
+        self.connection.commit()
+        answer = games.get_session(
+            self.context("account-a"), game_id
+        )["challenge"]["sequence"]
+
+        barrier = Barrier(2)
+        dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
+
+        def submit():
+            connection = psycopg.connect(dsn)
+            try:
+                connection.execute(
+                    sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
+                )
+                barrier.wait(timeout=10)
+                repository = PostgresFriendGameRepository(connection)
+                try:
+                    score = repository.submit_answer(
+                        self.context("account-a"), game_id, answer
+                    )
+                    connection.commit()
+                    return ("accepted", score)
+                except ValueError as exc:
+                    connection.rollback()
+                    return ("rejected", str(exc))
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: submit(), range(2)))
+
+        self.assertEqual(
+            sorted(result[0] for result in results),
+            ["accepted", "rejected"],
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT challenger_score FROM friend_game_sessions WHERE id = %s",
+                (game_id,),
+            ).fetchone()[0],
+            6,
+        )
+
     def test_cross_account_game_session_access_is_denied(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(self.context("account-a"), "account-b")
