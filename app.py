@@ -6422,6 +6422,21 @@ def page_owner_control_center():
         else:
             st.info(translate_text("No staff accounts have been assigned.", language))
 
+        st.divider()
+        st.subheader(translate_text("Staff Role Audit History", language))
+        staff_role_events = get_staff_role_audit_events(50)
+        if staff_role_events:
+            st.dataframe(
+                pd.DataFrame(staff_role_events),
+                use_container_width=True,
+                hide_index=True,
+            )
+        else:
+            st.info(translate_text("No staff role changes recorded yet.", language))
+        st.caption(translate_text(
+            "Role changes are recorded with the acting owner, affected account, previous and new role/status, and timestamp. Audit events are append-only through normal application SQL; database administrators can still alter the database.", language
+        ))
+
     with tab_roadmap:
         st.subheader(translate_text("Advanced Stage — Preview", language))
 
