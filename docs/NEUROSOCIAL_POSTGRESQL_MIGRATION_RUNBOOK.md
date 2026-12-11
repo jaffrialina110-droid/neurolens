@@ -128,6 +128,10 @@
        role_row record;
        object_row record;
    BEGIN
+       IF target_schema IS NULL THEN
+           RAISE EXCEPTION 'No target schema is selected; set and verify search_path first';
+       END IF;
+
        FOR role_row IN
            SELECT * FROM pg_roles
            WHERE rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin')
@@ -221,6 +225,24 @@
            RAISE EXCEPTION 'Admin audit privileges do not match insert-only policy';
        END IF;
 
+       IF NOT EXISTS (
+           SELECT 1
+           FROM pg_trigger trigger_row
+           JOIN pg_proc trigger_function ON trigger_function.oid = trigger_row.tgfoid
+           WHERE trigger_row.tgrelid = to_regclass(
+               format('%I.%I', target_schema, 'neurosocial_identity_link_audit')
+           )
+             AND trigger_row.tgname = 'trg_neurosocial_identity_audit_immutable'
+             AND NOT trigger_row.tgisinternal
+             AND trigger_row.tgenabled IN ('O', 'A', 'B')
+             AND (trigger_row.tgtype & 24) = 24
+             AND (trigger_row.tgtype & 2) = 2
+             AND (trigger_row.tgtype & 1) = 1
+             AND trigger_function.proname = 'neurosocial_reject_identity_audit_mutation'
+       ) THEN
+           RAISE EXCEPTION 'Append-only audit trigger is missing, disabled, or misconfigured';
+       END IF;
+
        IF (SELECT owner.rolname
            FROM pg_namespace namespace
            JOIN pg_roles owner ON owner.oid = namespace.nspowner
@@ -262,7 +284,7 @@
 
 14. Run the provider-specific backup and restore rehearsal before any application integration is considered.
 
-The migration scripts deliberately do not create or alter the parent `users` table. Migration 001 checks its required columns/types before creating friend graph tables. Migration 002 requires `users`, `friendships`, and `friend_blocks` to exist first. Migrations 003 and 004 extend the existing game schema and add explicit external identity-link metadata; migration 005 adds a database-role allowlist and audit log. None of these migrations provisions or copies user accounts.
+The audit trigger protects against ordinary UPDATE/DELETE operations; a table owner or superuser can still bypass or disable it. The machine gate verifies that the expected trigger exists and is enabled, but does not make the audit log cryptographically tamper-proof.\n\nThe migration scripts deliberately do not create or alter the parent `users` table. Migration 001 checks its required columns/types before creating friend graph tables. Migration 002 requires `users`, `friendships`, and `friend_blocks` to exist first. Migrations 003 and 004 extend the existing game schema and add explicit external identity-link metadata; migration 005 adds a database-role allowlist and audit log. None of these migrations provisions or copies user accounts.
 
 ## Manual execution template
 
