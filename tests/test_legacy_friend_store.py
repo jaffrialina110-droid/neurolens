@@ -394,5 +394,19 @@ class LegacyFriendStoreTests(unittest.TestCase):
             set_request_preference(self.db, self.a, 1)
 
 
+    def test_discovery_opt_out_takes_effect_immediately_for_other_members(self):
+        set_discovery_preference(self.db, self.b, True)
+        self.assertEqual(
+            [row[0] for row in search_friend_candidates(self.db, self.a, "user")],
+            ["user-b"],
+        )
+
+        # The member can withdraw discoverability without deleting the account.
+        set_discovery_preference(self.db, self.b, False)
+
+        self.assertFalse(get_discovery_preference(self.db, self.b))
+        self.assertEqual(search_friend_candidates(self.db, self.a, "user"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
