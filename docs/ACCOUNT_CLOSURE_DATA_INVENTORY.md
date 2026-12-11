@@ -10,7 +10,7 @@ Do not implement account closure by deleting only the `users` row or by assuming
 
 ## Tables found in the inspected legacy `app.py`
 
-The source contains 18 `CREATE TABLE IF NOT EXISTS` definitions:
+The source contains 19 `CREATE TABLE IF NOT EXISTS` definitions:
 
 | Table | Account relationship visible in source | Closure review |
 |---|---|---|
@@ -28,6 +28,7 @@ The source contains 18 `CREATE TABLE IF NOT EXISTS` definitions:
 | `journal_vault` | `user_id` primary key and FK to users | Private-vault key material/wrapped key metadata; deletion must be coordinated with encrypted journal records and recovery policy. |
 | `private_vault_lockouts` | `user_id` primary key and FK to users | Security throttling state; candidate for cleanup after account closure is finalized. |
 | `staff_members` | Unique `user_id`; no FK shown | Staff identity/role assignment. Requires privileged-account deactivation and audit policy, not ordinary user deletion assumptions. |
+| `staff_role_audit_events` | Actor and target user IDs; no FKs shown | Owner-only role assignment/revocation history. Define retention, pseudonymization, and lawful deletion handling; do not assume append-only SQLite triggers are tamper-proof. |
 | `staff_tasks` | `assigned_to` and `created_by` text references; no FK shown | Assignment and authorship history. Reassign, retain with pseudonymization, or delete only under an explicit operational policy. |
 | `research_projects` | `created_by` text reference; no FK shown | Project authorship/ownership history; decide transfer/retention before closing a creator account. |
 | `extension_registry` | Global extension metadata in inspected definition | Platform-level registry; not identified as user-owned. |
@@ -38,7 +39,7 @@ The source contains 18 `CREATE TABLE IF NOT EXISTS` definitions:
 - The inspected user-related foreign keys do not declare `ON DELETE CASCADE`. In particular, `personal_healing_entries.user_id` references `users(id)` without cascade behavior.
 - Several account relationships are plain text columns without declared foreign keys, including `ai_conversations.user_id`, staff task attribution/assignment, and research project authorship.
 - Deleting a parent account row alone is therefore not a safe or complete account-closure strategy.
-- The app source also creates tables in separate initialization functions. This inventory includes the 18 table definitions found in `app.py`; it is not proof that modules, plugins, future extensions, or a hosted database contain no additional account-related tables.
+- The app source also creates tables in separate initialization functions. This inventory includes the 19 table definitions found in `app.py`; it is not proof that modules, plugins, future extensions, or a hosted database contain no additional account-related tables.
 - The source's current individual Personal Healing deletion path is not an account-closure flow and does not erase backups, snapshots, logs, or other copies.
 
 ## Existing access-revocation controls are not account closure
