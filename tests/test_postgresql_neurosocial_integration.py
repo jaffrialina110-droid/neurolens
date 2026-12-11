@@ -316,6 +316,56 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         ).fetchone()
         self.assertIsNone(link)
 
+    def test_failed_revocation_audit_insert_keeps_identity_link_active(self):
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO neurosocial_identity_link_admins (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.commit()
+        provision_neurosocial_identity_link(
+            self.connection,
+            "legacy-revoke-audit-failure",
+            "account-e",
+            "TEST-APPROVAL-REVOKE-SETUP",
+            "verified-account-ownership-and-consent",
+        )
+        self.connection.commit()
+
+        self.connection.execute(
+            """
+            CREATE FUNCTION reject_neurosocial_revoke_audit_insert()
+            RETURNS TRIGGER LANGUAGE plpgsql AS $trigger$
+            BEGIN
+                RAISE EXCEPTION 'simulated revocation audit failure';
+            END;
+            $trigger$
+            """
+        )
+        self.connection.execute(
+            """
+            CREATE TRIGGER trg_test_reject_neurosocial_revoke_audit
+            BEFORE INSERT ON neurosocial_identity_link_audit
+            FOR EACH ROW EXECUTE FUNCTION reject_neurosocial_revoke_audit_insert()
+            """
+        )
+        self.connection.commit()
+
+        with self.assertRaises(psycopg.errors.RaiseException):
+            revoke_neurosocial_identity_link(
+                self.connection,
+                "legacy-revoke-audit-failure",
+                "TEST-APPROVAL-REVOKE-FAIL",
+                "verified-revocation-request",
+            )
+        self.connection.rollback()
+
+        status = self.connection.execute(
+            "SELECT status FROM neurosocial_identity_links WHERE external_subject = %s",
+            ("legacy-revoke-audit-failure",),
+        ).fetchone()[0]
+        self.assertEqual(status, "active")
+
     def test_verified_legacy_identity_resolves_only_through_active_link(self):
         context = self.legacy_context("legacy-user-43")
         with self.assertRaises(ValueError):
