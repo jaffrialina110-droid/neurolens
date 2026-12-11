@@ -7,9 +7,6 @@ operation receives the immutable context issued by the trusted app session
 accessor, and the PostgreSQL repositories re-check that context.
 """
 
-import uuid
-
-from modules.authenticated_context import is_verified_authenticated_context
 from modules.postgres_friend_repository import PostgresFriendRepository
 from modules.postgres_friend_game_repository import PostgresFriendGameRepository
 
