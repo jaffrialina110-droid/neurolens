@@ -5,7 +5,10 @@ or trusts a client-supplied identity. A trusted app session context and an
 active mapping plus active PostgreSQL account are both required.
 """
 
-from modules.authenticated_context import (\n    is_verified_authenticated_context,\n    _issue_postgres_authenticated_context,\n)
+from modules.authenticated_context import (
+    is_verified_authenticated_context,
+    _issue_postgres_authenticated_context,
+)
 
 
 class NeuroSocialIdentityResolutionError(ValueError):
