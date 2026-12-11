@@ -60,6 +60,7 @@ class LegacyFriendStoreTests(unittest.TestCase):
             ],
         )
         self.db.execute("UPDATE users SET active = 0 WHERE id = 'inactive'")
+        self.db.execute("UPDATE users SET role = 'moderator' WHERE id = 'user-c'")
         self.db.commit()
         init_friend_schema(self.db)
         self.a = from_server_current_user(lambda: {
@@ -456,15 +457,15 @@ class LegacyFriendStoreTests(unittest.TestCase):
             "id": "user-c", "username": "c", "email": "c@example.test",
             "display_name": "User C", "role": "moderator",
         })
+        report_id = report_user(self.db, self.a, "user-b", "spam", "Spam")
+        with self.assertRaisesRegex(FriendStoreError, "Only an owner or admin"):
+            review_friend_report(self.db, moderator, report_id, "actioned")
         self.db.execute("UPDATE users SET role = 'admin' WHERE id = 'user-c'")
         self.db.commit()
         admin = from_server_current_user(lambda: {
             "id": "user-c", "username": "c", "email": "c@example.test",
             "display_name": "User C", "role": "user",
         })
-        report_id = report_user(self.db, self.a, "user-b", "spam", "Spam")
-        with self.assertRaisesRegex(FriendStoreError, "Only an owner or admin"):
-            review_friend_report(self.db, moderator, report_id, "actioned")
         self.assertTrue(
             review_friend_report(self.db, admin, report_id, "actioned", "Admin action.")
         )
