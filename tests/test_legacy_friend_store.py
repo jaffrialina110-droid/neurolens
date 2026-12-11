@@ -602,6 +602,16 @@ class LegacyFriendStoreTests(unittest.TestCase):
         self.assertEqual(history[0][1:6], (
             appeal_id, report_id, "user-c", "accepted", "Appeal reviewed."
         ))
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            self.db.execute(
+                "UPDATE friend_report_appeal_events SET reviewer_note = 'tampered' WHERE appeal_id = ?",
+                (appeal_id,),
+            )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            self.db.execute(
+                "DELETE FROM friend_report_appeal_events WHERE appeal_id = ?",
+                (appeal_id,),
+            )
         with self.assertRaisesRegex(FriendStoreError, "Moderator permission"):
             list_friend_report_appeal_history(self.db, self.a)
         with self.assertRaisesRegex(FriendStoreError, "no longer pending"):
