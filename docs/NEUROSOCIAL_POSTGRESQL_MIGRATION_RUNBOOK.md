@@ -65,30 +65,50 @@
        has_table_privilege('neurosocial_identity_admin', 'neurosocial_identity_link_audit', 'DELETE') AS admin_can_delete_audit;
    ```
    Expected: runtime can read; runtime INSERT/UPDATE/DELETE are false; admin can insert audit records. Also inspect `pg_auth_members`, table ownership, schema privileges, and sequence privileges; `has_table_privilege` alone does not prove there are no inherited or ownership-based bypasses. Verify the runtime role cannot read the admin allowlist or audit table and cannot modify identity links.
-   Run these catalog checks while connected as a DBA. Review every returned membership; neither dedicated login may inherit a broad owner or administrator role. Both roles should be non-superuser, non-createdb, non-createrole, non-replication, and must not have BYPASSRLS:
+   Run these catalog checks while connected as a DBA. Review every direct and transitive membership returned by the recursive query; neither dedicated login may inherit or be able to SET ROLE into a broad owner or administrator role. The query intentionally lists all reachable memberships, including memberships that may require SET ROLE rather than automatic inheritance. Both roles should be non-superuser, non-createdb, non-createrole, non-replication, and must not have BYPASSRLS:
    ```sql
    SELECT rolname, rolcanlogin, rolinherit, rolsuper, rolcreatedb,
           rolcreaterole, rolreplication, rolbypassrls
    FROM pg_roles
    WHERE rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin');
 
-   SELECT member_role.rolname AS member_role,
-          granted_role.rolname AS granted_role,
-          membership.admin_option, membership.inherit_option, membership.set_option
-   FROM pg_auth_members AS membership
-   JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
-   JOIN pg_roles AS member_role ON member_role.oid = membership.member
-   WHERE member_role.rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin');
+   WITH RECURSIVE role_memberships AS (
+       SELECT member.oid AS login_oid, member.rolname AS login_role,
+              granted.oid AS granted_oid, granted.rolname AS granted_role,
+              1 AS depth, ARRAY[member.oid, granted.oid] AS role_path
+       FROM pg_auth_members AS membership
+       JOIN pg_roles AS member ON member.oid = membership.member
+       JOIN pg_roles AS granted ON granted.oid = membership.roleid
+       WHERE member.rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin')
+       UNION ALL
+       SELECT chain.login_oid, chain.login_role,
+              granted.oid, granted.rolname, chain.depth + 1,
+              chain.role_path || granted.oid
+       FROM role_memberships AS chain
+       JOIN pg_auth_members AS membership ON membership.member = chain.granted_oid
+       JOIN pg_roles AS granted ON granted.oid = membership.roleid
+       WHERE NOT granted.oid = ANY(chain.role_path)
+   )
+   SELECT login_role, granted_role, depth
+   FROM role_memberships
+   ORDER BY login_role, depth, granted_role;
 
    SELECT namespace.nspname AS schema_name,
-          relation.relname AS object_name, owner.rolname AS object_owner
+          schema_owner.rolname AS schema_owner
+   FROM pg_namespace AS namespace
+   JOIN pg_roles AS schema_owner ON schema_owner.oid = namespace.nspowner
+   WHERE namespace.nspname = current_schema();
+
+   SELECT namespace.nspname AS schema_name, relation.relname AS object_name,
+          owner.rolname AS object_owner, relation.relkind
    FROM pg_class AS relation
    JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
    JOIN pg_roles AS owner ON owner.oid = relation.relowner
    WHERE namespace.nspname = current_schema()
      AND relation.relname IN (
        'users', 'neurosocial_identity_links',
-       'neurosocial_identity_link_admins', 'neurosocial_identity_link_audit'
+       'neurosocial_identity_link_admins', 'neurosocial_identity_link_audit',
+       'neurosocial_identity_link_audit_audit_id_seq'
      );
 
    SELECT
