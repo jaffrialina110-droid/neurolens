@@ -985,10 +985,10 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.connection.commit()
         self.assertEqual(friends.list_incoming_requests(actor), [])
         self.assertEqual(friends.list_outgoing_requests(other), [])
-        self.connection.rollback()
 
-        request_id = friends.send_friend_request(other, "account-a")
+        self.assertTrue(friends.unmute_user(actor, "account-b"))
         self.connection.commit()
+        self.assertEqual(len(friends.list_incoming_requests(actor)), 1)
         friends.accept_friend_request(actor, request_id)
         self.connection.commit()
         self.assertEqual([row[0] for row in friends.list_friends(actor)], ["account-b"])
