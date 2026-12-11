@@ -774,6 +774,72 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             1,
         )
 
+    def test_game_session_read_waits_for_account_block_and_then_denies_access(self):
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+
+        # Hold both account rows while another connection tries to read the
+        # challenge. The read must wait, then observe the committed block.
+        self.connection.execute(
+            """
+            SELECT id FROM users
+            WHERE id = ANY(%s)
+            ORDER BY id
+            FOR UPDATE
+            """,
+            (["account-a", "account-b"],),
+        )
+
+        barrier = Barrier(2)
+        dsn = os.environ["NEUROLENS_TEST_POSTGRES_DSN"]
+
+        def read_session():
+            connection = psycopg.connect(dsn)
+            try:
+                connection.execute(
+                    sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
+                )
+                barrier.wait(timeout=10)
+                try:
+                    result = PostgresFriendGameRepository(connection).get_session(
+                        self.context("account-a"), game_id
+                    )
+                    connection.commit()
+                    return ("read", result)
+                except ValueError:
+                    connection.rollback()
+                    return ("rejected", None)
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(read_session)
+            barrier.wait(timeout=10)
+            time.sleep(0.2)
+            completed_before_block = future.done()
+
+            friends.block_user(self.context("account-a"), "account-b")
+            self.connection.commit()
+            outcome, _result = future.result(timeout=15)
+
+        self.assertFalse(completed_before_block)
+        self.assertEqual(outcome, "rejected")
+
     def test_blocked_pending_friend_request_cannot_be_accepted(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(
