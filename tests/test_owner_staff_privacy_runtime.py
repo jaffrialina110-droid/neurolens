@@ -236,7 +236,17 @@ class StaffRoleAuditRuntimeTests(unittest.TestCase):
             if "insert into staff_role_audit_events" in normalized:
                 if self.fail_audit:
                     raise sqlite3.IntegrityError("simulated audit insert failure")
-                self.events.append(values)
+                if "role_deactivated" in normalized:
+                    event = (
+                        values[0], values[1], values[2], "role_deactivated",
+                        values[3], values[4], "active", "inactive", values[5],
+                    )
+                else:
+                    event = (
+                        values[0], values[1], values[2], values[3],
+                        values[4], values[5], values[6], "active", values[7],
+                    )
+                self.events.append(event)
                 return self.Cursor()
             raise AssertionError(f"Unexpected SQL: {query}")
 
