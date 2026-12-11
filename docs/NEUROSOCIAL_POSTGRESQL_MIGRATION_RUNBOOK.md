@@ -1,8 +1,6 @@
 # NeuroSocial PostgreSQL staging migrations
 
-**Status: migration files and static contract tests only.** No PostgreSQL server has
-been selected or connected, and these files have not been executed against a
-database. Do not describe NeuroSocial as PostgreSQL-backed or hosted-ready.
+**Status: isolated code and CI integration tests only.** GitHub Actions uses a disposable PostgreSQL service to exercise migrations and synthetic-account tests. No hosted PostgreSQL provider has been selected or connected, and no persistent staging database has been migrated. Do not describe NeuroSocial as hosted-ready or app-integrated.
 
 ## Safety boundary
 
