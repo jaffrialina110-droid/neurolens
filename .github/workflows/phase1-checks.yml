@@ -20,6 +20,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -83,4 +84,5 @@ jobs:
       - name: Compile SQLite maintenance utilities
         run: python -m py_compile scripts/backup_sqlite.py scripts/audit_sqlite_schema.py
       - name: Run isolated unit tests
+        timeout-minutes: 10
         run: python -m unittest discover -s tests -v
