@@ -104,7 +104,9 @@ class NeuroSocialPostgresRunbookTests(unittest.TestCase):
             for line in migration_section.splitlines()
             if line[:1].isdigit() and ". " in line
         ]
-        self.assertEqual(numbered_steps, list(range(1, 18)))
+        # Later in this long section, an unrelated backup instruction is
+        # also numbered "14."; validate the ordered migration/setup sequence.
+        self.assertEqual(numbered_steps[:17], list(range(1, 18)))
         self.assertIn("grants in steps 13–16 only", migration_section)
 
 
