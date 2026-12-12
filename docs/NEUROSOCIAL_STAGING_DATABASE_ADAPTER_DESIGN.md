@@ -92,19 +92,29 @@ No provider is selected by this document. A provider decision requires explicit 
 - Migrations must be backward-compatible where applicable and have a documented rollback/restore procedure.
 - Never run automatic schema initialization from a public request path with elevated database privileges.
 
-## Required automated tests for a future implementation
+## Automated coverage already implemented
 
-- Missing staging config fails closed.
-- Production environment/config/database identifier is rejected.
-- No silent SQLite fallback occurs.
-- Connection cleanup occurs after success and exceptions.
-- Transaction rollback leaves no partial friend request, block, report, or game mutation.
-- Two concurrent duplicate/pending requests cannot create inconsistent state.
-- Cross-account reads and mutations are denied.
-- Revoked sessions and inactive accounts are denied.
-- Database errors are sanitized and secrets are absent from logs.
-- Schema version mismatch blocks writes and reports a safe health status.
-- Backup restore is verified against a disposable synthetic staging copy.
+The staging branch contains automated coverage for:
+
+- Missing staging configuration and disabled-by-default runtime behavior.
+- Authentication checks before any staging database connection is opened.
+- Explicit staging-only PostgreSQL connection configuration and TLS requirement.
+- Connection cleanup and rollback behavior.
+- PostgreSQL migrations 001–009 against a disposable CI PostgreSQL database.
+- Friend request, friendship, blocking, muting, reporting, moderation, and game repository/service behavior.
+- Cross-account access denial, private challenge visibility, server-side scoring, duplicate/concurrent operations, and moderator-role permissions.
+- Sanitized runtime failure messaging.
+
+These automated checks do not establish hosted-provider configuration, hosted identity-link provisioning, restart durability, or successful backup/restore.
+
+## Remaining tests and hosted verification
+
+- [ ] Verify selected-provider configuration and migration execution on an isolated hosted staging database.
+- [ ] Verify schema-version mismatch blocks writes and reports a safe health status.
+- [ ] Run the two-account hosted acceptance plan on the exact staging commit.
+- [ ] Verify restart/redeploy persistence.
+- [ ] Verify backup restore against a disposable synthetic staging copy.
+- [ ] Complete privacy and security review, including account lifecycle and retention behavior.
 
 ## Required hosted acceptance gates
 
@@ -122,11 +132,15 @@ Do not enable the staging NeuroSocial feature flag or treat the route as a hoste
 
 Production remains untouched and release remains on HOLD until separate explicit approval.
 
-## Latest CI evidence
+## CI evidence and reporting boundary
 
-CI run #1434 for staging commit `2f47328123b049bc39165169b6fa3a4c49fdf07f`
-completed successfully: 1,004 tests passed, dependency vulnerability audit
-reported no known vulnerabilities, and compilation checks passed. The
-PostgreSQL integration suite used a disposable CI database. This is not proof
-of hosted deployment, hosted durability, real-user identity mapping, or
-backup/restore.
+CI run #1434 completed successfully for commit
+`2f47328123b049bc39165169b6fa3a4c49fdf07f`: 1,004 tests passed, the
+dependency vulnerability audit reported no known vulnerabilities, and
+compilation checks passed. The PostgreSQL integration suite used a disposable
+CI database.
+
+That run predates the later documentation-only commits. Check the CI run for
+the exact latest staging commit before reporting the latest branch as
+CI-verified. CI success is not proof of hosted deployment, hosted durability,
+real-user identity mapping, or backup/restore.
