@@ -673,29 +673,27 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertIn("Private Ask Ayna", status_source)
         self.assertIn("Not implemented", status_source)
 
-    def test_neurosocial_is_not_exposed_until_friend_features_are_implemented(self):
+    def test_neurosocial_route_is_exposed_but_postgres_runtime_is_explicitly_gated(self):
         navigation = self.assignments["NEUROLENS_NAVIGATION"]
         routes = self.assignments["NEUROLENS_PAGE_FUNCTIONS"]
-        self.assertNotIn("NeuroSocial", navigation)
-        # The legacy handler remains in the internal dispatch map for
-        # compatibility, but the sidebar must never expose it.
-        self.assertIn("NeuroSocial", routes)
+        self.assertIn("NeuroSocial", navigation)
         self.assertIn("page_neurosocial", routes["NeuroSocial"])
-        self.assertFalse(
-            any(name in self.functions for name in routes["NeuroSocial"]),
-            "NeuroSocial must not resolve to an implemented page handler yet.",
-        )
+        self.assertIn("page_neurosocial", self.functions)
 
-        sidebar_source = self._function_source("neurolens_render_sidebar")
-        self.assertIn("if current_page not in NEUROLENS_NAVIGATION:", sidebar_source)
-        self.assertIn('current_page = "Welcome"', sidebar_source)
-        self.assertIn("st.session_state.page = current_page", sidebar_source)
+        page_source = self._function_source("page_neurosocial")
+        self.assertIn("render_staging_neurosocial", page_source)
+        self.assertIn('authenticated=st.session_state.get("authenticated") is True', page_source)
+
+        runtime_path = ROOT / "modules" / "postgres_neurosocial_runtime.py"
+        runtime_source = runtime_path.read_text(encoding="utf-8")
+        self.assertIn('NEUROLENS_ENABLE_POSTGRES_NEUROSOCIAL', runtime_source)
+        self.assertIn('!= "1"', runtime_source)
+        self.assertIn("staging_database_connection", runtime_source)
+        self.assertNotIn("sqlite", runtime_source.lower())
 
         status_source = self._function_source("page_staging_feature_status")
-        self.assertIn(
-            '"NeuroSocial / Brain Journey / Brain Puzzle / Settings / other mapped pages", "Not implemented in app.py"',
-            status_source,
-        )
+        self.assertIn("NeuroSocial PostgreSQL staging integration", status_source)
+        self.assertIn("disabled by default", status_source)
 
 
     def test_research_library_description_is_not_duplicated(self):
