@@ -4,11 +4,9 @@ from pathlib import Path
 import unittest
 
 
-RUNBOOK = (
-    Path(__file__).resolve().parents[1]
-    / "docs"
-    / "NEUROSOCIAL_POSTGRESQL_MIGRATION_RUNBOOK.md"
-)
+ROOT = Path(__file__).resolve().parents[1]
+RUNBOOK = ROOT / "docs" / "NEUROSOCIAL_POSTGRESQL_MIGRATION_RUNBOOK.md"
+TWO_ACCOUNT_PLAN = ROOT / "docs" / "NEUROSOCIAL_TWO_ACCOUNT_STAGING_TEST_PLAN.md"
 
 
 class NeuroSocialMigrationRunbookTests(unittest.TestCase):
@@ -28,6 +26,11 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
         ]
         positions = [self.text.index(name) for name in expected]
         self.assertEqual(positions, sorted(positions))
+
+    def test_two_account_plan_requires_all_seven_migrations(self):
+        plan = TWO_ACCOUNT_PLAN.read_text(encoding="utf-8")
+        self.assertIn("PostgreSQL migrations 001–007 are applied in order", plan)
+        self.assertIn("migration 007 enforces participant-specific game payload and score/status integrity", plan)
 
     def test_identity_role_gate_checks_memberships_and_elevated_attributes(self):
         for required in (
