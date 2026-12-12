@@ -27,6 +27,7 @@
 8. Run `005_neurosocial_identity_link_admin.sql` and verify the database-role allowlist, append-only audit trigger, and PUBLIC revocations. This migration deliberately does not create login roles or grant application/admin privileges; the DBA applies the reviewed least-privilege grants in steps 11–14 only after confirming the dedicated roles and schema ownership.
 9. Run `006_neurosocial_friend_mutes.sql` and verify the directional mute table, account foreign keys, self-mute constraint, and reverse-lookup index. This migration does not remove or modify existing friendships or requests.
 10. Run `007_neurosocial_friend_game_integrity.sql`. It requires both participant-specific challenge payloads to be non-null JSON objects and enforces that completed games have both scores while non-completed games cannot have both scores. It fails closed if existing rows violate these invariants.
+11. Run `008_neurosocial_report_moderation.sql` and verify the dedicated moderator allowlist, report moderation audit table, append-only trigger, and PUBLIC revocations.
 11. A DBA must create/enable two separate, dedicated login roles: one runtime role for the application and one identity-administrator role. Neither role may own the schema/tables or inherit privileges from a broad owner/admin role. Do not use the migration-owner login for application traffic.
 12. Before provisioning any mapping, a DBA must explicitly insert only the dedicated administrator login role into `neurosocial_identity_link_admins`. Never allowlist the ordinary application/runtime role.
 13. Grant the runtime role read-only access to only the identity-link columns required by the resolver:
@@ -528,3 +529,28 @@ available merely because the admin provisioning function exists.
 - No hosted staging two-account test, concurrency test, or backup/restore proof.
 
 The PostgreSQL adapter must be implemented separately from the SQLite store. Do not mechanically translate SQLite SQL or replace a SQLite connection with a PostgreSQL connection string. Preserve transaction boundaries, locking, account authorization, and fail-closed behavior with PostgreSQL-specific queries and tests.
+
+
+## Restricted report moderation role (migration 008)
+
+Report moderation is a separate privileged workflow. It is not part of the ordinary application/runtime role and is not exposed in the current app UI.
+
+After applying migration 008, a DBA must create a dedicated, non-owner, non-superuser login role (example: `neurosocial_report_moderator`) and explicitly add that login to `neurosocial_report_moderators`. Do not reuse the runtime role, identity-link administrator role, migration owner, or a role with inherited broad privileges.
+
+Example least-privilege grants (replace the role name only after review):
+
+```sql
+GRANT SELECT ON neurosocial_report_moderators TO neurosocial_report_moderator;
+GRANT SELECT (id, reporter_id, reported_id, category, details, status, created_at)
+    ON friend_reports TO neurosocial_report_moderator;
+GRANT UPDATE (status) ON friend_reports TO neurosocial_report_moderator;
+GRANT INSERT ON neurosocial_report_moderation_audit TO neurosocial_report_moderator;
+GRANT USAGE ON SEQUENCE neurosocial_report_moderation_audit_audit_id_seq
+    TO neurosocial_report_moderator;
+```
+
+Do not grant the moderator role DDL, table ownership, user-table access, report deletion, audit UPDATE/DELETE/TRUNCATE, or access to private journal/healing/AI content. The audit sequence grant is needed for generated audit IDs. Verify effective privileges, role memberships, schema ownership, and absence of inherited elevated roles before use. The database login identity (`session_user`) is the authorization principal; do not accept a moderator ID or role from browser input.
+
+The service functions `list_pending_reports` and `review_report` require a caller-managed transaction. Commit only after a successful return; roll back on any exception. The review operation locks a pending report, changes its status once, and writes the rationale and actor to the append-only audit in the same transaction. If audit insertion fails, the status change must be rolled back. Allowed outcomes are `reviewed`, `dismissed`, and `actioned`; each requires a rationale of 1–500 characters.
+
+Migration 008 creates the schema only. It does not create login roles, allowlist a moderator, grant privileges, create a moderation dashboard, or wire moderation into the app. No hosted migration or moderation role has been provisioned by this code change.
