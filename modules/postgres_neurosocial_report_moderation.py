@@ -65,7 +65,7 @@ def review_report(connection, report_id, new_status, rationale):
     """Transition one pending report and append an immutable moderation audit event."""
     if type(report_id) is not str or not report_id or report_id != report_id.strip() or len(report_id) > 128:
         raise NeuroSocialReportModerationError("A valid report ID is required.")
-    if new_status not in {"reviewed", "dismissed", "actioned"}:
+    if type(new_status) is not str or new_status not in {"reviewed", "dismissed", "actioned"}:
         raise NeuroSocialReportModerationError("Choose an available moderation outcome.")
     if (
         type(rationale) is not str
