@@ -119,6 +119,7 @@
        has_sequence_privilege('neurosocial_identity_admin',
            'neurosocial_identity_link_audit_audit_id_seq', 'USAGE') AS admin_audit_sequence_usage;
    ```
+   Before running the gate, the DBA must inspect `pg_default_acl` for both global and target-schema defaults for the migration owner. Explicitly revoke default privileges that would expose future tables, sequences, or functions to PUBLIC/runtime/admin roles. In particular, revoke default function EXECUTE from PUBLIC for the migration owner, and review global defaults separately because schema-specific defaults do not cancel global grants. The machine gate below rejects explicit target-schema default ACL grants to PUBLIC or either application role; it does not replace the DBA's review of global defaults or implicit PostgreSQL defaults.
    Expected: roles can log in but have no elevated attributes; no membership grants broad privileges; protected tables are owned only by the dedicated migration owner; runtime has no schema CREATE; admin has no schema CREATE; admin has audit sequence USAGE only as required. Review default privileges and inherited grants as well. Adapt current_schema() to the explicitly verified target schema if the session search path contains more than one schema.
    For a machine-enforced gate, run the following assertion block after replacing the role names, schema and migration-owner name with the approved staging values. It raises an exception on the first failed condition; a successful completion means only that these listed checks passed, not that the provider or application is production-ready:
    ```sql
@@ -235,6 +236,38 @@
           OR NOT has_sequence_privilege('neurosocial_identity_admin',
               target_schema || '.neurosocial_identity_link_audit_audit_id_seq', 'USAGE') THEN
            RAISE EXCEPTION 'Admin audit privileges do not match insert-only policy';
+       END IF;
+
+       IF EXISTS (
+           SELECT 1
+           FROM pg_namespace target_namespace
+           CROSS JOIN LATERAL aclexplode(
+               COALESCE(
+                   target_namespace.nspacl,
+                   acldefault('n', target_namespace.nspowner)
+               )
+           ) schema_acl
+           WHERE target_namespace.nspname = target_schema
+             AND schema_acl.grantee = 0
+             AND schema_acl.privilege_type = 'CREATE'
+       ) THEN
+           RAISE EXCEPTION 'PUBLIC must not have CREATE privilege on the target schema';
+       END IF;
+
+       IF EXISTS (
+           SELECT 1
+           FROM pg_default_acl default_acl
+           JOIN pg_namespace default_schema
+             ON default_schema.oid = default_acl.defaclnamespace
+           CROSS JOIN LATERAL aclexplode(default_acl.defaclacl) default_privilege
+           WHERE default_schema.nspname = target_schema
+             AND default_privilege.grantee IN (
+                 0,
+                 (SELECT oid FROM pg_roles WHERE rolname = 'neurosocial_runtime'),
+                 (SELECT oid FROM pg_roles WHERE rolname = 'neurosocial_identity_admin')
+             )
+       ) THEN
+           RAISE EXCEPTION 'Target-schema default privileges must not grant access to PUBLIC or application roles';
        END IF;
 
        IF EXISTS (
