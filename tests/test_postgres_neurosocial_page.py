@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import Mock
 
 from modules.authenticated_context import from_server_current_user
-from modules.postgres_neurosocial_page import _mutate, render_postgres_neurosocial
+from modules.postgres_neurosocial_page import _mutate, _safe_error, render_postgres_neurosocial
 
 
 def trusted_context():
@@ -61,9 +61,6 @@ class PostgresNeuroSocialPageTests(unittest.TestCase):
 
     def test_safe_error_hides_database_details(self):
         st = Mock()
-        _safe_error = __import__(
-            "modules.postgres_neurosocial_page", fromlist=["_safe_error"]
-        )._safe_error
         _safe_error(st, RuntimeError("db host staging.internal:5432 rejected SQL"))
         st.error.assert_called_once_with(
             "NeuroSocial could not complete that action. Please try again."
