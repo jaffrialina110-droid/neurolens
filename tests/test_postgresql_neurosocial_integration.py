@@ -25,6 +25,10 @@ from modules.postgres_neurosocial_identity_admin import (
     provision_neurosocial_identity_link,
     revoke_neurosocial_identity_link,
 )
+from modules.postgres_neurosocial_report_moderation import (
+    list_pending_reports,
+    review_report,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,6 +119,100 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             return resolve_neurosocial_context(connection, legacy)
         finally:
             connection.close()
+
+    def test_report_moderation_requires_allowlist_and_records_append_only_audit(self):
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            """
+            INSERT INTO friend_reports(id, reporter_id, reported_id, category, details)
+            VALUES ('report-moderation-1', 'account-a', 'account-b', 'harassment', 'synthetic report')
+            """
+        )
+        self.connection.commit()
+
+        with self.assertRaises(PermissionError):
+            list_pending_reports(self.connection)
+        self.connection.rollback()
+
+        self.connection.execute(
+            "INSERT INTO neurosocial_report_moderators (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.commit()
+
+        queue = list_pending_reports(self.connection)
+        self.assertEqual([item["id"] for item in queue], ["report-moderation-1"])
+        result = review_report(
+            self.connection, "report-moderation-1", "actioned", "Synthetic policy review."
+        )
+        self.assertEqual(result["status"], "actioned")
+        self.connection.commit()
+
+        audit = self.connection.execute(
+            """
+            SELECT report_id, reporter_id, reported_id, previous_status,
+                   new_status, moderator_db_role, rationale
+            FROM neurosocial_report_moderation_audit
+            WHERE report_id = %s
+            """,
+            ("report-moderation-1",),
+        ).fetchone()
+        self.assertEqual(
+            audit,
+            (
+                "report-moderation-1", "account-a", "account-b", "pending",
+                "actioned", actor, "Synthetic policy review.",
+            ),
+        )
+        with self.assertRaises(psycopg.errors.RaiseException):
+            self.connection.execute(
+                "UPDATE neurosocial_report_moderation_audit SET rationale = 'tampered' WHERE report_id = %s",
+                ("report-moderation-1",),
+            )
+        self.connection.rollback()
+
+    def test_report_moderation_rolls_back_status_when_audit_insert_fails(self):
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO neurosocial_report_moderators (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.execute(
+            """
+            INSERT INTO friend_reports(id, reporter_id, reported_id, category, details)
+            VALUES ('report-moderation-rollback', 'account-a', 'account-b', 'spam', '')
+            """
+        )
+        self.connection.execute(
+            """
+            CREATE FUNCTION reject_report_moderation_audit()
+            RETURNS trigger LANGUAGE plpgsql AS $
+            BEGIN
+                RAISE EXCEPTION 'simulated moderation audit failure';
+            END;
+            $
+            """
+        )
+        self.connection.execute(
+            """
+            CREATE TRIGGER reject_report_moderation_audit
+            BEFORE INSERT ON neurosocial_report_moderation_audit
+            FOR EACH ROW EXECUTE FUNCTION reject_report_moderation_audit()
+            """
+        )
+        self.connection.commit()
+
+        with self.assertRaises(psycopg.errors.RaiseException):
+            review_report(
+                self.connection, "report-moderation-rollback", "dismissed", "Synthetic test."
+            )
+        self.connection.rollback()
+        status = self.connection.execute(
+            "SELECT status FROM friend_reports WHERE id = %s",
+            ("report-moderation-rollback",),
+        ).fetchone()[0]
+        self.assertEqual(status, "pending")
+        self.connection.commit()
 
     def test_identity_links_require_explicit_provisioning_and_can_be_revoked(self):
         # No account mapping is inferred from equal IDs or created at login.
