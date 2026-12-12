@@ -112,8 +112,21 @@ class PostgresFriendGameRepository:
         self._lock_active_accounts(actor, friend_id)
         self._require_friendship(actor, friend_id)
         game_id = uuid.uuid4().hex
-        challenger_data = json.dumps(_new_challenge(game_type), separators=(",", ":"))
-        opponent_data = json.dumps(_new_challenge(game_type), separators=(",", ":"))
+        challenger_challenge = _new_challenge(game_type)
+        opponent_challenge = _new_challenge(game_type)
+        if (
+            game_type == "attention_search"
+            and opponent_challenge["target_index"] == challenger_challenge["target_index"]
+        ):
+            # Keep each friend's private target distinct without exposing either payload.
+            opponent_challenge["symbols"] = (
+                opponent_challenge["symbols"][1:] + opponent_challenge["symbols"][:1]
+            )
+            opponent_challenge["target_index"] = opponent_challenge["symbols"].index(
+                opponent_challenge["target_symbol"]
+            )
+        challenger_data = json.dumps(challenger_challenge, separators=(",", ":"))
+        opponent_data = json.dumps(opponent_challenge, separators=(",", ":"))
         self._connection.execute(
             """
             INSERT INTO friend_game_sessions
