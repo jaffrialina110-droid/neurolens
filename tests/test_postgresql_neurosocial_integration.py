@@ -251,11 +251,11 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.connection.execute(
             """
             CREATE FUNCTION reject_identity_audit_insert()
-            RETURNS trigger LANGUAGE plpgsql AS $
+            RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
                 RAISE EXCEPTION 'simulated identity audit insert failure';
             END;
-            $
+            $$
             """
         )
         self.connection.execute(
@@ -304,11 +304,11 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.connection.execute(
             """
             CREATE FUNCTION reject_identity_audit_insert()
-            RETURNS trigger LANGUAGE plpgsql AS $
+            RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
                 RAISE EXCEPTION 'simulated identity audit insert failure';
             END;
-            $
+            $$
             """
         )
         self.connection.execute(
