@@ -135,7 +135,7 @@
    ```
    These statements are a starting point, not a substitute for reviewing all global and schema-specific defaults and all future object types used by the application.
    Before running the gate, the DBA must inspect `pg_default_acl` for both global and target-schema defaults for the migration owner. Explicitly revoke default privileges that would expose future tables, sequences, or functions to PUBLIC/runtime/admin roles. In particular, revoke default function EXECUTE from PUBLIC for the migration owner, and review global defaults separately because schema-specific defaults do not cancel global grants. The machine gate below rejects explicit global or target-schema default ACL grants to PUBLIC or either application role for objects created by the dedicated migration owner; it does not replace review of implicit PostgreSQL defaults or other roles that may create objects.
-   Expected: roles can log in but have no elevated attributes; no membership grants broad privileges; protected tables are owned only by the dedicated migration owner; runtime and admin have schema USAGE but neither has schema CREATE; admin has audit sequence USAGE only as required. Review default privileges and inherited grants as well. Adapt current_schema() to the explicitly verified target schema if the session search path contains more than one schema.
+   Expected: roles can log in but have no elevated attributes; no membership grants broad privileges; protected tables and target schema are owned only by a non-login, non-privileged dedicated migration owner; runtime and admin have schema USAGE but neither has schema CREATE; admin has audit sequence USAGE only as required. Review default privileges and inherited grants as well. Adapt current_schema() to the explicitly verified target schema if the session search path contains more than one schema.
    For a machine-enforced gate, run the following assertion block after replacing the role names, schema and migration-owner name with the approved staging values. It raises an exception on the first failed condition; a successful completion means only that these listed checks passed, not that the provider or application is production-ready:
    ```sql
    DO $gate$
@@ -164,6 +164,20 @@
        IF (SELECT count(*) FROM pg_roles
            WHERE rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin')) <> 2 THEN
            RAISE EXCEPTION 'Both dedicated login roles must exist';
+       END IF;
+
+       IF NOT EXISTS (
+           SELECT 1
+           FROM pg_roles owner_role
+           WHERE owner_role.rolname = expected_owner
+             AND NOT owner_role.rolcanlogin
+             AND NOT owner_role.rolsuper
+             AND NOT owner_role.rolcreatedb
+             AND NOT owner_role.rolcreaterole
+             AND NOT owner_role.rolreplication
+             AND NOT owner_role.rolbypassrls
+       ) THEN
+           RAISE EXCEPTION 'Migration owner must be a non-login, non-privileged role';
        END IF;
 
        IF EXISTS (
