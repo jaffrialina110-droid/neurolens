@@ -24,7 +24,7 @@ Do not invent or assume RPO/RTO values. If they are not approved, stop before th
 
 ## 2. Prepare synthetic staging data
 
-1. Provision the approved empty staging database and apply migrations 001–008 using the migration runbook.
+1. Provision the approved empty staging database and apply migrations 001–009 using the migration runbook.
 2. Configure the reviewed non-login migration owner, dedicated runtime login, and dedicated identity-administrator login. Apply and execute the complete least-privilege security gate.
 3. Create only synthetic accounts and test records.
 4. Record baseline counts for the expected NeuroSocial tables, migration versions/checksums, constraints, indexes, role memberships, ownership, grants, and append-only audit trigger state.
@@ -82,7 +82,7 @@ Compare the restored target with the recorded baseline:
 - Expected schemas, tables, indexes, constraints, foreign keys, and migration versions/checksums.
 - Synthetic account and NeuroSocial row counts, including identity links, admin allowlist, audit events, friend requests, friendships, blocks, mutes, reports, and game sessions.
 - Identity-link active/revoked state and audit event ordering.
-- Append-only audit trigger existence, enabled state, function ownership, and restricted function execution privileges.
+- Append-only audit trigger existence, enabled state, SECURITY DEFINER function ownership/search_path, function EXECUTE grants, and absence of direct moderator table/sequence privileges.
 - Schema ownership, object ownership, role attributes, direct/transitive role memberships, global and schema-specific default privileges, and effective runtime/admin grants.
 - Runtime role cannot write identity links or read the admin allowlist/audit table; admin role cannot modify audit rows or read broad/private user data.
 - Synthetic account isolation, friend/block/mute behavior, and game-session authorization using the two-account test plan.
