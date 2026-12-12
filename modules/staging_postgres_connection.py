@@ -1,55 +1,19 @@
-"""Isolated PostgreSQL connection lifecycle for NeuroSocial staging.
+"""Backward-compatible name for the canonical isolated staging connection.
 
-This factory is intentionally not wired into app.py or the active navigation.
-It opens a connection only from the explicit staging-only configuration and
-never falls back to either SQLite database or production Supabase settings.
+All staging callers share one fail-closed boundary: TLS is required, callers
+explicitly commit, and unfinished transactions are rolled back on exit.
 """
-
 from contextlib import contextmanager
 
-from modules.staging_database_config import load_staging_database_config
+from modules.staging_postgres import staging_database_connection
 
 
 @contextmanager
 def staging_postgres_connection(environ=None, connector=None):
-    """Yield one staging PostgreSQL connection with explicit transaction cleanup.
+    """Yield a staging connection using the canonical TLS/transaction policy.
 
-    connector exists for isolated tests. Production callers must omit it so
-    the optional psycopg driver is loaded internally. The database URL remains
-    server-side and is never returned or logged by this module.
+    The caller owns successful commits. This compatibility wrapper deliberately
+    does not auto-commit, and never creates a weaker connection configuration.
     """
-    config = load_staging_database_config(environ)
-
-    if connector is None:
-        try:
-            import psycopg
-        except ImportError as exc:
-            raise RuntimeError(
-                "The optional psycopg driver is required for staging PostgreSQL."
-            ) from exc
-        connector = psycopg.connect
-
-    connection = None
-    try:
-        connection = connector(
-            config.url,
-            connect_timeout=5,
-            autocommit=False,
-        )
+    with staging_database_connection(environ=environ, connector=connector) as connection:
         yield connection
-        connection.commit()
-    except Exception:
-        if connection is not None:
-            try:
-                connection.rollback()
-            except Exception:
-                # Preserve the original operation/commit exception.
-                pass
-        raise
-    finally:
-        if connection is not None:
-            try:
-                connection.close()
-            except Exception:
-                # Connection cleanup must not mask the operation result.
-                pass
