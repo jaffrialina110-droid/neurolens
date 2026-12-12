@@ -240,6 +240,114 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             ],
         )
 
+    def test_admin_link_and_revocation_roll_back_when_audit_insert_fails(self):
+        actor = self.connection.execute("SELECT session_user").fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO neurosocial_identity_link_admins (db_role) VALUES (%s)",
+            (actor,),
+        )
+        self.connection.commit()
+
+        self.connection.execute(
+            """
+            CREATE FUNCTION reject_identity_audit_insert()
+            RETURNS trigger LANGUAGE plpgsql AS $
+            BEGIN
+                RAISE EXCEPTION 'simulated identity audit insert failure';
+            END;
+            $
+            """
+        )
+        self.connection.execute(
+            """
+            CREATE TRIGGER reject_identity_audit_insert
+            BEFORE INSERT ON neurosocial_identity_link_audit
+            FOR EACH ROW EXECUTE FUNCTION reject_identity_audit_insert()
+            """
+        )
+        self.connection.commit()
+
+        with self.assertRaises(psycopg.errors.RaiseException):
+            provision_neurosocial_identity_link(
+                self.connection,
+                "legacy-audit-failure-provision",
+                "account-e",
+                "TEST-APPROVAL-AUDIT-FAIL-PROVISION",
+                "verified-account-ownership-and-consent",
+            )
+        self.connection.rollback()
+
+        missing_link = self.connection.execute(
+            """
+            SELECT 1 FROM neurosocial_identity_links
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = %s
+            """,
+            ("legacy-audit-failure-provision",),
+        ).fetchone()
+        self.assertIsNone(missing_link)
+        self.connection.commit()
+
+        self.connection.execute("DROP TRIGGER reject_identity_audit_insert ON neurosocial_identity_link_audit")
+        self.connection.execute("DROP FUNCTION reject_identity_audit_insert()")
+        self.connection.commit()
+
+        provision_neurosocial_identity_link(
+            self.connection,
+            "legacy-audit-failure-revoke",
+            "account-e",
+            "TEST-APPROVAL-AUDIT-FAIL-SETUP",
+            "verified-account-ownership-and-consent",
+        )
+        self.connection.commit()
+
+        self.connection.execute(
+            """
+            CREATE FUNCTION reject_identity_audit_insert()
+            RETURNS trigger LANGUAGE plpgsql AS $
+            BEGIN
+                RAISE EXCEPTION 'simulated identity audit insert failure';
+            END;
+            $
+            """
+        )
+        self.connection.execute(
+            """
+            CREATE TRIGGER reject_identity_audit_insert
+            BEFORE INSERT ON neurosocial_identity_link_audit
+            FOR EACH ROW EXECUTE FUNCTION reject_identity_audit_insert()
+            """
+        )
+        self.connection.commit()
+
+        with self.assertRaises(psycopg.errors.RaiseException):
+            revoke_neurosocial_identity_link(
+                self.connection,
+                "legacy-audit-failure-revoke",
+                "TEST-APPROVAL-AUDIT-FAIL-REVOKE",
+                "verified-revocation-request",
+            )
+        self.connection.rollback()
+
+        row = self.connection.execute(
+            """
+            SELECT status, revoked_at
+            FROM neurosocial_identity_links
+            WHERE identity_provider = 'legacy_app'
+              AND external_subject = %s
+            """,
+            ("legacy-audit-failure-revoke",),
+        ).fetchone()
+        self.assertEqual(row, ("active", None))
+        audit_count = self.connection.execute(
+            """
+            SELECT COUNT(*) FROM neurosocial_identity_link_audit
+            WHERE external_subject = %s
+            """,
+            ("legacy-audit-failure-revoke",),
+        ).fetchone()[0]
+        self.assertEqual(audit_count, 1)
+
     def test_unallowlisted_and_inactive_admins_cannot_provision_identity_links(self):
         from modules.postgres_neurosocial_identity_admin import NeuroSocialIdentityAdministrationError
 
