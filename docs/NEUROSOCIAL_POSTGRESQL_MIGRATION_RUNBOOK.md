@@ -24,7 +24,7 @@
 5. Run `002_neurosocial_friend_games.sql`.
 6. Run `003_neurosocial_blocked_game_cancellation.sql` and verify cancelled-game status constraints and indexes.
 7. Run `004_neurosocial_identity_links.sql` and verify explicit identity-link uniqueness, revocation constraints, and the `REVOKE ALL ... FROM PUBLIC` statement.
-8. Run `005_neurosocial_identity_link_admin.sql` and verify the database-role allowlist, append-only audit trigger, and restricted table privileges.
+8. Run `005_neurosocial_identity_link_admin.sql` and verify the database-role allowlist, append-only audit trigger, and PUBLIC revocations. This migration deliberately does not create login roles or grant application/admin privileges; the DBA applies the reviewed least-privilege grants in steps 10–13 only after confirming the dedicated roles and schema ownership.
 9. Run `006_neurosocial_friend_mutes.sql` and verify the directional mute table, account foreign keys, self-mute constraint, and reverse-lookup index. This migration does not remove or modify existing friendships or requests.
 10. A DBA must create/enable two separate, dedicated login roles: one runtime role for the application and one identity-administrator role. Neither role may own the schema/tables or inherit privileges from a broad owner/admin role. Do not use the migration-owner login for application traffic.
 11. Before provisioning any mapping, a DBA must explicitly insert only the dedicated administrator login role into `neurosocial_identity_link_admins`. Never allowlist the ordinary application/runtime role.
