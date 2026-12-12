@@ -24,19 +24,20 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
             "005_neurosocial_identity_link_admin.sql",
             "006_neurosocial_friend_mutes.sql",
             "007_neurosocial_friend_game_integrity.sql",
+            "008_neurosocial_report_moderation.sql",
         ]
         positions = [self.text.index(name) for name in expected]
         self.assertEqual(positions, sorted(positions))
 
-    def test_two_account_plan_requires_all_seven_migrations(self):
+    def test_two_account_plan_requires_all_eight_migrations(self):
         plan = TWO_ACCOUNT_PLAN.read_text(encoding="utf-8")
-        self.assertIn("PostgreSQL migrations 001–007 are applied in order", plan)
+        self.assertIn("PostgreSQL migrations 001–008 are applied in order", plan)
         self.assertIn("migration 007 enforces participant-specific game payload and score/status integrity", plan)
 
-    def test_backup_restore_rehearsal_uses_all_seven_migrations(self):
+    def test_backup_restore_rehearsal_uses_all_eight_migrations(self):
         rehearsal = BACKUP_REHEARSAL.read_text(encoding="utf-8")
-        self.assertIn("migrations 001–007", rehearsal)
-        self.assertNotIn("migrations 001–006", rehearsal)
+        self.assertIn("migrations 001–008", rehearsal)
+        self.assertNotIn("migrations 001–007", rehearsal)
 
     def test_identity_role_gate_checks_memberships_and_elevated_attributes(self):
         for required in (
