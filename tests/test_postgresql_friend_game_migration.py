@@ -31,7 +31,7 @@ class PostgreSQLFriendGameMigrationTests(unittest.TestCase):
         self.assertIn("opponent_id text not null references users(id) on delete cascade", self.sql)
         self.assertIn("check (challenger_id <> opponent_id)", self.sql)
         self.assertIn("challenge_data jsonb not null", self.sql)
-        self.assertIn("opponent_challenge_data jsonb", self.sql)
+        self.assertIn("opponent_challenge_data jsonb not null", self.sql)
 
     def test_game_types_status_and_scores_are_constrained(self):
         self.assertIn("check (game_type in ('memory_sequence', 'attention_search'))", self.sql)
