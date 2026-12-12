@@ -38,7 +38,7 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
 
     def test_identity_role_gate_checks_least_privilege_and_audit_protection(self):
         for required in (
-            "runtime identity-link privileges do not match least-privilege policy",
+            "Runtime identity-link privileges do not match least-privilege policy",
             "Admin identity-link privileges do not match the restricted column policy",
             "Admin audit privileges do not match insert-only policy",
             "target_schema || '.users', 'SELECT'",
