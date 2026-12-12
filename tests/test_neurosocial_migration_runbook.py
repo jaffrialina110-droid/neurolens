@@ -7,6 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 RUNBOOK = ROOT / "docs" / "NEUROSOCIAL_POSTGRESQL_MIGRATION_RUNBOOK.md"
 TWO_ACCOUNT_PLAN = ROOT / "docs" / "NEUROSOCIAL_TWO_ACCOUNT_STAGING_TEST_PLAN.md"
+BACKUP_REHEARSAL = ROOT / "docs" / "NEUROSOCIAL_POSTGRESQL_BACKUP_RESTORE_REHEARSAL.md"
 
 
 class NeuroSocialMigrationRunbookTests(unittest.TestCase):
@@ -31,6 +32,11 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
         plan = TWO_ACCOUNT_PLAN.read_text(encoding="utf-8")
         self.assertIn("PostgreSQL migrations 001–007 are applied in order", plan)
         self.assertIn("migration 007 enforces participant-specific game payload and score/status integrity", plan)
+
+    def test_backup_restore_rehearsal_uses_all_seven_migrations(self):
+        rehearsal = BACKUP_REHEARSAL.read_text(encoding="utf-8")
+        self.assertIn("migrations 001–007", rehearsal)
+        self.assertNotIn("migrations 001–006", rehearsal)
 
     def test_identity_role_gate_checks_memberships_and_elevated_attributes(self):
         for required in (
