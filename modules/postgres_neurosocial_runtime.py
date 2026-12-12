@@ -1,6 +1,6 @@
 """Explicitly gated PostgreSQL NeuroSocial staging runtime.
 
-This entry point never falls back to the legacy SQLite social store. It requires
+This entry point never falls back to a legacy social store. It requires
 an explicit staging flag, staging-only PostgreSQL configuration, and the
 existing server-side authenticated account accessor.
 """
