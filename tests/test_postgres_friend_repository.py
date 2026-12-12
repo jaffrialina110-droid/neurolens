@@ -104,6 +104,50 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertIn("FROM friend_mutes", sql)
         self.assertEqual(params, ("account-a",) * 5)
 
+    def test_outgoing_requests_are_hidden_when_either_account_muted_the_other(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True)]
+        query_result = Mock()
+        query_result.fetchall.return_value = []
+        self.connection.execute.side_effect = [lock_result, query_result]
+
+        self.repository.list_outgoing_requests(context)
+
+        sql, params = self.connection.execute.call_args_list[1].args
+        self.assertIn("FROM friend_mutes", sql)
+        self.assertIn("m.muter_id = %s AND m.muted_id = recipient.id", sql)
+        self.assertIn("m.muter_id = recipient.id AND m.muted_id = %s", sql)
+        self.assertEqual(params, ("account-a",) * 5)
+
+    def test_send_request_rejects_pair_muted_in_either_direction(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        rate_result = Mock()
+        rate_result.fetchone.return_value = (0,)
+        block_result = Mock()
+        block_result.fetchone.return_value = None
+        mute_result = Mock()
+        mute_result.fetchone.return_value = (1,)
+        self.connection.execute.side_effect = [
+            lock_result, rate_result, block_result, mute_result
+        ]
+
+        with self.assertRaisesRegex(
+            PostgresFriendRepositoryError, "friend request is not available"
+        ):
+            self.repository.send_friend_request(context, "account-b")
+
+        mute_sql, mute_params = self.connection.execute.call_args_list[3].args
+        self.assertIn("FROM friend_mutes", mute_sql)
+        self.assertEqual(
+            mute_params, ("account-a", "account-b", "account-b", "account-a")
+        )
+        self.assertEqual(self.connection.execute.call_count, 4)
+
     def test_unmute_deletes_only_the_current_actors_directional_mute(self):
         context = mapped_context(self.connection)
         self.connection.reset_mock()
