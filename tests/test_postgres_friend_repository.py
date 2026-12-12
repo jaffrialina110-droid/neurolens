@@ -89,6 +89,61 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
 
         self.assertEqual(self.connection.execute.call_count, 5)
 
+    def test_send_request_rejects_duplicate_pending_request_without_insert(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        rate_result = Mock()
+        rate_result.fetchone.return_value = (0,)
+        block_result = Mock()
+        block_result.fetchone.return_value = None
+        mute_result = Mock()
+        mute_result.fetchone.return_value = None
+        friendship_result = Mock()
+        friendship_result.fetchone.return_value = None
+        pending_result = Mock()
+        pending_result.fetchone.return_value = (1,)
+        self.connection.execute.side_effect = [
+            lock_result, rate_result, block_result, mute_result,
+            friendship_result, pending_result,
+        ]
+
+        with self.assertRaisesRegex(PostgresFriendRepositoryError, "already pending"):
+            self.repository.send_friend_request(context, "account-b")
+
+        self.assertEqual(self.connection.execute.call_count, 6)
+
+    def test_accept_request_rejects_non_recipient_before_mutation(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        request_result = Mock()
+        request_result.fetchone.return_value = ("account-b", "account-c")
+        self.connection.execute.side_effect = [request_result]
+
+        with self.assertRaisesRegex(PostgresFriendRepositoryError, "incoming request is unavailable"):
+            self.repository.accept_friend_request(context, "request-123")
+
+        self.assertEqual(self.connection.execute.call_count, 1)
+        sql, params = self.connection.execute.call_args.args
+        self.assertIn("status = 'pending'", sql)
+        self.assertEqual(params, ("request-123",))
+
+    def test_decline_request_is_scoped_to_authenticated_recipient(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        update_result = Mock()
+        update_result.fetchone.return_value = None
+        self.connection.execute.side_effect = [update_result]
+
+        with self.assertRaisesRegex(PostgresFriendRepositoryError, "incoming request is unavailable"):
+            self.repository.decline_friend_request(context, "request-123")
+
+        sql, params = self.connection.execute.call_args.args
+        self.assertIn("recipient_id = %s", sql)
+        self.assertIn("status = 'pending'", sql)
+        self.assertEqual(params, ("request-123", "account-a"))
+
     def test_search_candidates_exclude_muted_accounts_in_either_direction(self):
         context = mapped_context(self.connection)
         self.connection.reset_mock()
