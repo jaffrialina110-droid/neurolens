@@ -128,6 +128,15 @@ class PostgresNeuroSocialServices:
     def unblock_user(self, context, blocked_id):
         return self._friends.unblock_user(self._mapped_context(context), blocked_id)
 
+    def mute_user(self, context, muted_id):
+        return self._friends.mute_user(self._mapped_context(context), muted_id)
+
+    def unmute_user(self, context, muted_id):
+        return self._friends.unmute_user(self._mapped_context(context), muted_id)
+
+    def list_muted_users(self, context):
+        return self._friends.list_muted_users(self._mapped_context(context))
+
     def report_user(self, context, reported_id, category, details=""):
         return self._friends.report_user(self._mapped_context(context), reported_id, category, details)
 
