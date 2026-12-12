@@ -22,47 +22,27 @@ def _validate_connection(connection):
         )
 
 
-def _moderator_role(connection):
-    row = connection.execute("SELECT session_user").fetchone()
-    if not row or type(row[0]) is not str or not row[0]:
-        raise NeuroSocialReportModerationError("The database moderator could not be verified.")
-    role = row[0]
-    allowed = connection.execute(
-        """
-        SELECT 1 FROM neurosocial_report_moderators
-        WHERE db_role = %s AND active IS TRUE
-        """,
-        (role,),
-    ).fetchone()
-    if allowed is None:
-        raise NeuroSocialReportModerationError(
-            "This database role is not authorized to moderate reports."
-        )
-    return role
-
-
 def list_pending_reports(connection, limit=50):
-    """Return a bounded pending queue to an allowlisted moderator only."""
+    """Return a bounded pending queue through the database authorization function."""
     _validate_connection(connection)
     if type(limit) is not int or not 1 <= limit <= 100:
         raise NeuroSocialReportModerationError("Report queue limit must be between 1 and 100.")
-    _moderator_role(connection)
-    rows = connection.execute(
-        """
-        SELECT id, reporter_id, reported_id, category, details, status, created_at
-        FROM friend_reports
-        WHERE status = 'pending'
-        ORDER BY created_at, id
-        LIMIT %s
-        """,
-        (limit,),
-    ).fetchall()
+    try:
+        rows = connection.execute(
+            "SELECT * FROM neurosocial_list_pending_reports(%s)",
+            (limit,),
+        ).fetchall()
+    except Exception as exc:
+        if getattr(exc, "sqlstate", None) == "42501":
+            raise NeuroSocialReportModerationError(
+                "This database role is not authorized to moderate reports."
+            ) from exc
+        raise
     keys = ("id", "reporter_id", "reported_id", "category", "details", "status", "created_at")
     return [dict(zip(keys, row)) for row in rows]
 
-
 def review_report(connection, report_id, new_status, rationale):
-    """Transition one pending report and append an immutable moderation audit event."""
+    """Review a pending report through the atomic database moderation function."""
     if type(report_id) is not str or not report_id or report_id != report_id.strip() or len(report_id) > 128:
         raise NeuroSocialReportModerationError("A valid report ID is required.")
     if type(new_status) is not str or new_status not in {"reviewed", "dismissed", "actioned"}:
@@ -77,39 +57,21 @@ def review_report(connection, report_id, new_status, rationale):
         )
 
     _validate_connection(connection)
-    moderator = _moderator_role(connection)
-    row = connection.execute(
-        """
-        SELECT reporter_id, reported_id, status
-        FROM friend_reports
-        WHERE id = %s
-        FOR UPDATE
-        """,
-        (report_id,),
-    ).fetchone()
-    if row is None or row[2] != "pending":
-        raise NeuroSocialReportModerationError(
-            "This report is unavailable or has already been reviewed."
-        )
-    reporter_id, reported_id, previous_status = row
-    connection.execute(
-        """
-        UPDATE friend_reports
-        SET status = %s
-        WHERE id = %s AND status = 'pending'
-        """,
-        (new_status, report_id),
-    )
-    connection.execute(
-        """
-        INSERT INTO neurosocial_report_moderation_audit
-            (report_id, reporter_id, reported_id, previous_status,
-             new_status, moderator_db_role, rationale)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
-        """,
-        (
-            report_id, reporter_id, reported_id, previous_status,
-            new_status, moderator, rationale.strip(),
-        ),
-    )
-    return {"report_id": report_id, "status": new_status}
+    try:
+        row = connection.execute(
+            "SELECT report_id, status FROM neurosocial_review_report(%s, %s, %s)",
+            (report_id, new_status, rationale.strip()),
+        ).fetchone()
+    except Exception as exc:
+        if getattr(exc, "sqlstate", None) == "42501":
+            raise NeuroSocialReportModerationError(
+                "This database role is not authorized to moderate reports."
+            ) from exc
+        if getattr(exc, "sqlstate", None) == "P0002":
+            raise NeuroSocialReportModerationError(
+                "This report is unavailable or has already been reviewed."
+            ) from exc
+        raise
+    if row is None:
+        raise NeuroSocialReportModerationError("The database did not confirm the report review.")
+    return {"report_id": row[0], "status": row[1]}
