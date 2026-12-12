@@ -20,7 +20,7 @@ class NeuroSocialBackupRestoreRunbookTests(unittest.TestCase):
         for phrase in (
             "separate empty target",
             "Never restore into production",
-            "Synthetic test accounts",
+            "synthetic test accounts",
             "Do not export production users",
             "remained isolated",
         ):
