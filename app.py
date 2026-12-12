@@ -7649,7 +7649,8 @@ def page_staging_feature_status():
         ("Private Ask Ayna", "Not implemented in app.py", "The route is reserved but no page handler exists; it is not exposed in navigation."),
         ("Appointments", "Code present", "Page function exists; booking/payment flow is not verified."),
         ("Owner Control Center / Staff Workspace", "Access review required", "Role checks and private-data boundaries need security testing."),
-        ("NeuroSocial / Brain Journey / Brain Puzzle / Settings / other mapped pages", "Not implemented in app.py", "No matching page function was found in the current app source."),
+        ("NeuroSocial PostgreSQL staging integration", "Staging-gated; disabled by default", "A dedicated PostgreSQL runtime and navigation route exist. Hosted staging credentials, migrations, and account identity links are still required; no SQLite fallback is used."),
+        ("Brain Journey / Brain Puzzle / Settings / other mapped pages", "Not implemented in app.py", "No matching page function was found in the current app source."),
         ("Phase 1 auth, storage and private-lock modules", "Isolated foundation", "Unit-tested modules are not yet safely integrated with the legacy account/database schema."),
     ]
 
