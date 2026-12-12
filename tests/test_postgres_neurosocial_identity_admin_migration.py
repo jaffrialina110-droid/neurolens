@@ -35,8 +35,8 @@ class NeuroSocialIdentityAdminMigrationTests(unittest.TestCase):
         self.assertIn("RAISE EXCEPTION 'NeuroSocial identity-link audit records are append-only'", self.source)
 
     def test_migration_does_not_create_roles_or_grant_runtime_privileges(self):
-        self.assertNotRegex(self.source, r"(?im)^\\s*CREATE\\s+ROLE\\b")
-        self.assertNotRegex(self.source, r"(?im)^\\s*GRANT\\b")
+        self.assertNotRegex(self.source, r"(?im)^\s*CREATE\s+ROLE\b")
+        self.assertNotRegex(self.source, r"(?im)^\s*GRANT\b")
 
     def test_admin_and_audit_tables_are_not_publicly_granted(self):
         self.assertIn("REVOKE ALL ON neurosocial_identity_link_admins FROM PUBLIC", self.source)
