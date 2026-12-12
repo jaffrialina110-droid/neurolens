@@ -303,6 +303,7 @@ psql "$NEUROLENS_STAGING_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transactio
 psql "$NEUROLENS_STAGING_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transaction --file migrations/postgresql/003_neurosocial_blocked_game_cancellation.sql
 psql "$NEUROLENS_STAGING_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transaction --file migrations/postgresql/004_neurosocial_identity_links.sql
 psql "$NEUROLENS_STAGING_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transaction --file migrations/postgresql/005_neurosocial_identity_link_admin.sql
+psql "$NEUROLENS_STAGING_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transaction --file migrations/postgresql/006_neurosocial_friend_mutes.sql
 ```
 
 The example assumes `psql` receives the URL from a secure environment injection. Do not run until the target has been independently verified as disposable staging. If either migration fails, stop and inspect the database state; do not blindly retry or run against another environment.
