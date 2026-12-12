@@ -25,18 +25,19 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
             "006_neurosocial_friend_mutes.sql",
             "007_neurosocial_friend_game_integrity.sql",
             "008_neurosocial_report_moderation.sql",
+            "009_neurosocial_report_moderation_functions.sql",
         ]
         positions = [self.text.index(name) for name in expected]
         self.assertEqual(positions, sorted(positions))
 
-    def test_two_account_plan_requires_all_eight_migrations(self):
+    def test_two_account_plan_requires_all_nine_migrations(self):
         plan = TWO_ACCOUNT_PLAN.read_text(encoding="utf-8")
-        self.assertIn("PostgreSQL migrations 001–008 are applied in order", plan)
+        self.assertIn("PostgreSQL migrations 001–009 are applied in order", plan)
         self.assertIn("migration 007 enforces participant-specific game payload and score/status integrity", plan)
 
-    def test_backup_restore_rehearsal_uses_all_eight_migrations(self):
+    def test_backup_restore_rehearsal_uses_all_nine_migrations(self):
         rehearsal = BACKUP_REHEARSAL.read_text(encoding="utf-8")
-        self.assertIn("migrations 001–008", rehearsal)
+        self.assertIn("migrations 001–009", rehearsal)
         self.assertNotIn("migrations 001–007", rehearsal)
 
     def test_identity_role_gate_checks_memberships_and_elevated_attributes(self):
@@ -67,6 +68,23 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
             "Object % has unexpected owner %",
         ):
             self.assertIn(required, self.text)
+
+    def test_report_moderation_uses_security_definer_functions_only(self):
+        migration = ROOT / "migrations" / "postgresql" / "009_neurosocial_report_moderation_functions.sql"
+        sql = migration.read_text(encoding="utf-8")
+        for required in (
+            "SECURITY DEFINER",
+            "SET search_path = pg_catalog",
+            "session_user::name",
+            "neurosocial_list_pending_reports",
+            "neurosocial_review_report",
+            "REVOKE ALL ON FUNCTION",
+            "FOR UPDATE",
+            "INSERT INTO",
+        ):
+            self.assertIn(required, sql)
+        self.assertIn("REVOKE ALL ON friend_reports FROM neurosocial_report_moderator", self.text)
+        self.assertIn("GRANT EXECUTE ON FUNCTION neurosocial_review_report", self.text)
 
     def test_runbook_keeps_hosted_staging_claims_blocked(self):
         self.assertIn("No hosted PostgreSQL provider has been selected", self.text)
