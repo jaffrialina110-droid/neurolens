@@ -159,6 +159,9 @@ class PostgreSQLModeratorLoginRoleTests(unittest.TestCase):
         connection.execute(
             sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
         )
+        # Persist the isolated schema setting so a later rollback of a denied
+        # statement cannot reset search_path to the database default schema.
+        connection.commit()
         self.connections.append(connection)
         return connection
 
