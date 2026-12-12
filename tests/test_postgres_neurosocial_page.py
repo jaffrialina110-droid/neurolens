@@ -121,6 +121,8 @@ class PostgresNeuroSocialPageTests(unittest.TestCase):
         self.assertIn('services.submit_game_answer(authenticated_context, gid, value)', source)
         self.assertIn('Reveal sequence', source)
         self.assertIn('Hide sequence', source)
+        self.assertIn('session.get("my_score") is not None', source)
+        self.assertIn('Answer recorded — waiting for your friend to submit.', source)
 
     def test_postgres_ui_is_not_wired_into_live_app(self):
         from pathlib import Path
