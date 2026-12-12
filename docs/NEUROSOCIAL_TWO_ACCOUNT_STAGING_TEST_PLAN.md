@@ -17,7 +17,7 @@ This is a manual acceptance-test plan, not evidence of a deployed or working hos
 - [ ] Database contains only synthetic test fixtures.
 - [ ] Acting identity comes from a verified authenticated session, not a user-controlled UI field.
 - [ ] Migrations are reviewed and applied only to staging.
-- [ ] PostgreSQL migrations 001–008 are applied in order on the disposable staging database. Migration 006 creates only the directional `friend_mutes` table and its lookup index; migration 007 enforces participant-specific game payload and score/status integrity; migration 008 adds a DBA-allowlisted moderator role and append-only moderation audit.
+- [ ] PostgreSQL migrations 001–009 are applied in order on the disposable staging database. Migration 006 creates only the directional `friend_mutes` table and its lookup index; migration 007 enforces participant-specific game payload and score/status integrity; migration 008 adds the moderator allowlist and append-only audit; migration 009 adds database-enforced moderation functions. The moderator login receives function EXECUTE only, not direct report/audit table DML or TRUNCATE privileges.
 - [ ] Staging backup and restore have been tested on a disposable staging copy.
 - [ ] CI passes for the exact commit under test.
 - [ ] No staging feature has been wired into the live entrypoint.
