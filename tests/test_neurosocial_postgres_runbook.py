@@ -97,6 +97,16 @@ class NeuroSocialPostgresRunbookTests(unittest.TestCase):
         self.assertIn("No hosted PostgreSQL provider has been selected or connected", self.source)
         self.assertIn("No database role has been allowlisted", self.source)
 
+    def test_migration_and_role_setup_steps_are_sequential(self):
+        migration_section = self.source.split("## Required post-migration verification", 1)[0]
+        numbered_steps = [
+            int(line.split(".", 1)[0])
+            for line in migration_section.splitlines()
+            if line[:1].isdigit() and ". " in line
+        ]
+        self.assertEqual(numbered_steps, list(range(1, 18)))
+        self.assertIn("grants in steps 13–16 only", migration_section)
+
 
 if __name__ == "__main__":
     unittest.main()
