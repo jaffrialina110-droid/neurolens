@@ -24,7 +24,7 @@ Do not invent or assume RPO/RTO values. If they are not approved, stop before th
 
 ## 2. Prepare synthetic staging data
 
-1. Provision the approved empty staging database and apply migrations 001–007 using the migration runbook.
+1. Provision the approved empty staging database and apply migrations 001–008 using the migration runbook.
 2. Configure the reviewed non-login migration owner, dedicated runtime login, and dedicated identity-administrator login. Apply and execute the complete least-privilege security gate.
 3. Create only synthetic accounts and test records.
 4. Record baseline counts for the expected NeuroSocial tables, migration versions/checksums, constraints, indexes, role memberships, ownership, grants, and append-only audit trigger state.
