@@ -62,12 +62,23 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 - The Owner dashboard's current displayed tables do not include private journal/vault tables, and the reviewed Staff task/role code does not query them. This is a static review only; automated Owner/Staff privacy tests remain a release requirement.
 
 
-## Additional recovery-code finding — remediation required
+## Recovery-code single-use rotation — implemented on staging; UI acknowledgement review remains
 
-- The current recovery flow changes the PIN and increments the account session generation, but it retains the same recovery-code hash, salt, and wrapped master key. Therefore, a recovery code remains reusable after a successful PIN reset.
-- Treat recovery codes as single-use credentials. Before enabling or certifying the recovery flow for release, rotate the recovery code and its wrapped-key material atomically with the PIN reset, then present the newly generated code once to the user with an explicit save/acknowledgement step. Never store the plaintext replacement code in the database or ordinary logs/session history.
-- Add regression tests proving the old recovery code is rejected after a successful reset, the newly issued code can recover the vault, the master key and encrypted journal remain unchanged/readable, and any failure in the combined transaction leaves both the old PIN and old recovery credential intact.
-- This remediation needs a reviewed UI contract for securely displaying and acknowledging the replacement code; do not silently rotate it and risk locking the user out. Status: identified, not implemented. Release blocker.
+The legacy recovery implementation now generates a fresh recovery code after a successful PIN reset and atomically updates the recovery salt, hash, and wrapped master key alongside the new PIN material. The old recovery code is invalidated by the same transaction. The replacement plaintext code is returned only to the recovery caller and placed in transient server-side session state for one-time display; it is not stored in the database.
+
+Regression tests in `tests/test_legacy_private_vault_runtime.py` cover:
+- Successful recovery rotates the code and rejects the old code.
+- The replacement code verifies against the stored hash and unwraps the same master key.
+- Concurrent reuse of the old recovery code succeeds only once.
+- A failed session-generation update rolls back both PIN and recovery-code rotation.
+- The recovery UI displays the replacement code and the account cleanup path clears transient recovery credentials.
+
+Remaining review:
+- Verify the user-facing save/acknowledgement interaction is sufficiently clear and resilient to refresh/navigation before the user safely stores the replacement code.
+- Keep the vault locked after recovery until the user unlocks with the new PIN.
+- Verify recovery behavior on the isolated hosted staging deployment before release.
+
+Status: the previous “recovery code remains reusable” finding is resolved in staging code and covered by runtime tests. Hosted durability and the final user acknowledgement UX remain release gates.
 
 ## Verification required before release
 
