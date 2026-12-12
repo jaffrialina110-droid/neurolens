@@ -580,10 +580,10 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.connection.execute(
             """
             INSERT INTO friend_game_sessions
-                (id, challenger_id, opponent_id, game_type, challenge_data)
+                (id, challenger_id, opponent_id, game_type, challenge_data, opponent_challenge_data)
             VALUES (
                 'delete-game', 'account-a', 'account-b', 'memory_sequence',
-                '{"sequence": [2, 4, 8]}'
+                '{"sequence": [2, 4, 8]}', '{"sequence": [3, 6, 9]}'
             )
             """
         )
