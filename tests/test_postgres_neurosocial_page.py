@@ -59,6 +59,24 @@ class PostgresNeuroSocialPageTests(unittest.TestCase):
         st.success.assert_not_called()
         st.error.assert_called_once()
 
+    def test_safe_error_hides_database_details(self):
+        st = Mock()
+        _safe_error = __import__(
+            "modules.postgres_neurosocial_page", fromlist=["_safe_error"]
+        )._safe_error
+        _safe_error(st, RuntimeError("db host staging.internal:5432 rejected SQL"))
+        st.error.assert_called_once_with(
+            "NeuroSocial could not complete that action. Please try again."
+        )
+
+    def test_safe_error_shows_controlled_validation_message(self):
+        st = Mock()
+        _safe_error = __import__(
+            "modules.postgres_neurosocial_page", fromlist=["_safe_error"]
+        )._safe_error
+        _safe_error(st, ValueError("Daily friend request limit reached."))
+        st.error.assert_called_once_with("Daily friend request limit reached.")
+
     def test_ui_uses_postgres_service_for_friend_and_game_workflows(self):
         from pathlib import Path
         source = (Path(__file__).resolve().parents[1] / "modules" /
