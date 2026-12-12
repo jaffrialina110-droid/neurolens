@@ -186,11 +186,11 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.connection.execute(
             """
             CREATE FUNCTION reject_report_moderation_audit()
-            RETURNS trigger LANGUAGE plpgsql AS $
+            RETURNS trigger LANGUAGE plpgsql AS $function$
             BEGIN
                 RAISE EXCEPTION 'simulated moderation audit failure';
             END;
-            $
+            $function$
             """
         )
         self.connection.execute(
