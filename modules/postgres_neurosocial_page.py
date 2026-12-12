@@ -39,6 +39,8 @@ def render_postgres_neurosocial(st, connection, services, authenticated_context)
         raise ValueError("A verified NeuroLens account is required.")
     if connection is None or not callable(getattr(connection, "commit", None)):
         raise ValueError("An approved staging database connection is required.")
+    if not callable(getattr(services, "is_bound_to", None)) or not services.is_bound_to(connection):
+        raise ValueError("NeuroSocial services must use the same staging connection as the UI.")
 
     st.title("NeuroSocial")
     st.caption(
