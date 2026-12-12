@@ -27,6 +27,12 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
                 self.connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-and-consent-review"
             )
         self.assertEqual(self.connection.execute.call_count, 2)
+        executed_sql = [call.args[0] for call in self.connection.execute.call_args_list]
+        self.assertIn("SELECT session_user", executed_sql[0])
+        self.assertIn("FROM neurosocial_identity_link_admins", executed_sql[1])
+        self.assertFalse(any("FROM users" in sql for sql in executed_sql))
+        self.assertFalse(any("INSERT INTO neurosocial_identity_links" in sql for sql in executed_sql))
+        self.assertFalse(any("INSERT INTO neurosocial_identity_link_audit" in sql for sql in executed_sql))
 
     def test_inactive_allowlisted_role_is_rejected(self):
         self.connection.execute.return_value.fetchone.side_effect = [
@@ -99,6 +105,11 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
                 self.connection, "legacy-7", "CASE-124", "revocation-review"
             )
         self.assertEqual(self.connection.execute.call_count, 2)
+        executed_sql = [call.args[0] for call in self.connection.execute.call_args_list]
+        self.assertIn("SELECT session_user", executed_sql[0])
+        self.assertIn("FROM neurosocial_identity_link_admins", executed_sql[1])
+        self.assertFalse(any("UPDATE neurosocial_identity_links" in sql for sql in executed_sql))
+        self.assertFalse(any("INSERT INTO neurosocial_identity_link_audit" in sql for sql in executed_sql))
 
     def test_autocommit_connection_is_rejected_to_preserve_atomicity(self):
         self.connection.autocommit = True
