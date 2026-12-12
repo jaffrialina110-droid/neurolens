@@ -134,8 +134,8 @@
        REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
    ```
    These statements are a starting point, not a substitute for reviewing all global and schema-specific defaults and all future object types used by the application.
-   Before running the gate, the DBA must inspect `pg_default_acl` for both global and target-schema defaults for the migration owner. Explicitly revoke default privileges that would expose future tables, sequences, or functions to PUBLIC/runtime/admin roles. In particular, revoke default function EXECUTE from PUBLIC for the migration owner, and review global defaults separately because schema-specific defaults do not cancel global grants. The machine gate below rejects explicit target-schema default ACL grants to PUBLIC or either application role; it does not replace the DBA's review of global defaults or implicit PostgreSQL defaults.
-   Expected: roles can log in but have no elevated attributes; no membership grants broad privileges; protected tables are owned only by the dedicated migration owner; runtime has no schema CREATE; admin has no schema CREATE; admin has audit sequence USAGE only as required. Review default privileges and inherited grants as well. Adapt current_schema() to the explicitly verified target schema if the session search path contains more than one schema.
+   Before running the gate, the DBA must inspect `pg_default_acl` for both global and target-schema defaults for the migration owner. Explicitly revoke default privileges that would expose future tables, sequences, or functions to PUBLIC/runtime/admin roles. In particular, revoke default function EXECUTE from PUBLIC for the migration owner, and review global defaults separately because schema-specific defaults do not cancel global grants. The machine gate below rejects explicit global or target-schema default ACL grants to PUBLIC or either application role for objects created by the dedicated migration owner; it does not replace review of implicit PostgreSQL defaults or other roles that may create objects.
+   Expected: roles can log in but have no elevated attributes; no membership grants broad privileges; protected tables are owned only by the dedicated migration owner; runtime and admin have schema USAGE but neither has schema CREATE; admin has audit sequence USAGE only as required. Review default privileges and inherited grants as well. Adapt current_schema() to the explicitly verified target schema if the session search path contains more than one schema.
    For a machine-enforced gate, run the following assertion block after replacing the role names, schema and migration-owner name with the approved staging values. It raises an exception on the first failed condition; a successful completion means only that these listed checks passed, not that the provider or application is production-ready:
    ```sql
    DO $gate$
@@ -175,6 +175,7 @@
        END IF;
 
        IF NOT has_schema_privilege('neurosocial_runtime', target_schema, 'USAGE')
+          OR NOT has_schema_privilege('neurosocial_identity_admin', target_schema, 'USAGE')
           OR has_schema_privilege('neurosocial_runtime', target_schema, 'CREATE')
           OR has_schema_privilege('neurosocial_identity_admin', target_schema, 'CREATE') THEN
            RAISE EXCEPTION 'Unexpected schema privileges';
@@ -272,17 +273,23 @@
        IF EXISTS (
            SELECT 1
            FROM pg_default_acl default_acl
-           JOIN pg_namespace default_schema
+           JOIN pg_roles default_owner
+             ON default_owner.oid = default_acl.defaclrole
+           LEFT JOIN pg_namespace default_schema
              ON default_schema.oid = default_acl.defaclnamespace
            CROSS JOIN LATERAL aclexplode(default_acl.defaclacl) default_privilege
-           WHERE default_schema.nspname = target_schema
+           WHERE default_owner.rolname = expected_owner
+             AND (
+                 default_acl.defaclnamespace = 0
+                 OR default_schema.nspname = target_schema
+             )
              AND default_privilege.grantee IN (
                  0,
                  (SELECT oid FROM pg_roles WHERE rolname = 'neurosocial_runtime'),
                  (SELECT oid FROM pg_roles WHERE rolname = 'neurosocial_identity_admin')
              )
        ) THEN
-           RAISE EXCEPTION 'Target-schema default privileges must not grant access to PUBLIC or application roles';
+           RAISE EXCEPTION 'Global or target-schema default privileges must not grant access to PUBLIC or application roles';
        END IF;
 
        IF EXISTS (
