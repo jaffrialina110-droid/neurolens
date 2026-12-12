@@ -63,7 +63,21 @@ class PrivateAskAynaStoreTests(unittest.TestCase):
         )
 
     def test_construction_does_not_create_database_table(self):
-        connection = self.connect()
+        untouched_path = os.path.join(self.temp.name, "untouched.sqlite3")
+        untouched_connection = sqlite3.connect(untouched_path)
+        untouched_connection.execute("CREATE TABLE users (id TEXT PRIMARY KEY)")
+        untouched_connection.commit()
+        untouched_connection.close()
+
+        untouched_store = SqlitePrivateAskAynaStore(
+            connection_factory=lambda: sqlite3.connect(untouched_path),
+            authenticated_user_id=lambda: "account-A",
+            private_key_provider=lambda: self.key,
+            encrypt=lambda value, key: Fernet(key).encrypt(value.encode()).decode(),
+            decrypt=lambda value, key: Fernet(key).decrypt(value.encode()).decode(),
+        )
+        # Constructing the adapter must not implicitly mutate any database.
+        connection = sqlite3.connect(untouched_path)
         names = {
             row[0] for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'"
