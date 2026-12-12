@@ -1,0 +1,79 @@
+"""Safety and transaction contract tests for the PostgreSQL NeuroSocial UI."""
+import unittest
+from unittest.mock import Mock
+
+from modules.authenticated_context import from_server_current_user
+from modules.postgres_neurosocial_page import _mutate, render_postgres_neurosocial
+
+
+def trusted_context():
+    return from_server_current_user(lambda: {
+        "id": "legacy-user-a",
+        "username": "member_a",
+        "email": "a@example.test",
+        "display_name": "Member A",
+        "role": "user",
+    })
+
+
+class PostgresNeuroSocialPageTests(unittest.TestCase):
+    def test_renderer_rejects_forged_context_before_any_ui_output(self):
+        st = Mock()
+        with self.assertRaises(ValueError):
+            render_postgres_neurosocial(st, Mock(), Mock(), {"legacy_user_id": "forged"})
+        st.title.assert_not_called()
+
+    def test_renderer_rejects_missing_connection_before_ui_output(self):
+        st = Mock()
+        with self.assertRaises(ValueError):
+            render_postgres_neurosocial(st, None, Mock(), trusted_context())
+        st.title.assert_not_called()
+
+    def test_successful_mutation_commits_and_returns_result(self):
+        st, connection = Mock(), Mock()
+        result = _mutate(st, connection, lambda: "request-1", "Saved")
+        self.assertEqual(result, "request-1")
+        connection.commit.assert_called_once_with()
+        connection.rollback.assert_not_called()
+        st.success.assert_called_once_with("Saved")
+
+    def test_failed_mutation_rolls_back_and_does_not_report_success(self):
+        st, connection = Mock(), Mock()
+
+        def fail():
+            raise RuntimeError("database operation failed")
+
+        result = _mutate(st, connection, fail, "Must not appear")
+        self.assertIsNone(result)
+        connection.rollback.assert_called_once_with()
+        connection.commit.assert_not_called()
+        st.success.assert_not_called()
+        st.error.assert_called_once()
+
+    def test_ui_uses_postgres_service_for_friend_and_game_workflows(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parents[1] / "modules" /
+                  "postgres_neurosocial_page.py").read_text(encoding="utf-8")
+        required = (
+            "search_friend_candidates", "send_friend_request",
+            "list_incoming_requests", "accept_friend_request",
+            "decline_friend_request", "list_outgoing_requests",
+            "cancel_friend_request", "list_friends", "mute_user",
+            "unmute_user", "list_muted_users", "create_game_challenge",
+            "list_game_sessions", "accept_game_challenge",
+            "decline_game_challenge",
+        )
+        for name in required:
+            self.assertIn(f"services.{name}(", source)
+        self.assertIn('"memory_sequence", "attention_search"', source)
+
+    def test_postgres_ui_is_not_wired_into_live_app(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        app_source = (root / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn("modules.postgres_neurosocial_page", app_source)
+        self.assertNotIn("modules.postgres_neurosocial_services", app_source)
+
+
+if __name__ == "__main__":
+    unittest.main()
