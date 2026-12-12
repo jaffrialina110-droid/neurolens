@@ -1,0 +1,38 @@
+"""Keep the staging migration runbook aligned with PostgreSQL migrations."""
+
+from pathlib import Path
+import unittest
+
+
+RUNBOOK = (
+    Path(__file__).resolve().parents[1]
+    / "docs"
+    / "NEUROSOCIAL_POSTGRESQL_MIGRATION_RUNBOOK.md"
+)
+
+
+class NeuroSocialMigrationRunbookTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = RUNBOOK.read_text(encoding="utf-8")
+
+    def test_manual_command_template_includes_all_migrations_in_order(self):
+        expected = [
+            "001_neurosocial_friend_graph.sql",
+            "002_neurosocial_friend_games.sql",
+            "003_neurosocial_blocked_game_cancellation.sql",
+            "004_neurosocial_identity_links.sql",
+            "005_neurosocial_identity_link_admin.sql",
+            "006_neurosocial_friend_mutes.sql",
+        ]
+        positions = [self.text.index(name) for name in expected]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_runbook_keeps_hosted_staging_claims_blocked(self):
+        self.assertIn("No hosted PostgreSQL provider has been selected", self.text)
+        self.assertIn("No hosted staging two-account test", self.text)
+        self.assertIn("not wired into the app", self.text)
+
+
+if __name__ == "__main__":
+    unittest.main()
