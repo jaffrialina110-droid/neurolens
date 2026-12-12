@@ -4,6 +4,8 @@ from unittest.mock import Mock
 
 from modules.authenticated_context import from_server_current_user
 from modules.postgres_neurosocial_page import _mutate, _safe_error, render_postgres_neurosocial
+from modules.postgres_friend_repository import PostgresFriendRepositoryError
+from modules.postgres_friend_game_repository import PostgresFriendGameError
 
 
 def trusted_context():
@@ -66,13 +68,29 @@ class PostgresNeuroSocialPageTests(unittest.TestCase):
             "NeuroSocial could not complete that action. Please try again."
         )
 
-    def test_safe_error_shows_controlled_validation_message(self):
+    def test_safe_error_shows_known_friend_validation_message(self):
         st = Mock()
-        _safe_error = __import__(
-            "modules.postgres_neurosocial_page", fromlist=["_safe_error"]
-        )._safe_error
-        _safe_error(st, ValueError("Daily friend request limit reached."))
+        _safe_error(st, PostgresFriendRepositoryError("Daily friend request limit reached."))
         st.error.assert_called_once_with("Daily friend request limit reached.")
+
+    def test_safe_error_shows_known_game_validation_message(self):
+        st = Mock()
+        _safe_error(st, PostgresFriendGameError("Your answer has already been submitted."))
+        st.error.assert_called_once_with("Your answer has already been submitted.")
+
+    def test_safe_error_hides_untrusted_value_error_details(self):
+        st = Mock()
+        _safe_error(st, ValueError("postgres://internal-host/db SQL constraint details"))
+        st.error.assert_called_once_with(
+            "NeuroSocial could not complete that action. Please try again."
+        )
+
+    def test_safe_error_hides_overlong_domain_error(self):
+        st = Mock()
+        _safe_error(st, PostgresFriendRepositoryError("x" * 181))
+        st.error.assert_called_once_with(
+            "NeuroSocial could not complete that action. Please try again."
+        )
 
     def test_ui_uses_postgres_service_for_friend_and_game_workflows(self):
         from pathlib import Path
