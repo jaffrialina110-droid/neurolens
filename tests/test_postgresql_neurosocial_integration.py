@@ -923,6 +923,11 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         )
         self.connection.commit()
         self.assertEqual(score_a, 6)
+        self.assertEqual(
+            games.get_session(self.context("account-a"), game_id)["status"],
+            "active",
+        )
+        self.connection.commit()
         score_b = games.submit_answer(
             self.context("account-b"), game_id, challenge_b["sequence"]
         )
