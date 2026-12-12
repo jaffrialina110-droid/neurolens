@@ -62,23 +62,28 @@ Do not connect the Phase 1 Private Lock modules to the legacy Streamlit vault un
 - The Owner dashboard's current displayed tables do not include private journal/vault tables, and the reviewed Staff task/role code does not query them. This is a static review only; automated Owner/Staff privacy tests remain a release requirement.
 
 
-## Recovery-code single-use rotation — implemented on staging; UI acknowledgement review remains
+## Recovery-code single-use rotation and acknowledgement — implemented on staging; hosted verification pending
 
-The legacy recovery implementation now generates a fresh recovery code after a successful PIN reset and atomically updates the recovery salt, hash, and wrapped master key alongside the new PIN material. The old recovery code is invalidated by the same transaction. The replacement plaintext code is returned only to the recovery caller and placed in transient server-side session state for one-time display; it is not stored in the database.
+The legacy recovery implementation generates a fresh recovery code after a successful PIN reset and atomically updates the recovery salt, hash, and wrapped master key alongside the new PIN material. The old recovery code is invalidated by the same transaction. The replacement plaintext code is returned only to the recovery caller and placed in transient server-side session state for one-time display; it is not stored in the database.
 
-Regression tests in `tests/test_legacy_private_vault_runtime.py` cover:
-- Successful recovery rotates the code and rejects the old code.
-- The replacement code verifies against the stored hash and unwraps the same master key.
-- Concurrent reuse of the old recovery code succeeds only once.
-- A failed session-generation update rolls back both PIN and recovery-code rotation.
-- The recovery UI displays the replacement code and the account cleanup path clears transient recovery credentials.
+The recovery UI now:
+- Displays a warning that the previous code is no longer valid.
+- Keeps the replacement code visible across ordinary Streamlit reruns.
+- Requires an explicit “I have saved my recovery code” acknowledgement before clearing the transient code from session state.
+- Clears transient recovery credentials on vault lock, logout, account switching, and forced session cleanup.
 
-Remaining review:
-- Verify the user-facing save/acknowledgement interaction is sufficiently clear and resilient to refresh/navigation before the user safely stores the replacement code.
+Regression coverage:
+- `tests/test_legacy_private_vault_runtime.py` tests code rotation, old-code rejection, same-master-key recovery, concurrent reuse prevention, and transaction rollback.
+- `tests/test_private_recovery_code_acknowledgement.py` adds source-contract tests for display-before-acknowledgement, explicit user-facing warning/button, and no database persistence from the acknowledgement UI.
+
+Important UX boundary: the replacement code is held only in transient session state. If the user logs out, switches accounts, locks the vault, or the session is forcibly cleared before saving it, the displayed replacement code is discarded and cannot be retrieved from the database. The user must preserve it before leaving the recovery screen.
+
+Remaining release gates:
+- Exercise the recovery interaction manually on an isolated hosted staging deployment, including reruns/navigation and interrupted sessions.
+- Verify hosted durability, backups, and restore behavior.
 - Keep the vault locked after recovery until the user unlocks with the new PIN.
-- Verify recovery behavior on the isolated hosted staging deployment before release.
 
-Status: the previous “recovery code remains reusable” finding is resolved in staging code and covered by runtime tests. Hosted durability and the final user acknowledgement UX remain release gates.
+Status: the prior reusable-recovery-code issue and the missing explicit acknowledgement control are addressed in staging code. Hosted recovery UX and durability remain unverified.
 
 ## Verification required before release
 
