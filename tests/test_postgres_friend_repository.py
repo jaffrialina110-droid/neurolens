@@ -38,6 +38,57 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertIn("FOR UPDATE", lock_sql)
         self.assertEqual(set(lock_params[0]), {"account-a", "account-b"})
 
+    def test_send_request_rejects_recipient_who_disabled_requests(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        rate_result = Mock()
+        rate_result.fetchone.return_value = (0,)
+        block_result = Mock()
+        block_result.fetchone.return_value = None
+        mute_result = Mock()
+        mute_result.fetchone.return_value = None
+        friendship_result = Mock()
+        friendship_result.fetchone.return_value = None
+        pending_result = Mock()
+        pending_result.fetchone.return_value = None
+        preference_result = Mock()
+        preference_result.fetchone.return_value = (False,)
+        self.connection.execute.side_effect = [
+            lock_result, rate_result, block_result, mute_result,
+            friendship_result, pending_result, preference_result,
+        ]
+
+        with self.assertRaisesRegex(
+            PostgresFriendRepositoryError, "not accepting friend requests"
+        ):
+            self.repository.send_friend_request(context, "account-b")
+
+        self.assertEqual(self.connection.execute.call_count, 7)
+
+    def test_send_request_rejects_existing_friendship_without_inserting(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        rate_result = Mock()
+        rate_result.fetchone.return_value = (0,)
+        block_result = Mock()
+        block_result.fetchone.return_value = None
+        mute_result = Mock()
+        mute_result.fetchone.return_value = None
+        friendship_result = Mock()
+        friendship_result.fetchone.return_value = (1,)
+        self.connection.execute.side_effect = [
+            lock_result, rate_result, block_result, mute_result, friendship_result,
+        ]
+
+        with self.assertRaisesRegex(PostgresFriendRepositoryError, "already friends"):
+            self.repository.send_friend_request(context, "account-b")
+
+        self.assertEqual(self.connection.execute.call_count, 5)
+
     def test_search_candidates_exclude_muted_accounts_in_either_direction(self):
         context = mapped_context(self.connection)
         self.connection.reset_mock()
