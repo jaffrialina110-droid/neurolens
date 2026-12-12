@@ -17,7 +17,7 @@ This is a manual acceptance-test plan, not evidence of a deployed or working hos
 - [ ] Database contains only synthetic test fixtures.
 - [ ] Acting identity comes from a verified authenticated session, not a user-controlled UI field.
 - [ ] Migrations are reviewed and applied only to staging.
-- [ ] PostgreSQL migrations 001–007 are applied in order on the disposable staging database. Migration 006 creates only the directional `friend_mutes` table and its lookup index; migration 007 enforces participant-specific game payload and score/status integrity.
+- [ ] PostgreSQL migrations 001–008 are applied in order on the disposable staging database. Migration 006 creates only the directional `friend_mutes` table and its lookup index; migration 007 enforces participant-specific game payload and score/status integrity; migration 008 adds a DBA-allowlisted moderator role and append-only moderation audit.
 - [ ] Staging backup and restore have been tested on a disposable staging copy.
 - [ ] CI passes for the exact commit under test.
 - [ ] No staging feature has been wired into the live entrypoint.
@@ -74,7 +74,9 @@ Use synthetic usernames and reserved non-real email addresses. Record only synth
 - [ ] Reports accept only the allowed categories and details within 500 characters.
 - [ ] Self-reports, invalid categories, oversized details, and daily-limit overflow are rejected.
 - [ ] Report details are not exposed to the reported account.
-- [ ] Report review is accessible only to an explicitly authorized moderation role. If no moderation workflow exists, record that limitation; report submission alone is not a complete safety process.
+- [ ] Only a separately allowlisted moderator database login can list pending reports or change a report status.
+- [ ] Report review outcomes (reviewed, dismissed, actioned) require a rationale and append an immutable audit event.
+- [ ] Audit insertion failure rolls back the report status change; duplicate or already-reviewed reports cannot be changed again.
 
 ### 5. Friend mini-games
 
