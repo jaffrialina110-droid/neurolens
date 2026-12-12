@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS friend_game_sessions (
     status TEXT NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'active', 'completed', 'declined')),
     challenge_data JSONB NOT NULL,
-    opponent_challenge_data JSONB,
+    opponent_challenge_data JSONB NOT NULL,
     challenger_score INTEGER,
     opponent_score INTEGER,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
