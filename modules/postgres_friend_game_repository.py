@@ -254,8 +254,10 @@ class PostgresFriendGameRepository:
             raise PostgresFriendGameError("This game is not accepting answers.")
         if actor == row[1]:
             score_column, existing_score = "challenger_score", row[7]
+            other_score_column = "opponent_score"
         else:
             score_column, existing_score = "opponent_score", row[8]
+            other_score_column = "challenger_score"
         if existing_score is not None:
             raise PostgresFriendGameError("Your answer has already been submitted.")
         challenge = self._my_challenge(row, actor)
@@ -274,7 +276,12 @@ class PostgresFriendGameRepository:
         updated = self._connection.execute(
             f"""
             UPDATE friend_game_sessions
-            SET {score_column} = %s, updated_at = CURRENT_TIMESTAMP
+            SET {score_column} = %s,
+                status = CASE
+                    WHEN {other_score_column} IS NOT NULL THEN 'completed'
+                    ELSE status
+                END,
+                updated_at = CURRENT_TIMESTAMP
             WHERE id = %s AND status = 'active' AND {score_column} IS NULL
             RETURNING challenger_score, opponent_score
             """,
@@ -282,13 +289,4 @@ class PostgresFriendGameRepository:
         ).fetchone()
         if updated is None:
             raise PostgresFriendGameError("Your answer has already been submitted.")
-        if updated[0] is not None and updated[1] is not None:
-            self._connection.execute(
-                """
-                UPDATE friend_game_sessions
-                SET status = 'completed', updated_at = CURRENT_TIMESTAMP
-                WHERE id = %s AND status = 'active'
-                """,
-                (game_id,),
-            )
         return score
