@@ -292,19 +292,28 @@ def render_postgres_neurosocial(st, connection, services, authenticated_context)
                     challenge = detail.get("challenge") or {}
                     if detail["game_type"] == "memory_sequence":
                         st.caption("Memory challenge: sequence ko yaad karke enter karein.")
-                        st.code(challenge.get("sequence", ""))
-                        with st.form(f"pg_neurosocial_memory_answer_{game_id}"):
-                            answer = st.text_input("Your six-digit answer", max_chars=6)
-                            submitted = st.form_submit_button("Submit answer")
-                        if submitted:
-                            result = _mutate(
-                                st, connection,
-                                lambda gid=game_id, value=answer:
-                                    services.submit_game_answer(authenticated_context, gid, value),
-                                "Your answer was recorded.",
-                            )
-                            if result is not None:
+                        reveal_key = f"pg_neurosocial_memory_revealed_{game_id}"
+                        if st.session_state.get(reveal_key, False):
+                            st.code(challenge.get("sequence", ""))
+                            if st.button("Hide sequence", key=f"pg_neurosocial_memory_hide_{game_id}"):
+                                st.session_state[reveal_key] = False
                                 st.rerun()
+                        elif st.button("Reveal sequence", key=f"pg_neurosocial_memory_reveal_{game_id}"):
+                            st.session_state[reveal_key] = True
+                            st.rerun()
+                        if not st.session_state.get(reveal_key, False):
+                            with st.form(f"pg_neurosocial_memory_answer_{game_id}"):
+                                answer = st.text_input("Your six-digit answer", max_chars=6)
+                                submitted = st.form_submit_button("Submit answer")
+                            if submitted:
+                                result = _mutate(
+                                    st, connection,
+                                    lambda gid=game_id, value=answer:
+                                        services.submit_game_answer(authenticated_context, gid, value),
+                                    "Your answer was recorded.",
+                                )
+                                if result is not None:
+                                    st.rerun()
                     elif detail["game_type"] == "attention_search":
                         symbols = challenge.get("symbols", [])
                         st.caption("Find the ◆ symbol. Choose its position.")
