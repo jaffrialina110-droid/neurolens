@@ -28,6 +28,24 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
         positions = [self.text.index(name) for name in expected]
         self.assertEqual(positions, sorted(positions))
 
+    def test_identity_role_gate_checks_memberships_and_elevated_attributes(self):
+        for required in (
+            "rolsuper", "rolcreatedb", "rolcreaterole", "rolreplication",
+            "rolbypassrls", "pg_auth_members",
+            "Dedicated login roles must not inherit or SET ROLE into other roles",
+        ):
+            self.assertIn(required, self.text)
+
+    def test_identity_role_gate_checks_least_privilege_and_audit_protection(self):
+        for required in (
+            "runtime identity-link privileges do not match least-privilege policy",
+            "Admin identity-link privileges do not match the restricted column policy",
+            "Admin audit privileges do not match insert-only policy",
+            "Append-only audit trigger is missing, disabled, or misconfigured",
+            "Object % has unexpected owner %",
+        ):
+            self.assertIn(required, self.text)
+
     def test_runbook_keeps_hosted_staging_claims_blocked(self):
         self.assertIn("No hosted PostgreSQL provider has been selected", self.text)
         self.assertIn("No hosted staging two-account test", self.text)
