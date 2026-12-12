@@ -36,6 +36,7 @@ MIGRATIONS = (
     ROOT / "migrations/postgresql/005_neurosocial_identity_link_admin.sql",
     ROOT / "migrations/postgresql/006_neurosocial_friend_mutes.sql",
     ROOT / "migrations/postgresql/007_neurosocial_friend_game_integrity.sql",
+    ROOT / "migrations/postgresql/008_neurosocial_report_moderation.sql",
 )
 
 
