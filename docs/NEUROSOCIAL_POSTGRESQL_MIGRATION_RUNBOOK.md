@@ -177,7 +177,7 @@
              AND NOT owner_role.rolreplication
              AND NOT owner_role.rolbypassrls
        ) THEN
-           RAISE EXCEPTION 'Migration owner must be a non-login, non-privileged role';
+           RAISE EXCEPTION 'Migration owner must be a non-login, non-privileged role with no role memberships';
        END IF;
 
        IF EXISTS (
@@ -186,6 +186,21 @@
            WHERE member.rolname IN ('neurosocial_runtime', 'neurosocial_identity_admin')
        ) THEN
            RAISE EXCEPTION 'Dedicated login roles must not inherit or SET ROLE into other roles';
+       END IF;
+
+       IF EXISTS (
+           SELECT 1
+           FROM pg_auth_members membership
+           JOIN pg_roles migration_owner ON migration_owner.oid = membership.roleid
+           JOIN pg_roles granted_member ON granted_member.oid = membership.member
+           WHERE migration_owner.rolname = expected_owner
+       ) OR EXISTS (
+           SELECT 1
+           FROM pg_auth_members membership
+           JOIN pg_roles migration_owner ON migration_owner.oid = membership.member
+           WHERE migration_owner.rolname = expected_owner
+       ) THEN
+           RAISE EXCEPTION 'Migration owner must not inherit or grant membership in other roles';
        END IF;
 
        IF NOT has_schema_privilege('neurosocial_runtime', target_schema, 'USAGE')
