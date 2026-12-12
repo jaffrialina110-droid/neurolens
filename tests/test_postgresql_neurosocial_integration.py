@@ -53,10 +53,24 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.admin = psycopg.connect(os.environ["NEUROLENS_TEST_POSTGRES_DSN"], autocommit=True)
         self.schema = "nl_test_" + uuid.uuid4().hex
-        self.admin.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(self.schema)))
+        self.migration_owner = "nl_migrator_" + uuid.uuid4().hex[:20]
+        self.admin.execute(
+            sql.SQL(
+                "CREATE ROLE {} NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+            ).format(sql.Identifier(self.migration_owner))
+        )
+        self.admin.execute(
+            sql.SQL("CREATE SCHEMA {} AUTHORIZATION {}").format(
+                sql.Identifier(self.schema), sql.Identifier(self.migration_owner)
+            )
+        )
         self.connection = psycopg.connect(os.environ["NEUROLENS_TEST_POSTGRES_DSN"])
         self.connection.execute(
             sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema))
+        )
+        self.connection.execute(
+            sql.SQL("SET ROLE {}").format(sql.Identifier(self.migration_owner))
         )
         self.connection.execute(
             """
@@ -88,6 +102,8 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             """
         )
         self.connection.commit()
+        self.connection.execute("RESET ROLE")
+        self.connection.commit()
 
     def tearDown(self):
         if getattr(self, "connection", None):
@@ -96,6 +112,9 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         if getattr(self, "admin", None):
             self.admin.execute(
                 sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(self.schema))
+            )
+            self.admin.execute(
+                sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(self.migration_owner))
             )
             self.admin.close()
 
