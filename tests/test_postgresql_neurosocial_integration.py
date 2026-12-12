@@ -697,6 +697,31 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
         self.assertEqual(repository.list_friends(self.context("account-a")), [])
         self.assertTrue(repository.list_blocked_users(self.context("account-a")))
 
+    def test_only_recipient_can_accept_pending_friend_request(self):
+        repository = PostgresFriendRepository(self.connection)
+        request_id = repository.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+
+        with self.assertRaises(ValueError):
+            repository.accept_friend_request(self.context("account-c"), request_id)
+        self.connection.rollback()
+
+        status = self.connection.execute(
+            "SELECT status FROM friend_requests WHERE id = %s",
+            (request_id,),
+        ).fetchone()[0]
+        self.assertEqual(status, "pending")
+        self.assertEqual(repository.list_friends(self.context("account-a")), [])
+
+        repository.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+        self.assertEqual(
+            [row[0] for row in repository.list_friends(self.context("account-a"))],
+            ["account-b"],
+        )
+
     def test_unblocking_does_not_restore_cancelled_friend_request(self):
         repository = PostgresFriendRepository(self.connection)
         old_request_id = repository.send_friend_request(
