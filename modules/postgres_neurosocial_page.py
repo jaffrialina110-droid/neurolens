@@ -7,12 +7,14 @@ here; failed mutations are rolled back. No SQLite repository is used.
 """
 
 from modules.authenticated_context import is_verified_authenticated_context
+from modules.postgres_friend_repository import PostgresFriendRepositoryError
+from modules.postgres_friend_game_repository import PostgresFriendGameError
 
 
 def _safe_error(st, exc):
     # Only show controlled validation messages. Database/driver exceptions can
     # contain hostnames, SQL, schema details, or connection metadata.
-    if isinstance(exc, ValueError):
+    if isinstance(exc, (PostgresFriendRepositoryError, PostgresFriendGameError)):
         message = str(exc).strip()
         if message and len(message) <= 180:
             st.error(message)
