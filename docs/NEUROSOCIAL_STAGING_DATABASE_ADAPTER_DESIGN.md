@@ -2,7 +2,13 @@
 
 ## Status
 
-**Design only. Not implemented, not connected, and not deployed.**
+**Partially implemented on the staging branch; hosted deployment remains blocked.**
+
+The PostgreSQL repositories, service facade, UI adapter, and a fail-closed
+staging runtime route are present in the staging branch. The route is exposed
+in staging navigation but remains disabled by default. No hosted staging
+provider, database, credentials, identity links, or public preview deployment
+has been configured.
 
 This document defines the boundary required before the NeuroSocial UI can be connected to any hosted staging app. It does not authorize a database provider, credentials, schema migration, data copy, or production change.
 
@@ -24,10 +30,13 @@ Therefore, simply setting `NEUROLENS_DB_PATH`, pointing the friend store at the 
 - `modules/postgres_neurosocial_services.py` provides a tested service seam matching the friend, privacy, request, block, report, and mini-game operations needed by a future PostgreSQL UI. Its account-label lookup uses PostgreSQL parameter binding and returns a generic label for unavailable accounts.
 - `modules/staging_postgres.py` adds an isolated connection boundary: lazy optional psycopg loading, TLS required, a bounded connection timeout, a staging application name, no automatic commit, rollback cleanup, and connection close.
 - Unit tests use an injected fake connector. They do not contact a database and do not prove provider isolation, PostgreSQL schema compatibility, real transaction behavior, hosted durability, or backup/restore.
-- The connection factory is not imported by `app.py`, is not wired to the NeuroSocial UI, and does not initialize or migrate a schema.
-- The psycopg driver is not yet a project dependency. Add and pin it only after the staging provider and deployment target are approved.
+- `modules/postgres_neurosocial_runtime.py` is called by the staging application's NeuroSocial page route. The runtime returns a disabled notice unless `NEUROLENS_ENABLE_POSTGRES_NEUROSOCIAL=1` is explicitly set.
+- The route checks the existing authenticated session before opening the staging connection. It uses the server-side authenticated-context bridge and does not accept browser-supplied identity as proof of account ownership.
+- The runtime uses only the explicit staging PostgreSQL configuration and fails closed; it does not fall back to SQLite or production credentials.
+- The staging feature flag must remain absent/disabled until the separate hosted database, staging-only secrets, and verified synthetic identity links are ready.
+- The PostgreSQL driver is installed in CI for disposable integration testing. It must be added to the hosted app's deployment dependencies only as part of an approved staging-provider/deployment change.
 
-PostgreSQL friend/game repositories and `modules/postgres_neurosocial_services.py` now exist on the staging branch, with disposable-PostgreSQL integration tests and service-contract tests. The service facade accepts a caller-owned connection and delegates to the repositories; it does not authenticate users, manage transactions, close connections, or open a database itself. The repositories and service facade are still not connected to the Streamlit page. Migrations have not been run against a hosted database, and two-account hosted tests remain **not implemented**. Do not treat these isolated components as a usable hosted NeuroSocial backend.
+PostgreSQL friend/game repositories and `modules/postgres_neurosocial_services.py` now exist on the staging branch, with disposable-PostgreSQL integration tests and service-contract tests. The service facade accepts a caller-owned connection and delegates to the repositories; it does not authenticate users, manage transactions, close connections, or open a database itself. The repositories and service facade are connected to the staging route through the gated runtime. Migrations 001–009 have been applied and tested against disposable PostgreSQL in CI, including two-account repository and moderator-role integration coverage. They have **not** been applied to a hosted database, and two-account hosted acceptance tests remain **not implemented**. The route is not yet a usable hosted NeuroSocial service.
 
 ## Required isolation model
 
@@ -99,11 +108,12 @@ No provider is selected by this document. A provider decision requires explicit 
 
 ## Required hosted acceptance gates
 
-Do not connect `modules/neurosocial_page.py` to `app.py` until all are true:
+Do not enable the staging NeuroSocial feature flag or treat the route as a hosted service until all are true:
 
 - [ ] Owner has created a separate staging host and approved its provider.
 - [ ] Staging-only database and credentials exist in the host secret manager.
-- [ ] Database adapter and migrations are implemented and reviewed.
+- [x] PostgreSQL repository/service adapter, migrations 001–009, and gated staging route are implemented and covered by CI.
+- [ ] Hosted database adapter configuration and migration execution are reviewed for the selected provider.
 - [ ] Automated security, concurrency, and repository tests pass.
 - [ ] Two-account hosted acceptance plan passes on the exact staging commit.
 - [ ] Restart/redeploy persistence is verified.
@@ -111,3 +121,12 @@ Do not connect `modules/neurosocial_page.py` to `app.py` until all are true:
 - [ ] Privacy and security review is complete.
 
 Production remains untouched and release remains on HOLD until separate explicit approval.
+
+## Latest CI evidence
+
+CI run #1434 for staging commit `2f47328123b049bc39165169b6fa3a4c49fdf07f`
+completed successfully: 1,004 tests passed, dependency vulnerability audit
+reported no known vulnerabilities, and compilation checks passed. The
+PostgreSQL integration suite used a disposable CI database. This is not proof
+of hosted deployment, hosted durability, real-user identity mapping, or
+backup/restore.
