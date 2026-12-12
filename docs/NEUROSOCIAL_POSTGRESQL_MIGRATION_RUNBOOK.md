@@ -168,6 +168,7 @@
           OR NOT has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'external_subject', 'SELECT')
           OR NOT has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'user_id', 'SELECT')
           OR NOT has_column_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'status', 'SELECT')
+          OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'SELECT')
           OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'INSERT')
           OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'UPDATE')
           OR has_table_privilege('neurosocial_runtime', target_schema || '.neurosocial_identity_links', 'DELETE')
@@ -199,12 +200,18 @@
        END IF;
 
        IF NOT has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_admins', 'SELECT')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.users', 'SELECT')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'SELECT')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'SELECT')
           OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.users', 'id', 'SELECT')
           OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.users', 'active', 'SELECT')
           OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'identity_provider', 'SELECT')
           OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'external_subject', 'SELECT')
           OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'user_id', 'SELECT')
           OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'status', 'SELECT')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_admins', 'INSERT')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_admins', 'UPDATE')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_admins', 'DELETE')
           OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'identity_provider', 'INSERT')
           OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'external_subject', 'INSERT')
           OR NOT has_column_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_links', 'user_id', 'INSERT')
@@ -219,8 +226,12 @@
        END IF;
 
        IF NOT has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'INSERT')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'SELECT')
           OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'UPDATE')
           OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'DELETE')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'TRUNCATE')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'REFERENCES')
+          OR has_table_privilege('neurosocial_identity_admin', target_schema || '.neurosocial_identity_link_audit', 'TRIGGER')
           OR NOT has_sequence_privilege('neurosocial_identity_admin',
               target_schema || '.neurosocial_identity_link_audit_audit_id_seq', 'USAGE') THEN
            RAISE EXCEPTION 'Admin audit privileges do not match insert-only policy';
