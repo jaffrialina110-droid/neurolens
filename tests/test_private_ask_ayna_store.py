@@ -1,0 +1,138 @@
+"""Runtime isolation tests for encrypted Private Ask Ayna storage."""
+
+import os
+import sqlite3
+import tempfile
+import unittest
+
+from cryptography.fernet import Fernet
+
+from modules.private_ask_ayna_store import SqlitePrivateAskAynaStore
+
+
+class PrivateAskAynaStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.temp.name, "private_ai.sqlite3")
+        self.user_id = "account-A"
+        self.key = Fernet.generate_key()
+        self.authenticated = True
+        self.unlocked = True
+
+        connection = self.connect()
+        connection.execute(
+            "CREATE TABLE users (id TEXT PRIMARY KEY)"
+        )
+        connection.executemany(
+            "INSERT INTO users(id) VALUES (?)",
+            [("account-A",), ("account-B",)],
+        )
+        connection.commit()
+        connection.close()
+
+        self.store = self.make_store()
+        self.store.initialize_schema()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def connect(self):
+        connection = sqlite3.connect(self.path)
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+
+    def make_store(self):
+        def identity():
+            return self.user_id if self.authenticated else None
+
+        def key_provider():
+            return self.key if self.unlocked else None
+
+        def encrypt(value, key):
+            return Fernet(key).encrypt(value.encode("utf-8")).decode("ascii")
+
+        def decrypt(value, key):
+            return Fernet(key).decrypt(value.encode("ascii")).decode("utf-8")
+
+        return SqlitePrivateAskAynaStore(
+            connection_factory=self.connect,
+            authenticated_user_id=identity,
+            private_key_provider=key_provider,
+            encrypt=encrypt,
+            decrypt=decrypt,
+        )
+
+    def test_construction_does_not_create_database_table(self):
+        connection = self.connect()
+        names = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        connection.close()
+        self.assertNotIn("private_ask_ayna_messages", names)
+
+    def test_message_content_is_encrypted_at_rest_and_decrypts_for_owner(self):
+        conversation = self.store.create_conversation_id()
+        secret = "A private recovery reflection"
+        self.assertTrue(self.store.append_message(conversation, "user", secret))
+        messages = self.store.load_messages(conversation)
+        self.assertEqual(messages[0]["content"], secret)
+
+        connection = self.connect()
+        row = connection.execute(
+            "SELECT encrypted_content FROM private_ask_ayna_messages"
+        ).fetchone()
+        connection.close()
+        self.assertIsNotNone(row)
+        self.assertNotIn(secret, row[0])
+
+    def test_other_account_cannot_read_or_delete_conversation(self):
+        conversation = self.store.create_conversation_id()
+        self.assertTrue(self.store.append_message(conversation, "user", "Only for A"))
+        self.user_id = "account-B"
+        self.key = Fernet.generate_key()
+        self.assertEqual(self.store.load_messages(conversation), [])
+        self.assertFalse(self.store.delete_conversation(conversation))
+
+        self.user_id = "account-A"
+        self.key = Fernet.generate_key()
+        self.assertEqual(self.store.load_messages(conversation), [])
+
+    def test_locked_or_unauthenticated_session_cannot_read_or_write(self):
+        conversation = self.store.create_conversation_id()
+        self.assertIsNotNone(conversation)
+        self.unlocked = False
+        self.assertFalse(self.store.append_message(conversation, "user", "locked"))
+        self.assertEqual(self.store.load_messages(conversation), [])
+        self.unlocked = True
+        self.authenticated = False
+        self.assertFalse(self.store.append_message(conversation, "user", "logged out"))
+        self.assertEqual(self.store.load_messages(conversation), [])
+
+    def test_assistant_cannot_start_a_conversation_without_user_message(self):
+        conversation = self.store.create_conversation_id()
+        self.assertFalse(
+            self.store.append_message(conversation, "assistant", "Unsolicited response")
+        )
+        self.assertEqual(self.store.load_messages(conversation), [])
+
+    def test_invalid_roles_and_oversized_content_are_rejected(self):
+        conversation = self.store.create_conversation_id()
+        self.assertFalse(self.store.append_message(conversation, "system", "hidden prompt"))
+        self.assertFalse(
+            self.store.append_message(
+                conversation, "user", "x" * (self.store.MAX_MESSAGE_CHARS + 1)
+            )
+        )
+
+    def test_conversation_delete_is_account_scoped(self):
+        conversation = self.store.create_conversation_id()
+        self.assertTrue(self.store.append_message(conversation, "user", "delete me"))
+        self.assertTrue(self.store.delete_conversation(conversation))
+        self.assertEqual(self.store.load_messages(conversation), [])
+        self.assertFalse(self.store.delete_conversation(conversation))
+
+
+if __name__ == "__main__":
+    unittest.main()
