@@ -31,7 +31,8 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
     def test_runbook_keeps_hosted_staging_claims_blocked(self):
         self.assertIn("No hosted PostgreSQL provider has been selected", self.text)
         self.assertIn("No hosted staging two-account test", self.text)
-        self.assertIn("not wired into the app", self.text)
+        self.assertIn("not wired to the Streamlit UI", self.text)
+        self.assertIn("No app entry-point wiring", self.text)
 
 
 if __name__ == "__main__":
