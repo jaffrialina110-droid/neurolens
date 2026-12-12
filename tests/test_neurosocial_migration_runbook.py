@@ -46,6 +46,7 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
             "target_schema || '.neurosocial_identity_link_admins', 'UPDATE'",
             "target_schema || '.neurosocial_identity_link_audit', 'TRUNCATE'",
             "Append-only audit trigger is missing, disabled, or misconfigured",
+            "Audit trigger function execution must not be granted to PUBLIC or application roles",
             "Object % has unexpected owner %",
         ):
             self.assertIn(required, self.text)
