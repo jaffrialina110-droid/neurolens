@@ -61,11 +61,24 @@ class PostgresNeuroSocialPageTests(unittest.TestCase):
             "cancel_friend_request", "list_friends", "mute_user",
             "unmute_user", "list_muted_users", "create_game_challenge",
             "list_game_sessions", "accept_game_challenge",
-            "decline_game_challenge",
+            "decline_game_challenge", "block_user", "list_blocked_users",
+            "unblock_user", "report_user", "get_game_session",
+            "submit_game_answer",
         )
         for name in required:
             self.assertIn(f"services.{name}(", source)
         self.assertIn('"memory_sequence", "attention_search"', source)
+
+    def test_ui_contains_block_report_and_answer_submission_controls(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parents[1] / "modules" /
+                  "postgres_neurosocial_page.py").read_text(encoding="utf-8")
+        self.assertIn('st.popover("Report")', source)
+        self.assertIn('key=f"pg_neurosocial_block_{friend_id}"', source)
+        self.assertIn('key=f"pg_neurosocial_unblock_{blocked_id}"', source)
+        self.assertIn('services.submit_game_answer(authenticated_context, gid, value)', source)
+        self.assertIn('Reveal sequence', source)
+        self.assertIn('Hide sequence', source)
 
     def test_postgres_ui_is_not_wired_into_live_app(self):
         from pathlib import Path
