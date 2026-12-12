@@ -297,7 +297,9 @@ def render_postgres_neurosocial(st, connection, services, authenticated_context)
                 try:
                     detail = services.get_game_session(authenticated_context, game_id)
                     challenge = detail.get("challenge") or {}
-                    if detail["game_type"] == "memory_sequence":
+                    if session.get("my_score") is not None:
+                        st.info("Answer recorded — waiting for your friend to submit.")
+                    elif detail["game_type"] == "memory_sequence":
                         st.caption("Memory challenge: sequence ko yaad karke enter karein.")
                         reveal_key = f"pg_neurosocial_memory_revealed_{game_id}"
                         if st.session_state.get(reveal_key, False):
