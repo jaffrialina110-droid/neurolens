@@ -10,11 +10,14 @@ from modules.authenticated_context import is_verified_authenticated_context
 
 
 def _safe_error(st, exc):
-    message = str(exc).strip()
-    if message and len(message) <= 180 and "password" not in message.lower() and "postgres://" not in message.lower():
-        st.error(message)
-    else:
-        st.error("NeuroSocial could not complete that action. Please try again.")
+    # Only show controlled validation messages. Database/driver exceptions can
+    # contain hostnames, SQL, schema details, or connection metadata.
+    if isinstance(exc, ValueError):
+        message = str(exc).strip()
+        if message and len(message) <= 180:
+            st.error(message)
+            return
+    st.error("NeuroSocial could not complete that action. Please try again.")
 
 
 def _mutate(st, connection, action, success_message=None):
