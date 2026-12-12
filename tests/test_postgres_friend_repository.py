@@ -144,6 +144,50 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertIn("status = 'pending'", sql)
         self.assertEqual(params, ("request-123", "account-a"))
 
+    def test_accept_request_creates_friendship_for_authenticated_recipient(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        initial_request = Mock()
+        initial_request.fetchone.return_value = ("account-b", "account-a")
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        locked_request = Mock()
+        locked_request.fetchone.return_value = ("account-b", "account-a")
+        block_result = Mock()
+        block_result.fetchone.return_value = None
+        insert_friendship = Mock()
+        accepted_result = Mock()
+        accepted_result.fetchone.return_value = ("request-123",)
+        self.connection.execute.side_effect = [
+            initial_request, lock_result, locked_request, block_result,
+            insert_friendship, accepted_result, Mock(),
+        ]
+
+        result = self.repository.accept_friend_request(context, "request-123")
+
+        self.assertEqual(result, "request-123")
+        statements = [call.args[0] for call in self.connection.execute.call_args_list]
+        friendship_sql = next(sql for sql in statements if "INSERT INTO friendships" in sql)
+        self.assertIn("ON CONFLICT", friendship_sql)
+        accepted_sql = next(sql for sql in statements if "SET status = 'accepted'" in sql)
+        self.assertIn("recipient_id = %s", accepted_sql)
+        self.assertEqual(self.connection.execute.call_args_list[4].args[1], ("account-a", "account-b"))
+
+    def test_cancel_request_is_scoped_to_authenticated_requester(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        update_result = Mock()
+        update_result.fetchone.return_value = None
+        self.connection.execute.side_effect = [update_result]
+
+        with self.assertRaisesRegex(PostgresFriendRepositoryError, "outgoing request is unavailable"):
+            self.repository.cancel_friend_request(context, "request-123")
+
+        sql, params = self.connection.execute.call_args.args
+        self.assertIn("requester_id = %s", sql)
+        self.assertIn("status = 'pending'", sql)
+        self.assertEqual(params, ("request-123", "account-a"))
+
     def test_search_candidates_exclude_muted_accounts_in_either_direction(self):
         context = mapped_context(self.connection)
         self.connection.reset_mock()
