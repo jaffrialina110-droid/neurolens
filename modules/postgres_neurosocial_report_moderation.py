@@ -44,9 +44,9 @@ def _moderator_role(connection):
 def list_pending_reports(connection, limit=50):
     """Return a bounded pending queue to an allowlisted moderator only."""
     _validate_connection(connection)
-    _moderator_role(connection)
     if type(limit) is not int or not 1 <= limit <= 100:
         raise NeuroSocialReportModerationError("Report queue limit must be between 1 and 100.")
+    _moderator_role(connection)
     rows = connection.execute(
         """
         SELECT id, reporter_id, reported_id, category, details, status, created_at
