@@ -62,6 +62,7 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
         self.assertIn("No hosted staging two-account test", self.text)
         self.assertIn("are not wired into the Streamlit UI", self.text)
         self.assertIn("No app entry-point wiring", self.text)
+        self.assertIn("NEUROSOCIAL_POSTGRESQL_BACKUP_RESTORE_REHEARSAL.md", self.text)
 
 
 if __name__ == "__main__":
