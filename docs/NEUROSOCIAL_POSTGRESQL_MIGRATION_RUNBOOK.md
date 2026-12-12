@@ -237,6 +237,29 @@
            RAISE EXCEPTION 'Admin audit privileges do not match insert-only policy';
        END IF;
 
+       IF EXISTS (
+           SELECT 1
+           FROM pg_proc protected_function
+           JOIN pg_namespace function_schema
+             ON function_schema.oid = protected_function.pronamespace
+           CROSS JOIN LATERAL aclexplode(
+               COALESCE(
+                   protected_function.proacl,
+                   acldefault('f', protected_function.proowner)
+               )
+           ) function_acl
+           WHERE function_schema.nspname = target_schema
+             AND protected_function.proname = 'neurosocial_reject_identity_audit_mutation'
+             AND function_acl.privilege_type = 'EXECUTE'
+             AND function_acl.grantee IN (
+                 0,
+                 (SELECT oid FROM pg_roles WHERE rolname = 'neurosocial_runtime'),
+                 (SELECT oid FROM pg_roles WHERE rolname = 'neurosocial_identity_admin')
+             )
+       ) THEN
+           RAISE EXCEPTION 'Audit trigger function execution must not be granted to PUBLIC or application roles';
+       END IF;
+
        IF NOT EXISTS (
            SELECT 1
            FROM pg_trigger trigger_row
