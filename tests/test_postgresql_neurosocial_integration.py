@@ -41,6 +41,7 @@ MIGRATIONS = (
     ROOT / "migrations/postgresql/006_neurosocial_friend_mutes.sql",
     ROOT / "migrations/postgresql/007_neurosocial_friend_game_integrity.sql",
     ROOT / "migrations/postgresql/008_neurosocial_report_moderation.sql",
+    ROOT / "migrations/postgresql/009_neurosocial_report_moderation_functions.sql",
 )
 
 
