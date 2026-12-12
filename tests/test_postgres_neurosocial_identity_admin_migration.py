@@ -38,6 +38,12 @@ class NeuroSocialIdentityAdminMigrationTests(unittest.TestCase):
         self.assertNotRegex(self.source, r"(?im)^\s*CREATE\s+ROLE\b")
         self.assertNotRegex(self.source, r"(?im)^\s*GRANT\b")
 
+    def test_audit_trigger_function_execution_is_not_public(self):
+        self.assertIn(
+            "REVOKE ALL ON FUNCTION neurosocial_reject_identity_audit_mutation() FROM PUBLIC",
+            self.source,
+        )
+
     def test_admin_and_audit_tables_are_not_publicly_granted(self):
         self.assertIn("REVOKE ALL ON neurosocial_identity_link_admins FROM PUBLIC", self.source)
         self.assertIn("REVOKE ALL ON neurosocial_identity_link_audit FROM PUBLIC", self.source)
