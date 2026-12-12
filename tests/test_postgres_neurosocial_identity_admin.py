@@ -1,7 +1,6 @@
 """Tests for the restricted NeuroSocial identity administration workflow."""
 
 import unittest
-from contextlib import contextmanager
 from unittest.mock import Mock
 
 from modules.postgres_neurosocial_identity_admin import (
@@ -14,14 +13,10 @@ from modules.postgres_neurosocial_identity_admin import (
 class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
     def setUp(self):
         self.connection = Mock()
-        self.connection.transaction = Mock(return_value=self._transaction())
+        self.connection.autocommit = False
         self.connection.execute.return_value.fetchone.side_effect = [
             ("approved_admin_role",), (1,), ("pg-user-7",)
         ]
-
-    @contextmanager
-    def _transaction(self):
-        yield
 
     def test_provision_requires_allowlisted_database_session_role(self):
         self.connection.execute.return_value.fetchone.side_effect = [
@@ -42,7 +37,6 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
                 self.connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-review"
             )
         self.assertEqual(self.connection.execute.call_count, 2)
-        self.connection.transaction.assert_called_once()
 
     def test_provision_rejects_inactive_or_missing_target_account(self):
         self.connection.execute.return_value.fetchone.side_effect = [
@@ -53,7 +47,6 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
                 self.connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-review"
             )
         self.assertEqual(self.connection.execute.call_count, 3)
-        self.connection.transaction.assert_called_once()
         self.assertNotIn(
             "INSERT INTO neurosocial_identity_links",
             self.connection.execute.call_args_list[-1].args[0],
@@ -72,8 +65,12 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "linked")
         self.assertEqual(self.connection.execute.call_count, 5)
-        audit_sql = self.connection.execute.call_args_list[-1].args[0]
-        self.assertIn("INSERT INTO neurosocial_identity_link_audit", audit_sql)
+        self.assertIn(
+            "INSERT INTO neurosocial_identity_link_audit",
+            self.connection.execute.call_args_list[-1].args[0],
+        )
+        self.connection.commit.assert_not_called()
+        self.connection.rollback.assert_not_called()
 
     def test_revoke_requires_active_link_and_writes_audit(self):
         self.connection.execute.side_effect = [
@@ -86,7 +83,12 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
             self.connection, "legacy-7", "CASE-124", "account-ownership-revocation-review"
         )
         self.assertEqual(result["status"], "revoked")
-        self.assertIn("INSERT INTO neurosocial_identity_link_audit", self.connection.execute.call_args_list[-1].args[0])
+        self.assertIn(
+            "INSERT INTO neurosocial_identity_link_audit",
+            self.connection.execute.call_args_list[-1].args[0],
+        )
+        self.connection.commit.assert_not_called()
+        self.connection.rollback.assert_not_called()
 
     def test_revoke_rejects_unallowlisted_database_session_role(self):
         self.connection.execute.return_value.fetchone.side_effect = [
@@ -97,16 +99,22 @@ class NeuroSocialIdentityAdministrationTests(unittest.TestCase):
                 self.connection, "legacy-7", "CASE-124", "revocation-review"
             )
         self.assertEqual(self.connection.execute.call_count, 2)
-        self.connection.transaction.assert_called_once()
 
-    def test_connection_without_transaction_support_is_rejected(self):
-        invalid_connection = Mock()
-        invalid_connection.transaction = None
+    def test_autocommit_connection_is_rejected_to_preserve_atomicity(self):
+        self.connection.autocommit = True
         with self.assertRaises(NeuroSocialIdentityAdministrationError):
             provision_neurosocial_identity_link(
-                invalid_connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-review"
+                self.connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-review"
             )
-        invalid_connection.execute.assert_not_called()
+        self.connection.execute.assert_not_called()
+
+    def test_connection_without_autocommit_disabled_is_rejected(self):
+        self.connection.autocommit = None
+        with self.assertRaises(NeuroSocialIdentityAdministrationError):
+            provision_neurosocial_identity_link(
+                self.connection, "legacy-7", "pg-user-7", "CASE-123", "ownership-review"
+            )
+        self.connection.execute.assert_not_called()
 
     def test_revoke_fails_when_no_active_link_exists(self):
         self.connection.execute.return_value.fetchone.side_effect = [
