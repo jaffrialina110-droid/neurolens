@@ -155,7 +155,7 @@ def render_postgres_neurosocial(st, connection, services, authenticated_context)
                     with st.form(f"pg_neurosocial_challenge_form_{friend_id}"):
                         game_type = st.selectbox(
                             "Mini-game",
-                            ["memory_sequence", "attention_target", "pattern_sequence"],
+                            ["memory_sequence", "attention_search"],
                             key=f"pg_neurosocial_game_type_{friend_id}",
                         )
                         challenge_submitted = st.form_submit_button("Challenge")
