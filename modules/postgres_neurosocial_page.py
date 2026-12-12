@@ -151,20 +151,24 @@ def render_postgres_neurosocial(st, connection, services, authenticated_context)
             with st.container(border=True):
                 st.write(display_name or username or "NeuroLens member")
                 game_col, mute_col, remove_col = st.columns(3)
-                if game_col.button("Challenge", key=f"pg_neurosocial_challenge_{friend_id}"):
-                    game_type = st.selectbox(
-                        "Mini-game", ["memory_sequence", "attention_target", "pattern_sequence"],
-                        key=f"pg_neurosocial_game_type_{friend_id}",
-                    )
-                    result = _mutate(
-                        st, connection,
-                        lambda fid=friend_id, kind=game_type: services.create_game_challenge(
-                            authenticated_context, fid, kind
-                        ),
-                        "Mini-game challenge sent.",
-                    )
-                    if result is not None:
-                        st.rerun()
+                with game_col:
+                    with st.form(f"pg_neurosocial_challenge_form_{friend_id}"):
+                        game_type = st.selectbox(
+                            "Mini-game",
+                            ["memory_sequence", "attention_target", "pattern_sequence"],
+                            key=f"pg_neurosocial_game_type_{friend_id}",
+                        )
+                        challenge_submitted = st.form_submit_button("Challenge")
+                    if challenge_submitted:
+                        result = _mutate(
+                            st, connection,
+                            lambda fid=friend_id, kind=game_type: services.create_game_challenge(
+                                authenticated_context, fid, kind
+                            ),
+                            "Mini-game challenge sent.",
+                        )
+                        if result is not None:
+                            st.rerun()
                 if mute_col.button("Mute", key=f"pg_neurosocial_friend_mute_{friend_id}"):
                     result = _mutate(
                         st, connection,
