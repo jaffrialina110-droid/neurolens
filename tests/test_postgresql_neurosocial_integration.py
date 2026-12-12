@@ -35,6 +35,7 @@ MIGRATIONS = (
     ROOT / "migrations/postgresql/004_neurosocial_identity_links.sql",
     ROOT / "migrations/postgresql/005_neurosocial_identity_link_admin.sql",
     ROOT / "migrations/postgresql/006_neurosocial_friend_mutes.sql",
+    ROOT / "migrations/postgresql/007_neurosocial_friend_game_integrity.sql",
 )
 
 
@@ -931,6 +932,46 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             games.get_session(self.context("account-a"), game_id)["status"],
             "completed",
         )
+
+    def test_game_integrity_constraints_reject_missing_or_non_object_opponent_payload(self):
+        with self.assertRaises(psycopg.errors.NotNullViolation):
+            self.connection.execute(
+                """
+                INSERT INTO friend_game_sessions
+                    (id, challenger_id, opponent_id, game_type, status,
+                     challenge_data, opponent_challenge_data)
+                VALUES ('bad-null-payload', 'account-a', 'account-b',
+                        'memory_sequence', 'pending', '{}'::jsonb, NULL)
+                """
+            )
+        self.connection.rollback()
+
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.connection.execute(
+                """
+                INSERT INTO friend_game_sessions
+                    (id, challenger_id, opponent_id, game_type, status,
+                     challenge_data, opponent_challenge_data)
+                VALUES ('bad-array-payload', 'account-a', 'account-b',
+                        'memory_sequence', 'pending', '{}'::jsonb, '[]'::jsonb)
+                """
+            )
+        self.connection.rollback()
+
+    def test_completed_game_requires_both_scores(self):
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.connection.execute(
+                """
+                INSERT INTO friend_game_sessions
+                    (id, challenger_id, opponent_id, game_type, status,
+                     challenge_data, opponent_challenge_data,
+                     challenger_score, opponent_score)
+                VALUES ('bad-completed-score', 'account-a', 'account-b',
+                        'memory_sequence', 'completed', '{}'::jsonb, '{}'::jsonb,
+                        6, NULL)
+                """
+            )
+        self.connection.rollback()
 
     def test_friend_search_treats_like_wildcards_as_literal_text(self):
         self.connection.execute(
