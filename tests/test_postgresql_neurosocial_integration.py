@@ -1672,6 +1672,57 @@ class PostgreSQLNeuroSocialIntegrationTests(unittest.TestCase):
             games.get_session(outsider, game_id)
 
 
+    def test_first_player_score_does_not_expose_private_opponent_challenge(self):
+        friends = PostgresFriendRepository(self.connection)
+        request_id = friends.send_friend_request(
+            self.context("account-a"), "account-b"
+        )
+        self.connection.commit()
+        friends.accept_friend_request(self.context("account-b"), request_id)
+        self.connection.commit()
+
+        games = PostgresFriendGameRepository(self.connection)
+        game_id = games.create_challenge(
+            self.context("account-a"), "account-b", "memory_sequence"
+        )
+        self.connection.commit()
+        games.accept_challenge(self.context("account-b"), game_id)
+        self.connection.commit()
+
+        challenge_a = games.get_session(
+            self.context("account-a"), game_id
+        )["challenge"]
+        challenge_b = games.get_session(
+            self.context("account-b"), game_id
+        )["challenge"]
+        self.assertNotEqual(challenge_a["sequence"], challenge_b["sequence"])
+
+        score_a = games.submit_answer(
+            self.context("account-a"), game_id, challenge_a["sequence"]
+        )
+        self.connection.commit()
+        self.assertEqual(score_a, 6)
+
+        view_a = games.get_session(self.context("account-a"), game_id)
+        view_b = games.get_session(self.context("account-b"), game_id)
+        self.assertEqual(view_a["status"], "active")
+        self.assertEqual(view_a["my_score"], 6)
+        self.assertIsNone(view_a["friend_score"])
+        self.assertEqual(view_a["challenge"], challenge_a)
+        self.assertEqual(view_b["status"], "active")
+        self.assertIsNone(view_b["my_score"])
+        self.assertEqual(view_b["friend_score"], 6)
+        self.assertEqual(view_b["challenge"], challenge_b)
+        self.assertNotEqual(
+            view_b["challenge"]["sequence"],
+            view_a["challenge"]["sequence"],
+        )
+
+        outsider = self.context("account-c")
+        self.assertEqual(games.list_sessions(outsider), [])
+        with self.assertRaises(ValueError):
+            games.get_session(outsider, game_id)
+
     def test_blocked_friend_cannot_decline_existing_game_challenge(self):
         friends = PostgresFriendRepository(self.connection)
         request_id = friends.send_friend_request(
