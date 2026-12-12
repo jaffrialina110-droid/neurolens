@@ -35,6 +35,26 @@ class PostgresNeuroSocialServicesTests(unittest.TestCase):
         self.assertTrue(is_verified_postgres_context(mapped))
         self.assertEqual(mapped.postgres_user_id, "pg-account-a")
 
+    def test_mute_operations_receive_mapped_context(self):
+        self.friends.mute_user.return_value = True
+        self.friends.unmute_user.return_value = True
+        self.friends.list_muted_users.return_value = [("pg-account-b",)]
+
+        self.assertTrue(self.services.mute_user(self.context, "pg-account-b"))
+        mute_context = self.friends.mute_user.call_args.args[0]
+        self.assertTrue(is_verified_postgres_context(mute_context))
+        self.assertEqual(mute_context.postgres_user_id, "pg-account-a")
+
+        self.assertTrue(self.services.unmute_user(self.context, "pg-account-b"))
+        unmute_context = self.friends.unmute_user.call_args.args[0]
+        self.assertTrue(is_verified_postgres_context(unmute_context))
+        self.assertEqual(unmute_context.postgres_user_id, "pg-account-a")
+
+        self.assertEqual(self.services.list_muted_users(self.context), [("pg-account-b",)])
+        list_context = self.friends.list_muted_users.call_args.args[0]
+        self.assertTrue(is_verified_postgres_context(list_context))
+        self.assertEqual(list_context.postgres_user_id, "pg-account-a")
+
     def test_game_operation_receives_mapped_context(self):
         self.games.submit_answer.return_value = 5
         self.assertEqual(self.services.submit_game_answer(self.context, "game-a", "123456"), 5)
