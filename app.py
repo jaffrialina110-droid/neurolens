@@ -7681,6 +7681,7 @@ NEUROLENS_NAVIGATION = [
     "Welcome",
     "Staging Feature Status",
     "Account",
+    "NeuroSocial",
     "Lab",
     "Cognitive Challenges",
     "CSTC Circuit Learning",
@@ -7935,6 +7936,17 @@ def neurolens_render_current_page():
                 })
         except Exception:
             pass
+
+
+def page_neurosocial():
+    """Staging-only PostgreSQL NeuroSocial entry point; disabled by default."""
+    from modules.postgres_neurosocial_runtime import render_staging_neurosocial
+
+    render_staging_neurosocial(
+        st=st,
+        current_user_fn=current_user,
+        authenticated=st.session_state.get("authenticated") is True,
+    )
 
 
 def run_neurolens():
