@@ -7,7 +7,7 @@ This is a manual acceptance-test plan, not evidence of a deployed or working hos
 - Target: `neurolens-staging-preview` only.
 - Use synthetic accounts and synthetic content only.
 - Never use production credentials, production databases, real patient information, or real user accounts.
-- Keep the NeuroSocial UI adapter unwired until a separate staging database, authenticated connection factory, and end-to-end environment are ready.
+- The NeuroSocial route is present on the staging branch but is disabled by default. Do not set `NEUROLENS_ENABLE_POSTGRES_NEUROSOCIAL=1` until a separate staging database, staging-only secrets, and verified account-identity links are ready.
 - Do not run these tests against the production app or database.
 
 ## Entry criteria
@@ -20,7 +20,7 @@ This is a manual acceptance-test plan, not evidence of a deployed or working hos
 - [ ] PostgreSQL migrations 001–009 are applied in order on the disposable staging database. Migration 006 creates only the directional `friend_mutes` table and its lookup index; migration 007 enforces participant-specific game payload and score/status integrity; migration 008 adds the moderator allowlist and append-only audit; migration 009 adds database-enforced moderation functions. The moderator login receives function EXECUTE only, not direct report/audit table DML or TRUNCATE privileges.
 - [ ] Staging backup and restore have been tested on a disposable staging copy.
 - [ ] CI passes for the exact commit under test.
-- [ ] No staging feature has been wired into the live entrypoint.
+- [ ] The staging feature flag remains absent/disabled in production; production has no staging database credentials or staging-only secrets.
 
 If any item is missing, stop hosted testing. Continue only isolated automated tests; do not claim hosted end-to-end verification.
 
