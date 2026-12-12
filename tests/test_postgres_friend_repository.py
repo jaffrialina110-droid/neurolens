@@ -188,6 +188,48 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertIn("status = 'pending'", sql)
         self.assertEqual(params, ("request-123", "account-a"))
 
+    def test_cancel_request_updates_only_the_requesters_pending_request(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        update_result = Mock()
+        update_result.fetchone.return_value = ("request-123",)
+        self.connection.execute.side_effect = [update_result]
+
+        self.assertEqual(
+            self.repository.cancel_friend_request(context, "request-123"),
+            "request-123",
+        )
+
+        sql, params = self.connection.execute.call_args.args
+        self.assertIn("SET status = 'cancelled'", sql)
+        self.assertIn("requester_id = %s", sql)
+        self.assertIn("status = 'pending'", sql)
+        self.assertEqual(params, ("request-123", "account-a"))
+
+    def test_accept_request_rejects_blocked_pair_before_creating_friendship(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        initial_request = Mock()
+        initial_request.fetchone.return_value = ("account-b", "account-a")
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        locked_request = Mock()
+        locked_request.fetchone.return_value = ("account-b", "account-a")
+        blocked_result = Mock()
+        blocked_result.fetchone.return_value = (1,)
+        self.connection.execute.side_effect = [
+            initial_request, lock_result, locked_request, blocked_result
+        ]
+
+        with self.assertRaisesRegex(
+            PostgresFriendRepositoryError, "friend request is not available"
+        ):
+            self.repository.accept_friend_request(context, "request-123")
+
+        statements = [call.args[0] for call in self.connection.execute.call_args_list]
+        self.assertFalse(any("INSERT INTO friendships" in sql for sql in statements))
+        self.assertEqual(self.connection.execute.call_count, 4)
+
     def test_search_candidates_exclude_muted_accounts_in_either_direction(self):
         context = mapped_context(self.connection)
         self.connection.reset_mock()
