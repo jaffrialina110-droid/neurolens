@@ -29,6 +29,15 @@ class PostgresNeuroSocialPageTests(unittest.TestCase):
             render_postgres_neurosocial(st, None, Mock(), trusted_context())
         st.title.assert_not_called()
 
+    def test_renderer_rejects_services_bound_to_a_different_connection(self):
+        st = Mock()
+        connection = Mock()
+        services = Mock()
+        services.is_bound_to.return_value = False
+        with self.assertRaises(ValueError):
+            render_postgres_neurosocial(st, connection, services, trusted_context())
+        st.title.assert_not_called()
+
     def test_successful_mutation_commits_and_returns_result(self):
         st, connection = Mock(), Mock()
         result = _mutate(st, connection, lambda: "request-1", "Saved")
