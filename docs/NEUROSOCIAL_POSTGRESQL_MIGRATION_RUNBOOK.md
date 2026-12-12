@@ -409,6 +409,10 @@
 
 The audit trigger protects against ordinary UPDATE/DELETE operations; a table owner or superuser can still bypass or disable it. The machine gate verifies that the expected trigger exists and is enabled, but does not make the audit log cryptographically tamper-proof.\n\nThe migration scripts deliberately do not create or alter the parent `users` table. Migration 001 checks its required columns/types before creating friend graph tables. Migration 002 requires `users`, `friendships`, and `friend_blocks` to exist first. Migrations 003 and 004 extend the existing game schema and add explicit external identity-link metadata; migration 005 adds a database-role allowlist and audit log. None of these migrations provisions or copies user accounts.
 
+## Backup and restore rehearsal
+
+Before any app integration, follow [the isolated backup and restore rehearsal](NEUROSOCIAL_POSTGRESQL_BACKUP_RESTORE_REHEARSAL.md). It requires approved RPO/RTO targets, a separate synthetic-data restore target, security/ownership validation, and reviewer sign-off. No hosted backup or restore has been performed yet.
+
 ## Manual execution template
 
 Use a trusted administrator workstation or provider console, with credentials injected securely by the approved secret manager. Do not paste credentials into shell history or CI logs.
