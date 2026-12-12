@@ -24,6 +24,7 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
             "004_neurosocial_identity_links.sql",
             "005_neurosocial_identity_link_admin.sql",
             "006_neurosocial_friend_mutes.sql",
+            "007_neurosocial_friend_game_integrity.sql",
         ]
         positions = [self.text.index(name) for name in expected]
         self.assertEqual(positions, sorted(positions))
