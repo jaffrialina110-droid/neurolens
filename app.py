@@ -3814,19 +3814,34 @@ def page_private_journal():
                 )
                 if success:
                     st.success(translate_text(message, language))
-                    new_recovery_code = st.session_state.pop(
-                        "private_new_recovery_code", None
-                    )
-                    if new_recovery_code:
-                        st.warning(
-                            translate_text(
-                                "This recovery code is shown once. Store it safely; the previous code is no longer valid.",
-                                language
-                            )
-                        )
-                        st.code(new_recovery_code)
                 else:
                     st.error(translate_text(message, language))
+
+            # Keep the replacement credential visible across ordinary reruns
+            # until the user explicitly confirms that it has been saved.
+            pending_recovery_code = st.session_state.get(
+                "private_new_recovery_code"
+            )
+            if type(pending_recovery_code) is str and pending_recovery_code:
+                st.warning(
+                    translate_text(
+                        "This is your new recovery code. The previous code is no longer valid. Save this code somewhere safe before continuing.",
+                        language
+                    )
+                )
+                st.code(pending_recovery_code)
+                if st.button(
+                    translate_text("I have saved my recovery code", language),
+                    key="confirm_private_recovery_code_saved"
+                ):
+                    st.session_state.pop("private_new_recovery_code", None)
+                    st.success(
+                        translate_text(
+                            "Recovery code confirmation saved for this session.",
+                            language
+                        )
+                    )
+                    st.rerun()
 
         return
 
