@@ -41,6 +41,10 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
             "runtime identity-link privileges do not match least-privilege policy",
             "Admin identity-link privileges do not match the restricted column policy",
             "Admin audit privileges do not match insert-only policy",
+            "target_schema || '.users', 'SELECT'",
+            "target_schema || '.neurosocial_identity_link_audit', 'SELECT'",
+            "target_schema || '.neurosocial_identity_link_admins', 'UPDATE'",
+            "target_schema || '.neurosocial_identity_link_audit', 'TRUNCATE'",
             "Append-only audit trigger is missing, disabled, or misconfigured",
             "Object % has unexpected owner %",
         ):
