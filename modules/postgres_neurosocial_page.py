@@ -150,7 +150,7 @@ def render_postgres_neurosocial(st, connection, services, authenticated_context)
         for friend_id, username, display_name, _created in friends:
             with st.container(border=True):
                 st.write(display_name or username or "NeuroLens member")
-                game_col, mute_col, remove_col = st.columns(3)
+                game_col, mute_col, remove_col, block_col, report_col = st.columns(5)
                 with game_col:
                     with st.form(f"pg_neurosocial_challenge_form_{friend_id}"):
                         game_type = st.selectbox(
@@ -184,6 +184,35 @@ def render_postgres_neurosocial(st, connection, services, authenticated_context)
                     )
                     if result is not None:
                         st.rerun()
+                if block_col.button("Block", key=f"pg_neurosocial_block_{friend_id}"):
+                    result = _mutate(
+                        st, connection,
+                        lambda fid=friend_id: services.block_user(authenticated_context, fid),
+                        "Member blocked and friend connection removed.",
+                    )
+                    if result is not None:
+                        st.rerun()
+                with report_col:
+                    with st.popover("Report"):
+                        with st.form(f"pg_neurosocial_report_form_{friend_id}"):
+                            category = st.selectbox(
+                                "Reason",
+                                ["spam", "harassment", "impersonation", "inappropriate_content", "other"],
+                                key=f"pg_neurosocial_report_category_{friend_id}",
+                            )
+                            details = st.text_area(
+                                "Details (optional)", max_chars=500,
+                                key=f"pg_neurosocial_report_details_{friend_id}",
+                            )
+                            if st.form_submit_button("Submit report"):
+                                result = _mutate(
+                                    st, connection,
+                                    lambda fid=friend_id, cat=category, note=details:
+                                        services.report_user(authenticated_context, fid, cat, note),
+                                    "Report submitted privately.",
+                                )
+                                if result is not None:
+                                    st.rerun()
     except Exception as exc:
         _safe_error(st, exc)
 
@@ -201,6 +230,26 @@ def render_postgres_neurosocial(st, connection, services, authenticated_context)
                     st, connection,
                     lambda mid=muted_id: services.unmute_user(authenticated_context, mid),
                     "Account unmuted.",
+                )
+                if result is not None:
+                    st.rerun()
+    except Exception as exc:
+        _safe_error(st, exc)
+
+    st.divider()
+    st.subheader("Blocked accounts")
+    try:
+        blocked_accounts = services.list_blocked_users(authenticated_context)
+        if not blocked_accounts:
+            st.caption("You have not blocked any accounts.")
+        for blocked_id, _created in blocked_accounts:
+            left, right = st.columns([4, 1])
+            left.write("Blocked NeuroLens member")
+            if right.button("Unblock", key=f"pg_neurosocial_unblock_{blocked_id}"):
+                result = _mutate(
+                    st, connection,
+                    lambda bid=blocked_id: services.unblock_user(authenticated_context, bid),
+                    "Account unblocked.",
                 )
                 if result is not None:
                     st.rerun()
@@ -236,6 +285,46 @@ def render_postgres_neurosocial(st, connection, services, authenticated_context)
                     )
                     if result is not None:
                         st.rerun()
+            elif session["status"] == "active":
+                game_id = session["id"]
+                try:
+                    detail = services.get_game_session(authenticated_context, game_id)
+                    challenge = detail.get("challenge") or {}
+                    if detail["game_type"] == "memory_sequence":
+                        st.caption("Memory challenge: sequence ko yaad karke enter karein.")
+                        st.code(challenge.get("sequence", ""))
+                        with st.form(f"pg_neurosocial_memory_answer_{game_id}"):
+                            answer = st.text_input("Your six-digit answer", max_chars=6)
+                            submitted = st.form_submit_button("Submit answer")
+                        if submitted:
+                            result = _mutate(
+                                st, connection,
+                                lambda gid=game_id, value=answer:
+                                    services.submit_game_answer(authenticated_context, gid, value),
+                                "Your answer was recorded.",
+                            )
+                            if result is not None:
+                                st.rerun()
+                    elif detail["game_type"] == "attention_search":
+                        symbols = challenge.get("symbols", [])
+                        st.caption("Find the ◆ symbol. Choose its position.")
+                        st.write("   ·   ".join(f"{index + 1}: {symbol}" for index, symbol in enumerate(symbols)))
+                        with st.form(f"pg_neurosocial_attention_answer_{game_id}"):
+                            position = st.radio("Target position", [0, 1, 2, 3],
+                                                format_func=lambda value: str(value + 1),
+                                                horizontal=True)
+                            submitted = st.form_submit_button("Submit answer")
+                        if submitted:
+                            result = _mutate(
+                                st, connection,
+                                lambda gid=game_id, value=position:
+                                    services.submit_game_answer(authenticated_context, gid, value),
+                                "Your answer was recorded.",
+                            )
+                            if result is not None:
+                                st.rerun()
+                except Exception as exc:
+                    _safe_error(st, exc)
             else:
                 st.caption(f"Your score: {session['my_score']} · Friend score: {session['friend_score']}")
     except Exception as exc:
