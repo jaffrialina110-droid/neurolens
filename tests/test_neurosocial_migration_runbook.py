@@ -48,7 +48,10 @@ class NeuroSocialMigrationRunbookTests(unittest.TestCase):
             "Append-only audit trigger is missing, disabled, or misconfigured",
             "Audit trigger function execution must not be granted to PUBLIC or application roles",
             "PUBLIC must not have CREATE privilege on the target schema",
-            "Target-schema default privileges must not grant access to PUBLIC or application roles",
+            "Global or target-schema default privileges must not grant access to PUBLIC or application roles",
+            "default_acl.defaclnamespace = 0",
+            "default_owner.rolname = expected_owner",
+            "NOT has_schema_privilege('neurosocial_identity_admin', target_schema, 'USAGE')",
             "pg_default_acl",
             "Object % has unexpected owner %",
         ):
