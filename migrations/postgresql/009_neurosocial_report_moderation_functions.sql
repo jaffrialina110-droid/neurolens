@@ -14,6 +14,21 @@ BEGIN
         RAISE EXCEPTION 'Migration 009 requires an explicitly selected target schema';
     END IF;
 
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_roles AS migration_owner
+        WHERE migration_owner.rolname = current_user
+          AND migration_owner.rolsuper IS FALSE
+          AND migration_owner.rolbypassrls IS FALSE
+          AND migration_owner.rolcanlogin IS FALSE
+          AND migration_owner.rolcreatedb IS FALSE
+          AND migration_owner.rolcreaterole IS FALSE
+          AND migration_owner.rolreplication IS FALSE
+    ) THEN
+        RAISE EXCEPTION
+            'Migration 009 must run as a dedicated NOLOGIN, non-superuser, non-BYPASSRLS migration owner';
+    END IF;
+
     EXECUTE format($ddl$
         CREATE FUNCTION %I.neurosocial_list_pending_reports(p_limit integer DEFAULT 50)
         RETURNS TABLE (
