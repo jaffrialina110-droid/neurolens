@@ -89,6 +89,38 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertIn("INSERT INTO friend_mutes(muter_id, muted_id)", insert_sql)
         self.assertEqual(insert_params, ("account-a", "account-b"))
 
+    def test_mute_preserves_existing_friendship(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        blocked_result = Mock()
+        blocked_result.fetchone.return_value = None
+        insert_result = Mock()
+        self.connection.execute.side_effect = [lock_result, blocked_result, insert_result]
+
+        self.assertTrue(self.repository.mute_user(context, "account-b"))
+
+        statements = [call.args[0] for call in self.connection.execute.call_args_list]
+        self.assertFalse(any("DELETE FROM friendships" in sql for sql in statements))
+        self.assertTrue(any("INSERT INTO friend_mutes" in sql for sql in statements))
+
+    def test_unmute_rejects_a_mute_owned_by_another_account_or_missing(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True)]
+        delete_result = Mock()
+        delete_result.fetchone.return_value = None
+        self.connection.execute.side_effect = [lock_result, delete_result]
+
+        with self.assertRaisesRegex(PostgresFriendRepositoryError, "mute is unavailable"):
+            self.repository.unmute_user(context, "account-b")
+
+        sql, params = self.connection.execute.call_args_list[1].args
+        self.assertIn("muter_id = %s AND muted_id = %s", sql)
+        self.assertEqual(params, ("account-a", "account-b"))
+
     def test_incoming_requests_are_hidden_when_either_account_muted_the_other(self):
         context = mapped_context(self.connection)
         self.connection.reset_mock()
