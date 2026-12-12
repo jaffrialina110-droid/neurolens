@@ -26,6 +26,10 @@ class PostgresNeuroSocialServices:
         self._friends = PostgresFriendRepository(connection)
         self._games = PostgresFriendGameRepository(connection)
 
+    def is_bound_to(self, connection):
+        """Confirm the UI transaction connection is this service's connection."""
+        return connection is self._connection
+
     def resolve_account_id(self, context):
         """Resolve this verified legacy session through an explicit active link."""
         return resolve_neurosocial_account_id(self._connection, context)
