@@ -87,6 +87,7 @@ class SqlitePrivateAskAynaStore:
             type(conversation_id) is not str
             or len(conversation_id) != 32
             or any(c not in "0123456789abcdef" for c in conversation_id)
+            or type(role) is not str
             or role not in self.ALLOWED_ROLES
             or type(content) is not str
             or not content.strip()
@@ -107,7 +108,7 @@ class SqlitePrivateAskAynaStore:
             if exists is None and role != "user":
                 return False
             encrypted = self._encrypt(content, key)
-            if type(encrypted) is not str or not encrypted or content in encrypted:
+            if type(encrypted) is not str or not encrypted:
                 return False
             connection.execute(
                 """
