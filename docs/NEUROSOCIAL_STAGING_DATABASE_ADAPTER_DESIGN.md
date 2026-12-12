@@ -10,11 +10,11 @@ in staging navigation but remains disabled by default. No hosted staging
 provider, database, credentials, identity links, or public preview deployment
 has been configured.
 
-This document defines the boundary required before the NeuroSocial UI can be connected to any hosted staging app. It does not authorize a database provider, credentials, schema migration, data copy, or production change.
+This document defines the boundary required before the existing gated NeuroSocial staging route can be enabled against a hosted staging database. It does not authorize a database provider, credentials, schema migration, data copy, or production change.
 
 ## Current architecture findings
 
-- `modules/neurosocial_page.py` is explicitly an unwired Streamlit UI adapter.
+- `modules/neurosocial_page.py` is the legacy SQLite-oriented Streamlit UI adapter; the PostgreSQL staging UI is separately implemented in `modules/postgres_neurosocial_page.py` and exposed through the gated runtime.
 - `modules/legacy_friend_store.py` expects a SQLite connection and the legacy `users` table with TEXT account IDs and an `active` column.
 - Friend-store writes use SQLite-specific transaction handling (`connection.in_transaction`, `BEGIN IMMEDIATE`, explicit commit/rollback).
 - Friend-store schema setup uses SQLite-specific `PRAGMA`, `executescript`, `INSERT OR IGNORE`, SQLite partial indexes, and SQLite-specific schema introspection.
