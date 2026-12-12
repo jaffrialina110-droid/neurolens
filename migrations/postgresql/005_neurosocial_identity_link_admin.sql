@@ -41,3 +41,4 @@ CREATE TRIGGER trg_neurosocial_identity_audit_immutable
 REVOKE ALL ON neurosocial_identity_link_admins FROM PUBLIC;
 REVOKE ALL ON neurosocial_identity_link_audit FROM PUBLIC;
 REVOKE ALL ON SEQUENCE neurosocial_identity_link_audit_audit_id_seq FROM PUBLIC;
+REVOKE ALL ON FUNCTION neurosocial_reject_identity_audit_mutation() FROM PUBLIC;
