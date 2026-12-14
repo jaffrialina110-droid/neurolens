@@ -124,6 +124,23 @@ A second read-only pass inspected selected runtime modules and all nine PostgreS
 - Migrations 003, 007, and 009 add behavior/integrity functions or constraints; they do not by themselves provide an end-user account-closure service.
 - NeuroSocial's PostgreSQL data is a separate staging-oriented data plane. A closure workflow would need a coordinated, explicitly authorized transaction/compensation strategy across the legacy SQLite account store and the PostgreSQL service. No hosted database was accessed in this audit.
 
+
+### PostgreSQL NeuroSocial table-level retention observations
+
+A direct read of migrations 001, 002, 004, 005, 006, and 008 confirms 13 table definitions in the staging-oriented PostgreSQL schema:
+
+- User-linked social state: `friend_request_preferences`, `friend_requests`, `friend_request_events`, `friend_reports`, `friendships`, `friend_blocks`, `friend_game_sessions`, `neurosocial_identity_links`, and `friend_mutes`.
+- Privileged/audit state: `neurosocial_identity_link_admins`, `neurosocial_identity_link_audit`, `neurosocial_report_moderators`, and `neurosocial_report_moderation_audit`.
+
+Important closure consequences from the declared schema:
+
+- The nine user-linked tables above use cascading user references in their migration definitions. If the parent PostgreSQL `users` row is deleted, those social records are eligible for automatic deletion.
+- In particular, `friend_reports` cascades when either the reporter or reported account is deleted. This could remove a report relevant to another person's safety/moderation history. Before enabling account closure, the product owner must decide whether reports should instead be retained with minimized/pseudonymized reporter/subject references, subject to applicable policy.
+- The two audit tables retain plain text identity values and actor/target identifiers rather than foreign keys to `users`. Their records are protected by append-only triggers for ordinary database roles. Account closure therefore does not automatically erase those identifiers, and any retention/pseudonymization policy must preserve the audit purpose without retaining unnecessary personal data.
+- The two administrator allowlist tables store database-role names, not end-user account foreign keys; they are platform access-control configuration and should not be removed as part of an ordinary user closure.
+- This is a migration-source schema inventory only. It does not prove that these migrations have been applied to a hosted database or that its current schema matches these definitions.
+
+
 ### Follow-up implementation boundary
 
 The current source contains multiple schemas with different user-ID types and different cascade behavior. Before writing deletion code, the next engineering step is to map the actual runtime database wiring and enumerate every table from the active disposable staging schema, then reconcile those results with this inventory. No deletion service, schema migration, or destructive database operation was added in this follow-up.
