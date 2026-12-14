@@ -85,6 +85,21 @@ class PrivateAskAynaStoreTests(unittest.TestCase):
         }
         connection.close()
         self.assertNotIn("private_ask_ayna_messages", names)
+        self.assertNotIn("private_ask_ayna_conversations", names)
+
+    def test_conversation_header_is_persisted_and_owner_scoped(self):
+        conversation = self.store.create_conversation_id()
+        self.assertIsNotNone(conversation)
+        self.assertEqual(self.store.list_conversations()[0]["id"], conversation)
+        self.assertTrue(self.store.append_message(conversation, "user", "My private question"))
+        self.assertTrue(self.store.append_message(conversation, "assistant", "A private answer"))
+        self.assertEqual(len(self.store.list_conversations()), 1)
+
+        self.user_id = "account-B"
+        self.assertEqual(self.store.list_conversations(), [])
+        self.assertFalse(self.store.append_message(conversation, "user", "Intrusion"))
+        self.user_id = "account-A"
+        self.assertEqual(len(self.store.load_messages(conversation)), 2)
 
     def test_message_content_is_encrypted_at_rest_and_decrypts_for_owner(self):
         conversation = self.store.create_conversation_id()
