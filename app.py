@@ -24,6 +24,7 @@ from modules.language_preferences import (
     normalize_language,
 )
 from modules.i18n import translate_text
+from modules.private_ask_ayna_store import SqlitePrivateAskAynaStore
 from modules.auth_session_guard import (
     new_auth_session_id,
     resolve_active_auth_session,
@@ -5764,6 +5765,152 @@ def page_ayna_ai():
     if st.button(translate_text("Explore the Brain", language), use_container_width=True):
         st.session_state.page = "Explore Brain"
         st.rerun()
+def private_ask_ayna_generate_response(user_message, conversation_history, language):
+    """Generate a private-chat answer without normal Ask Ayna context."""
+    if genai is None or not GEMINI_API_KEY:
+        return None
+    limit = int(globals().get("AI_SESSION_LIMIT", 20))
+    if st.session_state.get("ai_requests", 0) >= limit:
+        return None
+    history_text = ""
+    for item in (conversation_history or [])[-8:]:
+        role = item.get("role", "user")
+        content = item.get("content", "")
+        if role in ("user", "assistant") and type(content) is str:
+            history_text += "\n" + role.upper() + ": " + content + "\n"
+    prompt = (
+        ayna_system_prompt(language)
+        + "\nThis is a separate private conversation. Do not use normal Ask Ayna history or attached research context."
+        + "\nPrevious private conversation:\n" + history_text
+        + "\nCurrent user message:\n" + user_message
+        + "\nAnswer clearly and cautiously."
+    )
+    try:
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        response = client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
+        answer = getattr(response, "text", None)
+        if type(answer) is not str or not answer.strip():
+            return None
+        st.session_state.ai_requests = st.session_state.get("ai_requests", 0) + 1
+        return answer.strip()
+    except Exception:
+        return None
+
+
+def page_private_ask_ayna():
+    """Render Private Ask Ayna only for an authenticated, unlocked vault owner."""
+    language = ayna_active_language()
+    if not require_login():
+        return
+    user_id = st.session_state.get("user_id")
+    user = st.session_state.get("user")
+    if (
+        type(user_id) is not str or not user_id.strip()
+        or not isinstance(user, dict) or user.get("id") != user_id
+    ):
+        st.warning(translate_text("Please log in again.", language))
+        return
+    if Fernet is None:
+        st.error(translate_text("Private encryption is unavailable.", language))
+        return
+    if private_session_master_key() is None:
+        st.warning(translate_text("Unlock your Private Journal vault first. Private Ask Ayna stays locked until then.", language))
+        if st.button(translate_text("Open Private Journal to unlock", language)):
+            st.session_state.page = "Private Journal"
+            st.rerun()
+        return
+
+    store = SqlitePrivateAskAynaStore(
+        connection_factory=get_local_db,
+        authenticated_user_id=lambda: (
+            st.session_state.get("user_id")
+            if st.session_state.get("authenticated") is True
+            and isinstance(st.session_state.get("user"), dict)
+            and st.session_state.user.get("id") == st.session_state.get("user_id")
+            else None
+        ),
+        private_key_provider=private_session_master_key,
+        encrypt=encrypt_private_data,
+        decrypt=decrypt_private_data,
+    )
+    try:
+        store.initialize_schema()
+        conversations = store.list_conversations()
+    except Exception:
+        st.error(translate_text("Private chat storage is unavailable. No message was loaded.", language))
+        return
+
+    st.title(translate_text("🔒 Private Ask Ayna", language))
+    st.caption(translate_text("A separate encrypted chat. Your vault must remain unlocked to read or write history.", language))
+    st.info(translate_text("Messages are encrypted in NeuroLens storage. To generate an AI reply, the current message and selected private chat context are sent to the configured Gemini service.", language))
+
+    known_ids = [item["id"] for item in conversations]
+    current_id = st.session_state.get("private_ask_ayna_conversation_id")
+    if current_id not in known_ids:
+        current_id = known_ids[0] if known_ids else None
+        st.session_state.private_ask_ayna_conversation_id = current_id
+
+    new_col, delete_col = st.columns(2)
+    with new_col:
+        if st.button(translate_text("＋ New private chat", language), use_container_width=True):
+            new_id = store.create_conversation_id()
+            if new_id:
+                st.session_state.private_ask_ayna_conversation_id = new_id
+                st.session_state.private_ask_ayna_messages = []
+                st.rerun()
+            st.error(translate_text("Could not create a private chat.", language))
+    with delete_col:
+        if current_id and st.button(translate_text("Delete this chat", language), use_container_width=True):
+            if store.delete_conversation(current_id):
+                st.session_state.private_ask_ayna_conversation_id = None
+                st.session_state.private_ask_ayna_messages = []
+                st.rerun()
+            st.error(translate_text("Could not delete this private chat.", language))
+
+    if conversations:
+        labels = {item["id"]: item["created_at"] for item in conversations}
+        selected = st.selectbox(
+            translate_text("Private chat history", language),
+            options=known_ids,
+            index=known_ids.index(current_id) if current_id in known_ids else 0,
+            format_func=lambda item_id: labels.get(item_id, "Private conversation"),
+            key="private_ask_ayna_history_selector",
+        )
+        if selected != current_id:
+            st.session_state.private_ask_ayna_conversation_id = selected
+            st.session_state.private_ask_ayna_messages = []
+            st.rerun()
+
+    current_id = st.session_state.get("private_ask_ayna_conversation_id")
+    messages = store.load_messages(current_id) if current_id else []
+    st.session_state.private_ask_ayna_messages = messages
+    for message in messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    prompt = st.chat_input(
+        translate_text("Write a private message to Ayna...", language),
+        key="private_ask_ayna_input",
+    )
+    if prompt:
+        if not current_id:
+            current_id = store.create_conversation_id()
+            st.session_state.private_ask_ayna_conversation_id = current_id
+        if not current_id or not store.append_message(current_id, "user", prompt):
+            st.error(translate_text("Your message could not be saved securely. Please try again.", language))
+            return
+        answer = private_ask_ayna_generate_response(prompt, messages, language)
+        if answer is None:
+            st.warning(translate_text("Ayna could not reply. Your message remains saved in the encrypted private chat.", language))
+            st.rerun()
+        if not store.append_message(current_id, "assistant", answer):
+            st.warning(translate_text("The reply was generated but could not be saved to private history.", language))
+            st.rerun()
+        st.rerun()
+
+    st.caption(translate_text("Educational support only. Not a medical diagnosis or emergency service. Lock your vault or log out when finished.", language))
+
+
 # ============================================================
 # PART 11 — APPOINTMENTS & CONSULTATION REQUESTS
 # ============================================================
@@ -7661,7 +7808,7 @@ def page_staging_feature_status():
         ("Photo Studio", "Code present", "Page function exists; camera/device behavior needs tests."),
         ("Progress Dashboard", "Code present", "Page function exists; data correctness and account isolation need tests."),
         ("Ayna AI", "Code present", "Page function exists; Gemini key and bilingual behavior need tests."),
-        ("Private Ask Ayna", "Not implemented in app.py", "The route is reserved but no page handler exists; it is not exposed in navigation."),
+        ("Private Ask Ayna", "Staging UI and encrypted storage integrated", "Requires authenticated login and unlocked Private Journal vault; AI replies use the configured Gemini service. Full hosted privacy review remains pending."),
         ("Appointments", "Code present", "Page function exists; booking/payment flow is not verified."),
         ("Owner Control Center / Staff Workspace", "Access review required", "Role checks and private-data boundaries need security testing."),
         ("NeuroSocial PostgreSQL staging integration", "Staging-gated; disabled by default", "A dedicated PostgreSQL runtime and navigation route exist. Hosted staging credentials, migrations, and account identity links are still required; no SQLite fallback is used."),
@@ -7709,6 +7856,7 @@ NEUROLENS_NAVIGATION = [
     "Photo Studio",
     "Progress Dashboard",
     "Ayna AI",
+    "Private Ask Ayna",
     "Appointments",
     "Owner Control Center",
     "Staff Workspace",
