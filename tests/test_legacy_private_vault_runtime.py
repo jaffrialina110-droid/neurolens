@@ -915,5 +915,47 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
         self.assertNotIn("private_master_key", state)
 
 
+    def test_private_session_timeout_clears_all_private_caches_and_gemini_consent(self):
+        state = self._seed_unlocked_private_session(
+            last_activity=datetime.now() - timedelta(minutes=10)
+        )
+        state.update({
+            "journal_entries": [{"content": "private journal"}],
+            "ebook_chapters": [{"content": "private chapter"}],
+            "private_ask_ayna_messages": [{"content": "private chat"}],
+            "private_ask_ayna_conversation_id": "conversation-A",
+            "private_ask_ayna_input": "unsent private draft",
+            "private_ask_ayna_history_selector": "conversation-A",
+            "private_ask_ayna_gemini_consent": True,
+            "healing_checkins": [{"answer": "private check-in"}],
+            "healing_reflections": [{"answer": "private reflection"}],
+            "healing_prompt_answer": "private answer",
+            "latest_self_reflection": "private reflection",
+            "ebook_pdf_export_bytes": b"private export",
+        })
+
+        self.assertFalse(self.namespace["private_session_active"]())
+        self.assertFalse(state["private_unlocked"])
+        for key in (
+            "private_master_key",
+            "private_session_user_id",
+            "private_session_auth_id",
+            "journal_entries",
+            "ebook_chapters",
+            "private_ask_ayna_messages",
+            "private_ask_ayna_conversation_id",
+            "private_ask_ayna_input",
+            "private_ask_ayna_history_selector",
+            "private_ask_ayna_gemini_consent",
+            "healing_checkins",
+            "healing_reflections",
+            "healing_prompt_answer",
+            "latest_self_reflection",
+            "ebook_pdf_export_bytes",
+        ):
+            with self.subTest(key=key):
+                self.assertNotIn(key, state)
+
+
 if __name__ == "__main__":
     unittest.main()
