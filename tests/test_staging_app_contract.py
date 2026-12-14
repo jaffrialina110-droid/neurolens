@@ -661,17 +661,18 @@ class StagingAppContractTests(unittest.TestCase):
         self.assertNotIn("from modules import legacy_friend_store", self.source)
         self.assertNotIn("from modules import friend_minigames", self.source)
 
-    def test_private_ask_ayna_is_not_exposed_until_its_page_is_implemented(self):
+    def test_private_ask_ayna_page_is_exposed_and_implemented(self):
         navigation = self.assignments["NEUROLENS_NAVIGATION"]
         routes = self.assignments["NEUROLENS_PAGE_FUNCTIONS"]
-        self.assertNotIn("Private Ask Ayna", navigation)
+        self.assertIn("Private Ask Ayna", navigation)
         self.assertIn("Private Ask Ayna", routes)
         self.assertIn("page_private_ask_ayna", routes["Private Ask Ayna"])
-        self.assertNotIn("page_private_ask_ayna", self.functions)
+        self.assertIn("page_private_ask_ayna", self.functions)
 
         status_source = self._function_source("page_staging_feature_status")
         self.assertIn("Private Ask Ayna", status_source)
-        self.assertIn("Not implemented", status_source)
+        self.assertNotIn("Private Ask Ayna", status_source.split("Not implemented")[0]
+                         if "Not implemented" in status_source else "")
 
     def test_neurosocial_route_is_exposed_but_postgres_runtime_is_explicitly_gated(self):
         navigation = self.assignments["NEUROLENS_NAVIGATION"]
