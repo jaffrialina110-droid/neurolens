@@ -171,6 +171,17 @@ class SqlitePrivateAskAynaStore:
             ).fetchone()
             if exists is None:
                 return False
+            if role == "assistant":
+                prior_message = connection.execute(
+                    """
+                    SELECT 1 FROM private_ask_ayna_messages
+                    WHERE user_id = ? AND conversation_id = ?
+                    LIMIT 1
+                    """,
+                    (user_id, conversation_id),
+                ).fetchone()
+                if prior_message is None:
+                    return False
             encrypted = self._encrypt(content, key)
             if type(encrypted) is not str or not encrypted:
                 return False
