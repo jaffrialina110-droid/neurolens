@@ -208,5 +208,59 @@ class AccountClosureInventoryTests(unittest.TestCase):
         )
 
 
+    def test_proposed_retention_matrix_covers_sensitive_and_cross_database_data(self):
+        required_sections = (
+            "Proposed account-closure retention matrix",
+            "`users`, `user_settings`",
+            "`journal_entries`, `personal_healing_entries`, `journal_vault`",
+            "`private_ask_ayna_conversations`, `private_ask_ayna_messages`",
+            "`ai_conversations`, `ai_messages`",
+            "`appointment_requests`",
+            "`audit_logs`, `login_rate_limits`",
+            "`staff_members`, `staff_role_audit_events`",
+            "`staff_tasks`, `research_projects`",
+            "`friend_reports`",
+            "Backups and exports",
+        )
+        for section in required_sections:
+            with self.subTest(section=section):
+                self.assertIn(section, INVENTORY)
+
+    def test_closure_state_machine_and_failure_guards_are_documented(self):
+        for state in (
+            "**Requested:**",
+            "**Restricted:**",
+            "**Review hold:**",
+            "**Processing:**",
+            "**Verified:**",
+            "**Backup expiry:**",
+        ):
+            with self.subTest(state=state):
+                self.assertIn(state, INVENTORY)
+        for guard in (
+            "If session revocation fails, stop before destructive work.",
+            "roll it back and leave the account restricted",
+            "durable pending state",
+            "idempotent",
+            "Never log journal text",
+            "backup tombstone",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, INVENTORY)
+
+    def test_retention_matrix_is_unapproved_and_does_not_authorize_deletion(self):
+        self.assertIn("NOT YET APPROVED", INVENTORY)
+        self.assertIn("draft only", INVENTORY)
+        self.assertIn("Do not implement destructive behavior from this draft alone.", INVENTORY)
+        self.assertIn("no account-closure code or schema migration is implemented", INVENTORY)
+        self.assertIn("**HOLD", INVENTORY)
+
+    def test_neurosocial_report_retention_risk_is_explicit(self):
+        self.assertIn("friend_reports", INVENTORY)
+        self.assertIn("either the reporter or reported account", INVENTORY)
+        self.assertIn("safety/moderation history", INVENTORY)
+        self.assertIn("pseudonymized", INVENTORY)
+
+
 if __name__ == "__main__":
     unittest.main()
