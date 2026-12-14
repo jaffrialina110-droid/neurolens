@@ -157,6 +157,24 @@ A source-level runtime trace now distinguishes the three storage planes. This is
 
 The first account-closure implementation, if later approved, must treat the legacy `app.py` SQLite database as the primary account/authentication source. It must not delete from the isolated Phase 1 database merely because its schema contains a `users` table. If NeuroSocial PostgreSQL is enabled in a real staging deployment, its related identity links, social records, moderation evidence, and game records need a separately coordinated disposition step with idempotent retry and explicit audit retention. A single SQLite transaction cannot make the PostgreSQL and SQLite changes atomic.
 
+
+### Disposable legacy SQLite startup-schema verification
+
+On 2026-12-14, the staging test suite executed the actual legacy initializer function bodies against a newly created temporary SQLite database. The fixture used no deployed path, hosted credentials, or real account records.
+
+The test invokes:
+
+- `initialize_database()`
+- `initialize_private_journal()`
+- `initialize_appointment_table()`
+- `initialize_staff_tables()`
+- `initialize_extension_registry()`
+
+It confirms that these initializers create the expected 19 distinct legacy tables, checks the declared foreign-key counts and their `NO ACTION` delete behavior, and verifies the appointment extension columns. The separate Private Ask Ayna store test continues to verify its two additional table definitions and lack of cascade declarations; those tables are initialized through the authenticated Private Ask Ayna storage adapter.
+
+CI run #1478 completed successfully on commit `887e81a5eeb991aad530393f693ce080612525a2`: 1,038 tests passed. This establishes the schema created by the inspected initializer code in an isolated fixture. It does not prove that the hosted `NEUROLENS_DB_PATH` database has exactly this schema, that optional modules have been initialized in the hosted process, or that any live data has been reconciled.
+
+
 ### Remaining verification boundary
 
 - The actual value of `NEUROLENS_DB_PATH`, the deployed SQLite file, its current table contents, and foreign-key state in the hosted process were not inspected.
