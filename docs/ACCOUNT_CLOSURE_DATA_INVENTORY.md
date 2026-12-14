@@ -127,3 +127,39 @@ A second read-only pass inspected selected runtime modules and all nine PostgreS
 ### Follow-up implementation boundary
 
 The current source contains multiple schemas with different user-ID types and different cascade behavior. Before writing deletion code, the next engineering step is to map the actual runtime database wiring and enumerate every table from the active disposable staging schema, then reconcile those results with this inventory. No deletion service, schema migration, or destructive database operation was added in this follow-up.
+
+
+## 2026-12-14 runtime wiring verification
+
+A source-level runtime trace now distinguishes the three storage planes. This is based on the staging branch source and tests, not on opening any deployed database.
+
+### Active legacy app account database
+
+- `app.py` sets `DB_PATH` from `NEUROLENS_DB_PATH`, defaulting to `APP_DIR / "neurolens_data.db"`.
+- `app.py` defines `get_local_db()`, enables SQLite foreign keys on each connection, calls `initialize_database()` during app startup, and uses this connection factory for the legacy account and private-data paths.
+- `page_private_ask_ayna()` passes `get_local_db` into `SqlitePrivateAskAynaStore`; its two private-chat tables therefore belong to this legacy SQLite database, not the Phase 1 `modules/storage.py` database.
+- `docs/ACCOUNT_INTEGRATION_PLAN.md` and `tests/test_storage_boundary_contract.py` explicitly keep the Phase 1 account module isolated from the existing app account flow.
+
+### Isolated Phase 1 SQLite module
+
+- `modules/storage.py` reads `NEUROLENS_DB` (default `neurolens.sqlite3`) and opens its own SQLite connection.
+- The inspected `app.py` does not import or call `modules.storage`; its integer-keyed user schema is separate from the legacy app's text-keyed account schema.
+- Its declared cascades do not protect or delete records in the legacy app database. It must not be treated as a second live account database without an explicit future integration.
+
+### Staging PostgreSQL NeuroSocial route
+
+- `app.py` defines `page_neurosocial()` and lazily imports `render_staging_neurosocial` when the NeuroSocial page is invoked.
+- `modules/postgres_neurosocial_runtime.py` calls `staging_database_connection()` only after the explicit `NEUROLENS_ENABLE_POSTGRES_NEUROSOCIAL=1` flag and authenticated-session checks.
+- `modules/staging_database_config.py` requires `NEUROLENS_ENV=staging` and an explicit `NEUROLENS_STAGING_DATABASE_URL`; it rejects production-like identifiers and does not fall back to the legacy SQLite path or Phase 1 `NEUROLENS_DB`.
+- Therefore the PostgreSQL route is connected in application code but remains disabled by default and is not the primary account/authentication database. No hosted PostgreSQL connection was opened during this audit.
+
+### Closure architecture consequence
+
+The first account-closure implementation, if later approved, must treat the legacy `app.py` SQLite database as the primary account/authentication source. It must not delete from the isolated Phase 1 database merely because its schema contains a `users` table. If NeuroSocial PostgreSQL is enabled in a real staging deployment, its related identity links, social records, moderation evidence, and game records need a separately coordinated disposition step with idempotent retry and explicit audit retention. A single SQLite transaction cannot make the PostgreSQL and SQLite changes atomic.
+
+### Remaining verification boundary
+
+- The actual value of `NEUROLENS_DB_PATH`, the deployed SQLite file, its current table contents, and foreign-key state in the hosted process were not inspected.
+- The actual staging PostgreSQL URL, project identity, migration state, and hosted data were not inspected or connected.
+- Runtime wiring is source-verified; live environment wiring and disposable deployed-schema reconciliation remain pending.
+- No user data, database, migration, account status, or deployment was changed.
