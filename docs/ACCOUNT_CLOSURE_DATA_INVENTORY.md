@@ -74,3 +74,27 @@ Before implementation, product/legal owners must decide and document:
 ## Current decision
 
 **HOLD — no account-closure code or schema migration is implemented by this inventory.** No production database, live user records, credentials, or hosted staging database were accessed or changed.
+
+## 2026-12-14 source re-verification
+
+Read-only inspection of `app.py` at source revision
+`4471ab46de24a19b9a6f71f675afb5632b380d2f` reconfirmed:
+
+- The `users` table has `active` and `session_generation` fields.
+- The only account-table mutations found in this pass were password-change
+  session-generation increment and session-generation revocation. No
+  `DELETE FROM users`, account-deactivation update, or end-user account-close
+  function/route was found in `app.py`.
+- The inspected foreign-key declarations for account-owned records do not
+  specify `ON DELETE CASCADE`. For example, `personal_healing_entries`,
+  `journal_entries`, `user_settings`, `journal_vault`, and
+  `private_vault_lockouts` reference `users(id)` without cascade behavior.
+- `ai_conversations.user_id` is a plain account identifier in its table
+  definition; dependent `ai_messages` reference both conversation and user.
+  Deletion ordering and transaction behavior therefore need explicit design.
+
+This is a source-level re-verification of the legacy app entry point, not a
+complete runtime-module or hosted-schema inventory. It does not establish the
+absence of account deletion behavior in every external extension or deployed
+environment. The implementation decision remains **HOLD**; no deletion code,
+migration, database operation, or deployment was performed.
