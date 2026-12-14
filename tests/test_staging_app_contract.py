@@ -671,8 +671,8 @@ class StagingAppContractTests(unittest.TestCase):
 
         status_source = self._function_source("page_staging_feature_status")
         self.assertIn("Private Ask Ayna", status_source)
-        self.assertNotIn("Private Ask Ayna", status_source.split("Not implemented")[0]
-                         if "Not implemented" in status_source else "")
+        self.assertIn("Staging UI and encrypted storage integrated", status_source)
+        self.assertIn("Full hosted privacy review remains pending", status_source)
 
     def test_neurosocial_route_is_exposed_but_postgres_runtime_is_explicitly_gated(self):
         navigation = self.assignments["NEUROLENS_NAVIGATION"]
