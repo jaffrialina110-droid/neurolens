@@ -64,6 +64,14 @@ class PersonalHealingFernetAtRestTests(unittest.TestCase):
             finally:
                 connection.close()
 
+        def db_fetch_one(query, values=()):
+            connection = connect()
+            try:
+                row = connection.execute(query, values).fetchone()
+                return dict(row) if row else None
+            finally:
+                connection.close()
+
         connection = connect()
         connection.execute("""
             CREATE TABLE personal_healing_entries (
@@ -82,6 +90,7 @@ class PersonalHealingFernetAtRestTests(unittest.TestCase):
             "st": self.session,
             "db_execute": db_execute,
             "db_fetch_all": db_fetch_all,
+            "db_fetch_one": db_fetch_one,
             "encrypt_private_data": lambda data, key: Fernet(key).encrypt(
                 data.encode("utf-8")
             ).decode("ascii"),
@@ -97,6 +106,7 @@ class PersonalHealingFernetAtRestTests(unittest.TestCase):
         exec(extract_functions((
             "save_private_healing_record",
             "get_private_healing_records",
+            "delete_private_healing_record",
         )), self.namespace)
 
     def tearDown(self):
@@ -127,6 +137,75 @@ class PersonalHealingFernetAtRestTests(unittest.TestCase):
         ))
         self.master_key = Fernet.generate_key()
         self.assertEqual(self.namespace["get_private_healing_records"](), [])
+
+    def test_account_cannot_read_or_delete_another_accounts_record(self):
+        self.assertTrue(self.namespace["save_private_healing_record"](
+            "reflection", {"text": "Account A only"}
+        ))
+        connection = sqlite3.connect(self.database)
+        record_id = connection.execute(
+            "SELECT id FROM personal_healing_entries WHERE user_id = ?",
+            ("account-A",),
+        ).fetchone()[0]
+        connection.close()
+
+        self.session.session_state.user_id = "account-B"
+        self.assertEqual(self.namespace["get_private_healing_records"](), [])
+        self.assertFalse(self.namespace["delete_private_healing_record"](record_id))
+
+        connection = sqlite3.connect(self.database)
+        remaining = connection.execute(
+            "SELECT COUNT(*) FROM personal_healing_entries WHERE id = ?",
+            (record_id,),
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(remaining, 1)
+
+    def test_locked_or_logged_out_vault_cannot_delete_record(self):
+        self.assertTrue(self.namespace["save_private_healing_record"](
+            "checkin", {"mood": "calm"}
+        ))
+        connection = sqlite3.connect(self.database)
+        record_id = connection.execute(
+            "SELECT id FROM personal_healing_entries"
+        ).fetchone()[0]
+        connection.close()
+
+        self.master_key = None
+        self.assertFalse(self.namespace["delete_private_healing_record"](record_id))
+        self.master_key = Fernet.generate_key()
+        self.authenticated = False
+        self.assertFalse(self.namespace["delete_private_healing_record"](record_id))
+
+        connection = sqlite3.connect(self.database)
+        remaining = connection.execute(
+            "SELECT COUNT(*) FROM personal_healing_entries WHERE id = ?",
+            (record_id,),
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(remaining, 1)
+
+    def test_owner_can_permanently_delete_own_record(self):
+        self.assertTrue(self.namespace["save_private_healing_record"](
+            "reflection", {"text": "Delete this private reflection"}
+        ))
+        connection = sqlite3.connect(self.database)
+        record_id = connection.execute(
+            "SELECT id FROM personal_healing_entries WHERE user_id = ?",
+            ("account-A",),
+        ).fetchone()[0]
+        connection.close()
+
+        self.assertTrue(self.namespace["delete_private_healing_record"](record_id))
+        self.assertEqual(self.namespace["get_private_healing_records"](), [])
+
+        connection = sqlite3.connect(self.database)
+        remaining = connection.execute(
+            "SELECT COUNT(*) FROM personal_healing_entries WHERE id = ?",
+            (record_id,),
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(remaining, 0)
 
 
 if __name__ == "__main__":
