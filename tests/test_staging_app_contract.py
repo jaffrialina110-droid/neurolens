@@ -110,8 +110,12 @@ class StagingAppContractTests(unittest.TestCase):
             "journal_entries",
             "journal_vault",
             "encrypted_content",
+            "personal_healing_entries",
             "healing_checkins",
+            "healing_reflections",
             "private_master_key",
+            "private_ask_ayna_messages",
+            "private_ask_ayna_conversations",
         )
         for marker in forbidden:
             self.assertNotIn(marker, source)
@@ -457,9 +461,13 @@ class StagingAppContractTests(unittest.TestCase):
             "journal_entries",
             "journal_vault",
             "encrypted_content",
+            "personal_healing_entries",
             "healing_checkins",
+            "healing_reflections",
             "private_master_key",
             "ai_messages",
+            "private_ask_ayna_messages",
+            "private_ask_ayna_conversations",
         )
         for marker in forbidden:
             self.assertNotIn(marker, source)
