@@ -236,6 +236,54 @@ class PrivateJournalRuntimeIsolationTests(unittest.TestCase):
         self.namespace["get_local_db"] = lambda: FailingConnection()
         self.assertFalse(self.namespace["delete_private_journal_entry"]("a" * 32))
 
+    def test_commit_failure_rolls_back_journal_deletion(self):
+        self.assertTrue(
+            self.namespace["save_private_journal_entry"](
+                "Keep encrypted entry if commit fails"
+            )
+        )
+        connection = sqlite3.connect(self.database)
+        entry_id = connection.execute(
+            "SELECT id FROM journal_entries WHERE user_id = ?",
+            ("account-A",),
+        ).fetchone()[0]
+        connection.close()
+
+        real_connect = self.namespace["get_local_db"]
+
+        class CommitFailingConnection:
+            def __init__(self, inner):
+                self.inner = inner
+
+            def execute(self, *args, **kwargs):
+                return self.inner.execute(*args, **kwargs)
+
+            def commit(self):
+                raise sqlite3.OperationalError("simulated commit failure")
+
+            def close(self):
+                self.inner.close()
+
+        self.namespace["get_local_db"] = lambda: CommitFailingConnection(
+            real_connect()
+        )
+
+        self.assertFalse(
+            self.namespace["delete_private_journal_entry"](entry_id)
+        )
+
+        self.namespace["get_local_db"] = real_connect
+        connection = sqlite3.connect(self.database)
+        row = connection.execute(
+            "SELECT user_id, encrypted_content FROM journal_entries WHERE id = ?",
+            (entry_id,),
+        ).fetchone()
+        connection.close()
+        self.assertEqual(
+            row,
+            ("account-A", "test-cipher:Keep encrypted entry if commit fails"),
+        )
+
     def test_encryption_failure_does_not_save_a_journal_entry(self):
         def fail_encryption(_content, _key):
             raise ValueError("simulated encryption failure")
