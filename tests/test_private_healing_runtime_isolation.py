@@ -244,6 +244,27 @@ class PrivateHealingRuntimeIsolationTests(unittest.TestCase):
         )
         self.assertEqual(self.namespace["get_private_healing_records"](), [])
 
+    def test_database_delete_failure_preserves_private_record(self):
+        self.assertTrue(self.namespace["save_private_healing_record"](
+            "reflection", {"answer": "must remain if deletion fails"}
+        ))
+        record_id = self.namespace["get_private_healing_records"]()[0]["id"]
+        self.namespace["db_execute"] = lambda *_args: False
+
+        self.assertFalse(
+            self.namespace["delete_private_healing_record"](record_id)
+        )
+
+        connection = sqlite3.connect(self.database)
+        row = connection.execute(
+            "SELECT user_id, encrypted_content FROM personal_healing_entries WHERE id = ?",
+            (record_id,),
+        ).fetchone()
+        connection.close()
+        self.assertIsNotNone(row)
+        self.assertEqual(row[0], "account-A")
+        self.assertNotIn("must remain if deletion fails", row[1])
+
     def test_another_account_cannot_delete_a_private_record(self):
         self.assertTrue(self.namespace["save_private_healing_record"](
             "checkin", {"mood": "calm"}
