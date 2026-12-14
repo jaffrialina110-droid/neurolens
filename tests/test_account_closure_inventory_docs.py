@@ -243,7 +243,7 @@ class AccountClosureInventoryTests(unittest.TestCase):
             "durable pending state",
             "idempotent",
             "Never log journal text",
-            "backup tombstone",
+            "closure tombstone/denylist",
         ):
             with self.subTest(guard=guard):
                 self.assertIn(guard, INVENTORY)
