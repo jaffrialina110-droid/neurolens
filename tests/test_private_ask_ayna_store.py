@@ -116,6 +116,45 @@ class PrivateAskAynaStoreTests(unittest.TestCase):
         self.assertIsNotNone(row)
         self.assertNotIn(secret, row[0])
 
+    def test_tampered_ciphertext_is_skipped_without_hiding_valid_messages(self):
+        conversation = self.store.create_conversation_id()
+        self.assertTrue(
+            self.store.append_message(conversation, "user", "Corrupted private question")
+        )
+        self.assertTrue(
+            self.store.append_message(conversation, "assistant", "Valid private answer")
+        )
+
+        connection = self.connect()
+        try:
+            first_message_id = connection.execute(
+                """
+                SELECT id FROM private_ask_ayna_messages
+                WHERE user_id = ? AND conversation_id = ? AND role = 'user'
+                """,
+                (self.user_id, conversation),
+            ).fetchone()[0]
+            connection.execute(
+                """
+                UPDATE private_ask_ayna_messages
+                SET encrypted_content = ?
+                WHERE id = ? AND user_id = ?
+                """,
+                ("not-a-valid-fernet-token", first_message_id, self.user_id),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        messages = self.store.load_messages(conversation)
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0]["role"], "assistant")
+        self.assertEqual(messages[0]["content"], "Valid private answer")
+        self.assertNotIn(
+            "Corrupted private question",
+            [message["content"] for message in messages],
+        )
+
     def test_other_account_cannot_read_or_delete_conversation(self):
         conversation = self.store.create_conversation_id()
         self.assertTrue(self.store.append_message(conversation, "user", "Only for A"))
