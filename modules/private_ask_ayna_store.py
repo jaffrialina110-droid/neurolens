@@ -48,6 +48,24 @@ class SqlitePrivateAskAynaStore:
         try:
             connection.execute(
                 """
+                CREATE TABLE IF NOT EXISTS private_ask_ayna_conversations (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    title TEXT NOT NULL DEFAULT 'Private conversation',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id)
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_private_ask_ayna_conversation_owner
+                ON private_ask_ayna_conversations(user_id, updated_at)
+                """
+            )
+            connection.execute(
+                """
                 CREATE TABLE IF NOT EXISTS private_ask_ayna_messages (
                     id TEXT PRIMARY KEY,
                     user_id TEXT NOT NULL,
@@ -74,9 +92,55 @@ class SqlitePrivateAskAynaStore:
 
     def create_conversation_id(self):
         """Return an opaque conversation ID only for an authenticated unlocked user."""
-        if self._identity_and_key() is None:
+        identity = self._identity_and_key()
+        if identity is None:
             return None
-        return secrets.token_hex(16)
+        user_id, _key = identity
+        conversation_id = secrets.token_hex(16)
+        now = datetime.now().isoformat()
+        connection = self._connect()
+        try:
+            connection.execute(
+                """
+                INSERT INTO private_ask_ayna_conversations
+                    (id, user_id, title, created_at, updated_at)
+                VALUES (?, ?, 'Private conversation', ?, ?)
+                """,
+                (conversation_id, user_id, now, now),
+            )
+            connection.commit()
+            return conversation_id
+        except Exception:
+            connection.rollback()
+            return None
+        finally:
+            connection.close()
+
+    def list_conversations(self, limit=50):
+        identity = self._identity_and_key()
+        if identity is None or type(limit) is not int or not 1 <= limit <= 100:
+            return []
+        user_id, _key = identity
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """
+                SELECT id, title, created_at, updated_at
+                FROM private_ask_ayna_conversations
+                WHERE user_id = ?
+                ORDER BY updated_at DESC, id DESC
+                LIMIT ?
+                """,
+                (user_id, limit),
+            ).fetchall()
+            return [
+                {"id": row[0], "title": row[1], "created_at": row[2], "updated_at": row[3]}
+                for row in rows
+            ]
+        except Exception:
+            return []
+        finally:
+            connection.close()
 
     def append_message(self, conversation_id, role, content):
         identity = self._identity_and_key()
@@ -99,13 +163,13 @@ class SqlitePrivateAskAynaStore:
             # Require an existing conversation owned by this account.
             exists = connection.execute(
                 """
-                SELECT 1 FROM private_ask_ayna_messages
-                WHERE user_id = ? AND conversation_id = ?
+                SELECT 1 FROM private_ask_ayna_conversations
+                WHERE user_id = ? AND id = ?
                 LIMIT 1
                 """,
                 (user_id, conversation_id),
             ).fetchone()
-            if exists is None and role != "user":
+            if exists is None:
                 return False
             encrypted = self._encrypt(content, key)
             if type(encrypted) is not str or not encrypted:
@@ -120,6 +184,14 @@ class SqlitePrivateAskAynaStore:
                     secrets.token_hex(16), user_id, conversation_id, role,
                     encrypted, datetime.now().isoformat(),
                 ),
+            )
+            connection.execute(
+                """
+                UPDATE private_ask_ayna_conversations
+                SET updated_at = ?
+                WHERE user_id = ? AND id = ?
+                """,
+                (datetime.now().isoformat(), user_id, conversation_id),
             )
             connection.commit()
             return True
@@ -182,10 +254,17 @@ class SqlitePrivateAskAynaStore:
             return False
         connection = self._connect()
         try:
-            cursor = connection.execute(
+            connection.execute(
                 """
                 DELETE FROM private_ask_ayna_messages
                 WHERE user_id = ? AND conversation_id = ?
+                """,
+                (user_id, conversation_id),
+            )
+            cursor = connection.execute(
+                """
+                DELETE FROM private_ask_ayna_conversations
+                WHERE user_id = ? AND id = ?
                 """,
                 (user_id, conversation_id),
             )
