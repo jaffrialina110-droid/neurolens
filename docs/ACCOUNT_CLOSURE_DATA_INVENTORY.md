@@ -98,3 +98,32 @@ complete runtime-module or hosted-schema inventory. It does not establish the
 absence of account deletion behavior in every external extension or deployed
 environment. The implementation decision remains **HOLD**; no deletion code,
 migration, database operation, or deployment was performed.
+
+
+## 2026-12-14 module and migration follow-up
+
+A second read-only pass inspected selected runtime modules and all nine PostgreSQL migration filenames on `neurolens-staging-preview`. This expands the inventory but still does not constitute a live database/schema dump.
+
+### Additional SQLite module schema
+
+- `modules/storage.py` defines a separate SQLite schema with its own integer-keyed `users` table, `user_profiles`, `posts`, `comments`, `reactions`, `journal_entries`, `appointments`, `activity_log`, and `research_notes`.
+- In that module schema, the listed child tables reference its local `users(id)` with `ON DELETE CASCADE`; comments/reactions also cascade from posts.
+- This is a distinct schema from the legacy `app.py` schema (the user ID type differs). Do not assume it is the active account store or that its cascades protect the legacy app's records. The actual runtime wiring and database file/DSN must be verified before any closure operation.
+
+### Private Ask Ayna module
+
+- `modules/private_ask_ayna_store.py` creates `private_ask_ayna_conversations` and `private_ask_ayna_messages`.
+- Both tables carry `user_id` references to `users(id)`, but the inspected declarations do not specify `ON DELETE CASCADE`.
+- Messages also carry `conversation_id`; the inspected schema does not show a foreign key from messages to conversation headers. The store exposes owner-scoped conversation deletion, not whole-account closure.
+- Therefore the account-closure design must explicitly cover both tables and define transactional deletion/rollback behavior. Do not infer that deleting a user or a conversation header automatically removes all messages.
+
+### PostgreSQL NeuroSocial migrations
+
+- Migrations 001, 002, 004, and 006 define account-linked friend graph, friend request preferences/events, reports, game sessions, identity links, and mutes. Several user references explicitly use `ON DELETE CASCADE` (including friend graph participants, game participants, identity links, and mutes).
+- Migrations 005 and 008 add identity-link administration/audit and report-moderation/audit tables. The inspected audit tables use actor/target/reporter identifiers without all of them being declared as user foreign keys; their retention and pseudonymization require a separate policy.
+- Migrations 003, 007, and 009 add behavior/integrity functions or constraints; they do not by themselves provide an end-user account-closure service.
+- NeuroSocial's PostgreSQL data is a separate staging-oriented data plane. A closure workflow would need a coordinated, explicitly authorized transaction/compensation strategy across the legacy SQLite account store and the PostgreSQL service. No hosted database was accessed in this audit.
+
+### Follow-up implementation boundary
+
+The current source contains multiple schemas with different user-ID types and different cascade behavior. Before writing deletion code, the next engineering step is to map the actual runtime database wiring and enumerate every table from the active disposable staging schema, then reconcile those results with this inventory. No deletion service, schema migration, or destructive database operation was added in this follow-up.
