@@ -409,6 +409,7 @@ def clear_private_session():
         "private_ask_ayna_conversation_id",
         "private_ask_ayna_input",
         "private_ask_ayna_history_selector",
+        "private_ask_ayna_gemini_consent",
     ):
         st.session_state.pop(key, None)
     # Clear transient Personal Healing form copies whenever the vault locks.
@@ -455,6 +456,7 @@ def clear_account_scoped_session_data():
         "private_ask_ayna_conversation_id",
         "private_ask_ayna_input",
         "private_ask_ayna_history_selector",
+        "private_ask_ayna_gemini_consent",
         "ai_requests",
         "ai_requests_today",
         "ai_request_date",
@@ -5845,6 +5847,14 @@ def page_private_ask_ayna():
     st.title(translate_text("🔒 Private Ask Ayna", language))
     st.caption(translate_text("A separate encrypted chat. Your vault must remain unlocked to read or write history.", language))
     st.info(translate_text("Messages are encrypted in NeuroLens storage. To generate an AI reply, the current message and selected private chat context are sent to the configured Gemini service.", language))
+    gemini_consent = st.checkbox(
+        translate_text(
+            "I agree that my messages in this private chat and its recent context may be sent to Gemini to generate Ayna's replies.",
+            language,
+        ),
+        value=False,
+        key="private_ask_ayna_gemini_consent",
+    )
 
     known_ids = [item["id"] for item in conversations]
     current_id = st.session_state.get("private_ask_ayna_conversation_id")
@@ -5895,6 +5905,12 @@ def page_private_ask_ayna():
         key="private_ask_ayna_input",
     )
     if prompt:
+        if not gemini_consent:
+            st.warning(translate_text(
+                "Please give consent before sending a message to Gemini. Your message was not saved or sent.",
+                language,
+            ))
+            return
         if not current_id:
             current_id = store.create_conversation_id()
             st.session_state.private_ask_ayna_conversation_id = current_id
