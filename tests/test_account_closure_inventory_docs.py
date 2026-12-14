@@ -65,5 +65,35 @@ class AccountClosureInventoryTests(unittest.TestCase):
                 self.assertRegex(INVENTORY, rf"\| `{table}` \|")
 
 
+    def test_private_ask_ayna_tables_are_in_closure_inventory(self):
+        source = (
+            ROOT / "modules" / "private_ask_ayna_store.py"
+        ).read_text(encoding="utf-8")
+        table_definitions = re.findall(
+            r"CREATE TABLE IF NOT EXISTS\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\((.*?)\\n\\s*\\)",
+            source,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        table_names = {name.lower() for name, _body in table_definitions}
+        self.assertEqual(
+            table_names,
+            {"private_ask_ayna_conversations", "private_ask_ayna_messages"},
+        )
+        for name, body in table_definitions:
+            with self.subTest(table=name):
+                self.assertIn(f"`{name}`", INVENTORY)
+                self.assertRegex(body, r"FOREIGN KEY\\s*\\(user_id\\)\\s*REFERENCES\\s+users\\(id\\)")
+                self.assertNotRegex(body, r"ON DELETE\\s+CASCADE")
+        message_body = next(
+            body for name, body in table_definitions
+            if name.lower() == "private_ask_ayna_messages"
+        )
+        self.assertIn("conversation_id TEXT NOT NULL", message_body)
+        self.assertNotRegex(
+            message_body,
+            r"FOREIGN KEY\\s*\\(conversation_id\\)",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
