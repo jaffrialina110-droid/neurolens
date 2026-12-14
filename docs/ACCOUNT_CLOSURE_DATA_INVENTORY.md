@@ -141,6 +141,49 @@ Important closure consequences from the declared schema:
 - This is a migration-source schema inventory only. It does not prove that these migrations have been applied to a hosted database or that its current schema matches these definitions.
 
 
+
+### Proposed account-closure retention matrix — NOT YET APPROVED
+
+This is a product/security decision draft, not a legal determination and not executable deletion instructions. A product owner and qualified privacy/legal reviewer must approve the retention periods, exceptions, and user-facing notice before implementation.
+
+| Data group | Tables / records | Proposed disposition on approved closure | Required guardrail |
+|---|---|---|---|
+| Core account and preferences | `users`, `user_settings` | Revoke sessions immediately; after any disclosed grace/hold, erase credentials and account profile fields or retain only a minimal non-identifying tombstone if strictly required | Preserve only a random closure receipt/reference; never retain passwords, tokens, recovery secrets, or unnecessary identifiers |
+| Private writing and healing | `journal_entries`, `personal_healing_entries`, `journal_vault`, `private_vault_lockouts` | Delete encrypted entries and account-specific vault/recovery material after confirmation and hold checks | Verify record counts before/after; ensure key material is removed; test rollback and backup expiry; do not expose contents to staff |
+| Private AI conversations | `private_ask_ayna_conversations`, `private_ask_ayna_messages` | Delete headers and messages together | Explicit transaction and dependency ordering; message rows have no inspected conversation FK, so delete by owner and conversation IDs; test injected failures |
+| Standard AI history | `ai_conversations`, `ai_messages` | Delete user-owned conversations and messages unless a clearly disclosed, approved retention exception applies | Plain text ownership references and separate FKs require explicit owner-scoped deletion; no cascade assumption |
+| Learning and engagement | `challenge_results`, progress/self-report records if present, `research_bookmarks` | Delete by default; retain only genuinely aggregated, non-reidentifiable statistics if separately approved | Search every extension table and analytics export; aggregation must resist re-identification |
+| Appointments and payments | `appointment_requests`, payment-provider references, receipts, refunds/disputes if present | Close/cancel future appointments safely; retain only minimum transaction evidence required for accounting, refunds, chargebacks, or legal obligations | Do not delete financial evidence blindly; separate platform ledger from profile; document retention and access controls |
+| Security and login controls | `audit_logs`, `login_rate_limits`, `private_vault_lockouts` | Remove transient throttling/lockout state when safe; retain minimized security events only for an approved period | Pseudonymize identifiers where feasible; restrict access; never keep raw credentials or secret tokens |
+| Staff and owner identity | `staff_members`, `staff_role_audit_events` | Staff/owner accounts require a separate privileged offboarding workflow; revoke role access and transfer ownership before closure | Require elevated re-authentication and independent owner approval; preserve necessary role-change evidence |
+| Work attribution and projects | `staff_tasks`, `research_projects` | Transfer active ownership/assignments; preserve or pseudonymize historical attribution only where needed | No silent orphaning; project collaborators must not lose access unexpectedly; approve transfer recipient |
+| Global platform metadata | `extension_registry`, `schema_migrations` | Retain; these are not identified as user-owned | Do not include in user deletion batches |
+| NeuroSocial relationship state | PostgreSQL friend requests/preferences/events, friendships, blocks, mutes, game sessions, identity links | Remove account-specific relationship and game state after closure; revoke identity link as part of access revocation | Coordinate with SQLite account status; use idempotent PostgreSQL step and verify no cross-account content is unintentionally lost |
+| NeuroSocial reports | PostgreSQL `friend_reports` | **Do not apply the current automatic cascade without an approved safety-report policy.** Prefer retaining a minimized report record with carefully pseudonymized reporter/subject references only if policy/law permits | Protect other users' safety evidence; restrict moderation access; set a documented retention deadline and review process |
+| NeuroSocial moderation/admin audit | PostgreSQL identity-link and report-moderation audit tables | Retain only the minimum audit trail required, with periodic review and pseudonymization where appropriate | Append-only triggers do not themselves establish lawful retention; prevent unnecessary personal identifiers and define controlled purge/expiry process |
+| Backups and exports | Database snapshots, backups, logs, analytics, downloadable exports | Mark closure tombstone/denylist so restored backups cannot silently reactivate the account; expire copies under a documented schedule | Test restore-and-reapply deletion; disclose backup expiry window; track third-party processor deletion where supported |
+
+#### Closure state machine proposal
+
+1. **Requested:** user re-authenticates; explain what will be deleted, retained, transferred, and when.
+2. **Restricted:** immediately revoke sessions and block new sign-in/private access; keep only the minimal closure workflow state.
+3. **Review hold:** check open appointments, payment disputes, staff/owner roles, research ownership, and any approved legal/safety retention hold. Do not silently bypass unresolved items.
+4. **Processing:** run owner-scoped, idempotent deletion/transfer steps; record counts and step outcomes without copying private content into logs.
+5. **Verified:** confirm account cannot authenticate, private stores are inaccessible/deleted as approved, social state is handled, and retained records have expiry/review metadata.
+6. **Backup expiry:** keep the closure tombstone/restore denylist until all relevant backups have expired and restore tests prove deleted accounts are not reintroduced.
+
+#### Mandatory failure behavior
+
+- If session revocation fails, stop before destructive work.
+- If any local SQLite transaction fails, roll it back and leave the account restricted; do not report closure as complete.
+- If PostgreSQL is enabled and its step fails after SQLite work, retain a durable pending state and retry idempotently; do not claim cross-database atomicity.
+- If a retry encounters already-completed steps, it must not duplicate refunds, transfers, audit events, or deletions.
+- Never log journal text, healing reflections, AI message bodies, PINs, recovery codes, passwords, payment secrets, or raw session tokens.
+- The user-facing result must distinguish **access revoked**, **deletion processing**, **deletion verified**, and **backup expiry pending**.
+
+**Approval status:** draft only. No retention durations, legal holds, report-retention exception, or closure grace period have been approved in this repository. Do not implement destructive behavior from this draft alone.
+
+
 ### Follow-up implementation boundary
 
 The current source contains multiple schemas with different user-ID types and different cascade behavior. Before writing deletion code, the next engineering step is to map the actual runtime database wiring and enumerate every table from the active disposable staging schema, then reconcile those results with this inventory. No deletion service, schema migration, or destructive database operation was added in this follow-up.
