@@ -74,6 +74,8 @@ class OwnerPrivateDataBoundaryRuntimeTests(unittest.TestCase):
             "private_vault_lockouts",
             "healing_checkins",
             "healing_reflections",
+            "private_ask_ayna_messages",
+            "private_ask_ayna_conversations",
         )
         for table in private_tables:
             with self.subTest(table=table):
@@ -89,6 +91,8 @@ class OwnerPrivateDataBoundaryRuntimeTests(unittest.TestCase):
             "healing_checkins",
             "healing_reflections",
             "private_journal",
+            "private_ask_ayna_messages",
+            "private_ask_ayna_conversations",
         )
         for view in private_views:
             with self.subTest(view=view):
@@ -165,6 +169,8 @@ class StaffPrivateDataBoundaryRuntimeTests(unittest.TestCase):
         self.assertNotIn("journal_vault", normalized)
         self.assertNotIn("healing_reflections", normalized)
         self.assertNotIn("ai_messages", normalized)
+        self.assertNotIn("private_ask_ayna_messages", normalized)
+        self.assertNotIn("private_ask_ayna_conversations", normalized)
         self.assertEqual(values, ("staff-A",))
 
     def test_staff_cannot_read_another_accounts_tasks(self):
@@ -186,6 +192,7 @@ class StaffPrivateDataBoundaryRuntimeTests(unittest.TestCase):
         normalized = " ".join(query.lower().split())
         self.assertIn("from research_projects", normalized)
         self.assertNotIn("journal", normalized)
+        self.assertNotIn("private_ask_ayna", normalized)
         self.assertNotIn("private", normalized)
 
     def test_staff_permission_probe_cannot_target_another_account(self):
