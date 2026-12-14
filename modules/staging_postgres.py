@@ -1,8 +1,9 @@
-"""Fail-closed PostgreSQL connection boundary for isolated staging only.
+"""Fail-closed PostgreSQL connection boundary for gated NeuroSocial staging.
 
-This factory is intentionally not wired into app.py or NeuroSocial. It opens
-only an explicitly configured staging database, requires TLS, and never
-commits work on behalf of callers. Callers own explicit transactions.
+The app invokes this factory only through the explicitly gated
+PostgreSQL NeuroSocial route. It opens only an explicitly configured staging
+database, requires TLS, and never commits work on behalf of callers.
+Callers own explicit transactions. It is not the primary account database.
 """
 
 from contextlib import contextmanager
