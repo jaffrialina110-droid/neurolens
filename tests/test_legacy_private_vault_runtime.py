@@ -246,6 +246,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "private_ask_ayna_conversation_id": "private-conversation",
             "private_ask_ayna_input": "private draft",
             "private_ask_ayna_history_selector": "private-conversation",
+            "private_ask_ayna_gemini_consent": True,
             "healing_reflections": [{"answer": "private reflection"}],
             "ebook_pdf_export_bytes": b"private pdf",
         })
@@ -261,6 +262,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "private_ask_ayna_conversation_id",
             "private_ask_ayna_input",
             "private_ask_ayna_history_selector",
+            "private_ask_ayna_gemini_consent",
             "healing_reflections",
             "ebook_pdf_export_bytes",
         ):
