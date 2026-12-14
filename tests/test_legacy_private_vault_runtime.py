@@ -203,6 +203,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "journal_recovery_new_pin": "123456",
             "journal_unlock_pin": "654321",
             "ebook_unlock_pin": "111111",
+            "private_ask_ayna_gemini_consent": True,
             "journal_entries": [{"content": "private"}],
             "ai_messages": [{"content": "private chat"}],
         })
@@ -213,6 +214,7 @@ class PrivateVaultRuntimeFlowTests(unittest.TestCase):
             "journal_recovery_new_pin",
             "journal_unlock_pin",
             "ebook_unlock_pin",
+            "private_ask_ayna_gemini_consent",
             "journal_entries",
             "ai_messages",
         ):
