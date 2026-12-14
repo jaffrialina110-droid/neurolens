@@ -69,13 +69,21 @@ class AccountClosureInventoryTests(unittest.TestCase):
 
 
 
-    def test_startup_initializer_creates_schema_in_disposable_sqlite_database(self):
+    def test_all_legacy_runtime_initializers_create_schema_in_disposable_sqlite_database(self):
         tree = ast.parse(APP_SOURCE)
-        initializer = next(
-            node for node in tree.body
-            if isinstance(node, ast.FunctionDef)
-            and node.name == "initialize_database"
+        initializer_names = (
+            "initialize_database",
+            "initialize_private_journal",
+            "initialize_appointment_table",
+            "initialize_staff_tables",
+            "initialize_extension_registry",
         )
+        functions = {
+            node.name: node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name in initializer_names
+        }
+        self.assertEqual(set(functions), set(initializer_names))
 
         with tempfile.TemporaryDirectory() as directory:
             database_path = Path(directory) / "account-closure-fixture.sqlite3"
@@ -83,15 +91,46 @@ class AccountClosureInventoryTests(unittest.TestCase):
             def disposable_connection():
                 connection = sqlite3.connect(str(database_path))
                 connection.execute("PRAGMA foreign_keys = ON")
+                connection.row_factory = sqlite3.Row
                 return connection
 
-            isolated_module = ast.Module(body=[initializer], type_ignores=[])
-            namespace = {"get_local_db": disposable_connection}
+            def disposable_execute(query, values=()):
+                connection = disposable_connection()
+                try:
+                    connection.execute(query, values)
+                    connection.commit()
+                    return True
+                except sqlite3.Error:
+                    connection.rollback()
+                    return False
+                finally:
+                    connection.close()
+
+            def disposable_fetch_all(query, values=()):
+                connection = disposable_connection()
+                try:
+                    return connection.execute(query, values).fetchall()
+                finally:
+                    connection.close()
+
+            isolated_module = ast.Module(
+                body=[functions[name] for name in initializer_names],
+                type_ignores=[],
+            )
+            namespace = {
+                "get_local_db": disposable_connection,
+                "db_execute": disposable_execute,
+                "db_fetch_all": disposable_fetch_all,
+                "ADVANCED_STAGE_MODULES": {},
+            }
             exec(
-                compile(ast.fix_missing_locations(isolated_module), "<isolated-initialize_database>", "exec"),
+                compile(ast.fix_missing_locations(isolated_module), "<isolated-app-initializers>", "exec"),
                 namespace,
             )
-            namespace["initialize_database"]()
+            for name in initializer_names:
+                result = namespace[name]()
+                if name == "initialize_appointment_table":
+                    self.assertTrue(result)
 
             connection = sqlite3.connect(str(database_path))
             try:
@@ -104,7 +143,9 @@ class AccountClosureInventoryTests(unittest.TestCase):
                     "users", "user_settings", "ai_conversations", "ai_messages",
                     "challenge_results", "journal_entries", "personal_healing_entries",
                     "research_bookmarks", "appointment_requests", "audit_logs",
-                    "login_rate_limits",
+                    "login_rate_limits", "journal_vault", "private_vault_lockouts",
+                    "staff_members", "staff_tasks", "staff_role_audit_events",
+                    "research_projects", "extension_registry", "schema_migrations",
                 }
                 self.assertEqual(actual_tables, expected_tables)
 
@@ -119,12 +160,21 @@ class AccountClosureInventoryTests(unittest.TestCase):
                 for table in (
                     "challenge_results", "journal_entries",
                     "personal_healing_entries", "research_bookmarks",
-                    "appointment_requests",
+                    "journal_vault", "private_vault_lockouts",
                 ):
                     self.assertEqual(len(foreign_keys[table]), 1, table)
                 for table, constraints in foreign_keys.items():
                     for constraint in constraints:
                         self.assertEqual(constraint[6].upper(), "NO ACTION", table)
+
+                appointment_columns = {
+                    row[1] for row in connection.execute(
+                        "PRAGMA table_info(appointment_requests)"
+                    )
+                }
+                self.assertTrue({
+                    "message", "fee", "payment_status", "appointment_status"
+                }.issubset(appointment_columns))
             finally:
                 connection.close()
 
