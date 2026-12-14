@@ -5855,6 +5855,10 @@ def page_private_ask_ayna():
         value=False,
         key="private_ask_ayna_gemini_consent",
     )
+    st.caption(translate_text(
+        "This permission stays active until you lock the vault, log out, or switch accounts.",
+        language,
+    ))
 
     known_ids = [item["id"] for item in conversations]
     current_id = st.session_state.get("private_ask_ayna_conversation_id")
