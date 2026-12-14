@@ -48,6 +48,16 @@ class PrivateAskAynaPageContractTests(unittest.TestCase):
         }
         self.assertNotIn("research_summary_text", identifiers)
 
+    def test_gemini_consent_is_cleared_when_vault_locks_or_account_changes(self):
+        for function_name in (
+            "clear_private_session",
+            "clear_account_scoped_session_data",
+        ):
+            node = function_node(function_name)
+            source = ast.get_source_segment(SOURCE, node)
+            self.assertIn('"private_ask_ayna_gemini_consent"', source)
+            self.assertIn("st.session_state.pop", source)
+
     def test_private_page_is_exposed_and_feature_audit_updated(self):
         self.assertIn('"Private Ask Ayna"', SOURCE)
         self.assertIn('"page_private_ask_ayna"', SOURCE)
