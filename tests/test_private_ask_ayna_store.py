@@ -155,6 +155,53 @@ class PrivateAskAynaStoreTests(unittest.TestCase):
             )
         )
 
+    def test_schema_initialization_failure_rolls_back_partial_tables(self):
+        isolated_path = os.path.join(self.temp.name, "schema_rollback.sqlite3")
+        setup = sqlite3.connect(isolated_path)
+        setup.execute("CREATE TABLE users (id TEXT PRIMARY KEY)")
+        setup.commit()
+        setup.close()
+
+        def deny_second_table(action, table_name, _database_name, _trigger_name):
+            if action == sqlite3.SQLITE_CREATE_TABLE and table_name == "private_ask_ayna_messages":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        def restricted_connection():
+            connection = sqlite3.connect(isolated_path)
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.set_authorizer(deny_second_table)
+            return connection
+
+        restricted_store = SqlitePrivateAskAynaStore(
+            connection_factory=restricted_connection,
+            authenticated_user_id=lambda: "account-A",
+            private_key_provider=lambda: self.key,
+            encrypt=lambda value, key: Fernet(key).encrypt(value.encode()).decode(),
+            decrypt=lambda value, key: Fernet(key).decrypt(value.encode()).decode(),
+        )
+
+        with self.assertRaises(sqlite3.DatabaseError):
+            restricted_store.initialize_schema()
+
+        connection = sqlite3.connect(isolated_path)
+        try:
+            tables = {
+                row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            indexes = {
+                row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='index'"
+                )
+            }
+        finally:
+            connection.close()
+
+        self.assertEqual(tables, {"users"})
+        self.assertFalse(any(name.startswith("idx_private_ask_ayna_") for name in indexes))
+
     def test_conversation_delete_is_account_scoped(self):
         conversation = self.store.create_conversation_id()
         self.assertTrue(self.store.append_message(conversation, "user", "delete me"))
