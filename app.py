@@ -408,6 +408,7 @@ def clear_private_session():
         "private_ask_ayna_messages",
         "private_ask_ayna_conversation_id",
         "private_ask_ayna_input",
+        "private_ask_ayna_history_selector",
     ):
         st.session_state.pop(key, None)
     # Clear transient Personal Healing form copies whenever the vault locks.
@@ -453,6 +454,7 @@ def clear_account_scoped_session_data():
         "private_ask_ayna_messages",
         "private_ask_ayna_conversation_id",
         "private_ask_ayna_input",
+        "private_ask_ayna_history_selector",
         "ai_requests",
         "ai_requests_today",
         "ai_request_date",
