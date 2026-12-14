@@ -62,6 +62,29 @@ class PrivateAskAynaPageContractTests(unittest.TestCase):
         combined = " ".join(literals).lower()
         self.assertIn("sent to the configured gemini service", combined)
 
+    def test_gemini_transfer_requires_explicit_opt_in(self):
+        node = function_node("page_private_ask_ayna")
+        checkbox_calls = [
+            child for child in ast.walk(node)
+            if isinstance(child, ast.Call)
+            and isinstance(child.func, ast.Attribute)
+            and child.func.attr == "checkbox"
+        ]
+        self.assertTrue(checkbox_calls)
+        consent_call = checkbox_calls[0]
+        keywords = {item.arg: item.value for item in consent_call.keywords}
+        self.assertIsInstance(keywords.get("value"), ast.Constant)
+        self.assertIs(keywords["value"].value, False)
+        self.assertIn("private_ask_ayna_gemini_consent",
+                      ast.get_source_segment(SOURCE, consent_call))
+        page_source = ast.get_source_segment(SOURCE, node)
+        guard_position = page_source.index("if not gemini_consent:")
+        save_position = page_source.index('store.append_message(current_id, "user", prompt)')
+        send_position = page_source.index("private_ask_ayna_generate_response(prompt")
+        self.assertLess(guard_position, save_position)
+        self.assertLess(guard_position, send_position)
+        self.assertIn("Your message was not saved or sent", page_source)
+
 
 if __name__ == "__main__":
     unittest.main()
