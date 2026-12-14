@@ -132,6 +132,26 @@ class PrivateJournalFernetAtRestTests(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["content"], "[Unable to decrypt entry]")
 
+    def test_tampered_ciphertext_is_never_returned_as_plaintext(self):
+        private_text = "Tamper-resistant private journal reflection"
+        self.assertTrue(self.namespace["save_private_journal_entry"](private_text))
+        connection = sqlite3.connect(self.database)
+        stored = connection.execute(
+            "SELECT id, encrypted_content FROM journal_entries"
+        ).fetchone()
+        tampered = stored[1][:-1] + ("A" if stored[1][-1] != "A" else "B")
+        connection.execute(
+            "UPDATE journal_entries SET encrypted_content = ? WHERE id = ?",
+            (tampered, stored[0]),
+        )
+        connection.commit()
+        connection.close()
+
+        entries = self.namespace["get_private_journal_entries"]()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["content"], "[Unable to decrypt entry]")
+        self.assertNotEqual(entries[0]["content"], private_text)
+
     def test_account_b_cannot_read_or_delete_account_a_entry(self):
         self.assertTrue(self.namespace["save_private_journal_entry"](
             "Only account A may access this"
