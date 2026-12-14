@@ -202,6 +202,40 @@ class PrivateAskAynaStoreTests(unittest.TestCase):
         self.assertEqual(tables, {"users"})
         self.assertFalse(any(name.startswith("idx_private_ask_ayna_") for name in indexes))
 
+    def test_conversation_delete_rolls_back_messages_if_header_delete_fails(self):
+        conversation = self.store.create_conversation_id()
+        self.assertTrue(
+            self.store.append_message(conversation, "user", "Keep this until deletion fully succeeds")
+        )
+
+        def deny_header_delete(action, table_name, _database_name, _trigger_name):
+            if action == sqlite3.SQLITE_DELETE and table_name == "private_ask_ayna_conversations":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        def restricted_connection():
+            connection = self.connect()
+            connection.set_authorizer(deny_header_delete)
+            return connection
+
+        restricted_store = SqlitePrivateAskAynaStore(
+            connection_factory=restricted_connection,
+            authenticated_user_id=lambda: self.user_id,
+            private_key_provider=lambda: self.key,
+            encrypt=lambda value, key: Fernet(key).encrypt(value.encode()).decode(),
+            decrypt=lambda value, key: Fernet(key).decrypt(value.encode()).decode(),
+        )
+
+        self.assertFalse(restricted_store.delete_conversation(conversation))
+        self.assertEqual(
+            self.store.load_messages(conversation)[0]["content"],
+            "Keep this until deletion fully succeeds",
+        )
+        self.assertEqual(
+            self.store.list_conversations()[0]["id"],
+            conversation,
+        )
+
     def test_conversation_delete_is_account_scoped(self):
         conversation = self.store.create_conversation_id()
         self.assertTrue(self.store.append_message(conversation, "user", "delete me"))
