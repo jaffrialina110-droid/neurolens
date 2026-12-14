@@ -35,6 +35,22 @@ class AccountClosureInventoryTests(unittest.TestCase):
         self.assertIn("Existing access-revocation controls are not account closure", INVENTORY)
         self.assertIn("no end-user account-close/delete route", INVENTORY)
 
+    def test_runtime_database_planes_are_documented_and_separated(self):
+        app = APP_SOURCE
+        storage = (ROOT / "modules" / "storage.py").read_text(encoding="utf-8")
+        runtime = (ROOT / "modules" / "postgres_neurosocial_runtime.py").read_text(encoding="utf-8")
+        postgres = (ROOT / "modules" / "staging_postgres.py").read_text(encoding="utf-8")
+        self.assertIn('os.environ.get("NEUROLENS_DB_PATH", "")', app)
+        self.assertIn('os.environ.get("NEUROLENS_DB", "neurolens.sqlite3")', storage)
+        self.assertNotIn("modules.storage", app)
+        self.assertIn("SqlitePrivateAskAynaStore", app)
+        self.assertIn("connection_factory=get_local_db", app)
+        self.assertIn('NEUROLENS_ENABLE_POSTGRES_NEUROSOCIAL', runtime)
+        self.assertIn("staging_database_connection", runtime)
+        self.assertIn("not the primary account database", postgres)
+        self.assertIn("## 2026-12-14 runtime wiring verification", INVENTORY)
+        self.assertIn("disabled by default", INVENTORY)
+
     def test_sensitive_and_attribution_tables_are_included(self):
         for table in (
             "personal_healing_entries",
