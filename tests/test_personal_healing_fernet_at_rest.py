@@ -138,6 +138,25 @@ class PersonalHealingFernetAtRestTests(unittest.TestCase):
         self.master_key = Fernet.generate_key()
         self.assertEqual(self.namespace["get_private_healing_records"](), [])
 
+    def test_tampered_ciphertext_is_not_displayed(self):
+        private_text = "Tamper-resistant private healing reflection"
+        self.assertTrue(self.namespace["save_private_healing_record"](
+            "reflection", {"text": private_text}
+        ))
+        connection = sqlite3.connect(self.database)
+        stored = connection.execute(
+            "SELECT id, encrypted_content FROM personal_healing_entries"
+        ).fetchone()
+        tampered = stored[1][:-1] + ("A" if stored[1][-1] != "A" else "B")
+        connection.execute(
+            "UPDATE personal_healing_entries SET encrypted_content = ? WHERE id = ?",
+            (tampered, stored[0]),
+        )
+        connection.commit()
+        connection.close()
+
+        self.assertEqual(self.namespace["get_private_healing_records"](), [])
+
     def test_account_cannot_read_or_delete_another_accounts_record(self):
         self.assertTrue(self.namespace["save_private_healing_record"](
             "reflection", {"text": "Account A only"}
