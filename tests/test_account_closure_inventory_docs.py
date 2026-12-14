@@ -1,5 +1,8 @@
 """Keep the account-closure inventory aligned with legacy app table definitions."""
+import ast
 import re
+import sqlite3
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -65,12 +68,72 @@ class AccountClosureInventoryTests(unittest.TestCase):
                 self.assertRegex(INVENTORY, rf"\| `{table}` \|")
 
 
+
+    def test_startup_initializer_creates_schema_in_disposable_sqlite_database(self):
+        tree = ast.parse(APP_SOURCE)
+        initializer = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "initialize_database"
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = Path(directory) / "account-closure-fixture.sqlite3"
+
+            def disposable_connection():
+                connection = sqlite3.connect(str(database_path))
+                connection.execute("PRAGMA foreign_keys = ON")
+                return connection
+
+            isolated_module = ast.Module(body=[initializer], type_ignores=[])
+            namespace = {"get_local_db": disposable_connection}
+            exec(
+                compile(ast.fix_missing_locations(isolated_module), "<isolated-initialize_database>", "exec"),
+                namespace,
+            )
+            namespace["initialize_database"]()
+
+            connection = sqlite3.connect(str(database_path))
+            try:
+                actual_tables = {
+                    row[0] for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+                    )
+                }
+                expected_tables = {
+                    "users", "user_settings", "ai_conversations", "ai_messages",
+                    "challenge_results", "journal_entries", "personal_healing_entries",
+                    "research_bookmarks", "appointment_requests", "audit_logs",
+                    "login_rate_limits",
+                }
+                self.assertEqual(actual_tables, expected_tables)
+
+                foreign_keys = {
+                    table: connection.execute(
+                        f"PRAGMA foreign_key_list({table})"
+                    ).fetchall()
+                    for table in sorted(actual_tables)
+                }
+                self.assertEqual(len(foreign_keys["user_settings"]), 1)
+                self.assertEqual(len(foreign_keys["ai_messages"]), 2)
+                for table in (
+                    "challenge_results", "journal_entries",
+                    "personal_healing_entries", "research_bookmarks",
+                    "appointment_requests",
+                ):
+                    self.assertEqual(len(foreign_keys[table]), 1, table)
+                for table, constraints in foreign_keys.items():
+                    for constraint in constraints:
+                        self.assertEqual(constraint[6].upper(), "NO ACTION", table)
+            finally:
+                connection.close()
+
     def test_private_ask_ayna_tables_are_in_closure_inventory(self):
         source = (
             ROOT / "modules" / "private_ask_ayna_store.py"
         ).read_text(encoding="utf-8")
         table_definitions = re.findall(
-            r"CREATE TABLE IF NOT EXISTS\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\((.*?)\\n\\s*\\)",
+            r"CREATE TABLE IF NOT EXISTS\s+([A-Za-z_][A-Za-z0-9_]*)\s*\((.*?)\n\s*\)",
             source,
             flags=re.IGNORECASE | re.DOTALL,
         )
@@ -82,8 +145,8 @@ class AccountClosureInventoryTests(unittest.TestCase):
         for name, body in table_definitions:
             with self.subTest(table=name):
                 self.assertIn(f"`{name}`", INVENTORY)
-                self.assertRegex(body, r"FOREIGN KEY\\s*\\(user_id\\)\\s*REFERENCES\\s+users\\(id\\)")
-                self.assertNotRegex(body, r"ON DELETE\\s+CASCADE")
+                self.assertRegex(body, r"FOREIGN KEY\s*\(user_id\)\s*REFERENCES\s+users\(id\)")
+                self.assertNotRegex(body, r"ON DELETE\s+CASCADE")
         message_body = next(
             body for name, body in table_definitions
             if name.lower() == "private_ask_ayna_messages"
@@ -91,7 +154,7 @@ class AccountClosureInventoryTests(unittest.TestCase):
         self.assertIn("conversation_id TEXT NOT NULL", message_body)
         self.assertNotRegex(
             message_body,
-            r"FOREIGN KEY\\s*\\(conversation_id\\)",
+            r"FOREIGN KEY\s*\(conversation_id\)",
         )
 
 
