@@ -2345,6 +2345,12 @@ def memory_experiment():
 
     if st.button(translate_text("Start Memory Experiment", language)):
 
+        if (
+            not st.session_state.get("memory_round_results")
+            or not st.session_state.get("memory_session_id")
+        ):
+            st.session_state.memory_session_id = secrets.token_hex(6)
+
         sequence = [
             random.randint(0, 9)
             for _ in range(6)
@@ -2386,7 +2392,10 @@ def memory_experiment():
             answer = st.text_input(
                 translate_text("Enter the six digits in the same order", language),
                 max_chars=6,
-                key=f"memory_answer_round_{round_number}",
+                key=(
+                    f"memory_answer_{st.session_state.memory_session_id}_"
+                    f"round_{round_number}"
+                ),
             )
 
             if st.button(translate_text("Submit Memory Answer", language)):
@@ -2501,6 +2510,12 @@ def attention_experiment():
 
     if st.button(translate_text("Generate Attention Task", language)):
 
+        if (
+            not st.session_state.get("attention_round_results")
+            or not st.session_state.get("attention_session_id")
+        ):
+            st.session_state.attention_session_id = secrets.token_hex(6)
+
         letters = [
             random.choice(["O", "Q", "C", "G"])
             for _ in range(24)
@@ -2541,7 +2556,10 @@ def attention_experiment():
             min_value=1,
             max_value=24,
             step=1,
-            key=f"attention_answer_round_{attention_round_number}",
+            key=(
+                f"attention_answer_{st.session_state.attention_session_id}_"
+                f"round_{attention_round_number}"
+            ),
         )
 
         if st.button(translate_text("Check Attention Answer", language)):
@@ -2652,6 +2670,12 @@ def stroop_experiment():
 
     if st.button(translate_text("Start Stroop Trial", language)):
 
+        if (
+            not st.session_state.get("stroop_round_results")
+            or not st.session_state.get("stroop_session_id")
+        ):
+            st.session_state.stroop_session_id = secrets.token_hex(6)
+
         word = random.choice(list(colors.keys()))
         ink = random.choice(list(colors.keys()))
 
@@ -2685,7 +2709,10 @@ def stroop_experiment():
             list(colors.keys()),
             format_func=lambda item: translate_text(item, language),
             horizontal=True,
-            key=f"stroop_answer_round_{stroop_round_number}",
+            key=(
+                f"stroop_answer_{st.session_state.stroop_session_id}_"
+                f"round_{stroop_round_number}"
+            ),
         )
 
         if st.button(translate_text("Submit Stroop Answer", language)):
