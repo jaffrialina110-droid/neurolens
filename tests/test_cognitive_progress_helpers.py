@@ -7,6 +7,7 @@ from modules.cognitive_progress import (
     normalize_cognitive_score,
     normalize_response_time_ms,
     normalize_cognitive_rounds,
+    parse_cognitive_details,
 )
 
 
@@ -88,6 +89,30 @@ class CognitiveRoundNormalizationTests(unittest.TestCase):
         for value in (None, {}, "[]", 42):
             with self.subTest(value=repr(value)):
                 self.assertEqual(normalize_cognitive_rounds(value), [])
+
+
+class CognitiveDetailsParsingTests(unittest.TestCase):
+    def test_accepts_dictionary_and_returns_a_copy(self):
+        original = {"result_type": "task_performance", "score": 90}
+        parsed = parse_cognitive_details(original)
+        self.assertEqual(parsed, original)
+        self.assertIsNot(parsed, original)
+
+    def test_parses_serialized_dictionary(self):
+        self.assertEqual(
+            parse_cognitive_details('{"result_type":"task_performance","round_count":3}'),
+            {"result_type": "task_performance", "round_count": 3},
+        )
+
+    def test_rejects_invalid_json_and_non_dictionary_json(self):
+        for value in ("{invalid", "[]", "null", "42", '"text"'):
+            with self.subTest(value=value):
+                self.assertEqual(parse_cognitive_details(value), {})
+
+    def test_rejects_non_string_non_dictionary_values(self):
+        for value in (None, 42, 3.14, True, [], object()):
+            with self.subTest(value=repr(value)):
+                self.assertEqual(parse_cognitive_details(value), {})
 
 
 if __name__ == "__main__":

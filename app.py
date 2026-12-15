@@ -21,6 +21,7 @@ from modules.cognitive_progress import (
     normalize_cognitive_score,
     normalize_response_time_ms,
     normalize_cognitive_rounds,
+    parse_cognitive_details,
 )
 from modules.language_preferences import (
     SUPPORTED_LANGUAGES,
@@ -5290,14 +5291,9 @@ def page_progress_dashboard():
         response_times = []
 
         for item in challenge_rows:
-            raw_details = item.get("details", {})
-            if isinstance(raw_details, str):
-                try:
-                    raw_details = json.loads(raw_details)
-                except (TypeError, ValueError):
-                    raw_details = {}
-            if not isinstance(raw_details, dict):
-                raw_details = {}
+            raw_details = parse_cognitive_details(
+                item.get("details", {})
+            )
 
             result_type = raw_details.get(
                 "result_type",

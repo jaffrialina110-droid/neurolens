@@ -1,5 +1,6 @@
 """Pure helpers for validating cognitive progress data."""
 
+import json
 import math
 
 
@@ -67,3 +68,19 @@ def normalize_cognitive_rounds(value):
         })
 
     return normalized
+
+
+def parse_cognitive_details(value):
+    """Return challenge details as a dictionary, or an empty dict if malformed."""
+    if isinstance(value, dict):
+        return dict(value)
+
+    if not isinstance(value, str):
+        return {}
+
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError, RecursionError):
+        return {}
+
+    return dict(parsed) if isinstance(parsed, dict) else {}
