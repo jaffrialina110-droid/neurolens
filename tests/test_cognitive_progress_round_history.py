@@ -38,7 +38,9 @@ def test_preference_observations_stay_out_of_task_performance_history():
  
  
 def test_progress_dashboard_summarizes_task_performance_separately():
-    body = _function_body("page_progress_dashboard")
+    start = SOURCE.index("def page_progress_dashboard():")
+    end = SOURCE.find("\ndef ", start + 1)
+    body = SOURCE[start:end]
     assert "task_session_data = []" in body
     assert "if not is_preference:" in body
     assert 'groupby("Challenge", as_index=False)' in body
