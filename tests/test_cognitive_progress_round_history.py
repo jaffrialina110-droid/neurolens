@@ -34,3 +34,15 @@ def test_preference_observations_stay_out_of_task_performance_history():
     body = SOURCE[start:end]
     assert 'if not is_preference:' in body
     assert '"Preference reflection (not scored)"' in body
+
+ 
+ 
+def test_progress_dashboard_summarizes_task_performance_separately():
+    body = _function_body("page_progress_dashboard")
+    assert "task_session_data = []" in body
+    assert "if not is_preference:" in body
+    assert 'groupby("Challenge", as_index=False)' in body
+    assert 'Sessions=("Challenge", "size")' in body
+    assert '"Average accuracy (%)": ("Score", "mean")' in body
+    assert '"Average response time (ms)", "mean"' in body
+    assert 'st.markdown("#### Performance by cognitive task")' in body
