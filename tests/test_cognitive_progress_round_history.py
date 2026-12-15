@@ -52,7 +52,7 @@ def test_progress_dashboard_summarizes_task_performance_separately():
 
 def test_progress_dashboard_plots_scored_task_history_chronologically():
     start = SOURCE.index("def page_progress_dashboard():")
-    end = SOURCE.find("\\ndef ", start + 1)
+    end = SOURCE.find("\ndef ", start + 1)
     body = SOURCE[start:end]
     assert 'progress_df["Result"].eq("Task performance")' in body
     assert 'pd.to_datetime(' in body
