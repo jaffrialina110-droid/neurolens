@@ -59,3 +59,18 @@ def test_progress_dashboard_plots_scored_task_history_chronologically():
     assert 'sort_values("Date")' in body
     assert 'st.markdown("#### Cognitive performance over time")' in body
     assert 'task_trend_df.set_index("Date")["Score"]' in body
+
+
+def test_progress_dashboard_excludes_non_finite_response_times():
+    start = SOURCE.index("def page_progress_dashboard():")
+    end = SOURCE.find("\\ndef ", start + 1)
+    body = SOURCE[start:end]
+    assert "math.isfinite(float(response_time))" in body
+    assert "response_time >= 0" in body
+
+
+def test_progress_dashboard_excludes_infinite_scores_and_averages():
+    start = SOURCE.index("def page_progress_dashboard():")
+    end = SOURCE.find("\\ndef ", start + 1)
+    body = SOURCE[start:end]
+    assert body.count('replace([float("inf"), float("-inf")], float("nan"))') >= 3
