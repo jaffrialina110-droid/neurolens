@@ -5328,10 +5328,7 @@ def page_progress_dashboard():
                     else "Task performance"
                 ),
                 "Score": None if is_preference else score,
-                "Rounds": raw_details.get(
-                    "round_count",
-                    len(rounds),
-                ),
+                "Rounds": len(rounds),
                 "Average response time (ms)": (
                     round(response_time, 2)
                     if response_time is not None
