@@ -2379,9 +2379,14 @@ def memory_experiment():
                 st.rerun()
 
         else:
+            round_number = len(
+                st.session_state.get("memory_round_results", [])
+            ) + 1
+            st.caption(f"Round {round_number} of 3")
             answer = st.text_input(
                 translate_text("Enter the six digits in the same order", language),
-                max_chars=6
+                max_chars=6,
+                key=f"memory_answer_round_{round_number}",
             )
 
             if st.button(translate_text("Submit Memory Answer", language)):
@@ -2462,6 +2467,7 @@ def memory_experiment():
                         translate_text("Position accuracy", language),
                         f"{percentage:.1f}%"
                     )
+                    st.metric("Response time", f"{response_time_ms:.0f} ms")
 
                     st.session_state.memory_started = False
                     st.session_state.memory_submitted = False
@@ -2526,11 +2532,16 @@ def attention_experiment():
                     unsafe_allow_html=True
                 )
 
+        attention_round_number = len(
+            st.session_state.get("attention_round_results", [])
+        ) + 1
+        st.caption(f"Round {attention_round_number} of 3")
         selected = st.number_input(
             translate_text("Enter the position of X (1–24)", language),
             min_value=1,
             max_value=24,
-            step=1
+            step=1,
+            key=f"attention_answer_round_{attention_round_number}",
         )
 
         if st.button(translate_text("Check Attention Answer", language)):
@@ -2591,6 +2602,7 @@ def attention_experiment():
                     "Generate the next task to continue."
                 )
 
+            st.metric("Response time", f"{response_time_ms:.0f} ms")
             if correct:
                 st.success(translate_text("Correct target detected!", language))
 
@@ -2664,11 +2676,16 @@ def stroop_experiment():
             unsafe_allow_html=True
         )
 
+        stroop_round_number = len(
+            st.session_state.get("stroop_round_results", [])
+        ) + 1
+        st.caption(f"Round {stroop_round_number} of 3")
         answer = st.radio(
             translate_text("What is the ink color?", language),
             list(colors.keys()),
             format_func=lambda item: translate_text(item, language),
-            horizontal=True
+            horizontal=True,
+            key=f"stroop_answer_round_{stroop_round_number}",
         )
 
         if st.button(translate_text("Submit Stroop Answer", language)):
@@ -2727,6 +2744,7 @@ def stroop_experiment():
                     "Start the next trial to continue."
                 )
 
+            st.metric("Response time", f"{response_time_ms:.0f} ms")
             if correct:
                 st.success(translate_text("Correct ink color!", language))
 
