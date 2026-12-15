@@ -169,7 +169,8 @@ class PrivateAskAynaPageContractTests(unittest.TestCase):
         page_source = ast.get_source_segment(
             SOURCE, function_node("page_private_ask_ayna")
         )
-        self.assertEqual(page_source.count("private_ask_ayna_save_reply(store, current_id, answer, user_id)"), 2)
+        self.assertEqual(page_source.count("private_ask_ayna_save_reply(store, current_id, answer, user_id)"), 1)
+        self.assertEqual(page_source.count("private_ask_ayna_save_reply(store, current_id, answer)"), 1)
         self.assertEqual(page_source.count("private_ask_ayna_get_pending_reply(user_id, current_id)"), 1)
         self.assertEqual(page_source.count("private_ask_ayna_cache_pending_reply("), 2)
 
