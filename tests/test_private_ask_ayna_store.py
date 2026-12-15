@@ -185,6 +185,25 @@ class PrivateAskAynaStoreTests(unittest.TestCase):
         )
         self.assertEqual(self.store.load_messages(conversation), [])
 
+    def test_messages_must_follow_alternating_user_assistant_turns(self):
+        conversation = self.store.create_conversation_id()
+        self.assertTrue(self.store.append_message(conversation, "user", "First question"))
+        self.assertFalse(self.store.append_message(conversation, "user", "Duplicate user turn"))
+        self.assertTrue(self.store.append_message(conversation, "assistant", "First answer"))
+        self.assertFalse(self.store.append_message(conversation, "assistant", "Duplicate assistant turn"))
+        self.assertTrue(self.store.append_message(conversation, "user", "Follow-up question"))
+        self.assertTrue(self.store.append_message(conversation, "assistant", "Follow-up answer"))
+
+        messages = self.store.load_messages(conversation)
+        self.assertEqual(
+            [message["role"] for message in messages],
+            ["user", "assistant", "user", "assistant"],
+        )
+        self.assertEqual(
+            [message["content"] for message in messages],
+            ["First question", "First answer", "Follow-up question", "Follow-up answer"],
+        )
+
     def test_invalid_roles_and_oversized_content_are_rejected(self):
         conversation = self.store.create_conversation_id()
         self.assertFalse(self.store.append_message(conversation, "system", "hidden prompt"))
