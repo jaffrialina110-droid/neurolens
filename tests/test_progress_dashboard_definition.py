@@ -17,7 +17,7 @@ class ProgressDashboardDefinitionTests(unittest.TestCase):
 
     def test_active_dashboard_retains_core_sections(self):
         start = SOURCE.index("def page_progress_dashboard():")
-        next_function = SOURCE.find("\ndef ", start + 1)
+        next_function = SOURCE.find("\\ndef ", start + 1)
         active_body = SOURCE[start:next_function if next_function != -1 else None]
         for expected in (
             "Cognitive Challenge History",
@@ -28,11 +28,6 @@ class ProgressDashboardDefinitionTests(unittest.TestCase):
         ):
             with self.subTest(section=expected):
                 self.assertIn(expected, active_body)
-
-
-if __name__ == "__main__":
-    unittest.main()
-
 
     def test_dashboard_uses_database_challenge_type_and_separates_preferences(self):
         start = SOURCE.index("def page_progress_dashboard():")
@@ -54,3 +49,7 @@ if __name__ == "__main__":
     def test_saved_challenge_score_supports_unscored_observations(self):
         self.assertIn('None if score is None else float(score)', SOURCE)
         self.assertIn('result_type="task_performance"', SOURCE)
+
+
+if __name__ == "__main__":
+    unittest.main()
