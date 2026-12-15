@@ -275,6 +275,46 @@ class PrivateAskAynaStoreTests(unittest.TestCase):
             conversation,
         )
 
+    def test_encryption_failure_does_not_persist_private_message(self):
+        conversation = self.store.create_conversation_id()
+
+        def fail_encryption(_value, _key):
+            raise ValueError("synthetic encryption failure")
+
+        failing_store = SqlitePrivateAskAynaStore(
+            connection_factory=self.connect,
+            authenticated_user_id=lambda: self.user_id,
+            private_key_provider=lambda: self.key,
+            encrypt=fail_encryption,
+            decrypt=lambda value, key: Fernet(key).decrypt(value.encode()).decode(),
+        )
+
+        self.assertFalse(
+            failing_store.append_message(conversation, "user", "Do not persist in plaintext")
+        )
+        connection = self.connect()
+        try:
+            count = connection.execute(
+                """
+                SELECT COUNT(*) FROM private_ask_ayna_messages
+                WHERE user_id = ? AND conversation_id = ?
+                """,
+                (self.user_id, conversation),
+            ).fetchone()[0]
+            header_count = connection.execute(
+                """
+                SELECT COUNT(*) FROM private_ask_ayna_conversations
+                WHERE user_id = ? AND id = ?
+                """,
+                (self.user_id, conversation),
+            ).fetchone()[0]
+        finally:
+            connection.close()
+
+        self.assertEqual(count, 0)
+        self.assertEqual(header_count, 1)
+        self.assertEqual(self.store.load_messages(conversation), [])
+
     def test_conversation_delete_is_account_scoped(self):
         conversation = self.store.create_conversation_id()
         self.assertTrue(self.store.append_message(conversation, "user", "delete me"))
