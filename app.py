@@ -1367,7 +1367,7 @@ def save_challenge_result(
             secrets.token_hex(16),
             st.session_state.user_id,
             challenge_type,
-            float(score),
+            None if score is None else float(score),
             json.dumps(details or {}),
             datetime.now().isoformat()
         )
@@ -2246,18 +2246,27 @@ def page_cstc_learning():
 # PART 5 — INTERACTIVE NEUROSCIENCE LAB
 # ============================================================
 
-def save_experiment_result(name, score, details=None):
+def save_experiment_result(
+    name,
+    score,
+    details=None,
+    result_type="task_performance",
+):
+    result_details = dict(details or {})
+    result_details["result_type"] = result_type
+
     if st.session_state.authenticated:
         return save_challenge_result(
             name,
             score,
-            details or {}
+            result_details
         )
 
     st.session_state.challenge_results.append({
         "challenge": name,
         "score": score,
-        "details": details or {},
+        "result_type": result_type,
+        "details": result_details,
         "date": datetime.now().isoformat()
     })
 
@@ -2650,11 +2659,12 @@ def decision_experiment():
 
         save_experiment_result(
             "Decision and Reward",
-            0,
+            None,
             {
                 "choice": choice,
                 "reason": reason
-            }
+            },
+            result_type="preference_observation",
         )
 
         st.success(translate_text("Your decision has been recorded.", language))
@@ -5101,9 +5111,32 @@ def page_progress_dashboard():
         progress_data = []
 
         for item in challenge_rows:
+            raw_details = item.get("details", {})
+            if isinstance(raw_details, str):
+                try:
+                    raw_details = json.loads(raw_details)
+                except (TypeError, ValueError):
+                    raw_details = {}
+            if not isinstance(raw_details, dict):
+                raw_details = {}
+
+            result_type = raw_details.get(
+                "result_type",
+                "task_performance",
+            )
+            score = item.get("score")
+            is_preference = (
+                result_type == "preference_observation"
+                or score is None
+            )
             progress_data.append({
-                "Challenge": item.get("challenge_name", "Challenge"),
-                "Score": item.get("score", 0),
+                "Challenge": item.get("challenge_type", "Challenge"),
+                "Result": (
+                    "Preference reflection (not scored)"
+                    if is_preference
+                    else "Task performance"
+                ),
+                "Score": None if is_preference else score,
                 "Date": item.get("created_at", "")
             })
 
@@ -5122,12 +5155,20 @@ def page_progress_dashboard():
             ).dropna()
 
             if not numeric_scores.empty:
-                st.markdown("#### Score overview")
+                st.markdown("#### Scored task overview")
                 st.line_chart(numeric_scores.reset_index(drop=True))
 
                 st.metric(
-                    "Average recorded score",
+                    "Average scored task result",
                     round(float(numeric_scores.mean()), 2)
+                )
+
+            if progress_df["Result"].eq(
+                "Preference reflection (not scored)"
+            ).any():
+                st.caption(
+                    "Preference reflections are shown separately and are "
+                    "excluded from task-performance averages."
                 )
 
     else:
