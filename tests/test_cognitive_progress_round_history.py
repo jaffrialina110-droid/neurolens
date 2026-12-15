@@ -1,0 +1,36 @@
+"""Regression contracts for cognitive progress history presentation."""
+
+from pathlib import Path
+
+
+SOURCE = (
+    Path(__file__).resolve().parents[1] / "app.py"
+).read_text(encoding="utf-8")
+
+
+def test_progress_dashboard_reads_saved_round_metadata():
+    start = SOURCE.index("def page_progress_dashboard():")
+    end = SOURCE.find("\ndef ", start + 1)
+    body = SOURCE[start:end]
+    assert 'raw_details.get("rounds", [])' in body
+    assert '"round_count"' in body
+    assert '"average_response_time_ms"' in body
+
+
+def test_progress_dashboard_shows_response_time_and_round_history():
+    start = SOURCE.index("def page_progress_dashboard():")
+    end = SOURCE.find("\ndef ", start + 1)
+    body = SOURCE[start:end]
+    assert '"Average task response time"' in body
+    assert '"Round-by-round performance"' in body
+    assert '"Accuracy (%)"' in body
+    assert '"Response time (ms)"' in body
+    assert "View individual cognitive task rounds" in body
+
+
+def test_preference_observations_stay_out_of_task_performance_history():
+    start = SOURCE.index("def page_progress_dashboard():")
+    end = SOURCE.find("\ndef ", start + 1)
+    body = SOURCE[start:end]
+    assert 'if not is_preference:' in body
+    assert '"Preference reflection (not scored)"' in body
