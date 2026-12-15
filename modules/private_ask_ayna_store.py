@@ -160,6 +160,10 @@ class SqlitePrivateAskAynaStore:
             return False
         connection = self._connect()
         try:
+            # Acquire SQLite's write reservation before reading the last role.
+            # This serializes competing appends so two requests cannot both
+            # validate against the same previous message and create duplicate turns.
+            connection.execute("BEGIN IMMEDIATE")
             # Require an existing conversation owned by this account.
             exists = connection.execute(
                 """
@@ -170,6 +174,7 @@ class SqlitePrivateAskAynaStore:
                 (user_id, conversation_id),
             ).fetchone()
             if exists is None:
+                connection.rollback()
                 return False
             last_message = connection.execute(
                 """
@@ -185,8 +190,10 @@ class SqlitePrivateAskAynaStore:
             if role == "assistant" and (
                 last_message is None or last_message[0] != "user"
             ):
+                connection.rollback()
                 return False
             if role == "user" and last_message is not None and last_message[0] == "user":
+                connection.rollback()
                 return False
             encrypted = self._encrypt(content, key)
             if type(encrypted) is not str or not encrypted:
