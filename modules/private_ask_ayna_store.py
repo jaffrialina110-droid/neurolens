@@ -171,17 +171,23 @@ class SqlitePrivateAskAynaStore:
             ).fetchone()
             if exists is None:
                 return False
-            if role == "assistant":
-                prior_message = connection.execute(
-                    """
-                    SELECT 1 FROM private_ask_ayna_messages
-                    WHERE user_id = ? AND conversation_id = ?
-                    LIMIT 1
-                    """,
-                    (user_id, conversation_id),
-                ).fetchone()
-                if prior_message is None:
-                    return False
+            last_message = connection.execute(
+                """
+                SELECT role FROM private_ask_ayna_messages
+                WHERE user_id = ? AND conversation_id = ?
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1
+                """,
+                (user_id, conversation_id),
+            ).fetchone()
+            # Enforce user -> assistant -> user turn order. This prevents
+            # unsolicited assistant replies and duplicate consecutive turns.
+            if role == "assistant" and (
+                last_message is None or last_message[0] != "user"
+            ):
+                return False
+            if role == "user" and last_message is not None and last_message[0] == "user":
+                return False
             encrypted = self._encrypt(content, key)
             if type(encrypted) is not str or not encrypted:
                 return False
