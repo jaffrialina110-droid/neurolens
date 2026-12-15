@@ -5801,6 +5801,14 @@ def private_ask_ayna_generate_response(user_message, conversation_history, langu
         return None
 
 
+def private_ask_ayna_save_reply(store, conversation_id, answer):
+    """Persist an encrypted assistant reply before charging the session quota."""
+    if not store.append_message(conversation_id, "assistant", answer):
+        return False
+    st.session_state.ai_requests = st.session_state.get("ai_requests", 0) + 1
+    return True
+
+
 def page_private_ask_ayna():
     """Render Private Ask Ayna only for an authenticated, unlocked vault owner."""
     language = ayna_active_language()
@@ -5925,13 +5933,12 @@ def page_private_ask_ayna():
                     language,
                 ))
                 st.rerun()
-            if not store.append_message(current_id, "assistant", answer):
+            if not private_ask_ayna_save_reply(store, current_id, answer):
                 st.warning(translate_text(
                     "The reply was generated but could not be saved. You can retry it.",
                     language,
                 ))
                 st.rerun()
-            st.session_state.ai_requests = st.session_state.get("ai_requests", 0) + 1
             st.rerun()
 
     prompt = st.chat_input(
@@ -5955,10 +5962,9 @@ def page_private_ask_ayna():
         if answer is None:
             st.warning(translate_text("Ayna could not reply. Your message remains saved in the encrypted private chat.", language))
             st.rerun()
-        if not store.append_message(current_id, "assistant", answer):
+        if not private_ask_ayna_save_reply(store, current_id, answer):
             st.warning(translate_text("The reply was generated but could not be saved to private history.", language))
             st.rerun()
-        st.session_state.ai_requests = st.session_state.get("ai_requests", 0) + 1
         st.rerun()
 
     st.caption(translate_text("Educational support only. Not a medical diagnosis or emergency service. Lock your vault or log out when finished.", language))
