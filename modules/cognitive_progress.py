@@ -30,3 +30,40 @@ def normalize_response_time_ms(value):
         return None
 
     return response_time
+
+
+def normalize_cognitive_rounds(value):
+    """Return safe round-history rows, skipping malformed entries."""
+    if not isinstance(value, list):
+        return []
+
+    normalized = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+
+        raw_round = item.get("round")
+        round_number = None
+        if raw_round is not None and not isinstance(raw_round, bool):
+            try:
+                candidate = float(raw_round)
+                if math.isfinite(candidate) and candidate >= 1 and candidate.is_integer():
+                    round_number = int(candidate)
+            except (TypeError, ValueError, OverflowError):
+                pass
+
+        accuracy = normalize_cognitive_score(item.get("accuracy_percent"))
+        if accuracy is not None and not 0 <= accuracy <= 100:
+            accuracy = None
+        response_time = normalize_response_time_ms(item.get("response_time_ms"))
+
+        if round_number is None and accuracy is None and response_time is None:
+            continue
+
+        normalized.append({
+            "round": round_number,
+            "accuracy_percent": accuracy,
+            "response_time_ms": response_time,
+        })
+
+    return normalized
