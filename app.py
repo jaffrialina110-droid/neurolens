@@ -5904,6 +5904,35 @@ def page_private_ask_ayna():
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
+    # A saved user message may remain unanswered if Gemini is temporarily
+    # unavailable. Offer an explicit retry so the strict alternating-turn
+    # storage rule does not leave the conversation stuck.
+    if messages and messages[-1].get("role") == "user":
+        if st.button(translate_text("Retry Ayna's last reply", language), key="private_ask_ayna_retry"):
+            if not gemini_consent:
+                st.warning(translate_text(
+                    "Please give consent before sending this private message to Gemini.",
+                    language,
+                ))
+                return
+            pending_message = messages[-1].get("content", "")
+            answer = private_ask_ayna_generate_response(
+                pending_message, messages[:-1], language
+            )
+            if answer is None:
+                st.warning(translate_text(
+                    "Ayna could not reply yet. Your saved message is safe; please try again later.",
+                    language,
+                ))
+                st.rerun()
+            if not store.append_message(current_id, "assistant", answer):
+                st.warning(translate_text(
+                    "The reply was generated but could not be saved. You can retry it.",
+                    language,
+                ))
+                st.rerun()
+            st.rerun()
+
     prompt = st.chat_input(
         translate_text("Write a private message to Ayna...", language),
         key="private_ask_ayna_input",
