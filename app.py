@@ -458,6 +458,7 @@ def clear_account_scoped_session_data():
         "private_ask_ayna_input",
         "private_ask_ayna_history_selector",
         "private_ask_ayna_gemini_consent",
+        "private_ask_ayna_pending_reply",
         "ai_requests",
         "ai_requests_today",
         "ai_request_date",
