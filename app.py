@@ -5300,6 +5300,15 @@ def page_progress_dashboard():
                 "task_performance",
             )
             score = item.get("score")
+            if isinstance(score, bool):
+                score = None
+            elif score is not None:
+                try:
+                    score = float(score)
+                except (TypeError, ValueError, OverflowError):
+                    score = None
+                if score is not None and not math.isfinite(score):
+                    score = None
             is_preference = (
                 result_type == "preference_observation"
                 or score is None
@@ -5327,7 +5336,7 @@ def page_progress_dashboard():
                         float(response_time)
                         if isinstance(response_time, (int, float))
                         and math.isfinite(float(response_time))
-                and response_time >= 0
+                        and response_time >= 0
                         else None
                     ),
                 })
@@ -5348,7 +5357,7 @@ def page_progress_dashboard():
                     round(float(response_time), 2)
                     if isinstance(response_time, (int, float))
                     and math.isfinite(float(response_time))
-                and response_time >= 0
+                    and response_time >= 0
                     else None
                 ),
                 "Date": item.get("created_at", "")
