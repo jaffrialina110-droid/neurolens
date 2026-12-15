@@ -131,6 +131,7 @@ class PrivateAskAynaPageContractTests(unittest.TestCase):
             ai_requests = 5
 
         state = FakeSessionState()
+        state["ai_requests"] = 5
         state.ai_requests = 5
         namespace = {"st": SimpleNamespace(session_state=state)}
         isolated = ast.Module(body=helpers, type_ignores=[])
