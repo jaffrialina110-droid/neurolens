@@ -3,7 +3,6 @@ import re
 import io
 import html
 import json
-import math
 import time
 import base64
 import binascii
@@ -18,7 +17,10 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import streamlit as st
-from modules.cognitive_progress import normalize_cognitive_score
+from modules.cognitive_progress import (
+    normalize_cognitive_score,
+    normalize_response_time_ms,
+)
 from modules.language_preferences import (
     SUPPORTED_LANGUAGES,
     get_language_preference,
@@ -5309,28 +5311,17 @@ def page_progress_dashboard():
             if not isinstance(rounds, list):
                 rounds = []
 
-            response_time = raw_details.get(
-                "average_response_time_ms"
+            response_time = normalize_response_time_ms(
+                raw_details.get("average_response_time_ms")
             )
-            if (
-                not is_preference
-                and isinstance(response_time, (int, float))
-                and math.isfinite(float(response_time))
-                and response_time >= 0
-            ):
-                response_times.append(float(response_time))
+            if not is_preference and response_time is not None:
+                response_times.append(response_time)
 
             if not is_preference:
                 task_session_data.append({
                     "Challenge": item.get("challenge_type", "Challenge"),
                     "Score": score,
-                    "Average response time (ms)": (
-                        float(response_time)
-                        if isinstance(response_time, (int, float))
-                        and math.isfinite(float(response_time))
-                        and response_time >= 0
-                        else None
-                    ),
+                    "Average response time (ms)": response_time,
                 })
 
             progress_data.append({
@@ -5346,10 +5337,8 @@ def page_progress_dashboard():
                     len(rounds),
                 ),
                 "Average response time (ms)": (
-                    round(float(response_time), 2)
-                    if isinstance(response_time, (int, float))
-                    and math.isfinite(float(response_time))
-                    and response_time >= 0
+                    round(response_time, 2)
+                    if response_time is not None
                     else None
                 ),
                 "Date": item.get("created_at", "")
