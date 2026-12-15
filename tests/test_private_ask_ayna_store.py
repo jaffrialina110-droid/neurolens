@@ -4,6 +4,8 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 from cryptography.fernet import Fernet
 
@@ -184,6 +186,29 @@ class PrivateAskAynaStoreTests(unittest.TestCase):
             self.store.append_message(conversation, "assistant", "Unsolicited response")
         )
         self.assertEqual(self.store.load_messages(conversation), [])
+
+    def test_concurrent_user_appends_are_serialized(self):
+        conversation = self.store.create_conversation_id()
+        barrier = Barrier(2)
+
+        def append_question(question):
+            barrier.wait(timeout=5)
+            return self.store.append_message(conversation, "user", question)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(
+                append_question,
+                ("Concurrent question A", "Concurrent question B"),
+            ))
+
+        self.assertEqual(sum(results), 1)
+        messages = self.store.load_messages(conversation)
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0]["role"], "user")
+        self.assertIn(
+            messages[0]["content"],
+            ("Concurrent question A", "Concurrent question B"),
+        )
 
     def test_messages_must_follow_alternating_user_assistant_turns(self):
         conversation = self.store.create_conversation_id()
