@@ -48,3 +48,14 @@ def test_progress_dashboard_summarizes_task_performance_separately():
     assert '"Average accuracy (%)": ("Score", "mean")' in body
     assert '"Average response time (ms)", "mean"' in body
     assert 'st.markdown("#### Performance by cognitive task")' in body
+
+
+def test_progress_dashboard_plots_scored_task_history_chronologically():
+    start = SOURCE.index("def page_progress_dashboard():")
+    end = SOURCE.find("\\ndef ", start + 1)
+    body = SOURCE[start:end]
+    assert 'progress_df["Result"].eq("Task performance")' in body
+    assert 'pd.to_datetime(' in body
+    assert 'sort_values("Date")' in body
+    assert 'st.markdown("#### Cognitive performance over time")' in body
+    assert 'task_trend_df.set_index("Date")["Score"]' in body
