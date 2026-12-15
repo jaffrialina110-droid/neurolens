@@ -18,6 +18,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import streamlit as st
+from modules.cognitive_progress import normalize_cognitive_score
 from modules.language_preferences import (
     SUPPORTED_LANGUAGES,
     get_language_preference,
@@ -5299,16 +5300,7 @@ def page_progress_dashboard():
                 "result_type",
                 "task_performance",
             )
-            score = item.get("score")
-            if isinstance(score, bool):
-                score = None
-            elif score is not None:
-                try:
-                    score = float(score)
-                except (TypeError, ValueError, OverflowError):
-                    score = None
-                if score is not None and not math.isfinite(score):
-                    score = None
+            score = normalize_cognitive_score(item.get("score"))
             is_preference = (
                 result_type == "preference_observation"
                 or score is None
