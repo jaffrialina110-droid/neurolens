@@ -113,6 +113,33 @@ class PrivateAskAynaPageContractTests(unittest.TestCase):
         self.assertIsNone(answer)
         self.assertEqual(namespace["st"].session_state.ai_requests, 4)
 
+    def test_ai_request_quota_is_consumed_only_after_encrypted_reply_is_saved(self):
+        generator_source = ast.get_source_segment(
+            SOURCE, function_node("private_ask_ayna_generate_response")
+        )
+        self.assertNotIn("st.session_state.ai_requests =", generator_source)
+
+        page_source = ast.get_source_segment(
+            SOURCE, function_node("page_private_ask_ayna")
+        )
+        append_text = 'store.append_message(current_id, "assistant", answer)'
+        append_positions = []
+        start = 0
+        while True:
+            position = page_source.find(append_text, start)
+            if position < 0:
+                break
+            append_positions.append(position)
+            start = position + len(append_text)
+
+        self.assertEqual(len(append_positions), 2)
+        for position in append_positions:
+            quota_position = page_source.find(
+                'st.session_state.ai_requests = st.session_state.get("ai_requests", 0) + 1',
+                position,
+            )
+            self.assertGreater(quota_position, position)
+
     def test_gemini_consent_is_cleared_when_vault_locks_or_account_changes(self):
         for function_name in (
             "clear_private_session",

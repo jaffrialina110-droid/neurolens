@@ -5795,7 +5795,7 @@ def private_ask_ayna_generate_response(user_message, conversation_history, langu
         answer = getattr(response, "text", None)
         if type(answer) is not str or not answer.strip():
             return None
-        st.session_state.ai_requests = st.session_state.get("ai_requests", 0) + 1
+        # The caller records quota only after the encrypted assistant reply is saved.
         return answer.strip()
     except Exception:
         return None
@@ -5931,6 +5931,7 @@ def page_private_ask_ayna():
                     language,
                 ))
                 st.rerun()
+            st.session_state.ai_requests = st.session_state.get("ai_requests", 0) + 1
             st.rerun()
 
     prompt = st.chat_input(
@@ -5957,6 +5958,7 @@ def page_private_ask_ayna():
         if not store.append_message(current_id, "assistant", answer):
             st.warning(translate_text("The reply was generated but could not be saved to private history.", language))
             st.rerun()
+        st.session_state.ai_requests = st.session_state.get("ai_requests", 0) + 1
         st.rerun()
 
     st.caption(translate_text("Educational support only. Not a medical diagnosis or emergency service. Lock your vault or log out when finished.", language))
