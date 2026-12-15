@@ -3,6 +3,7 @@
 import ast
 from pathlib import Path
 import unittest
+from types import SimpleNamespace
 
 
 APP_SOURCE = Path(__file__).resolve().parents[1] / "app.py"
@@ -47,6 +48,70 @@ class PrivateAskAynaPageContractTests(unittest.TestCase):
             child.id for child in ast.walk(node) if isinstance(child, ast.Name)
         }
         self.assertNotIn("research_summary_text", identifiers)
+
+    def test_gemini_provider_failure_does_not_consume_ai_request_quota(self):
+        node = function_node("private_ask_ayna_generate_response")
+        namespace = {
+            "genai": SimpleNamespace(
+                Client=lambda **_kwargs: SimpleNamespace(
+                    models=SimpleNamespace(
+                        generate_content=lambda **_kwargs: (_ for _ in ()).throw(
+                            RuntimeError("synthetic provider outage")
+                        )
+                    )
+                )
+            ),
+            "GEMINI_API_KEY": "test-key",
+            "GEMINI_MODEL": "test-model",
+            "AI_SESSION_LIMIT": 20,
+            "st": SimpleNamespace(
+                session_state=SimpleNamespace(
+                    ai_requests=3,
+                    get=lambda key, default=0: 3 if key == "ai_requests" else default,
+                )
+            ),
+            "ayna_system_prompt": lambda _language: "Safe test prompt",
+        }
+        isolated = ast.Module(body=[node], type_ignores=[])
+        exec(compile(isolated, "<private-ask-ayna-test>", "exec"), namespace)
+
+        answer = namespace["private_ask_ayna_generate_response"](
+            "A private question", [], "English"
+        )
+
+        self.assertIsNone(answer)
+        self.assertEqual(namespace["st"].session_state.ai_requests, 3)
+
+    def test_empty_gemini_response_does_not_consume_ai_request_quota(self):
+        node = function_node("private_ask_ayna_generate_response")
+        namespace = {
+            "genai": SimpleNamespace(
+                Client=lambda **_kwargs: SimpleNamespace(
+                    models=SimpleNamespace(
+                        generate_content=lambda **_kwargs: SimpleNamespace(text="  ")
+                    )
+                )
+            ),
+            "GEMINI_API_KEY": "test-key",
+            "GEMINI_MODEL": "test-model",
+            "AI_SESSION_LIMIT": 20,
+            "st": SimpleNamespace(
+                session_state=SimpleNamespace(
+                    ai_requests=4,
+                    get=lambda key, default=0: 4 if key == "ai_requests" else default,
+                )
+            ),
+            "ayna_system_prompt": lambda _language: "Safe test prompt",
+        }
+        isolated = ast.Module(body=[node], type_ignores=[])
+        exec(compile(isolated, "<private-ask-ayna-test>", "exec"), namespace)
+
+        answer = namespace["private_ask_ayna_generate_response"](
+            "A private question", [], "English"
+        )
+
+        self.assertIsNone(answer)
+        self.assertEqual(namespace["st"].session_state.ai_requests, 4)
 
     def test_gemini_consent_is_cleared_when_vault_locks_or_account_changes(self):
         for function_name in (
