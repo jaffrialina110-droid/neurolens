@@ -3,6 +3,7 @@ import re
 import io
 import html
 import json
+import math
 import time
 import base64
 import binascii
@@ -5313,6 +5314,7 @@ def page_progress_dashboard():
             if (
                 not is_preference
                 and isinstance(response_time, (int, float))
+                and math.isfinite(float(response_time))
                 and response_time >= 0
             ):
                 response_times.append(float(response_time))
@@ -5324,7 +5326,8 @@ def page_progress_dashboard():
                     "Average response time (ms)": (
                         float(response_time)
                         if isinstance(response_time, (int, float))
-                        and response_time >= 0
+                        and math.isfinite(float(response_time))
+                and response_time >= 0
                         else None
                     ),
                 })
@@ -5344,7 +5347,8 @@ def page_progress_dashboard():
                 "Average response time (ms)": (
                     round(float(response_time), 2)
                     if isinstance(response_time, (int, float))
-                    and response_time >= 0
+                    and math.isfinite(float(response_time))
+                and response_time >= 0
                     else None
                 ),
                 "Date": item.get("created_at", "")
@@ -5378,7 +5382,7 @@ def page_progress_dashboard():
         )
         task_trend_df["Score"] = pd.to_numeric(
             task_trend_df["Score"], errors="coerce"
-        )
+        ).replace([float("inf"), float("-inf")], float("nan"))
         task_trend_df = task_trend_df.dropna(
             subset=["Date", "Score"]
         ).sort_values("Date")
@@ -5392,11 +5396,11 @@ def page_progress_dashboard():
             task_summary_df = pd.DataFrame(task_session_data)
             task_summary_df["Score"] = pd.to_numeric(
                 task_summary_df["Score"], errors="coerce"
-            )
+            ).replace([float("inf"), float("-inf")], float("nan"))
             task_summary_df["Average response time (ms)"] = pd.to_numeric(
                 task_summary_df["Average response time (ms)"],
                 errors="coerce",
-            )
+            ).replace([float("inf"), float("-inf")], float("nan"))
             task_summary_df = (
                 task_summary_df.groupby("Challenge", as_index=False)
                 .agg(
@@ -5432,7 +5436,7 @@ def page_progress_dashboard():
             numeric_scores = pd.to_numeric(
                 progress_df["Score"],
                 errors="coerce"
-            ).dropna()
+            ).replace([float("inf"), float("-inf")], float("nan")).dropna()
 
             if not numeric_scores.empty:
                 st.markdown("#### Scored task overview")
