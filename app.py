@@ -2353,6 +2353,7 @@ def memory_experiment():
         st.session_state.memory_sequence = sequence
         st.session_state.memory_started = True
         st.session_state.memory_submitted = False
+        st.session_state.memory_started_at = time.perf_counter()
         st.rerun()
 
     if st.session_state.memory_started:
@@ -2374,6 +2375,7 @@ def memory_experiment():
 
             if st.button(translate_text("Hide Sequence", language)):
                 st.session_state.memory_submitted = True
+                st.session_state.memory_answer_started_at = time.perf_counter()
                 st.rerun()
 
         else:
@@ -2403,15 +2405,54 @@ def memory_experiment():
                     )
 
                     percentage = score / 6 * 100
-
-                    save_experiment_result(
-                        "Memory Sequence",
-                        percentage,
-                        {
-                            "correct_positions": score,
-                            "total_positions": 6
-                        }
+                    response_time_ms = round(
+                        max(
+                            0.0,
+                            time.perf_counter()
+                            - st.session_state.get(
+                                "memory_answer_started_at",
+                                time.perf_counter(),
+                            ),
+                        ) * 1000,
+                        2,
                     )
+
+                    rounds = st.session_state.get(
+                        "memory_round_results", []
+                    )
+                    rounds.append({
+                        "round": len(rounds) + 1,
+                        "correct_positions": score,
+                        "total_positions": 6,
+                        "accuracy_percent": round(percentage, 2),
+                        "response_time_ms": response_time_ms,
+                    })
+                    st.session_state.memory_round_results = rounds
+
+                    if len(rounds) >= 3:
+                        average_accuracy = sum(
+                            item["accuracy_percent"] for item in rounds
+                        ) / len(rounds)
+                        average_response_time = sum(
+                            item["response_time_ms"] for item in rounds
+                        ) / len(rounds)
+                        save_experiment_result(
+                            "Memory Sequence",
+                            average_accuracy,
+                            {
+                                "rounds": rounds,
+                                "round_count": len(rounds),
+                                "average_response_time_ms": round(
+                                    average_response_time, 2
+                                ),
+                            },
+                        )
+                        st.session_state.memory_round_results = []
+                    else:
+                        st.info(
+                            f"Round {len(rounds)}/3 complete. "
+                            "Start the next round to finish your session."
+                        )
 
                     st.success(
                         f"{translate_text('Correct positions', language)}: {score}/6"
@@ -2425,6 +2466,12 @@ def memory_experiment():
                     st.session_state.memory_started = False
                     st.session_state.memory_submitted = False
                     st.session_state.memory_sequence = None
+                    if len(rounds) >= 3:
+                        st.success(
+                            "Three-round memory session saved. "
+                            "Your result is the average accuracy across rounds."
+                        )
+                        st.session_state.memory_round_results = []
 
 
 # ============================================================
@@ -2458,6 +2505,7 @@ def attention_experiment():
 
         st.session_state.attention_grid = letters
         st.session_state.attention_target = target_index
+        st.session_state.attention_started_at = time.perf_counter()
 
     if st.session_state.attention_grid is not None:
 
@@ -2494,15 +2542,54 @@ def attention_experiment():
 
             score = 100 if correct else 0
 
-            save_experiment_result(
-                "Attention Detection",
-                score,
-                {
-                    "correct": correct,
-                    "target_position":
-                        st.session_state.attention_target + 1
-                }
+            response_time_ms = round(
+                max(
+                    0.0,
+                    time.perf_counter()
+                    - st.session_state.get(
+                        "attention_started_at",
+                        time.perf_counter(),
+                    ),
+                ) * 1000,
+                2,
             )
+            rounds = st.session_state.get(
+                "attention_round_results", []
+            )
+            rounds.append({
+                "round": len(rounds) + 1,
+                "correct": correct,
+                "accuracy_percent": score,
+                "response_time_ms": response_time_ms,
+                "target_position": st.session_state.attention_target + 1,
+            })
+            st.session_state.attention_round_results = rounds
+
+            if len(rounds) >= 3:
+                average_accuracy = sum(
+                    item["accuracy_percent"] for item in rounds
+                ) / len(rounds)
+                average_response_time = sum(
+                    item["response_time_ms"] for item in rounds
+                ) / len(rounds)
+                save_experiment_result(
+                    "Attention Detection",
+                    average_accuracy,
+                    {
+                        "rounds": rounds,
+                        "round_count": len(rounds),
+                        "average_response_time_ms": round(
+                            average_response_time, 2
+                        ),
+                    },
+                )
+                st.session_state.attention_round_results = []
+                st.success("Three-round attention session saved.")
+            else:
+                st.info(
+                    f"Round {len(rounds)}/3 complete. "
+                    "Generate the next task to continue."
+                )
 
             if correct:
                 st.success(translate_text("Correct target detected!", language))
@@ -2558,6 +2645,7 @@ def stroop_experiment():
 
         st.session_state.stroop_word = word
         st.session_state.stroop_ink = ink
+        st.session_state.stroop_started_at = time.perf_counter()
 
     if st.session_state.stroop_word:
 
@@ -2591,15 +2679,53 @@ def stroop_experiment():
 
             score = 100 if correct else 0
 
-            save_experiment_result(
-                "Stroop Control",
-                score,
-                {
-                    "correct": correct,
-                    "word": st.session_state.stroop_word,
-                    "ink": st.session_state.stroop_ink
-                }
+            response_time_ms = round(
+                max(
+                    0.0,
+                    time.perf_counter()
+                    - st.session_state.get(
+                        "stroop_started_at",
+                        time.perf_counter(),
+                    ),
+                ) * 1000,
+                2,
             )
+            rounds = st.session_state.get("stroop_round_results", [])
+            rounds.append({
+                "round": len(rounds) + 1,
+                "correct": correct,
+                "accuracy_percent": score,
+                "response_time_ms": response_time_ms,
+                "word": st.session_state.stroop_word,
+                "ink": st.session_state.stroop_ink,
+            })
+            st.session_state.stroop_round_results = rounds
+
+            if len(rounds) >= 3:
+                average_accuracy = sum(
+                    item["accuracy_percent"] for item in rounds
+                ) / len(rounds)
+                average_response_time = sum(
+                    item["response_time_ms"] for item in rounds
+                ) / len(rounds)
+                save_experiment_result(
+                    "Stroop Control",
+                    average_accuracy,
+                    {
+                        "rounds": rounds,
+                        "round_count": len(rounds),
+                        "average_response_time_ms": round(
+                            average_response_time, 2
+                        ),
+                    },
+                )
+                st.session_state.stroop_round_results = []
+                st.success("Three-round Stroop session saved.")
+            else:
+                st.info(
+                    f"Round {len(rounds)}/3 complete. "
+                    "Start the next trial to continue."
+                )
 
             if correct:
                 st.success(translate_text("Correct ink color!", language))
