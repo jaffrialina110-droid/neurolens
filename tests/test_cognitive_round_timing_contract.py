@@ -19,7 +19,8 @@ def test_memory_uses_three_rounds_and_records_response_time():
     assert '"round_count": len(rounds)' in body
     assert '"response_time_ms": response_time_ms' in body
     assert 'st.metric("Response time"' in body
-    assert 'key=f"memory_answer_round_{round_number}"' in body
+    assert 'memory_answer_{st.session_state.memory_session_id}_' in body
+    assert 'st.session_state.memory_session_id = secrets.token_hex(6)' in body
 
 
 def test_attention_uses_three_rounds_and_resets_answer_widget_per_round():
@@ -27,7 +28,8 @@ def test_attention_uses_three_rounds_and_resets_answer_widget_per_round():
     assert '"round_count": len(rounds)' in body
     assert '"response_time_ms": response_time_ms' in body
     assert 'st.metric("Response time"' in body
-    assert 'key=f"attention_answer_round_{attention_round_number}"' in body
+    assert 'attention_answer_{st.session_state.attention_session_id}_' in body
+    assert 'st.session_state.attention_session_id = secrets.token_hex(6)' in body
 
 
 def test_stroop_uses_three_rounds_and_resets_answer_widget_per_round():
@@ -35,4 +37,5 @@ def test_stroop_uses_three_rounds_and_resets_answer_widget_per_round():
     assert '"round_count": len(rounds)' in body
     assert '"response_time_ms": response_time_ms' in body
     assert 'st.metric("Response time"' in body
-    assert 'key=f"stroop_answer_round_{stroop_round_number}"' in body
+    assert 'stroop_answer_{st.session_state.stroop_session_id}_' in body
+    assert 'st.session_state.stroop_session_id = secrets.token_hex(6)' in body
