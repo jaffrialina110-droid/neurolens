@@ -119,14 +119,21 @@ class PrivateAskAynaPageContractTests(unittest.TestCase):
         )
         self.assertNotIn("st.session_state.ai_requests =", generator_source)
 
-        helper = function_node("private_ask_ayna_save_reply")
-        namespace = {
-            "st": SimpleNamespace(session_state=SimpleNamespace(
-                ai_requests=5,
-                get=lambda key, default=0: 5 if key == "ai_requests" else default,
-            )),
-        }
-        isolated = ast.Module(body=[helper], type_ignores=[])
+        helper_names = (
+            "private_ask_ayna_cache_pending_reply",
+            "private_ask_ayna_get_pending_reply",
+            "private_ask_ayna_clear_pending_reply",
+            "private_ask_ayna_save_reply",
+        )
+        helpers = [function_node(name) for name in helper_names]
+
+        class FakeSessionState(dict):
+            ai_requests = 5
+
+        state = FakeSessionState()
+        state.ai_requests = 5
+        namespace = {"st": SimpleNamespace(session_state=state)}
+        isolated = ast.Module(body=helpers, type_ignores=[])
         exec(compile(isolated, "<private-ask-yna-save-test>", "exec"), namespace)
 
         class FakeStore:
@@ -138,24 +145,32 @@ class PrivateAskAynaPageContractTests(unittest.TestCase):
                 self.calls.append((conversation_id, role, answer))
                 return self.succeeds
 
+        cache = namespace["private_ask_ayna_cache_pending_reply"]
+        get_cached = namespace["private_ask_ayna_get_pending_reply"]
+        save_reply = namespace["private_ask_ayna_save_reply"]
+
         failed_store = FakeStore(False)
-        self.assertFalse(namespace["private_ask_ayna_save_reply"](
-            failed_store, "a" * 32, "Ayna's answer"
-        ))
+        self.assertTrue(cache("user-1", "a" * 32, "Ayna's answer"))
+        self.assertEqual(get_cached("user-1", "a" * 32), "Ayna's answer")
+        self.assertIsNone(get_cached("user-2", "a" * 32))
+        self.assertFalse(save_reply(failed_store, "a" * 32, "Ayna's answer", "user-1"))
         self.assertEqual(namespace["st"].session_state.ai_requests, 5)
         self.assertEqual(len(failed_store.calls), 1)
+        self.assertEqual(get_cached("user-1", "a" * 32), "Ayna's answer")
 
         successful_store = FakeStore(True)
-        self.assertTrue(namespace["private_ask_ayna_save_reply"](
-            successful_store, "b" * 32, "Ayna's answer"
-        ))
+        self.assertTrue(cache("user-1", "b" * 32, "Ayna's answer"))
+        self.assertTrue(save_reply(successful_store, "b" * 32, "Ayna's answer", "user-1"))
         self.assertEqual(namespace["st"].session_state.ai_requests, 6)
         self.assertEqual(len(successful_store.calls), 1)
+        self.assertIsNone(get_cached("user-1", "b" * 32))
 
         page_source = ast.get_source_segment(
             SOURCE, function_node("page_private_ask_ayna")
         )
-        self.assertEqual(page_source.count("private_ask_ayna_save_reply(store, current_id, answer)"), 2)
+        self.assertEqual(page_source.count("private_ask_ayna_save_reply(store, current_id, answer, user_id)"), 2)
+        self.assertEqual(page_source.count("private_ask_ayna_get_pending_reply(user_id, current_id)"), 1)
+        self.assertEqual(page_source.count("private_ask_ayna_cache_pending_reply("), 2)
 
     def test_gemini_consent_is_cleared_when_vault_locks_or_account_changes(self):
         for function_name in (
@@ -165,6 +180,7 @@ class PrivateAskAynaPageContractTests(unittest.TestCase):
             node = function_node(function_name)
             source = ast.get_source_segment(SOURCE, node)
             self.assertIn('"private_ask_ayna_gemini_consent"', source)
+            self.assertIn('"private_ask_ayna_pending_reply"', source)
             self.assertIn("st.session_state.pop", source)
 
     def test_private_page_is_exposed_and_feature_audit_updated(self):

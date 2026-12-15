@@ -410,6 +410,7 @@ def clear_private_session():
         "private_ask_ayna_input",
         "private_ask_ayna_history_selector",
         "private_ask_ayna_gemini_consent",
+        "private_ask_ayna_pending_reply",
     ):
         st.session_state.pop(key, None)
     # Clear transient Personal Healing form copies whenever the vault locks.
@@ -5801,10 +5802,51 @@ def private_ask_ayna_generate_response(user_message, conversation_history, langu
         return None
 
 
-def private_ask_ayna_save_reply(store, conversation_id, answer):
+def private_ask_ayna_cache_pending_reply(user_id, conversation_id, answer):
+    """Keep a generated-but-unsaved reply only in the current private session."""
+    if (
+        type(user_id) is not str or not user_id.strip()
+        or type(conversation_id) is not str or len(conversation_id) != 32
+        or type(answer) is not str or not answer.strip()
+    ):
+        return False
+    st.session_state["private_ask_ayna_pending_reply"] = {
+        "user_id": user_id,
+        "conversation_id": conversation_id,
+        "answer": answer.strip(),
+    }
+    return True
+
+
+def private_ask_ayna_get_pending_reply(user_id, conversation_id):
+    """Return a cached reply only for the exact account and conversation."""
+    pending = st.session_state.get("private_ask_ayna_pending_reply")
+    if not isinstance(pending, dict):
+        return None
+    if pending.get("user_id") != user_id or pending.get("conversation_id") != conversation_id:
+        return None
+    answer = pending.get("answer")
+    return answer if type(answer) is str and answer.strip() else None
+
+
+def private_ask_ayna_clear_pending_reply(user_id=None, conversation_id=None):
+    """Clear the transient generated reply, optionally only for one chat."""
+    pending = st.session_state.get("private_ask_ayna_pending_reply")
+    if not isinstance(pending, dict):
+        st.session_state.pop("private_ask_ayna_pending_reply", None)
+        return
+    if (
+        (user_id is None or pending.get("user_id") == user_id)
+        and (conversation_id is None or pending.get("conversation_id") == conversation_id)
+    ):
+        st.session_state.pop("private_ask_ayna_pending_reply", None)
+
+
+def private_ask_ayna_save_reply(store, conversation_id, answer, user_id=None):
     """Persist an encrypted assistant reply before charging the session quota."""
     if not store.append_message(conversation_id, "assistant", answer):
         return False
+    private_ask_ayna_clear_pending_reply(user_id, conversation_id)
     st.session_state.ai_requests = st.session_state.get("ai_requests", 0) + 1
     return True
 
@@ -5879,6 +5921,7 @@ def page_private_ask_ayna():
         if st.button(translate_text("＋ New private chat", language), use_container_width=True):
             new_id = store.create_conversation_id()
             if new_id:
+                private_ask_ayna_clear_pending_reply()
                 st.session_state.private_ask_ayna_conversation_id = new_id
                 st.session_state.private_ask_ayna_messages = []
                 st.rerun()
@@ -5886,6 +5929,7 @@ def page_private_ask_ayna():
     with delete_col:
         if current_id and st.button(translate_text("Delete this chat", language), use_container_width=True):
             if store.delete_conversation(current_id):
+                private_ask_ayna_clear_pending_reply()
                 st.session_state.private_ask_ayna_conversation_id = None
                 st.session_state.private_ask_ayna_messages = []
                 st.rerun()
@@ -5901,6 +5945,7 @@ def page_private_ask_ayna():
             key="private_ask_ayna_history_selector",
         )
         if selected != current_id:
+            private_ask_ayna_clear_pending_reply()
             st.session_state.private_ask_ayna_conversation_id = selected
             st.session_state.private_ask_ayna_messages = []
             st.rerun()
@@ -5924,16 +5969,22 @@ def page_private_ask_ayna():
                 ))
                 return
             pending_message = messages[-1].get("content", "")
-            answer = private_ask_ayna_generate_response(
-                pending_message, messages[:-1], language
-            )
+            answer = private_ask_ayna_get_pending_reply(user_id, current_id)
+            if answer is None:
+                answer = private_ask_ayna_generate_response(
+                    pending_message, messages[:-1], language
+                )
+                if answer is not None:
+                    private_ask_ayna_cache_pending_reply(
+                        user_id, current_id, answer
+                    )
             if answer is None:
                 st.warning(translate_text(
                     "Ayna could not reply yet. Your saved message is safe; please try again later.",
                     language,
                 ))
                 st.rerun()
-            if not private_ask_ayna_save_reply(store, current_id, answer):
+            if not private_ask_ayna_save_reply(store, current_id, answer, user_id):
                 st.warning(translate_text(
                     "The reply was generated but could not be saved. You can retry it.",
                     language,
@@ -5962,6 +6013,7 @@ def page_private_ask_ayna():
         if answer is None:
             st.warning(translate_text("Ayna could not reply. Your message remains saved in the encrypted private chat.", language))
             st.rerun()
+        private_ask_ayna_cache_pending_reply(user_id, current_id, answer)
         if not private_ask_ayna_save_reply(store, current_id, answer):
             st.warning(translate_text("The reply was generated but could not be saved to private history.", language))
             st.rerun()
