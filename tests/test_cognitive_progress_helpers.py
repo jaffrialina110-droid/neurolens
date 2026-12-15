@@ -6,6 +6,7 @@ import unittest
 from modules.cognitive_progress import (
     normalize_cognitive_score,
     normalize_response_time_ms,
+    normalize_cognitive_rounds,
 )
 
 
@@ -44,6 +45,49 @@ class ResponseTimeNormalizationTests(unittest.TestCase):
         for value in (math.nan, math.inf, -math.inf, "NaN", "Infinity", "-Infinity", "1e10000"):
             with self.subTest(value=repr(value)):
                 self.assertIsNone(normalize_response_time_ms(value))
+
+
+
+class CognitiveRoundNormalizationTests(unittest.TestCase):
+    def test_normalizes_valid_round_rows(self):
+        self.assertEqual(
+            normalize_cognitive_rounds([
+                {"round": 1, "accuracy_percent": "87.5", "response_time_ms": 420},
+                {"round": "2", "accuracy_percent": 100, "response_time_ms": "0"},
+            ]),
+            [
+                {"round": 1, "accuracy_percent": 87.5, "response_time_ms": 420.0},
+                {"round": 2, "accuracy_percent": 100.0, "response_time_ms": 0.0},
+            ],
+        )
+
+    def test_skips_malformed_and_empty_round_rows(self):
+        self.assertEqual(
+            normalize_cognitive_rounds([
+                None,
+                "invalid",
+                {},
+                {"round": True, "accuracy_percent": "NaN", "response_time_ms": -1},
+            ]),
+            [],
+        )
+
+    def test_invalid_fields_are_cleared_without_losing_valid_round(self):
+        self.assertEqual(
+            normalize_cognitive_rounds([
+                {"round": 3, "accuracy_percent": 120, "response_time_ms": float("inf")},
+                {"round": 0, "accuracy_percent": 55, "response_time_ms": "bad"},
+            ]),
+            [
+                {"round": 3, "accuracy_percent": None, "response_time_ms": None},
+                {"round": None, "accuracy_percent": 55.0, "response_time_ms": None},
+            ],
+        )
+
+    def test_non_list_history_is_empty(self):
+        for value in (None, {}, "[]", 42):
+            with self.subTest(value=repr(value)):
+                self.assertEqual(normalize_cognitive_rounds(value), [])
 
 
 if __name__ == "__main__":
