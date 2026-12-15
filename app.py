@@ -5369,6 +5369,25 @@ def page_progress_dashboard():
 
         progress_df = pd.DataFrame(progress_data)
 
+        task_trend_df = progress_df.loc[
+            progress_df["Result"].eq("Task performance"),
+            ["Date", "Score"],
+        ].copy()
+        task_trend_df["Date"] = pd.to_datetime(
+            task_trend_df["Date"], errors="coerce", utc=True
+        )
+        task_trend_df["Score"] = pd.to_numeric(
+            task_trend_df["Score"], errors="coerce"
+        )
+        task_trend_df = task_trend_df.dropna(
+            subset=["Date", "Score"]
+        ).sort_values("Date")
+        if not task_trend_df.empty:
+            st.markdown("#### Cognitive performance over time")
+            st.line_chart(
+                task_trend_df.set_index("Date")["Score"]
+            )
+
         if task_session_data:
             task_summary_df = pd.DataFrame(task_session_data)
             task_summary_df["Score"] = pd.to_numeric(
