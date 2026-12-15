@@ -5281,6 +5281,7 @@ def page_progress_dashboard():
     if challenge_rows:
         progress_data = []
         round_progress_data = []
+        task_session_data = []
         response_times = []
 
         for item in challenge_rows:
@@ -5315,6 +5316,18 @@ def page_progress_dashboard():
                 and response_time >= 0
             ):
                 response_times.append(float(response_time))
+
+            if not is_preference:
+                task_session_data.append({
+                    "Challenge": item.get("challenge_type", "Challenge"),
+                    "Score": score,
+                    "Average response time (ms)": (
+                        float(response_time)
+                        if isinstance(response_time, (int, float))
+                        and response_time >= 0
+                        else None
+                    ),
+                })
 
             progress_data.append({
                 "Challenge": item.get("challenge_type", "Challenge"),
@@ -5355,6 +5368,40 @@ def page_progress_dashboard():
                     })
 
         progress_df = pd.DataFrame(progress_data)
+
+        if task_session_data:
+            task_summary_df = pd.DataFrame(task_session_data)
+            task_summary_df["Score"] = pd.to_numeric(
+                task_summary_df["Score"], errors="coerce"
+            )
+            task_summary_df["Average response time (ms)"] = pd.to_numeric(
+                task_summary_df["Average response time (ms)"],
+                errors="coerce",
+            )
+            task_summary_df = (
+                task_summary_df.groupby("Challenge", as_index=False)
+                .agg(
+                    Sessions=("Challenge", "size"),
+                    **{
+                        "Average accuracy (%)": ("Score", "mean"),
+                        "Average response time (ms)": (
+                            "Average response time (ms)", "mean"
+                        ),
+                    },
+                )
+            )
+            task_summary_df["Average accuracy (%)"] = (
+                task_summary_df["Average accuracy (%)"].round(2)
+            )
+            task_summary_df["Average response time (ms)"] = (
+                task_summary_df["Average response time (ms)"].round(2)
+            )
+            st.markdown("#### Performance by cognitive task")
+            st.dataframe(
+                task_summary_df,
+                use_container_width=True,
+                hide_index=True,
+            )
 
         st.dataframe(
             progress_df,
