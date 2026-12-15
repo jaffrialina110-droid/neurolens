@@ -74,3 +74,13 @@ def test_progress_dashboard_excludes_infinite_scores_and_averages():
     end = SOURCE.find("\ndef ", start + 1)
     body = SOURCE[start:end]
     assert body.count('replace([float("inf"), float("-inf")], float("nan"))') >= 3
+
+
+def test_progress_dashboard_normalizes_invalid_scores_before_classification():
+    start = SOURCE.index("def page_progress_dashboard():")
+    end = SOURCE.find("\\ndef ", start + 1)
+    body = SOURCE[start:end]
+    assert "isinstance(score, bool)" in body
+    assert "except (TypeError, ValueError, OverflowError)" in body
+    assert "not math.isfinite(score)" in body
+    assert "or score is None" in body
