@@ -23,11 +23,13 @@ def initialize():
             st.session_state[key] = value
 
 
-def save_result(task, score, details):
+def save_result(task, score, details, result_type="task_performance"):
+    """Store an educational task result without implying clinical measurement."""
     st.session_state.nl_challenge_results.append({
         "task": task,
         "score": score,
         "details": details,
+        "result_type": result_type,
     })
 
 
@@ -248,8 +250,9 @@ def decision_task():
     if st.button("Save my decision"):
         save_result(
             "Decision & Reward",
-            0,
+            None,
             choice,
+            result_type="preference_observation",
         )
 
         st.success(
@@ -308,6 +311,13 @@ def render(st):
                 f"**{item['task']}** — "
                 f"{item['details']}"
             )
+            if item.get("result_type") == "preference_observation":
+                st.caption(
+                    "Preference observation — not scored; there is no "
+                    "universally correct choice in this scenario."
+                )
+            elif item.get("score") is not None:
+                st.caption(f"Task score: {item['score']}%")
     else:
         st.caption("Your completed challenges will appear here.")
 
