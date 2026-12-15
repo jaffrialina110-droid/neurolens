@@ -5253,6 +5253,8 @@ def page_progress_dashboard():
 
     if challenge_rows:
         progress_data = []
+        round_progress_data = []
+        response_times = []
 
         for item in challenge_rows:
             raw_details = item.get("details", {})
@@ -5273,6 +5275,20 @@ def page_progress_dashboard():
                 result_type == "preference_observation"
                 or score is None
             )
+            rounds = raw_details.get("rounds", [])
+            if not isinstance(rounds, list):
+                rounds = []
+
+            response_time = raw_details.get(
+                "average_response_time_ms"
+            )
+            if (
+                not is_preference
+                and isinstance(response_time, (int, float))
+                and response_time >= 0
+            ):
+                response_times.append(float(response_time))
+
             progress_data.append({
                 "Challenge": item.get("challenge_type", "Challenge"),
                 "Result": (
@@ -5281,8 +5297,35 @@ def page_progress_dashboard():
                     else "Task performance"
                 ),
                 "Score": None if is_preference else score,
+                "Rounds": raw_details.get(
+                    "round_count",
+                    len(rounds),
+                ),
+                "Average response time (ms)": (
+                    round(float(response_time), 2)
+                    if isinstance(response_time, (int, float))
+                    and response_time >= 0
+                    else None
+                ),
                 "Date": item.get("created_at", "")
             })
+
+            if not is_preference:
+                for round_result in rounds:
+                    if not isinstance(round_result, dict):
+                        continue
+                    round_progress_data.append({
+                        "Challenge": item.get(
+                            "challenge_type", "Challenge"
+                        ),
+                        "Round": round_result.get("round"),
+                        "Accuracy (%)": round_result.get(
+                            "accuracy_percent"
+                        ),
+                        "Response time (ms)": round_result.get(
+                            "response_time_ms"
+                        ),
+                    })
 
         progress_df = pd.DataFrame(progress_data)
 
@@ -5306,6 +5349,22 @@ def page_progress_dashboard():
                     "Average scored task result",
                     round(float(numeric_scores.mean()), 2)
                 )
+
+            if response_times:
+                st.metric(
+                    "Average task response time",
+                    f"{sum(response_times) / len(response_times):.0f} ms",
+                )
+
+            if round_progress_data:
+                st.markdown("#### Round-by-round performance")
+                round_df = pd.DataFrame(round_progress_data)
+                with st.expander("View individual cognitive task rounds"):
+                    st.dataframe(
+                        round_df,
+                        use_container_width=True,
+                        hide_index=True,
+                    )
 
             if progress_df["Result"].eq(
                 "Preference reflection (not scored)"
