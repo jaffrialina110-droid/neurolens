@@ -20,6 +20,7 @@ import streamlit as st
 from modules.cognitive_progress import (
     normalize_cognitive_score,
     normalize_response_time_ms,
+    normalize_cognitive_rounds,
 )
 from modules.language_preferences import (
     SUPPORTED_LANGUAGES,
@@ -5307,9 +5308,8 @@ def page_progress_dashboard():
                 result_type == "preference_observation"
                 or score is None
             )
-            rounds = raw_details.get("rounds", [])
-            if not isinstance(rounds, list):
-                rounds = []
+            raw_rounds = raw_details.get("rounds", [])
+            rounds = normalize_cognitive_rounds(raw_rounds)
 
             response_time = normalize_response_time_ms(
                 raw_details.get("average_response_time_ms")
