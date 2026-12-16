@@ -1007,8 +1007,15 @@ def change_account_password(current_password, new_password, confirm_password):
         if connection is not None:
             connection.close()
 
+    # A committed password change must always revoke this browser session.
+    # Audit storage is best-effort here: an audit outage must not leave the
+    # old authenticated session or its private runtime data in memory.
+    try:
+        create_audit_log(user_id, "password_changed")
+    except Exception:
+        pass
+
     # Close sensitive features and discard transient personal session data.
-    create_audit_log(user_id, "password_changed")
     clear_account_scoped_session_data()
     clear_private_session()
     st.session_state.pop("auth_session_id", None)
