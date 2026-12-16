@@ -87,6 +87,23 @@ class UserDataQuerySecurityTests(unittest.TestCase):
                 )
         self.assertEqual(self.calls, [])
 
+    def test_missing_session_user_id_fails_closed_without_raising(self):
+        del self.namespace["st"].session_state.user_id
+        self.assertEqual(
+            self.namespace["user_data_query"]("research_bookmarks"),
+            [],
+        )
+        self.assertEqual(self.calls, [])
+
+    def test_database_read_failure_fails_closed_without_exposing_exception(self):
+        self.namespace["db_fetch_all"] = lambda *_args, **_kwargs: (
+            _ for _ in ()
+        ).throw(RuntimeError("synthetic database outage"))
+        self.assertEqual(
+            self.namespace["user_data_query"]("research_bookmarks"),
+            [],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
