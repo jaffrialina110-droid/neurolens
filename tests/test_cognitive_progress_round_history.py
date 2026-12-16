@@ -1,6 +1,7 @@
 """Regression contracts for cognitive progress history presentation."""
 
 from pathlib import Path
+import unittest
 
 
 SOURCE = (
@@ -203,94 +204,98 @@ def _load_save_challenge_result_with_sqlite(user_id="user-a"):
     return namespace["save_challenge_result"], connection
 
 
-def test_challenge_result_save_persists_real_sqlite_row_for_owner():
-    save, connection = _load_save_challenge_result_with_sqlite()
+class TestChallengeResultSaveSQLiteIntegration(unittest.TestCase):
+    def test_challenge_result_save_persists_real_sqlite_row_for_owner(self):
+        save, connection = _load_save_challenge_result_with_sqlite()
+    
+        saved = save(
+            "attention",
+            87.5,
+            {"rounds": [{"score": 87.5}]},
+            result_id="stable-result-1",
+            created_at="2026-12-16T06:00:00",
+        )
+    
+        row = connection.execute(
+            "SELECT id, user_id, challenge_type, score, details, created_at "
+            "FROM challenge_results WHERE id = ?",
+            ("stable-result-1",),
+        ).fetchone()
+        connection.close()
+    
+        assert saved is True
+        assert row == (
+            "stable-result-1",
+            "user-a",
+            "attention",
+            87.5,
+            '{"rounds": [{"score": 87.5}]}',
+            "2026-12-16T06:00:00",
+        )
+    
+    
 
-    saved = save(
-        "attention",
-        87.5,
-        {"rounds": [{"score": 87.5}]},
-        result_id="stable-result-1",
-        created_at="2026-12-16T06:00:00",
-    )
+    def test_challenge_result_save_rejects_existing_id_owned_by_another_user(self):
+        save, connection = _load_save_challenge_result_with_sqlite()
+        connection.execute(
+            "INSERT INTO challenge_results "
+            "(id, user_id, challenge_type, score, details, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                "collision-id",
+                "user-b",
+                "memory",
+                42.0,
+                "{}",
+                "2026-12-15T10:00:00",
+            ),
+        )
+        connection.commit()
+    
+        saved = save(
+            "attention",
+            99.0,
+            {},
+            result_id="collision-id",
+            created_at="2026-12-16T06:00:00",
+        )
+    
+        row = connection.execute(
+            "SELECT user_id, challenge_type, score FROM challenge_results "
+            "WHERE id = ?",
+            ("collision-id",),
+        ).fetchone()
+        connection.close()
+    
+        assert saved is False
+        assert row == ("user-b", "memory", 42.0)
+    
+    
 
-    row = connection.execute(
-        "SELECT id, user_id, challenge_type, score, details, created_at "
-        "FROM challenge_results WHERE id = ?",
-        ("stable-result-1",),
-    ).fetchone()
-    connection.close()
-
-    assert saved is True
-    assert row == (
-        "stable-result-1",
-        "user-a",
-        "attention",
-        87.5,
-        '{"rounds": [{"score": 87.5}]}',
-        "2026-12-16T06:00:00",
-    )
-
-
-def test_challenge_result_save_rejects_existing_id_owned_by_another_user():
-    save, connection = _load_save_challenge_result_with_sqlite()
-    connection.execute(
-        "INSERT INTO challenge_results "
-        "(id, user_id, challenge_type, score, details, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (
-            "collision-id",
-            "user-b",
-            "memory",
-            42.0,
-            "{}",
-            "2026-12-15T10:00:00",
-        ),
-    )
-    connection.commit()
-
-    saved = save(
-        "attention",
-        99.0,
-        {},
-        result_id="collision-id",
-        created_at="2026-12-16T06:00:00",
-    )
-
-    row = connection.execute(
-        "SELECT user_id, challenge_type, score FROM challenge_results "
-        "WHERE id = ?",
-        ("collision-id",),
-    ).fetchone()
-    connection.close()
-
-    assert saved is False
-    assert row == ("user-b", "memory", 42.0)
-
-
-def test_challenge_result_save_is_idempotent_for_same_owner_and_result_id():
-    save, connection = _load_save_challenge_result_with_sqlite()
-    first = save(
-        "attention",
-        80.0,
-        {},
-        result_id="same-owner-id",
-        created_at="2026-12-15T10:00:00",
-    )
-    second = save(
-        "attention",
-        95.0,
-        {"retry": True},
-        result_id="same-owner-id",
-        created_at="2026-12-16T06:00:00",
-    )
-    rows = connection.execute(
-        "SELECT id, user_id, score, created_at FROM challenge_results"
-    ).fetchall()
-    connection.close()
-
-    assert first is True
-    assert second is True
-    assert rows == [
-        ("same-owner-id", "user-a", 80.0, "2026-12-15T10:00:00")
-    ]
+    def test_challenge_result_save_is_idempotent_for_same_owner_and_result_id(self):
+        save, connection = _load_save_challenge_result_with_sqlite()
+        first = save(
+            "attention",
+            80.0,
+            {},
+            result_id="same-owner-id",
+            created_at="2026-12-15T10:00:00",
+        )
+        second = save(
+            "attention",
+            95.0,
+            {"retry": True},
+            result_id="same-owner-id",
+            created_at="2026-12-16T06:00:00",
+        )
+        rows = connection.execute(
+            "SELECT id, user_id, score, created_at FROM challenge_results"
+        ).fetchall()
+        connection.close()
+    
+        assert first is True
+        assert second is True
+        assert rows == [
+            ("same-owner-id", "user-a", 80.0, "2026-12-15T10:00:00")
+        ]
+    
