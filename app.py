@@ -2262,11 +2262,32 @@ def save_experiment_result(
     result_details["result_type"] = result_type
 
     if st.session_state.authenticated:
-        return save_challenge_result(
-            name,
-            score,
-            result_details
+        try:
+            saved = save_challenge_result(
+                name,
+                score,
+                result_details
+            )
+        except Exception:
+            saved = False
+
+        if saved:
+            return True
+
+        # Keep a visible session-only copy if the database write fails.
+        pending = st.session_state.setdefault(
+            "pending_challenge_results", []
         )
+        pending.append({
+            "id": secrets.token_hex(16),
+            "user_id": st.session_state.get("user_id"),
+            "challenge_type": name,
+            "score": None if score is None else float(score),
+            "details": result_details,
+            "created_at": datetime.now().isoformat(),
+            "save_status": "pending",
+        })
+        return False
 
     st.session_state.challenge_results.append({
         "challenge": name,
@@ -5245,6 +5266,21 @@ def page_progress_dashboard():
     except Exception:
         challenge_rows = []
 
+    # Include failed database writes for this account in the current session.
+    # These rows are explicitly marked pending and are not represented as durable saves.
+    pending_rows = st.session_state.get("pending_challenge_results", [])
+    for pending_item in pending_rows:
+        if pending_item.get("user_id") == user_id:
+            challenge_rows.append({
+                "challenge_type": pending_item.get(
+                    "challenge_type", "Challenge"
+                ),
+                "score": pending_item.get("score"),
+                "details": pending_item.get("details", {}),
+                "created_at": pending_item.get("created_at", ""),
+                "save_status": "pending",
+            })
+
     try:
         bookmark_rows = db_fetch_all(
             """
@@ -5334,7 +5370,12 @@ def page_progress_dashboard():
                     if response_time is not None
                     else None
                 ),
-                "Date": item.get("created_at", "")
+                "Date": item.get("created_at", ""),
+                "Save status": (
+                    "Pending — session only"
+                    if item.get("save_status") == "pending"
+                    else "Saved"
+                ),
             })
 
             if not is_preference:
