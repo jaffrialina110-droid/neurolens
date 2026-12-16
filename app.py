@@ -1352,14 +1352,18 @@ def page_account():
 def save_challenge_result(
     challenge_type,
     score,
-    details=None
+    details=None,
+    result_id=None,
+    created_at=None,
 ):
     if not require_login():
         return False
 
+    # Reuse the same ID when retrying a pending result. INSERT OR IGNORE
+    # makes retries idempotent if an earlier write succeeded ambiguously.
     return db_execute(
         """
-        INSERT INTO challenge_results (
+        INSERT OR IGNORE INTO challenge_results (
             id,
             user_id,
             challenge_type,
@@ -1370,12 +1374,12 @@ def save_challenge_result(
         VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
-            secrets.token_hex(16),
+            result_id or secrets.token_hex(16),
             st.session_state.user_id,
             challenge_type,
             None if score is None else float(score),
             json.dumps(details or {}),
-            datetime.now().isoformat()
+            created_at or datetime.now().isoformat()
         )
     )
 
@@ -2262,11 +2266,16 @@ def save_experiment_result(
     result_details["result_type"] = result_type
 
     if st.session_state.authenticated:
+        result_id = secrets.token_hex(16)
+        created_at = datetime.now().isoformat()
+        normalized_score = normalize_cognitive_score(score)
         try:
             saved = save_challenge_result(
                 name,
-                score,
-                result_details
+                normalized_score,
+                result_details,
+                result_id=result_id,
+                created_at=created_at,
             )
         except Exception:
             saved = False
@@ -2279,12 +2288,12 @@ def save_experiment_result(
             "pending_challenge_results", []
         )
         pending.append({
-            "id": secrets.token_hex(16),
+            "id": result_id,
             "user_id": st.session_state.get("user_id"),
             "challenge_type": name,
-            "score": normalize_cognitive_score(score),
+            "score": normalized_score,
             "details": result_details,
-            "created_at": datetime.now().isoformat(),
+            "created_at": created_at,
             "save_status": "pending",
         })
         return False
@@ -5269,6 +5278,52 @@ def page_progress_dashboard():
     # Include failed database writes for this account in the current session.
     # These rows are explicitly marked pending and are not represented as durable saves.
     pending_rows = st.session_state.get("pending_challenge_results", [])
+    user_pending_rows = [
+        item for item in pending_rows
+        if item.get("user_id") == user_id
+    ]
+
+    if user_pending_rows:
+        st.warning(
+            "Some cognitive results are only saved in this session. "
+            "Retry saving them before ending this session."
+        )
+        for pending_item in user_pending_rows:
+            pending_id = pending_item.get("id")
+            st.caption(
+                f"Pending: {pending_item.get('challenge_type', 'Challenge')} "
+                f"— {pending_item.get('created_at', '')}"
+            )
+            if st.button(
+                "Retry save",
+                key=f"retry_pending_challenge_{pending_id}",
+            ):
+                try:
+                    retry_saved = save_challenge_result(
+                        pending_item.get("challenge_type", "Challenge"),
+                        normalize_cognitive_score(pending_item.get("score")),
+                        pending_item.get("details", {}),
+                        result_id=pending_id,
+                        created_at=pending_item.get("created_at"),
+                    )
+                except Exception:
+                    retry_saved = False
+
+                if retry_saved:
+                    st.session_state["pending_challenge_results"] = [
+                        item for item in st.session_state.get(
+                            "pending_challenge_results", []
+                        )
+                        if not (
+                            item.get("id") == pending_id
+                            and item.get("user_id") == user_id
+                        )
+                    ]
+                    st.success("Result saved successfully.")
+                    st.rerun()
+                else:
+                    st.error("Could not save this result yet. Please retry later.")
+
     for pending_item in pending_rows:
         if pending_item.get("user_id") == user_id:
             challenge_rows.append({
