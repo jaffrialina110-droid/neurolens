@@ -8,28 +8,29 @@ SOURCE = (
 ).read_text(encoding="utf-8")
 
 
-def test_progress_dashboard_reads_saved_round_metadata():
+def dashboard_source():
+    """Return only the dashboard function, excluding later app functions."""
     start = SOURCE.index("def page_progress_dashboard():")
     end = SOURCE.find("\ndef ", start + 1)
-    body = SOURCE[start:end]
+    return SOURCE[start:] if end == -1 else SOURCE[start:end]
+
+
+def test_progress_dashboard_reads_saved_round_metadata():
+    body = dashboard_source()
     assert 'raw_details.get("rounds", [])' in body
-    assert '"round_count"' in body
-    assert '"average_response_time_ms"' in body
+    assert 'raw_details.get("average_response_time_ms")' in body
+    assert 'normalize_cognitive_rounds(raw_rounds)' in body
 
 
 def test_dashboard_round_count_comes_from_validated_history_not_raw_metadata():
-    start = SOURCE.index("def page_progress_dashboard():")
-    end = SOURCE.find("\\ndef ", start + 1)
-    body = SOURCE[start:end]
+    body = dashboard_source()
     assert '"Rounds": len(rounds)' in body
     assert 'normalize_cognitive_rounds(raw_rounds)' in body
     assert 'raw_details.get("round_count")' not in body
 
 
 def test_progress_dashboard_shows_response_time_and_round_history():
-    start = SOURCE.index("def page_progress_dashboard():")
-    end = SOURCE.find("\ndef ", start + 1)
-    body = SOURCE[start:end]
+    body = dashboard_source()
     assert '"Average task response time"' in body
     assert '"Round-by-round performance"' in body
     assert '"Accuracy (%)"' in body
@@ -38,18 +39,13 @@ def test_progress_dashboard_shows_response_time_and_round_history():
 
 
 def test_preference_observations_stay_out_of_task_performance_history():
-    start = SOURCE.index("def page_progress_dashboard():")
-    end = SOURCE.find("\ndef ", start + 1)
-    body = SOURCE[start:end]
-    assert 'if not is_preference:' in body
+    body = dashboard_source()
+    assert "if not is_preference:" in body
     assert '"Preference reflection (not scored)"' in body
 
- 
- 
+
 def test_progress_dashboard_summarizes_task_performance_separately():
-    start = SOURCE.index("def page_progress_dashboard():")
-    end = SOURCE.find("\ndef ", start + 1)
-    body = SOURCE[start:end]
+    body = dashboard_source()
     assert "task_session_data = []" in body
     assert "if not is_preference:" in body
     assert 'groupby("Challenge", as_index=False)' in body
@@ -60,36 +56,25 @@ def test_progress_dashboard_summarizes_task_performance_separately():
 
 
 def test_progress_dashboard_plots_scored_task_history_chronologically():
-    start = SOURCE.index("def page_progress_dashboard():")
-    end = SOURCE.find("\ndef ", start + 1)
-    body = SOURCE[start:end]
+    body = dashboard_source()
     assert 'progress_df["Result"].eq("Task performance")' in body
-    assert 'pd.to_datetime(' in body
+    assert "pd.to_datetime(" in body
     assert 'sort_values("Date")' in body
     assert 'st.markdown("#### Cognitive performance over time")' in body
     assert 'task_trend_df.set_index("Date")["Score"]' in body
 
 
 def test_progress_dashboard_excludes_non_finite_response_times():
-    start = SOURCE.index("def page_progress_dashboard():")
-    end = SOURCE.find("\ndef ", start + 1)
-    body = SOURCE[start:end]
-    assert "math.isfinite(float(response_time))" in body
-    assert "response_time >= 0" in body
+    body = dashboard_source()
+    assert "normalize_response_time_ms(" in body
 
 
 def test_progress_dashboard_excludes_infinite_scores_and_averages():
-    start = SOURCE.index("def page_progress_dashboard():")
-    end = SOURCE.find("\ndef ", start + 1)
-    body = SOURCE[start:end]
+    body = dashboard_source()
     assert body.count('replace([float("inf"), float("-inf")], float("nan"))') >= 3
 
 
 def test_progress_dashboard_normalizes_invalid_scores_before_classification():
-    start = SOURCE.index("def page_progress_dashboard():")
-    end = SOURCE.find("\ndef ", start + 1)
-    body = SOURCE[start:end]
-    assert "isinstance(score, bool)" in body
-    assert "except (TypeError, ValueError, OverflowError)" in body
-    assert "not math.isfinite(score)" in body
+    body = dashboard_source()
+    assert "normalize_cognitive_score(item.get(\"score\"))" in body
     assert "or score is None" in body
