@@ -74,5 +74,43 @@ class StartupInitializerPrivacyTests(unittest.TestCase):
         self.assertEqual(calls, ["later"])
 
 
+    def test_all_available_initializers_continue_in_declared_order(self):
+        calls = []
+
+        def first_initializer():
+            calls.append("database")
+            raise RuntimeError("synthetic database path and secret")
+
+        def second_initializer():
+            calls.append("appointments")
+
+        def fourth_initializer():
+            calls.append("extension registry")
+
+        namespace = {
+            "globals": lambda: {
+                "initialize_database": first_initializer,
+                "initialize_appointment_table": second_initializer,
+                "initialize_staff_tables": None,
+                "initialize_extension_registry": fourth_initializer,
+            },
+        }
+        exec(extract_initializer(), namespace)
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            namespace["neurolens_initialize_modules"]()
+
+        self.assertEqual(
+            calls,
+            ["database", "appointments", "extension registry"],
+        )
+        logs = output.getvalue()
+        self.assertIn("initialize_database", logs)
+        self.assertNotIn("synthetic database path", logs)
+        self.assertNotIn("secret", logs)
+
+
+
 if __name__ == "__main__":
     unittest.main()
