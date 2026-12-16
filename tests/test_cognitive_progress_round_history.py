@@ -111,3 +111,34 @@ def test_pending_results_are_not_mislabeled_as_database_saved():
     body = dashboard_source()
     assert '"Saved"' in body
     assert 'item.get("save_status") == "pending"' in body
+
+def test_challenge_result_save_verifies_the_persisted_user_owned_row():
+    start = SOURCE.index("def save_challenge_result(")
+    end = SOURCE.find("\\ndef ", start + 1)
+    body = SOURCE[start:] if end == -1 else SOURCE[start:end]
+    assert "stable_result_id = result_id or secrets.token_hex(16)" in body
+    assert "INSERT OR IGNORE INTO challenge_results" in body
+    assert "if not inserted:" in body
+    assert "saved_row = db_fetch_one(" in body
+    assert "WHERE id = ? AND user_id = ?" in body
+    assert "return bool(saved_row)" in body
+
+
+def test_challenge_result_save_reuses_stable_id_and_timestamp():
+    start = SOURCE.index("def save_challenge_result(")
+    end = SOURCE.find("\\ndef ", start + 1)
+    body = SOURCE[start:] if end == -1 else SOURCE[start:end]
+    assert "stable_created_at = created_at or datetime.now().isoformat()" in body
+    assert "stable_result_id," in body
+    assert "stable_created_at" in body
+
+
+def test_pending_result_retry_reuses_id_and_timestamp_and_waits_for_confirmation():
+    body = dashboard_source()
+    assert "result_id=pending_id" in body
+    assert "created_at=pending_item.get(\"created_at\")" in body
+    assert "if retry_saved:" in body
+    assert "item.get(\"id\") == pending_id" in body
+    assert "item.get(\"user_id\") == user_id" in body
+    assert "else:" in body
+    assert "Could not save this result yet. Please retry later." in body
