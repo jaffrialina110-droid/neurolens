@@ -2282,7 +2282,7 @@ def save_experiment_result(
             "id": secrets.token_hex(16),
             "user_id": st.session_state.get("user_id"),
             "challenge_type": name,
-            "score": None if score is None else float(score),
+            "score": normalize_cognitive_score(score),
             "details": result_details,
             "created_at": datetime.now().isoformat(),
             "save_status": "pending",
