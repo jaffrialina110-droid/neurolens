@@ -17,6 +17,15 @@ def test_progress_dashboard_reads_saved_round_metadata():
     assert '"average_response_time_ms"' in body
 
 
+def test_dashboard_round_count_comes_from_validated_history_not_raw_metadata():
+    start = SOURCE.index("def page_progress_dashboard():")
+    end = SOURCE.find("\\ndef ", start + 1)
+    body = SOURCE[start:end]
+    assert '"Rounds": len(rounds)' in body
+    assert 'normalize_cognitive_rounds(raw_rounds)' in body
+    assert 'raw_details.get("round_count")' not in body
+
+
 def test_progress_dashboard_shows_response_time_and_round_history():
     start = SOURCE.index("def page_progress_dashboard():")
     end = SOURCE.find("\ndef ", start + 1)
