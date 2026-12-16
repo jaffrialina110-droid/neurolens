@@ -140,6 +140,29 @@ class AccountPasswordChangeTests(unittest.TestCase):
             generation = connection.execute("SELECT session_generation FROM users WHERE id = ?", ("user-1",)).fetchone()[0]
         self.assertEqual(generation, 1)
 
+    def test_audit_log_failure_still_revokes_session_and_clears_private_data(self):
+        self.function.__globals__["create_audit_log"] = (
+            lambda user_id, action: (_ for _ in ()).throw(RuntimeError("audit unavailable"))
+        )
+
+        changed, message = self.function(
+            "CurrentPass123", "NewSecurePass456", "NewSecurePass456"
+        )
+
+        self.assertTrue(changed)
+        self.assertIn("log in again", message)
+        self.assertTrue(self.stored_password_verifies("NewSecurePass456"))
+        self.assertFalse(self.session["authenticated"])
+        self.assertIsNone(self.session["user"])
+        self.assertIsNone(self.session["user_id"])
+        self.assertNotIn("auth_session_id", self.session)
+        self.assertFalse(self.session["private_unlocked"])
+        self.assertNotIn("private_master_key", self.session)
+        self.assertEqual(self.session["ai_messages"], [])
+        self.assertNotIn("healing_checkins", self.session)
+        self.assertNotIn("healing_reflections", self.session)
+        self.assertNotIn("photo_original", self.session)
+
     def test_wrong_current_password_does_not_modify_account_or_session(self):
         changed, message = self.function(
             "WrongPass123", "NewSecurePass456", "NewSecurePass456"
