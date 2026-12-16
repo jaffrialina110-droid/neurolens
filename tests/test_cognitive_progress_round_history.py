@@ -91,6 +91,14 @@ def test_failed_authenticated_save_is_preserved_as_pending_session_result():
     assert 'if saved:' in body
 
 
+def test_failed_save_normalizes_invalid_score_before_session_fallback():
+    start = SOURCE.index("def save_experiment_result(")
+    end = SOURCE.find("\\ndef ", start + 1)
+    body = SOURCE[start:] if end == -1 else SOURCE[start:end]
+    assert '"score": normalize_cognitive_score(score)' in body
+    assert '"score": None if score is None else float(score)' not in body
+
+
 def test_progress_dashboard_includes_only_current_users_pending_results():
     body = dashboard_source()
     assert 'pending_rows = st.session_state.get("pending_challenge_results", [])' in body
