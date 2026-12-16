@@ -8489,10 +8489,12 @@ def neurolens_initialize_modules():
         if callable(initializer):
             try:
                 initializer()
-            except Exception as error:
+            except Exception:
+                # Startup diagnostics must never leak exception text, which
+                # may contain database paths, credentials, or private data.
                 print(
                     f"NeuroLens initialization warning "
-                    f"({initializer_name}): {error}"
+                    f"({initializer_name}): initialization failed."
                 )
 
 
