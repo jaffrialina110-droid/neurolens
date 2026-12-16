@@ -1016,6 +1016,28 @@ def change_account_password(current_password, new_password, confirm_password):
         pass
 
     # Close sensitive features and discard transient personal session data.
+    clear_account_scoped_session_data()
+    clear_private_session()
+    st.session_state.pop("auth_session_id", None)
+    st.session_state.pop("auth_session_generation", None)
+    st.session_state.authenticated = False
+    st.session_state.user = None
+    st.session_state.user_id = None
+    st.session_state.ai_messages = []
+    return True, "Password updated. Please log in again."
+
+
+def logout_current_session():
+    """Best-effort audit, but always revoke authentication and private data."""
+    user_id = st.session_state.get("user_id")
+    try:
+        if type(user_id) is str and user_id:
+            create_audit_log(user_id, "logout")
+    except Exception:
+        # Audit availability must never prevent logout or private-data cleanup.
+        pass
+
+    # Close sensitive features and discard transient personal session data.
     try:
         clear_account_scoped_session_data()
     except Exception:
@@ -1053,27 +1075,6 @@ def change_account_password(current_password, new_password, confirm_password):
         ):
             st.session_state.pop(key, None)
 
-    st.session_state.pop("auth_session_id", None)
-    st.session_state.pop("auth_session_generation", None)
-    st.session_state.authenticated = False
-    st.session_state.user = None
-    st.session_state.user_id = None
-    st.session_state.ai_messages = []
-    return True, "Password updated. Please log in again."
-
-
-def logout_current_session():
-    """Best-effort audit, but always revoke authentication and private data."""
-    user_id = st.session_state.get("user_id")
-    try:
-        if type(user_id) is str and user_id:
-            create_audit_log(user_id, "logout")
-    except Exception:
-        # Audit availability must never prevent logout or private-data cleanup.
-        pass
-
-    clear_account_scoped_session_data()
-    clear_private_session()
     st.session_state.pop("auth_session_id", None)
     st.session_state.pop("auth_session_generation", None)
     st.session_state.authenticated = False
