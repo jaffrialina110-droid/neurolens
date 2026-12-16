@@ -78,3 +78,28 @@ def test_progress_dashboard_normalizes_invalid_scores_before_classification():
     body = dashboard_source()
     assert "normalize_cognitive_score(item.get(\"score\"))" in body
     assert "or score is None" in body
+
+
+
+def test_failed_authenticated_save_is_preserved_as_pending_session_result():
+    start = SOURCE.index("def save_experiment_result(")
+    end = SOURCE.find("\\ndef ", start + 1)
+    body = SOURCE[start:] if end == -1 else SOURCE[start:end]
+    assert 'st.session_state.setdefault(' in body
+    assert '"pending_challenge_results"' in body
+    assert '"save_status": "pending"' in body
+    assert 'if saved:' in body
+
+
+def test_progress_dashboard_includes_only_current_users_pending_results():
+    body = dashboard_source()
+    assert 'pending_rows = st.session_state.get("pending_challenge_results", [])' in body
+    assert 'if pending_item.get("user_id") == user_id:' in body
+    assert '"Save status": (' in body
+    assert '"Pending — session only"' in body
+
+
+def test_pending_results_are_not_mislabeled_as_database_saved():
+    body = dashboard_source()
+    assert '"Saved"' in body
+    assert 'item.get("save_status") == "pending"' in body
