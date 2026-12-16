@@ -1359,9 +1359,13 @@ def save_challenge_result(
     if not require_login():
         return False
 
-    # Reuse the same ID when retrying a pending result. INSERT OR IGNORE
-    # makes retries idempotent if an earlier write succeeded ambiguously.
-    return db_execute(
+    # Keep the retry identity stable so an ambiguous earlier write can be
+    # safely retried without creating a duplicate result.
+    stable_result_id = result_id or secrets.token_hex(16)
+    stable_created_at = created_at or datetime.now().isoformat()
+    current_user_id = st.session_state.user_id
+
+    inserted = db_execute(
         """
         INSERT OR IGNORE INTO challenge_results (
             id,
@@ -1374,14 +1378,30 @@ def save_challenge_result(
         VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
-            result_id or secrets.token_hex(16),
-            st.session_state.user_id,
+            stable_result_id,
+            current_user_id,
             challenge_type,
             None if score is None else float(score),
             json.dumps(details or {}),
-            created_at or datetime.now().isoformat()
+            stable_created_at
         )
     )
+
+    if not inserted:
+        return False
+
+    # db_execute reports whether SQL execution completed, not whether
+    # INSERT OR IGNORE actually inserted or found the intended existing row.
+    # Confirm ownership and identity before reporting a successful save.
+    saved_row = db_fetch_one(
+        """
+        SELECT id
+        FROM challenge_results
+        WHERE id = ? AND user_id = ?
+        """,
+        (stable_result_id, current_user_id)
+    )
+    return bool(saved_row)
 
 
 def safe_external_http_url(value):
