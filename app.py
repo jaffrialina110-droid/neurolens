@@ -1136,22 +1136,27 @@ def user_data_query(table, columns="*"):
     if type(columns) is not str or columns != "*":
         return []
 
-    if not require_login():
-        return []
+    try:
+        if not require_login():
+            return []
 
-    user_id = st.session_state.user_id
-    if type(user_id) is not str or not user_id.strip():
-        return []
+        user_id = st.session_state.user_id
+        if type(user_id) is not str or not user_id.strip():
+            return []
 
-    return db_fetch_all(
-        f"""
-        SELECT *
-        FROM {table}
-        WHERE user_id = ?
-        ORDER BY created_at DESC
-        """,
-        (user_id,)
-    )
+        return db_fetch_all(
+            f"""
+            SELECT *
+            FROM {table}
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            """,
+            (user_id,)
+        )
+    except Exception:
+        # A missing session field or unavailable database must never expose
+        # an unhandled error or fall back to an unscoped query.
+        return []
 
 
 # ============================================================
