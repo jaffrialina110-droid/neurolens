@@ -574,14 +574,15 @@ class StagingAppContractTests(unittest.TestCase):
             self.assertIn(marker, source)
 
     def test_logout_clears_private_key_before_invalidating_authentication(self):
-        source = self._function_source("page_account")
-        logout_at = source.index('if st.button(translate_text("Logout", language)')
-        clear_at = source.index("clear_private_session()", logout_at)
-        auth_clear_at = source.index("st.session_state.authenticated = False", logout_at)
-        user_clear_at = source.index("st.session_state.user_id = None", logout_at)
+        page_source = self._function_source("page_account")
+        self.assertIn("logout_current_session()", page_source)
+        source = self._function_source("logout_current_session")
+        clear_at = source.index("clear_private_session()")
+        auth_clear_at = source.index("st.session_state.authenticated = False")
+        user_clear_at = source.index("st.session_state.user_id = None")
         self.assertLess(clear_at, auth_clear_at)
         self.assertLess(auth_clear_at, user_clear_at)
-        self.assertIn('st.session_state.pop("auth_session_id", None)', source[logout_at:auth_clear_at])
+        self.assertIn('st.session_state.pop("auth_session_id", None)', source[:auth_clear_at])
 
     def test_private_journal_read_handles_malformed_encrypted_payloads(self):
         source = self._function_source("get_private_journal_entries")
