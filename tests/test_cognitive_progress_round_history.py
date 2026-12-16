@@ -83,7 +83,7 @@ def test_progress_dashboard_normalizes_invalid_scores_before_classification():
 
 def test_failed_authenticated_save_is_preserved_as_pending_session_result():
     start = SOURCE.index("def save_experiment_result(")
-    end = SOURCE.find("\\ndef ", start + 1)
+    end = SOURCE.find("\ndef ", start + 1)
     body = SOURCE[start:] if end == -1 else SOURCE[start:end]
     assert 'st.session_state.setdefault(' in body
     assert '"pending_challenge_results"' in body
