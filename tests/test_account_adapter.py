@@ -130,6 +130,25 @@ class LegacyAccountAdapterTests(unittest.TestCase):
                 with self.assertRaises(AccountContextError):
                     from_legacy_session_user(malformed)
 
+    def test_matches_authenticated_profile_with_session_generation_without_exporting_it(self):
+        # authenticate_user() also supplies a server-side session generation.
+        # The identity adapter must not turn that into a downstream profile field.
+        user = dict(self.user)
+        user.update({
+            "session_generation": 12,
+            "password_hash": "stored-hash",
+            "password_salt": "stored-salt",
+        })
+
+        context = from_legacy_session_user(user)
+
+        self.assertEqual(context["legacy_user_id"], "a1b2c3legacy")
+        self.assertEqual(context["identity_source"], "legacy_app")
+        self.assertNotIn("session_generation", context)
+        self.assertNotIn("password_hash", context)
+        self.assertNotIn("password_salt", context)
+        self.assertEqual(user["session_generation"], 12)
+
     def test_does_not_return_password_or_secret_fields(self):
         user = dict(self.user)
         user.update({
