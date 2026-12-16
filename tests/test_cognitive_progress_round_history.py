@@ -94,7 +94,7 @@ def test_failed_authenticated_save_is_preserved_as_pending_session_result():
 
 def test_failed_save_normalizes_invalid_score_before_session_fallback():
     start = SOURCE.index("def save_experiment_result(")
-    end = SOURCE.find("\\ndef ", start + 1)
+    end = SOURCE.find("\ndef ", start + 1)
     body = SOURCE[start:] if end == -1 else SOURCE[start:end]
     assert '"score": normalize_cognitive_score(score)' in body
     assert '"score": None if score is None else float(score)' not in body
@@ -115,7 +115,7 @@ def test_pending_results_are_not_mislabeled_as_database_saved():
 
 def test_challenge_result_save_verifies_the_persisted_user_owned_row():
     start = SOURCE.index("def save_challenge_result(")
-    end = SOURCE.find("\\ndef ", start + 1)
+    end = SOURCE.find("\ndef ", start + 1)
     body = SOURCE[start:] if end == -1 else SOURCE[start:end]
     assert "stable_result_id = result_id or secrets.token_hex(16)" in body
     assert "INSERT OR IGNORE INTO challenge_results" in body
@@ -127,7 +127,7 @@ def test_challenge_result_save_verifies_the_persisted_user_owned_row():
 
 def test_challenge_result_save_reuses_stable_id_and_timestamp():
     start = SOURCE.index("def save_challenge_result(")
-    end = SOURCE.find("\\ndef ", start + 1)
+    end = SOURCE.find("\ndef ", start + 1)
     body = SOURCE[start:] if end == -1 else SOURCE[start:end]
     assert "stable_created_at = created_at or datetime.now().isoformat()" in body
     assert "stable_result_id," in body
