@@ -73,9 +73,12 @@ Runbook committed as preparation only. No staging project, staging deployment, p
 ## Latest automated verification
 
 - Tested branch: `neurolens-staging-preview`
-- Tested commit: `0a40265865f9029d8a19d50bd2bfc56e4e7a265a`
-- GitHub Actions run: [49734445582](https://github.com/jaffrialina110-droid/neurolens/actions/runs/49734445582)
-- Result: **success**; 1,077 isolated unit tests passed in 52.983 seconds.
+- Tested commit: `f2eea167104f01989871b2ba51dee76fc1fc4647`
+- GitHub Actions run: [49743119389](https://github.com/jaffrialina110-droid/neurolens/actions/runs/49743119389)
+- Result: **success**; 1,085 isolated unit tests passed in 47.767 seconds.
+- Logout resilience checks passed:
+  - `test_account_cleanup_failure_still_locks_vault_and_revokes_auth`
+  - `test_private_cleanup_failure_still_drops_master_key_and_revokes_auth`
 - Dependency consistency, Python vulnerability audit, required-file checks, and compilation checks also completed successfully.
 - This is automated CI evidence only. It does not mean a separate hosted staging deployment, browser smoke test, production backup/restore, or live database migration has occurred.
 - The release decision remains **HOLD** until the preconditions and exit criteria above are independently completed.
