@@ -73,12 +73,12 @@ Runbook committed as preparation only. No staging project, staging deployment, p
 ## Latest automated verification
 
 - Tested branch: `neurolens-staging-preview`
-- Tested commit: `f2eea167104f01989871b2ba51dee76fc1fc4647`
-- GitHub Actions run: [49743119389](https://github.com/jaffrialina110-droid/neurolens/actions/runs/49743119389)
-- Result: **success**; 1,085 isolated unit tests passed in 47.767 seconds.
-- Logout resilience checks passed:
+- Tested commit: `40b2be570624d09ff404d0f62f352730d6a8f649`
+- GitHub Actions run: [49743547024](https://github.com/jaffrialina110-droid/neurolens/actions/runs/49743547024)
+- Result: **success**; 1,085 isolated unit tests passed in 53.529 seconds.
+- The two logout resilience checks introduced in the preceding code commit remain included in the passing suite:
   - `test_account_cleanup_failure_still_locks_vault_and_revokes_auth`
   - `test_private_cleanup_failure_still_drops_master_key_and_revokes_auth`
 - Dependency consistency, Python vulnerability audit, required-file checks, and compilation checks also completed successfully.
-- This is automated CI evidence only. It does not mean a separate hosted staging deployment, browser smoke test, production backup/restore, or live database migration has occurred.
+- This run verifies the documentation commit and full isolated CI suite. It is automated CI evidence only; it does not mean a separate hosted staging deployment, browser smoke test, production backup/restore, or live database migration has occurred.
 - The release decision remains **HOLD** until the preconditions and exit criteria above are independently completed.
