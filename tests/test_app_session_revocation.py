@@ -424,11 +424,21 @@ class AppSessionRevocationTests(unittest.TestCase):
         )
         self.assertIsNotNone(logout_branch, "Logout action must remain explicit")
 
-        calls = [
+        branch_calls = [
             item for statement in logout_branch.body
             for item in ast.walk(statement)
             if isinstance(item, ast.Call)
         ]
+        branch_names = {
+            item.func.id for item in branch_calls if isinstance(item.func, ast.Name)
+        }
+        self.assertIn("logout_current_session", branch_names)
+
+        logout_helper = next(
+            item for item in TREE.body
+            if isinstance(item, ast.FunctionDef) and item.name == "logout_current_session"
+        )
+        calls = [item for item in ast.walk(logout_helper) if isinstance(item, ast.Call)]
         called_names = {
             item.func.id for item in calls if isinstance(item.func, ast.Name)
         }
@@ -447,8 +457,7 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertIn("auth_session_generation", popped_keys)
 
         assignments = [
-            item for statement in logout_branch.body
-            for item in ast.walk(statement)
+            item for item in ast.walk(logout_helper)
             if isinstance(item, (ast.Assign, ast.AnnAssign))
         ]
         assigned_values = {
