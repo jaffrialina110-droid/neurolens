@@ -1027,6 +1027,26 @@ def change_account_password(current_password, new_password, confirm_password):
     return True, "Password updated. Please log in again."
 
 
+def logout_current_session():
+    """Best-effort audit, but always revoke authentication and private data."""
+    user_id = st.session_state.get("user_id")
+    try:
+        if type(user_id) is str and user_id:
+            create_audit_log(user_id, "logout")
+    except Exception:
+        # Audit availability must never prevent logout or private-data cleanup.
+        pass
+
+    clear_account_scoped_session_data()
+    clear_private_session()
+    st.session_state.pop("auth_session_id", None)
+    st.session_state.pop("auth_session_generation", None)
+    st.session_state.authenticated = False
+    st.session_state.user = None
+    st.session_state.user_id = None
+    st.session_state.ai_messages = []
+
+
 # ============================================================
 # CURRENT USER ACCESS
 # ============================================================
@@ -1222,22 +1242,7 @@ def page_account():
                     st.error(translate_text(message, language))
 
         if st.button(translate_text("Logout", language), use_container_width=True):
-            create_audit_log(
-                st.session_state.user_id,
-                "logout"
-            )
-
-            clear_account_scoped_session_data()
-            clear_private_session()
-            st.session_state.pop("auth_session_id", None)
-            st.session_state.pop("auth_session_generation", None)
-
-            st.session_state.authenticated = False
-            st.session_state.user = None
-            st.session_state.user_id = None
-
-            st.session_state.ai_messages = []
-
+            logout_current_session()
             st.rerun()
 
         return
