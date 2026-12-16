@@ -1016,8 +1016,43 @@ def change_account_password(current_password, new_password, confirm_password):
         pass
 
     # Close sensitive features and discard transient personal session data.
-    clear_account_scoped_session_data()
-    clear_private_session()
+    try:
+        clear_account_scoped_session_data()
+    except Exception:
+        # A partial account-cache cleanup must not block vault locking or logout.
+        for key in (
+            "healing_checkins", "healing_reflections", "healing_prompt_answer",
+            "latest_self_reflection", "ebook_pdf_export_bytes", "photo_original",
+            "photo_edited", "journal_entries", "ebook_chapters", "research_bookmarks",
+            "research_results", "challenge_results", "lab_results", "appointment_requests",
+            "ai_messages", "ayna_chat_messages", "ayna_conversation_id",
+            "research_summary_text", "ayna_voice_question", "private_ask_ayna_messages",
+            "private_ask_ayna_conversation_id", "private_ask_ayna_input",
+            "private_ask_ayna_history_selector", "private_ask_ayna_gemini_consent",
+            "private_ask_ayna_pending_reply", "ai_requests", "ai_requests_today",
+            "ai_request_date", "journal_unlock_pin", "journal_recovery_code",
+            "journal_recovery_new_pin", "private_new_recovery_code", "ebook_unlock_pin",
+        ):
+            st.session_state.pop(key, None)
+
+    try:
+        clear_private_session()
+    except Exception:
+        # Always discard the in-memory vault key even if broader cache cleanup fails.
+        st.session_state.private_unlocked = False
+        st.session_state.private_last_activity = None
+        for key in (
+            "private_master_key", "private_session_user_id", "private_session_auth_id",
+            "ebook_unlock_pin", "private_new_recovery_code", "journal_recovery_code",
+            "journal_recovery_new_pin", "journal_unlock_pin", "ebook_pdf_export_bytes",
+            "journal_entries", "ebook_chapters", "private_ask_ayna_messages",
+            "private_ask_ayna_conversation_id", "private_ask_ayna_input",
+            "private_ask_ayna_history_selector", "private_ask_ayna_gemini_consent",
+            "private_ask_ayna_pending_reply", "healing_checkins", "healing_reflections",
+            "healing_prompt_answer", "latest_self_reflection",
+        ):
+            st.session_state.pop(key, None)
+
     st.session_state.pop("auth_session_id", None)
     st.session_state.pop("auth_session_generation", None)
     st.session_state.authenticated = False
