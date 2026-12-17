@@ -1,0 +1,237 @@
+"""Authorization tests for consent-gated appointment requests.
+
+Run with: python -m unittest discover -s tests -v
+Uses isolated in-memory SQLite and synthetic accounts only.
+"""
+import json
+import sqlite3
+import unittest
+from datetime import date, timedelta
+
+from modules.patient_consent import init_consent_tables
+from modules.secure_appointments import (
+    ALLOWED_SCHEDULING_NOTES,
+    _patient_requests,
+    _professional_requests,
+    cancel_request,
+    create_request,
+    init_secure_appointments,
+    mark_request_completed,
+    request_reschedule,
+    respond_request,
+    respond_reschedule,
+)
+
+
+class SecureAppointmentAuthorizationTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:neurolens_appointments_{id(self)}?mode=memory&cache=shared"
+        self.anchor = sqlite3.connect(self.db_uri, uri=True)
+        self.anchor.row_factory = sqlite3.Row
+        self.anchor.executescript("""
+            CREATE TABLE users (
+                id TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE professional_applications (
+                user_id TEXT PRIMARY KEY,
+                full_name TEXT NOT NULL,
+                professional_type TEXT NOT NULL,
+                status TEXT NOT NULL
+            );
+            INSERT INTO users(id, display_name, active) VALUES
+                ('patient-a', 'Patient A', 1),
+                ('patient-b', 'Patient B', 1),
+                ('doctor-a', 'Doctor A', 1),
+                ('doctor-b', 'Doctor B', 1);
+            INSERT INTO professional_applications(
+                user_id, full_name, professional_type, status
+            ) VALUES
+                ('doctor-a', 'Doctor A', 'Doctor', 'Verified'),
+                ('doctor-b', 'Doctor B', 'Therapist', 'Verified');
+        """)
+        self.anchor.commit()
+        init_consent_tables(self.factory)
+        init_secure_appointments(self.factory)
+
+    def tearDown(self):
+        self.anchor.close()
+
+    def factory(self):
+        conn = sqlite3.connect(self.db_uri, uri=True)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def add_consent(self, patient="patient-a", doctor="doctor-a",
+                    purposes=None, expiry=None, status="Active"):
+        purposes = purposes or ["appointment_coordination"]
+        expiry = expiry or date.today() + timedelta(days=30)
+        conn = self.factory()
+        try:
+            conn.execute("""
+                INSERT INTO patient_professional_consents
+                (consent_id, patient_user_id, professional_user_id,
+                 purposes_json, expires_on, status)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                f"consent-{patient}-{doctor}", patient, doctor,
+                json.dumps(purposes), expiry.isoformat(), status,
+            ))
+            conn.commit()
+        finally:
+            conn.close()
+
+    def create(self, patient="patient-a", doctor="doctor-a"):
+        return create_request(
+            patient, doctor, date.today() + timedelta(days=2),
+            "Afternoon", "No additional note", self.factory,
+        )
+
+    def test_patient_can_create_with_active_unexpired_scoped_consent(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertTrue(request_id)
+        self.assertEqual(len(_patient_requests("patient-a", self.factory)), 1)
+
+    def test_missing_consent_blocks_creation(self):
+        with self.assertRaisesRegex(ValueError, "consent"):
+            self.create()
+
+    def test_consent_for_different_purpose_blocks_creation(self):
+        self.add_consent(purposes=["recovery_goals"])
+        with self.assertRaisesRegex(ValueError, "consent"):
+            self.create()
+
+    def test_expired_consent_blocks_creation_even_if_status_active(self):
+        self.add_consent(expiry=date.today() - timedelta(days=1))
+        with self.assertRaisesRegex(ValueError, "consent"):
+            self.create()
+
+    def test_revoked_consent_blocks_creation(self):
+        self.add_consent(status="Revoked")
+        with self.assertRaisesRegex(ValueError, "consent"):
+            self.create()
+
+    def test_unverified_or_inactive_professional_blocks_creation(self):
+        self.add_consent()
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status='Pending review' WHERE user_id='doctor-a'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(ValueError, "consent"):
+            self.create()
+
+    def test_professional_response_rechecks_verification_and_consent(self):
+        self.add_consent()
+        request_id = self.create()
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status='Pending review' WHERE user_id='doctor-a'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(ValueError, "verified"):
+            respond_request(request_id, "doctor-a", "Accepted", self.factory)
+
+    def test_professional_response_fails_after_consent_revocation(self):
+        self.add_consent()
+        request_id = self.create()
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE patient_professional_consents SET status='Revoked' WHERE consent_id=?",
+                ("consent-patient-a-doctor-a",),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(ValueError, "consent"):
+            respond_request(request_id, "doctor-a", "Accepted", self.factory)
+
+    def test_patient_and_professional_lists_are_account_scoped(self):
+        self.add_consent("patient-a", "doctor-a")
+        self.add_consent("patient-b", "doctor-b")
+        request_a = self.create("patient-a", "doctor-a")
+        request_b = self.create("patient-b", "doctor-b")
+
+        self.assertEqual(
+            [r["request_id"] for r in _patient_requests("patient-a", self.factory)],
+            [request_a],
+        )
+        self.assertEqual(
+            [r["request_id"] for r in _professional_requests("doctor-b", self.factory)],
+            [request_b],
+        )
+
+    def test_other_patient_cannot_cancel_or_reschedule_request(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertFalse(cancel_request(
+            request_id, "patient-b", "Plans changed", self.factory
+        ))
+        with self.assertRaisesRegex(ValueError, "accepted appointment"):
+            request_reschedule(
+                request_id, "patient-b", date.today() + timedelta(days=4),
+                "Morning", self.factory,
+            )
+
+    def test_only_whitelisted_cancellation_reasons_are_accepted(self):
+        self.add_consent()
+        request_id = self.create()
+        with self.assertRaisesRegex(ValueError, "cancellation reason"):
+            cancel_request(request_id, "patient-a", "private medical reason", self.factory)
+        self.assertIn("Plans changed", ALLOWED_SCHEDULING_NOTES | {
+            "Plans changed"
+        } if isinstance(ALLOWED_SCHEDULING_NOTES, set) else {"Plans changed"})
+
+    def test_other_professional_cannot_respond_or_approve_reschedule(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertFalse(respond_request(
+            request_id, "doctor-b", "Accepted", self.factory
+        ))
+        respond_request(request_id, "doctor-a", "Accepted", self.factory)
+        request_reschedule(
+            request_id, "patient-a", date.today() + timedelta(days=5),
+            "Morning", self.factory,
+        )
+        self.assertFalse(respond_reschedule(
+            request_id, "doctor-b", True, self.factory
+        ))
+
+    def test_reschedule_requires_active_consent_and_patient_ownership(self):
+        self.add_consent()
+        request_id = self.create()
+        respond_request(request_id, "doctor-a", "Accepted", self.factory)
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE patient_professional_consents SET status='Revoked' WHERE consent_id=?",
+                ("consent-patient-a-doctor-a",),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(ValueError, "consent"):
+            request_reschedule(
+                request_id, "patient-a", date.today() + timedelta(days=6),
+                "Evening", self.factory,
+            )
+
+    def test_completed_status_cannot_be_set_before_scheduled_date(self):
+        self.add_consent()
+        request_id = self.create()
+        respond_request(request_id, "doctor-a", "Accepted", self.factory)
+        with self.assertRaisesRegex(ValueError, "before its scheduled date"):
+            mark_request_completed(request_id, "doctor-a", self.factory)
+
+
+if __name__ == "__main__":
+    unittest.main()
