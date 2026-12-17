@@ -18,6 +18,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
 
+from modules.sqlite_config import configure_sqlite_connection
 from modules.recovery_space import render_recovery_space
 from modules.professional_portal import render_professional_portal
 from modules.patient_consent import render_patient_consent, render_professional_consent_view, is_verified_professional
@@ -375,8 +376,7 @@ def get_local_db():
         str(DB_PATH),
         check_same_thread=False
     )
-    connection.row_factory = sqlite3.Row
-    return connection
+    return configure_sqlite_connection(connection)
 
 
 def initialize_database():
