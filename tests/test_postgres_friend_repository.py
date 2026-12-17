@@ -413,7 +413,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.connection.reset_mock()
         lock_result = Mock()
         lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
-        self.connection.execute.side_effect = [lock_result, Mock(), Mock(), Mock()]
+        self.connection.execute.side_effect = [lock_result, Mock(), Mock(), Mock(), Mock()]
 
         self.assertTrue(self.repository.block_user(context, "account-b"))
 
@@ -426,7 +426,7 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         self.assertIn("SET status = 'cancelled'", game_cancel)
         self.assertIn("status IN ('pending', 'active')", game_cancel)
         self.assertEqual(self.connection.execute.call_args_list[0].args[1], (["account-a", "account-b"],))
-        self.assertEqual(self.connection.execute.call_args_list[3].args[1], (
+        self.assertEqual(self.connection.execute.call_args_list[4].args[1], (
             "account-a", "account-b", "account-b", "account-a"
         ))
 
