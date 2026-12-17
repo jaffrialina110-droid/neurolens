@@ -1,7 +1,8 @@
-"""PostgreSQL repository operations for the isolated NeuroSocial staging schema.
+"""PostgreSQL friend operations for the gated NeuroSocial staging runtime.
 
 This is a separate PostgreSQL implementation, not a SQL translation layer for
-the SQLite friend store. It is not wired into app.py or any public UI.
+the SQLite friend store. The staging runtime uses it only when the explicit
+feature flag and dedicated PostgreSQL connection are configured.
 """
 
 import uuid
