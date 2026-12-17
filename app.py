@@ -6297,6 +6297,8 @@ NEUROLENS_NAVIGATION = [
     "Brain Puzzle",
     "Personal Healing",
     "Private Journal",
+    "Recovery Space",
+    "Professional Portal",
     "Research Library",
     "Research Book",
     "Personal eBook",
