@@ -52,5 +52,28 @@ class PostgresFriendGameRepositoryTests(unittest.TestCase):
         with self.assertRaises(PostgresFriendGameError):
             PostgresFriendGameRepository(object())
 
+
+    def test_active_session_view_exposes_only_each_participants_own_challenge(self):
+        row = (
+            "game-1", "account-a", "account-b", "memory_sequence", "active",
+            {"sequence": "123456", "length": 6},
+            {"sequence": "654321", "length": 6},
+            None, None, "2026-01-01T00:00:00Z",
+        )
+
+        challenger_view = self.repository._session_view(
+            row, "account-a", include_challenge=True
+        )
+        opponent_view = self.repository._session_view(
+            row, "account-b", include_challenge=True
+        )
+
+        self.assertEqual(challenger_view["challenge"], {"sequence": "123456", "length": 6})
+        self.assertEqual(opponent_view["challenge"], {"sequence": "654321", "length": 6})
+        self.assertNotEqual(
+            challenger_view["challenge"]["sequence"],
+            opponent_view["challenge"]["sequence"],
+        )
+
 if __name__ == "__main__":
     unittest.main()
