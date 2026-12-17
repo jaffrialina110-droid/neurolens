@@ -1,0 +1,90 @@
+# NeuroLens Recovery Platform — Implementation Plan
+
+## Purpose
+Build the recovery-support capabilities as a separate, opt-in product area without disrupting the existing neuroscience learning app. This document is a development baseline, not evidence that the features are implemented or clinically validated.
+
+## Repository baseline checked
+- Default branch: `main`.
+- Development branch created: `recovery-platform-development`.
+- Existing app entry point: `app.py` (large Streamlit application).
+- Existing navigation already includes Personal Healing, Private Journal, Ayna AI, Appointments, Payment Demo, Owner Control Center and Staff Workspace.
+- Personal Healing already has a self-reflection/check-in experience.
+- Private Journal already uses a protected vault flow; do not reuse its private content as recovery analytics.
+- Existing appointment requests are pending requests, not a verified marketplace or completed payment flow.
+- Existing AI is primarily an educational neuroscience assistant; recovery-specific behavior must be separately scoped and safety-reviewed.
+- The current user registration flow and staff roles are not equivalent to verified doctor/therapist/researcher professional accounts.
+
+## Build principles
+1. Keep the current learning app working; develop behind a separate navigation entry or feature flag.
+2. Recovery participation must be opt-in. Do not silently convert existing users into recovery users.
+3. Keep recovery check-ins, journal entries, crisis reports, and consultation records private and purpose-limited.
+4. Do not expose private journal text to Ayna AI, professionals, researchers, staff, or community members without a clear, separate user action and consent.
+5. Researchers must not receive identifiable recovery data by default. Any future research use requires a separate ethics, consent, governance, and de-identification review.
+6. Ayna AI is supportive software, not a clinician. It must not diagnose, prescribe, or delay emergency care.
+7. No real payment collection, professional payouts, or commission deductions until a supported payment provider, verified webhook flow, refunds, reconciliation, and legal review are in place.
+8. Never claim clinical efficacy or present self-reported check-ins as brain measurements or validated clinical outcomes.
+
+## Implementation sequence
+
+### Phase 0 — Baseline and safety foundation
+- Map current authentication, database helpers, encryption, session handling, and feature-flag conventions.
+- Identify existing reusable functions and avoid duplicate account or journal systems.
+- Add automated tests for account isolation and authorization before adding sensitive recovery records.
+- Define data retention, account closure, export, and incident-handling requirements.
+
+### Phase 1 — Private recovery workspace
+- Add an opt-in Recovery Space navigation page.
+- Add daily self-reported check-ins with clear skip/edit/delete behavior.
+- Store only the minimum required fields, scoped to the authenticated user.
+- Keep check-ins separate from the encrypted Private Journal.
+- Add weekly/monthly summaries only from the user's own check-in records.
+- Make all summaries explicitly self-reported, not diagnostic.
+
+### Phase 2 — Recovery plan and storytelling
+- Add user-controlled goals and support preferences.
+- Add a reviewed library of fictional/composite animated stories; do not imply a story is a real person's testimony unless permission and provenance are documented.
+- Add reflection prompts and optional private notes.
+- Include clinical/cultural review for recovery-related content.
+
+### Phase 3 — Ayna AI recovery companion
+- Separate recovery prompt and knowledge scope from the general neuroscience assistant.
+- Require explicit consent before sending any user-entered sensitive text to an external AI provider.
+- Use a safety layer and human-professional referral guidance.
+- Do not let AI access journal or check-in history unless the user selects and approves specific context.
+- Add tests for crisis language, harmful advice, uncertainty, and refusal boundaries.
+
+### Phase 4 — Professional portal
+- Create separate professional account types and verification states.
+- Verify identity and credentials through appropriate authoritative processes.
+- Enforce server-side role and record-level authorization on every professional action.
+- Restrict clinical consultation privileges to appropriately qualified and verified professionals.
+- Add patient-controlled sharing and revocation.
+
+### Phase 5 — Consultation and payments
+- Add consultation order lifecycle and appointment confirmation.
+- Integrate a supported payment provider only after provider availability and compliance review.
+- Verify payment callbacks/webhooks, use idempotency, maintain immutable transaction and commission ledgers, and implement refunds/disputes.
+- Implement the agreed NeuroLens commission only after the percentage and commercial terms are explicitly finalized.
+- Do not store card security codes or banking passwords.
+
+### Phase 6 — Moderated community
+- Launch only after moderation staffing, reporting/escalation procedures, privacy controls, and abuse handling are ready.
+- Provide block/report tools and prohibit drug sourcing, sales, harassment, and harmful instructions.
+- Keep public posts completely separate from private recovery records.
+
+### Phase 7 — Crisis support
+- Provide clear emergency guidance and local emergency-service information with a maintained source and review date.
+- Never claim that automated detection reliably identifies every crisis.
+- Do not make emergency escalation dependent on an AI response.
+- Obtain qualified clinical and legal review before launch.
+
+## Definition of done for each phase
+- Code is integrated behind an explicit feature flag where appropriate.
+- Automated tests cover authentication, authorization, user-data isolation, validation, and failure cases.
+- No secrets or sensitive user data are written to logs.
+- User-facing consent and privacy text is clear.
+- Manual mobile-width review is completed.
+- Deployment is separate from the main production branch until reviewed and explicitly approved.
+
+## Current status
+Only the repository baseline and development branch are established. The phases above are planned; none of the new recovery-platform capabilities should be treated as implemented by this document.
