@@ -398,11 +398,11 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertTrue(session["authenticated"])
         self.assertEqual(session["user_id"], "account-a")
         self.assertFalse(session["private_unlocked"])
+        self.assertIsNone(session["private_last_activity"])
         for key in (
             "private_master_key",
             "private_session_user_id",
             "private_session_auth_id",
-            "private_last_activity",
             "journal_entries",
             "ebook_chapters",
             "private_ask_ayna_messages",
