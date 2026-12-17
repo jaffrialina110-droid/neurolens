@@ -37,6 +37,9 @@ def init_professional_tables(connection_factory: Callable[[], Any]) -> None:
             )
             """
         )
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(professional_applications)").fetchall()}
+        if "review_note" not in columns:
+            conn.execute("ALTER TABLE professional_applications ADD COLUMN review_note TEXT NOT NULL DEFAULT ''")
         conn.execute(
             """
             CREATE INDEX IF NOT EXISTS idx_professional_applications_status
@@ -223,7 +226,7 @@ def list_applications_for_owner(connection_factory: Callable[[], Any]) -> list[d
             """
             SELECT id, user_id, professional_type, full_name, qualifications,
                    institution, issuing_body, registration_number, country,
-                   practice_scope, status, submitted_at, updated_at
+                   practice_scope, status, submitted_at, updated_at, review_note
             FROM professional_applications
             ORDER BY CASE status WHEN 'Pending review' THEN 0 ELSE 1 END,
                      submitted_at ASC
@@ -253,10 +256,10 @@ def update_application_review(
         cursor = conn.execute(
             """
             UPDATE professional_applications
-            SET status = ?, updated_at = CURRENT_TIMESTAMP
+            SET status = ?, review_note = ?, updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
             """,
-            (status, int(application_id)),
+            (status, review_note.strip(), int(application_id)),
         )
         conn.commit()
         return cursor.rowcount == 1
@@ -295,6 +298,8 @@ def render_owner_review_queue(connection_factory: Callable[[], Any]) -> None:
     st.write(f"**Registration number:** {selected['registration_number'] or 'Not provided'}")
     st.write(f"**Scope:** {selected['practice_scope']}")
     st.caption(f"Account ID: {selected['user_id']} · Submitted: {selected['submitted_at']}")
+    if selected.get("review_note"):
+        st.caption(f"Previous review note: {selected['review_note']}")
 
     with st.form("owner_professional_review_form"):
         status = st.selectbox(
