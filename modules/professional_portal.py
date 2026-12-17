@@ -127,7 +127,7 @@ def save_application(
         conn.close()
 
 
-def render_professional_portal(user: dict[str, Any], connection_factory: Callable[[], Any]) -> None:
+def render_professional_portal(\n    user: dict[str, Any],\n    connection_factory: Callable[[], Any],\n    owner_access: bool = False,\n) -> None:
     if not user or not str(user.get("id", "")).strip():
         st.info("Please sign in to access the Professional Portal.")
         return
@@ -210,3 +210,118 @@ def render_professional_portal(user: dict[str, Any], connection_factory: Callabl
         "- Verified professional dashboards and patient-consent workflows\n"
         "- Appointment marketplace, payment collection, payouts, and commission ledger"
     )
+
+
+REVIEW_STATUSES = ["Pending review", "More information requested", "Rejected", "Verified"]
+
+
+def list_applications_for_owner(connection_factory: Callable[[], Any]) -> list[dict[str, Any]]:
+    """Return limited application fields for the owner review queue."""
+    conn = connection_factory()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, user_id, professional_type, full_name, qualifications,
+                   institution, issuing_body, registration_number, country,
+                   practice_scope, status, submitted_at, updated_at
+            FROM professional_applications
+            ORDER BY CASE status WHEN 'Pending review' THEN 0 ELSE 1 END,
+                     submitted_at ASC
+            """
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def update_application_review(
+    application_id: int,
+    status: str,
+    review_note: str,
+    connection_factory: Callable[[], Any],
+    verification_confirmed: bool = False,
+) -> bool:
+    """Update review status; 'Verified' requires explicit offline-check attestation."""
+    if status not in REVIEW_STATUSES:
+        raise ValueError("Invalid review status.")
+    if status == "Verified" and not verification_confirmed:
+        raise ValueError("Confirm that credentials were checked independently before verification.")
+    if len(review_note) > 1000:
+        raise ValueError("Review note is too long.")
+    conn = connection_factory()
+    try:
+        cursor = conn.execute(
+            """
+            UPDATE professional_applications
+            SET status = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            (status, int(application_id)),
+        )
+        conn.commit()
+        return cursor.rowcount == 1
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def render_owner_review_queue(connection_factory: Callable[[], Any]) -> None:
+    """Owner-only review UI. Caller must enforce owner identity."""
+    st.subheader("Professional application review")
+    st.warning(
+        "Owner-only area. Review identity and credentials using an appropriate "
+        "independent process. Marking an application Verified records review "
+        "status only; it does not grant patient-data access or clinical privileges."
+    )
+    applications = list_applications_for_owner(connection_factory)
+    if not applications:
+        st.caption("No professional applications have been submitted.")
+        return
+
+    labels = {
+        f"#{item['id']} · {item['full_name']} · {item['professional_type']} · {item['status']}": item
+        for item in applications
+    }
+    selected_label = st.selectbox("Select an application", list(labels), key="owner_professional_review")
+    selected = labels[selected_label]
+    st.markdown(f"**Applicant:** {selected['full_name']}")
+    st.write(f"**Category:** {selected['professional_type']}")
+    st.write(f"**Qualifications:** {selected['qualifications']}")
+    st.write(f"**Institution:** {selected['institution']}")
+    st.write(f"**Country:** {selected['country']}")
+    st.write(f"**Issuing body:** {selected['issuing_body'] or 'Not provided'}")
+    st.write(f"**Registration number:** {selected['registration_number'] or 'Not provided'}")
+    st.write(f"**Scope:** {selected['practice_scope']}")
+    st.caption(f"Account ID: {selected['user_id']} · Submitted: {selected['submitted_at']}")
+
+    with st.form("owner_professional_review_form"):
+        status = st.selectbox(
+            "Review outcome",
+            REVIEW_STATUSES,
+            index=REVIEW_STATUSES.index(selected["status"])
+            if selected["status"] in REVIEW_STATUSES else 0,
+        )
+        verification_confirmed = st.checkbox(
+            "I independently checked the applicant's identity and relevant credentials outside NeuroLens."
+        )
+        review_note = st.text_area("Internal review note (max 1,000 characters)", max_chars=1000)
+        save_review = st.form_submit_button("Save review outcome")
+
+    if save_review:
+        try:
+            updated = update_application_review(
+                selected["id"],
+                status,
+                review_note,
+                connection_factory,
+                verification_confirmed=verification_confirmed,
+            )
+            if updated:
+                st.success("Review status updated.")
+                st.rerun()
+            else:
+                st.error("Application not found.")
+        except (ValueError, sqlite3.Error):
+            st.error("Review could not be saved. Check the verification confirmation.")
