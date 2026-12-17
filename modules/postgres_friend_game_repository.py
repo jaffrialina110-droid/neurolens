@@ -1,7 +1,9 @@
 """PostgreSQL friend mini-game repository for isolated NeuroSocial staging.
 
-This is deliberately separate from the SQLite mini-game service and is not
-wired into app.py. Challenge payloads are participant-specific; scores are
+The staging application reaches this repository through the gated
+PostgreSQL NeuroSocial runtime; it is separate from the SQLite service and
+remains disabled unless the staging feature flag and dedicated database are
+configured. Challenge payloads are participant-specific; scores are
 server-computed and the games are casual play, not cognitive assessments.
 """
 
