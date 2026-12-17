@@ -70,6 +70,26 @@ def init_recovery_tables(connection_factory: Callable[[], Any] | None = None) ->
             ON recovery_checkins(user_id, checkin_date DESC)
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS recovery_goals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                goal_key TEXT NOT NULL,
+                target_date TEXT,
+                status TEXT NOT NULL DEFAULT 'Active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_recovery_goals_user_status
+            ON recovery_goals(user_id, status, target_date)
+            """
+        )
 
 
 def save_checkin(
@@ -155,6 +175,101 @@ def delete_checkin(user_id: str | int, checkin_date: str, connection_factory: Ca
         cursor = conn.execute(
             "DELETE FROM recovery_checkins WHERE user_id = ? AND checkin_date = ?",
             (user_id, checkin_date),
+        )
+        return cursor.rowcount == 1
+
+
+
+GOAL_OPTIONS = [
+    "Build a steady daily routine",
+    "Practice one healthy coping activity",
+    "Reach out to a trusted person",
+    "Attend a support appointment",
+    "Improve my sleep routine",
+    "Spend time on a meaningful activity",
+]
+
+
+def create_recovery_goal(
+    user_id: str | int,
+    goal_key: str,
+    target_date: str | None = None,
+    connection_factory: Callable[[], Any] | None = None,
+) -> int:
+    """Create a predefined personal goal owned by the signed-in user."""
+    if user_id is None or not str(user_id).strip():
+        raise ValueError("A valid signed-in user is required.")
+    if goal_key not in GOAL_OPTIONS:
+        raise ValueError("Choose a goal from the approved list.")
+    if target_date:
+        date.fromisoformat(target_date)
+    with _connection(connection_factory) as conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO recovery_goals (user_id, goal_key, target_date)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, goal_key, target_date),
+        )
+        return int(cursor.lastrowid)
+
+
+def list_recovery_goals(
+    user_id: str | int,
+    connection_factory: Callable[[], Any] | None = None,
+) -> list[dict[str, Any]]:
+    """List only goals belonging to the requested user."""
+    if user_id is None or not str(user_id).strip():
+        raise ValueError("A valid signed-in user is required.")
+    with _connection(connection_factory) as conn:
+        rows = conn.execute(
+            """
+            SELECT id, goal_key, target_date, status, created_at, updated_at
+            FROM recovery_goals
+            WHERE user_id = ?
+            ORDER BY CASE status WHEN 'Active' THEN 0 ELSE 1 END,
+                     COALESCE(target_date, '9999-12-31'), id DESC
+            """,
+            (user_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def update_recovery_goal_status(
+    user_id: str | int,
+    goal_id: int,
+    status: str,
+    connection_factory: Callable[[], Any] | None = None,
+) -> bool:
+    """Change status only for a goal owned by the signed-in user."""
+    if user_id is None or not str(user_id).strip():
+        raise ValueError("A valid signed-in user is required.")
+    if status not in ("Active", "Completed"):
+        raise ValueError("Invalid goal status.")
+    with _connection(connection_factory) as conn:
+        cursor = conn.execute(
+            """
+            UPDATE recovery_goals
+            SET status = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ?
+            """,
+            (status, int(goal_id), user_id),
+        )
+        return cursor.rowcount == 1
+
+
+def delete_recovery_goal(
+    user_id: str | int,
+    goal_id: int,
+    connection_factory: Callable[[], Any] | None = None,
+) -> bool:
+    """Delete only a goal owned by the signed-in user."""
+    if user_id is None or not str(user_id).strip():
+        raise ValueError("A valid signed-in user is required.")
+    with _connection(connection_factory) as conn:
+        cursor = conn.execute(
+            "DELETE FROM recovery_goals WHERE id = ? AND user_id = ?",
+            (int(goal_id), user_id),
         )
         return cursor.rowcount == 1
 
@@ -439,6 +554,86 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
     st.caption(
         "Monthly summaries are based only on your own saved check-ins. "
         "They do not diagnose a condition or measure treatment success."
+    )
+
+
+    st.divider()
+    st.subheader("My personal goals")
+    st.caption(
+        "Choose small, realistic steps. Goals are private to your account "
+        "and are not automatically shared with professionals or researchers."
+    )
+    with st.form("recovery_goal_create"):
+        goal_choice = st.selectbox("Choose a goal", GOAL_OPTIONS)
+        goal_target = st.date_input(
+            "Target date (optional)",
+            value=None,
+            key="recovery_goal_target",
+        )
+        goal_submitted = st.form_submit_button("Add my goal")
+    if goal_submitted:
+        try:
+            create_recovery_goal(
+                user_id,
+                goal_choice,
+                goal_target.isoformat() if goal_target else None,
+                connection_factory=connection_factory,
+            )
+            st.success("Your personal goal has been added.")
+            st.rerun()
+        except (ValueError, sqlite3.Error):
+            st.error("The goal could not be saved. Please try again.")
+
+    goals = list_recovery_goals(user_id, connection_factory=connection_factory)
+    if not goals:
+        st.caption("You have not added a goal yet.")
+    else:
+        for goal in goals:
+            goal_label = goal["goal_key"]
+            if goal["target_date"]:
+                goal_label += f" · Target: {goal['target_date']}"
+            st.write(
+                f"{'✓' if goal['status'] == 'Completed' else '○'} "
+                f"{goal_label} — {goal['status']}"
+            )
+        goal_lookup = {
+            f"{goal['goal_key']} (#{goal['id']})": goal
+            for goal in goals
+        }
+        selected_goal_label = st.selectbox(
+            "Select a goal to update",
+            list(goal_lookup),
+            key="recovery_goal_manage",
+        )
+        selected_goal = goal_lookup[selected_goal_label]
+        action_col1, action_col2 = st.columns(2)
+        if selected_goal["status"] == "Active":
+            if action_col1.button("Mark completed", key="recovery_goal_complete"):
+                if update_recovery_goal_status(
+                    user_id, selected_goal["id"], "Completed",
+                    connection_factory=connection_factory,
+                ):
+                    st.success("Goal marked as completed.")
+                    st.rerun()
+        else:
+            if action_col1.button("Reopen goal", key="recovery_goal_reopen"):
+                if update_recovery_goal_status(
+                    user_id, selected_goal["id"], "Active",
+                    connection_factory=connection_factory,
+                ):
+                    st.success("Goal reopened.")
+                    st.rerun()
+        if action_col2.button("Delete goal", key="recovery_goal_delete"):
+            if delete_recovery_goal(
+                user_id, selected_goal["id"],
+                connection_factory=connection_factory,
+            ):
+                st.success("Goal deleted.")
+                st.rerun()
+
+    st.caption(
+        "Goals are self-directed reminders, not clinical recommendations "
+        "or a substitute for professional care."
     )
 
     st.divider()
