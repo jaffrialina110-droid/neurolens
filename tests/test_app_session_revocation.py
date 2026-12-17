@@ -474,5 +474,67 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertIn(("user_id", None), assigned_values)
 
 
+    def test_logout_then_neurosocial_runtime_rejects_old_session_before_database(self):
+        from unittest.mock import Mock, patch
+        from modules.postgres_neurosocial_runtime import render_staging_neurosocial
+
+        self.assertTrue(self.require_login())
+
+        environ = {
+            "NEUROLENS_ENABLE_POSTGRES_NEUROSOCIAL": "1",
+            "NEUROLENS_ENV": "staging",
+            "NEUROLENS_STAGING_DATABASE_URL": "postgresql://user:pass@localhost/staging",
+        }
+        connection = Mock()
+        connection_context = Mock()
+        connection_context.__enter__.return_value = connection
+        staging_connection = Mock(return_value=connection_context)
+        connector = Mock()
+
+        with patch(
+            "modules.postgres_neurosocial_runtime.staging_database_connection",
+            staging_connection,
+        ), patch(
+            "modules.postgres_neurosocial_runtime.render_postgres_neurosocial"
+        ) as render:
+            first_result = render_staging_neurosocial(
+                self.st,
+                self.current_user,
+                self.session["authenticated"],
+                environ=environ,
+                connector=connector,
+            )
+            self.assertEqual(first_result, "rendered")
+            staging_connection.assert_called_once()
+            render.assert_called_once()
+
+            logout = extract_function(
+                "logout_current_session",
+                {
+                    "st": self.st,
+                    "create_audit_log": lambda *_args: None,
+                    "clear_account_scoped_session_data": self.clear_account_data,
+                    "clear_private_session": self.clear_private,
+                },
+            )
+            logout()
+
+            self.assertFalse(self.session["authenticated"])
+            self.assertIsNone(self.current_user())
+            second_result = render_staging_neurosocial(
+                self.st,
+                self.current_user,
+                self.session["authenticated"],
+                environ=environ,
+                connector=connector,
+            )
+
+        self.assertEqual(second_result, "unauthenticated")
+        staging_connection.assert_called_once()
+        self.assertFalse(self.session["authenticated"])
+        self.assertNotIn("auth_session_id", self.session)
+        self.assertNotIn("auth_session_generation", self.session)
+
+
 if __name__ == "__main__":
     unittest.main()
