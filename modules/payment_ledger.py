@@ -1,0 +1,299 @@
+"""Provider-neutral payment ledger primitives.
+
+A signed provider event is required before any record can be marked paid.
+This module does not expose an HTTP webhook endpoint or initiate charges,
+refunds, transfers, or payouts. Integrate a provider adapter separately.
+"""
+from __future__ import annotations
+import hashlib
+import hmac
+import json
+import secrets
+from datetime import datetime, timezone
+
+
+def init_payment_ledger(factory):
+    conn = factory()
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS payment_provider_events (
+                event_id TEXT PRIMARY KEY,
+                event_type TEXT NOT NULL,
+                provider_reference TEXT NOT NULL,
+                object_type TEXT NOT NULL,
+                object_id TEXT NOT NULL,
+                amount_pkr INTEGER NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'PKR',
+                processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS payment_transactions (
+                transaction_id TEXT PRIMARY KEY,
+                object_type TEXT NOT NULL,
+                object_id TEXT NOT NULL,
+                provider_reference TEXT NOT NULL UNIQUE,
+                amount_pkr INTEGER NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'PKR',
+                status TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS payment_ledger_entries (
+                entry_id TEXT PRIMARY KEY,
+                transaction_id TEXT NOT NULL,
+                entry_type TEXT NOT NULL,
+                amount_pkr INTEGER NOT NULL,
+                description TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(transaction_id) REFERENCES payment_transactions(transaction_id)
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS payment_refund_requests (
+                refund_request_id TEXT PRIMARY KEY,
+                object_type TEXT NOT NULL,
+                object_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                reason_category TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Pending review',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at TEXT,
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_payment_tx_object ON payment_transactions(object_type, object_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_refund_requests_status ON payment_refund_requests(status, created_at)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _event_signature(payload: bytes, secret: str) -> str:
+    return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+
+def verify_and_process_provider_event(payload: bytes, signature: str, secret: str, factory):
+    """Process a minimal provider event only after HMAC verification.
+
+    Expected JSON fields: event_id, event_type, object_type, object_id,
+    provider_reference, amount_pkr, currency. The provider adapter must map
+    its native verified event into this schema.
+    """
+    if not secret or not signature or not isinstance(payload, bytes):
+        raise ValueError("A configured webhook secret and signature are required.")
+    expected = _event_signature(payload, secret)
+    if not hmac.compare_digest(expected, str(signature).strip()):
+        raise ValueError("Provider event signature is invalid.")
+    try:
+        event = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Provider event payload is invalid.") from exc
+
+    required = ("event_id", "event_type", "object_type", "object_id", "provider_reference", "amount_pkr", "currency")
+    if not isinstance(event, dict) or any(not event.get(k) for k in required):
+        raise ValueError("Provider event is missing required fields.")
+    if event["event_type"] not in ("payment.succeeded", "refund.succeeded"):
+        raise ValueError("Unsupported provider event type.")
+    if event["object_type"] not in ("consultation_invoice", "account_fee_intent"):
+        raise ValueError("Unsupported payment object type.")
+    if str(event["currency"]).upper() != "PKR":
+        raise ValueError("Only PKR payment events are currently supported.")
+    try:
+        amount = int(event["amount_pkr"])
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid payment amount.") from exc
+    if amount <= 0:
+        raise ValueError("Payment amount must be positive.")
+
+    conn = factory()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM payment_provider_events WHERE event_id = ?", (str(event["event_id"]),)).fetchone():
+            conn.rollback()
+            return {"status": "duplicate", "event_id": str(event["event_id"])}
+
+        object_id = str(event["object_id"])
+        object_type = str(event["object_type"])
+        if object_type == "consultation_invoice":
+            target = conn.execute(
+                "SELECT gross_fee_pkr, payment_status FROM consultation_invoices WHERE invoice_id = ?",
+                (object_id,),
+            ).fetchone()
+            target_amount = int(target["gross_fee_pkr"]) if target else None
+            target_status = str(target["payment_status"]) if target else None
+        else:
+            target = conn.execute(
+                "SELECT amount_pkr, status FROM account_fee_intents WHERE intent_id = ?",
+                (object_id,),
+            ).fetchone()
+            target_amount = int(target["amount_pkr"]) if target else None
+            target_status = str(target["status"]) if target else None
+        if target is None:
+            raise ValueError("Payment target was not found.")
+        if event["event_type"] == "payment.succeeded":
+            if amount != target_amount:
+                raise ValueError("Provider amount does not match the expected invoice amount.")
+            if target_status in ("Paid", "Refunded"):
+                raise ValueError("This invoice is already paid or refunded.")
+            transaction_id = secrets.token_urlsafe(18)
+            conn.execute("""
+                INSERT INTO payment_transactions(
+                    transaction_id, object_type, object_id, provider_reference,
+                    amount_pkr, currency, status
+                ) VALUES (?, ?, ?, ?, ?, 'PKR', 'Paid')
+            """, (transaction_id, object_type, object_id, str(event["provider_reference"]), amount))
+            conn.execute("""
+                INSERT INTO payment_ledger_entries(transaction_id, entry_type, amount_pkr, description)
+                VALUES (?, 'payment_received', ?, 'Verified provider payment')
+            """, (transaction_id, amount))
+            if object_type == "consultation_invoice":
+                conn.execute("UPDATE consultation_invoices SET payment_status = 'Paid' WHERE invoice_id = ?", (object_id,))
+            else:
+                conn.execute("UPDATE account_fee_intents SET status = 'Paid' WHERE intent_id = ?", (object_id,))
+        else:
+            tx = conn.execute("""
+                SELECT transaction_id, amount_pkr, status FROM payment_transactions
+                WHERE object_type = ? AND object_id = ? AND status = 'Paid'
+                ORDER BY created_at DESC LIMIT 1
+            """, (object_type, object_id)).fetchone()
+            if not tx:
+                raise ValueError("No paid transaction exists for this refund event.")
+            if amount != int(tx["amount_pkr"]):
+                raise ValueError("Only full refunds are supported in this prototype.")
+            transaction_id = tx["transaction_id"]
+            conn.execute("""
+                UPDATE payment_transactions SET status = 'Refunded', updated_at = CURRENT_TIMESTAMP
+                WHERE transaction_id = ?
+            """, (transaction_id,))
+            conn.execute("""
+                INSERT INTO payment_ledger_entries(transaction_id, entry_type, amount_pkr, description)
+                VALUES (?, 'refund_paid', ?, 'Verified provider refund')
+            """, (transaction_id, -amount))
+            if object_type == "consultation_invoice":
+                conn.execute("UPDATE consultation_invoices SET payment_status = 'Refunded' WHERE invoice_id = ?", (object_id,))
+            else:
+                conn.execute("UPDATE account_fee_intents SET status = 'Refunded' WHERE intent_id = ?", (object_id,))
+
+        conn.execute("""
+            INSERT INTO payment_provider_events(
+                event_id, event_type, provider_reference, object_type, object_id, amount_pkr, currency
+            ) VALUES (?, ?, ?, ?, ?, ?, 'PKR')
+        """, (str(event["event_id"]), str(event["event_type"]), str(event["provider_reference"]),
+              object_type, object_id, amount))
+        conn.commit()
+        return {"status": "processed", "event_id": str(event["event_id"])}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def create_refund_request(user_id, object_type, object_id, reason_category, factory):
+    if object_type not in ("consultation_invoice", "account_fee_intent"):
+        raise ValueError("Invalid payment type.")
+    allowed_reasons = {
+        "Appointment cancelled",
+        "Duplicate payment",
+        "Service not provided",
+        "Other billing concern",
+    }
+    if reason_category not in allowed_reasons:
+        raise ValueError("Choose an available refund reason.")
+    conn = factory()
+    try:
+        if object_type == "consultation_invoice":
+            owned = conn.execute("""
+                SELECT 1 FROM consultation_invoices
+                WHERE invoice_id = ? AND patient_user_id = ? AND payment_status = 'Paid'
+            """, (object_id, user_id)).fetchone()
+        else:
+            owned = conn.execute("""
+                SELECT 1 FROM account_fee_intents
+                WHERE intent_id = ? AND user_id = ? AND status = 'Paid'
+            """, (object_id, user_id)).fetchone()
+        if not owned:
+            raise ValueError("Only your own paid items can be submitted for refund review.")
+        existing = conn.execute("""
+            SELECT refund_request_id FROM payment_refund_requests
+            WHERE object_type = ? AND object_id = ? AND user_id = ?
+              AND status = 'Pending review'
+        """, (object_type, object_id, user_id)).fetchone()
+        if existing:
+            return existing["refund_request_id"]
+        request_id = secrets.token_urlsafe(18)
+        conn.execute("""
+            INSERT INTO payment_refund_requests(
+                refund_request_id, object_type, object_id, user_id, reason_category
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (request_id, object_type, object_id, user_id, reason_category))
+        conn.commit()
+        return request_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def render_payment_history(user, factory):
+    user_id = str(user.get("id", "")) if user else ""
+    if not user_id:
+        return
+    init_payment_ledger(factory)
+    conn = factory()
+    try:
+        tx = conn.execute("""
+            SELECT t.object_type, t.object_id, t.provider_reference, t.amount_pkr,
+                   t.status, t.created_at
+            FROM payment_transactions t
+            WHERE (t.object_type = 'consultation_invoice' AND t.object_id IN
+                (SELECT invoice_id FROM consultation_invoices WHERE patient_user_id = ?))
+               OR (t.object_type = 'account_fee_intent' AND t.object_id IN
+                (SELECT intent_id FROM account_fee_intents WHERE user_id = ?))
+            ORDER BY t.created_at DESC LIMIT 50
+        """, (user_id, user_id)).fetchall()
+        refunds = conn.execute("""
+            SELECT refund_request_id, object_type, object_id, reason_category, status, created_at
+            FROM payment_refund_requests WHERE user_id = ?
+            ORDER BY created_at DESC LIMIT 30
+        """, (user_id,)).fetchall()
+    finally:
+        conn.close()
+    st.subheader("Verified payment history")
+    if tx:
+        st.dataframe([dict(row) for row in tx], use_container_width=True, hide_index=True)
+    else:
+        st.info("No verified payment transactions yet.")
+    st.subheader("Request a refund review")
+    paid_items = []
+    for row in tx:
+        if row["status"] == "Paid":
+            paid_items.append(row)
+    if paid_items:
+        labels = {
+            f"{row['object_type']} · {row['object_id']} · PKR {int(row['amount_pkr']):,}": row
+            for row in paid_items
+        }
+        chosen = st.selectbox("Paid item", list(labels), key="refund_paid_item")
+        reason = st.selectbox(
+            "Reason",
+            ["Appointment cancelled", "Duplicate payment", "Service not provided", "Other billing concern"],
+            key="refund_reason",
+        )
+        if st.button("Submit refund review request", key="submit_refund_request"):
+            try:
+                selected = labels[chosen]
+                request_id = create_refund_request(
+                    user_id, selected["object_type"], selected["object_id"], reason, factory
+                )
+                st.success("Refund review request recorded: " + request_id)
+            except ValueError as exc:
+                st.error(str(exc))
+    else:
+        st.caption("Only verified paid items can be submitted for refund review.")
+    if refunds:
+        st.dataframe([dict(row) for row in refunds], use_container_width=True, hide_index=True)
