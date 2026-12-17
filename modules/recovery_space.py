@@ -180,6 +180,48 @@ def delete_checkin(user_id: str | int, checkin_date: str, connection_factory: Ca
 
 
 
+
+RECOVERY_STORIES = {
+    "One small step": {
+        "theme": "Starting again",
+        "story": (
+            "A fictional character named Sara wakes up feeling that yesterday "
+            "did not go the way she hoped. She decides that today does not need "
+            "a perfect plan. She opens the curtains, drinks some water, and "
+            "messages someone she trusts. It is a small beginning, not a complete "
+            "solution. By evening, she notices that one manageable step was still "
+            "worth taking."
+        ),
+        "prompt": "What is one small, kind step that feels manageable today?",
+        "activity": "Choose one simple action that takes five minutes or less.",
+    },
+    "A difficult moment": {
+        "theme": "Getting through a tough feeling",
+        "story": (
+            "A fictional character named Hamza notices a difficult feeling "
+            "building during a stressful afternoon. Instead of judging himself, "
+            "he pauses and moves to a calmer place. He tries slow, comfortable "
+            "breathing and contacts a trusted person. The feeling does not vanish "
+            "instantly, but he does not have to face the moment alone."
+        ),
+        "prompt": "Who could you contact when a moment feels difficult?",
+        "activity": "Write down one trusted person or professional support option.",
+    },
+    "Asking for support": {
+        "theme": "You do not have to do everything alone",
+        "story": (
+            "A fictional character named Noor has been trying to manage everything "
+            "quietly. One day, she sends a short message: 'I am having a hard day. "
+            "Can you listen for a few minutes?' The conversation is not magical, "
+            "and it does not solve every problem. But asking for support makes the "
+            "next step feel less lonely."
+        ),
+        "prompt": "What words would make it easier to ask someone for support?",
+        "activity": "Prepare a short message you could send to a trusted person.",
+    },
+}
+
+
 GOAL_OPTIONS = [
     "Build a steady daily routine",
     "Practice one healthy coping activity",
@@ -634,6 +676,35 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
     st.caption(
         "Goals are self-directed reminders, not clinical recommendations "
         "or a substitute for professional care."
+    )
+
+
+    st.divider()
+    st.subheader("Recovery Story Studio")
+    st.caption(
+        "Short, relatable fictional stories for reflection. These are not "
+        "real patient testimonials, clinical advice, or a substitute for care."
+    )
+    selected_story_name = st.selectbox(
+        "Choose a story",
+        list(RECOVERY_STORIES),
+        key="recovery_story_choice",
+    )
+    selected_story = RECOVERY_STORIES[selected_story_name]
+    st.markdown(f"**{selected_story['theme']}**")
+    st.write(selected_story["story"])
+    st.info(f"Try this small activity: {selected_story['activity']}")
+    st.markdown(f"**Reflection:** {selected_story['prompt']}")
+    st.text_area(
+        "Your private reflection (optional; not saved to the Recovery database)",
+        key=f"recovery_story_reflection_{selected_story_name}",
+        height=100,
+        placeholder="Write only what you feel comfortable keeping in this session.",
+    )
+    st.caption(
+        "Reflection text is not submitted to professionals or researchers "
+        "and is not saved by this feature. Avoid entering identifying or "
+        "highly sensitive details on a shared device."
     )
 
     st.divider()
