@@ -24,7 +24,7 @@ from modules.patient_consent import render_patient_consent, render_professional_
 from modules.secure_appointments import render_secure_appointment_requests
 from modules.consultation_billing import render_consultation_billing
 from modules.account_billing import render_account_billing, render_owner_account_billing
-from modules.payment_ledger import init_payment_ledger, render_payment_history
+from modules.payment_ledger import init_payment_ledger, render_payment_history, render_owner_payment_review
 
 from PIL import (
     Image,
@@ -5604,6 +5604,8 @@ def page_owner_control_center():
 
     with tab_billing:
         render_owner_account_billing(get_local_db)
+        st.divider()
+        render_owner_payment_review(get_local_db)
 
     with tab_roadmap:
         st.subheader("Advanced Stage — Preview")
