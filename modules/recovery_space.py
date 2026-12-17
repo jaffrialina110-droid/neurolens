@@ -159,6 +159,54 @@ def delete_checkin(user_id: str | int, checkin_date: str, connection_factory: Ca
         return cursor.rowcount == 1
 
 
+def get_weekly_summary(
+    user_id: str | int,
+    week_start: date,
+    connection_factory: Callable[[], Any] | None = None,
+) -> dict[str, Any]:
+    """Summarize one user's check-ins for a Monday-to-Sunday period."""
+    if user_id is None or not str(user_id).strip():
+        raise ValueError("A valid signed-in user is required.")
+    if week_start.weekday() != 0:
+        raise ValueError("The selected week must start on Monday.")
+    week_end = date.fromordinal(week_start.toordinal() + 6)
+    with _connection(connection_factory) as conn:
+        rows = conn.execute(
+            """
+            SELECT mood, energy, craving_level, sleep_quality, support_preference
+            FROM recovery_checkins
+            WHERE user_id = ? AND checkin_date BETWEEN ? AND ?
+            ORDER BY checkin_date ASC
+            """,
+            (user_id, week_start.isoformat(), week_end.isoformat()),
+        ).fetchall()
+    records = [dict(row) for row in rows]
+    craving_values = [
+        row["craving_level"] for row in records
+        if row["craving_level"] is not None
+    ]
+    mood_counts: dict[str, int] = {}
+    for row in records:
+        mood_counts[row["mood"]] = mood_counts.get(row["mood"], 0) + 1
+    support_counts: dict[str, int] = {}
+    for row in records:
+        support_counts[row["support_preference"]] = (
+            support_counts.get(row["support_preference"], 0) + 1
+        )
+    return {
+        "week_start": week_start.isoformat(),
+        "week_end": week_end.isoformat(),
+        "checkin_count": len(records),
+        "mood_counts": mood_counts,
+        "support_counts": support_counts,
+        "average_craving": (
+            round(sum(craving_values) / len(craving_values), 1)
+            if craving_values else None
+        ),
+        "craving_entries": len(craving_values),
+    }
+
+
 def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[], Any] | None = None) -> None:
     """Render the first opt-in Recovery Space UI for a signed-in account."""
     if not user or not str(user.get("id", "")).strip():
@@ -229,6 +277,60 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
             st.success("Your check-in has been saved to your private Recovery Space.")
         except (ValueError, sqlite3.Error):
             st.error("The check-in could not be saved. Please try again.")
+
+
+    st.divider()
+    st.subheader("Weekly reflection")
+    selected_week = st.date_input(
+        "Choose any date in the week",
+        value=date.today(),
+        key="recovery_week_picker",
+    )
+    week_start = date.fromordinal(
+        selected_week.toordinal() - selected_week.weekday()
+    )
+    summary = get_weekly_summary(
+        user_id, week_start, connection_factory=connection_factory
+    )
+    st.caption(
+        f"Week: {summary['week_start']} to {summary['week_end']} "
+        "(Monday to Sunday)"
+    )
+    col1, col2 = st.columns(2)
+    col1.metric("Check-ins completed", f"{summary['checkin_count']} / 7")
+    if summary["average_craving"] is None:
+        col2.metric("Average craving rating", "Not recorded")
+    else:
+        col2.metric(
+            "Average craving rating",
+            f"{summary['average_craving']} / 10",
+        )
+    if summary["mood_counts"]:
+        st.caption("Mood entries recorded this week")
+        st.dataframe(
+            [
+                {"Mood": mood, "Entries": count}
+                for mood, count in summary["mood_counts"].items()
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.caption("No check-ins recorded for this week yet.")
+    if summary["support_counts"]:
+        st.caption("Support preferences selected")
+        st.dataframe(
+            [
+                {"Support preference": preference, "Entries": count}
+                for preference, count in summary["support_counts"].items()
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+    st.caption(
+        "This report describes only your self-reported entries. "
+        "It is not a diagnosis, treatment assessment, or measure of clinical recovery."
+    )
 
     st.divider()
     st.subheader("Your recent check-ins")
