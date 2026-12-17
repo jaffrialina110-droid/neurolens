@@ -367,6 +367,51 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertEqual(session["user_id"], "account-a")
         self.assertEqual(session["language"], "Roman English")
 
+    def test_account_transition_locks_private_vault_and_removes_decrypted_caches(self):
+        session = Session({
+            "authenticated": True,
+            "user_id": "account-a",
+            "auth_session_id": "old-session",
+            "private_unlocked": True,
+            "private_last_activity": "stale",
+            "private_master_key": "old-key",
+            "private_session_user_id": "account-a",
+            "private_session_auth_id": "old-session",
+            "journal_entries": [{"content": "private journal"}],
+            "ebook_chapters": [{"content": "private chapter"}],
+            "private_ask_ayna_messages": [{"content": "private conversation"}],
+            "private_ask_ayna_input": "unsent private draft",
+            "healing_reflections": [{"answer": "private reflection"}],
+            "ebook_pdf_export_bytes": b"private export",
+        })
+        fake_st = type("Streamlit", (), {"session_state": session})()
+        clear_account_data = extract_function(
+            "clear_account_scoped_session_data", {"st": fake_st}
+        )
+        clear_private = extract_function(
+            "clear_private_session", {"st": fake_st}
+        )
+
+        clear_account_data()
+        clear_private()
+
+        self.assertTrue(session["authenticated"])
+        self.assertEqual(session["user_id"], "account-a")
+        self.assertFalse(session["private_unlocked"])
+        for key in (
+            "private_master_key",
+            "private_session_user_id",
+            "private_session_auth_id",
+            "private_last_activity",
+            "journal_entries",
+            "ebook_chapters",
+            "private_ask_ayna_messages",
+            "private_ask_ayna_input",
+            "healing_reflections",
+            "ebook_pdf_export_bytes",
+        ):
+            self.assertNotIn(key, session)
+
     def test_sensitive_session_cleanup_is_wired_to_account_security_events(self):
         expected_functions = {
             "change_account_password",
