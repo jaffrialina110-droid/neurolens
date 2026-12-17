@@ -27,6 +27,13 @@ def init_account_billing(factory):
     conn = factory()
     try:
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS platform_fee_settings (
+                setting_key TEXT PRIMARY KEY,
+                amount_pkr INTEGER NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS account_fee_intents (
                 intent_id TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL,
@@ -52,6 +59,22 @@ def init_account_billing(factory):
         conn.commit()
     finally:
         conn.close()
+
+
+def _configured_price_from_db(factory, account_type):
+    key = "RECOVERY_ACCOUNT_FEE_PKR" if account_type == "recovery_user" else "PROFESSIONAL_ACCOUNT_FEE_PKR"
+    conn = factory()
+    try:
+        row = conn.execute(
+            "SELECT amount_pkr FROM platform_fee_settings WHERE setting_key = ?",
+            (key,),
+        ).fetchone()
+        if row:
+            return int(row["amount_pkr"])
+    finally:
+        conn.close()
+    secret = _configured_price(key)
+    return secret
 
 
 def _create_fee_intent(user_id, account_type, amount, factory):
@@ -126,8 +149,8 @@ def render_account_billing(user, factory):
         st.info("Please sign in to view account fee options.")
         return
     init_account_billing(factory)
-    recovery_fee = _configured_price("RECOVERY_ACCOUNT_FEE_PKR")
-    professional_fee = _configured_price("PROFESSIONAL_ACCOUNT_FEE_PKR")
+    recovery_fee = _configured_price_from_db(factory, "recovery_user")
+    professional_fee = _configured_price_from_db(factory, "professional")
 
     st.title("Account Plans & Fees")
     st.warning(
@@ -201,3 +224,132 @@ def render_account_billing(user, factory):
         st.write(f"Sponsored access · {row['status']} · {row['reason_category']}")
     if not rows and not sponsorships:
         st.caption("No account fee or sponsorship requests yet.")
+
+
+
+def _owner_set_account_fee(account_type, amount_pkr, factory):
+    if account_type not in ("recovery_user", "professional"):
+        raise ValueError("Invalid account category.")
+    amount = int(amount_pkr)
+    if amount < 0 or amount > 1000000:
+        raise ValueError("Fee must be between PKR 0 and PKR 1,000,000.")
+    key = "RECOVERY_ACCOUNT_FEE_PKR" if account_type == "recovery_user" else "PROFESSIONAL_ACCOUNT_FEE_PKR"
+    conn = factory()
+    try:
+        conn.execute("""
+            INSERT INTO platform_fee_settings(setting_key, amount_pkr, updated_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(setting_key) DO UPDATE SET
+                amount_pkr = excluded.amount_pkr,
+                updated_at = CURRENT_TIMESTAMP
+        """, (key, amount))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _owner_review_sponsorship(request_id, decision, factory):
+    allowed = {"Approved for sponsored access review", "Declined"}
+    if decision not in allowed:
+        raise ValueError("Invalid sponsorship review outcome.")
+    conn = factory()
+    try:
+        cur = conn.execute("""
+            UPDATE recovery_sponsorship_requests
+            SET status = ?
+            WHERE request_id = ? AND status = 'Pending review'
+        """, (decision, request_id))
+        conn.commit()
+        return cur.rowcount == 1
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def render_owner_account_billing(factory):
+    st.subheader("Account fee settings")
+    st.caption("Owner-only controls. Setting a price does not collect payment or activate paid access.")
+    current_recovery = _configured_price_from_db(factory, "recovery_user") or 0
+    current_professional = _configured_price_from_db(factory, "professional") or 0
+    with st.form("owner_account_fee_settings_form"):
+        recovery_fee = st.number_input(
+            "Recovery user account fee (PKR; 0 = no fee configured)",
+            min_value=0, max_value=1000000, step=100,
+            value=current_recovery,
+        )
+        professional_fee = st.number_input(
+            "Professional account fee (PKR; 0 = no fee configured)",
+            min_value=0, max_value=1000000, step=100,
+            value=current_professional,
+        )
+        save_fees = st.form_submit_button("Save account fee settings")
+    if save_fees:
+        try:
+            _owner_set_account_fee("recovery_user", recovery_fee, factory)
+            _owner_set_account_fee("professional", professional_fee, factory)
+            st.success("Account fee settings saved.")
+            st.rerun()
+        except Exception:
+            st.error("Fee settings could not be saved.")
+
+    st.divider()
+    st.subheader("Sponsored access requests")
+    conn = factory()
+    try:
+        requests = conn.execute("""
+            SELECT r.request_id, r.reason_category, r.status, r.created_at,
+                   u.display_name, u.email
+            FROM recovery_sponsorship_requests r
+            JOIN users u ON u.id = r.user_id
+            ORDER BY CASE WHEN r.status = 'Pending review' THEN 0 ELSE 1 END,
+                     r.created_at DESC
+            LIMIT 100
+        """).fetchall()
+        fee_intents = conn.execute("""
+            SELECT i.intent_id, i.account_type, i.amount_pkr, i.status, i.created_at,
+                   u.display_name, u.email
+            FROM account_fee_intents i
+            JOIN users u ON u.id = i.user_id
+            ORDER BY i.created_at DESC LIMIT 100
+        """).fetchall()
+    finally:
+        conn.close()
+
+    if not requests:
+        st.info("No sponsored access requests.")
+    for request in requests:
+        with st.container(border=True):
+            st.write("**" + str(request["display_name"]) + "** · " + str(request["email"]))
+            st.write(str(request["reason_category"]))
+            st.caption(str(request["created_at"]) + " · " + str(request["status"]))
+            if request["status"] == "Pending review":
+                left, right = st.columns(2)
+                with left:
+                    if st.button("Approve review", key="sponsor_approve_" + request["request_id"]):
+                        try:
+                            _owner_review_sponsorship(request["request_id"], "Approved for sponsored access review", factory)
+                            st.success("Sponsorship request approved for follow-up.")
+                            st.rerun()
+                        except Exception:
+                            st.error("Could not update request.")
+                with right:
+                    if st.button("Decline", key="sponsor_decline_" + request["request_id"]):
+                        try:
+                            _owner_review_sponsorship(request["request_id"], "Declined", factory)
+                            st.success("Request declined.")
+                            st.rerun()
+                        except Exception:
+                            st.error("Could not update request.")
+
+    st.divider()
+    st.subheader("Account fee requests (read-only)")
+    st.caption("Payment verification is not connected. Do not mark any request as paid from this screen.")
+    if fee_intents:
+        st.dataframe([dict(row) for row in fee_intents], use_container_width=True, hide_index=True)
+    else:
+        st.info("No account fee requests.")
