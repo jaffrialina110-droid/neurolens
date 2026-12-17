@@ -119,7 +119,7 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
         object_type = str(event["object_type"])
         if object_type == "consultation_invoice":
             target = conn.execute(
-                "SELECT gross_fee_pkr, payment_status FROM consultation_invoices WHERE invoice_id = ?",
+                "SELECT gross_fee_pkr, payment_status, platform_fee_pkr, professional_share_pkr FROM consultation_invoices WHERE invoice_id = ?",
                 (object_id,),
             ).fetchone()
             target_amount = int(target["gross_fee_pkr"]) if target else None
@@ -150,6 +150,15 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
                 VALUES (?, 'payment_received', ?, 'Verified provider payment')
             """, (transaction_id, amount))
             if object_type == "consultation_invoice":
+                conn.execute("""
+                    INSERT INTO payment_ledger_entries(transaction_id, entry_type, amount_pkr, description)
+                    VALUES (?, 'platform_commission', ?, 'NeuroLens commission accrued; not a payout')
+                """, (transaction_id, int(target["platform_fee_pkr"])))
+                conn.execute("""
+                    INSERT INTO payment_ledger_entries(transaction_id, entry_type, amount_pkr, description)
+                    VALUES (?, 'professional_payable', ?, 'Professional share accrued; not a payout')
+                """, (transaction_id, int(target["professional_share_pkr"])))
+            if object_type == "consultation_invoice":
                 conn.execute("UPDATE consultation_invoices SET payment_status = 'Paid' WHERE invoice_id = ?", (object_id,))
             else:
                 conn.execute("UPDATE account_fee_intents SET status = 'Paid' WHERE intent_id = ?", (object_id,))
@@ -172,6 +181,19 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
                 INSERT INTO payment_ledger_entries(transaction_id, entry_type, amount_pkr, description)
                 VALUES (?, 'refund_paid', ?, 'Verified provider refund')
             """, (transaction_id, -amount))
+            if object_type == "consultation_invoice":
+                invoice = conn.execute("""
+                    SELECT platform_fee_pkr, professional_share_pkr
+                    FROM consultation_invoices WHERE invoice_id = ?
+                """, (object_id,)).fetchone()
+                conn.execute("""
+                    INSERT INTO payment_ledger_entries(transaction_id, entry_type, amount_pkr, description)
+                    VALUES (?, 'platform_commission_reversed', ?, 'Commission reversed after full refund')
+                """, (transaction_id, -int(invoice["platform_fee_pkr"])))
+                conn.execute("""
+                    INSERT INTO payment_ledger_entries(transaction_id, entry_type, amount_pkr, description)
+                    VALUES (?, 'professional_payable_reversed', ?, 'Professional payable reversed after full refund')
+                """, (transaction_id, -int(invoice["professional_share_pkr"])))
             if object_type == "consultation_invoice":
                 conn.execute("UPDATE consultation_invoices SET payment_status = 'Refunded' WHERE invoice_id = ?", (object_id,))
             else:
@@ -297,3 +319,77 @@ def render_payment_history(user, factory):
         st.caption("Only verified paid items can be submitted for refund review.")
     if refunds:
         st.dataframe([dict(row) for row in refunds], use_container_width=True, hide_index=True)
+
+
+
+def _owner_review_refund(refund_request_id, decision, factory):
+    allowed = {"Approved for provider processing", "Declined"}
+    if decision not in allowed:
+        raise ValueError("Invalid refund review outcome.")
+    conn = factory()
+    try:
+        cur = conn.execute("""
+            UPDATE payment_refund_requests
+            SET status = ?, reviewed_at = CURRENT_TIMESTAMP
+            WHERE refund_request_id = ? AND status = 'Pending review'
+        """, (decision, refund_request_id))
+        conn.commit()
+        return cur.rowcount == 1
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def render_owner_payment_review(factory):
+    init_payment_ledger(factory)
+    st.subheader("Refund review queue")
+    st.caption("Approval means the request may be sent to a payment provider for processing. It does not issue a refund or change the transaction status.")
+    conn = factory()
+    try:
+        rows = conn.execute("""
+            SELECT r.refund_request_id, r.object_type, r.object_id,
+                   r.reason_category, r.status, r.created_at,
+                   u.display_name, u.email
+            FROM payment_refund_requests r
+            JOIN users u ON u.id = r.user_id
+            ORDER BY CASE WHEN r.status = 'Pending review' THEN 0 ELSE 1 END,
+                     r.created_at DESC LIMIT 100
+        """).fetchall()
+        ledger = conn.execute("""
+            SELECT entry_type, SUM(amount_pkr) AS total_pkr
+            FROM payment_ledger_entries
+            GROUP BY entry_type ORDER BY entry_type
+        """).fetchall()
+    finally:
+        conn.close()
+    if ledger:
+        st.markdown("**Ledger totals by entry type (PKR)**")
+        st.dataframe([dict(row) for row in ledger], use_container_width=True, hide_index=True)
+    if not rows:
+        st.info("No refund requests.")
+    for row in rows:
+        with st.container(border=True):
+            st.write("**" + str(row["display_name"]) + "** · " + str(row["email"]))
+            st.write(str(row["object_type"]) + " · " + str(row["object_id"]))
+            st.write("Reason: " + str(row["reason_category"]))
+            st.caption(str(row["created_at"]) + " · " + str(row["status"]))
+            if row["status"] == "Pending review":
+                left, right = st.columns(2)
+                with left:
+                    if st.button("Approve for provider", key="refund_approve_" + row["refund_request_id"]):
+                        try:
+                            _owner_review_refund(row["refund_request_id"], "Approved for provider processing", factory)
+                            st.success("Approved for provider processing. No refund has been issued.")
+                            st.rerun()
+                        except Exception:
+                            st.error("Could not update refund review.")
+                with right:
+                    if st.button("Decline", key="refund_decline_" + row["refund_request_id"]):
+                        try:
+                            _owner_review_refund(row["refund_request_id"], "Declined", factory)
+                            st.success("Refund request declined.")
+                            st.rerun()
+                        except Exception:
+                            st.error("Could not update refund review.")
