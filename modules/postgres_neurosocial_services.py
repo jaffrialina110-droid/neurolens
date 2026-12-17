@@ -1,10 +1,10 @@
-"""Backend-neutral service seam for a future NeuroSocial PostgreSQL UI.
+"""Service adapter used by the gated PostgreSQL NeuroSocial staging runtime.
 
-This adapter is deliberately not imported by app.py and does not open or own
-connections. The caller supplies a connection created by an approved staging
-runtime, and owns commit/rollback/close. It never authenticates a user: every
-operation receives the immutable context issued by the trusted app session
-accessor, and the PostgreSQL repositories re-check that context.
+This adapter does not open or own connections. The staging runtime supplies a
+dedicated PostgreSQL connection and owns commit/rollback/close. It never
+authenticates a user: every operation receives the immutable context issued by
+the trusted app session accessor, and the PostgreSQL repositories re-check
+that context.
 """
 
 from modules.authenticated_context import is_verified_authenticated_context
