@@ -6,12 +6,31 @@ does not store journal text, diagnosis, substance details, or free-text crisis n
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from datetime import date
-from typing import Any
+from typing import Any, Callable, Iterator
 
 import streamlit as st
 
-from modules.storage import get_connection
+from modules.storage import get_connection as get_legacy_connection
+
+
+@contextmanager
+def _connection(connection_factory: Callable[[], Any] | None = None) -> Iterator[sqlite3.Connection]:
+    """Use the host app database when supplied; otherwise use module storage."""
+    if connection_factory is None:
+        with get_legacy_connection() as conn:
+            yield conn
+        return
+    conn = connection_factory()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 MOOD_OPTIONS = ["Very difficult", "Difficult", "Neutral", "Okay", "Good"]
@@ -24,9 +43,9 @@ SUPPORT_OPTIONS = [
 ]
 
 
-def init_recovery_tables() -> None:
+def init_recovery_tables(connection_factory: Callable[[], Any] | None = None) -> None:
     """Create the opt-in recovery tables without changing legacy tables."""
-    with get_connection() as conn:
+    with _connection(connection_factory) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS recovery_checkins (
@@ -54,16 +73,17 @@ def init_recovery_tables() -> None:
 
 
 def save_checkin(
-    user_id: int,
+    user_id: str | int,
     checkin_date: str,
     mood: str,
     energy: str,
     craving_level: int | None,
     sleep_quality: str,
     support_preference: str,
+    connection_factory: Callable[[], Any] | None = None,
 ) -> None:
     """Insert or update only the authenticated user's structured check-in."""
-    if not isinstance(user_id, int) or user_id <= 0:
+    if user_id is None or not str(user_id).strip():
         raise ValueError("A valid signed-in user is required.")
     date.fromisoformat(checkin_date)
     if mood not in MOOD_OPTIONS:
@@ -79,7 +99,7 @@ def save_checkin(
     ):
         raise ValueError("Craving level must be between 0 and 10.")
 
-    with get_connection() as conn:
+    with _connection(connection_factory) as conn:
         conn.execute(
             """
             INSERT INTO recovery_checkins
@@ -106,12 +126,12 @@ def save_checkin(
         )
 
 
-def list_checkins(user_id: int, limit: int = 30) -> list[dict[str, Any]]:
+def list_checkins(user_id: str | int, limit: int = 30, connection_factory: Callable[[], Any] | None = None) -> list[dict[str, Any]]:
     """Return only the requested user's recent structured check-ins."""
-    if not isinstance(user_id, int) or user_id <= 0:
+    if user_id is None or not str(user_id).strip():
         raise ValueError("A valid signed-in user is required.")
     safe_limit = max(1, min(int(limit), 90))
-    with get_connection() as conn:
+    with _connection(connection_factory) as conn:
         rows = conn.execute(
             """
             SELECT checkin_date, mood, energy, craving_level,
@@ -126,12 +146,12 @@ def list_checkins(user_id: int, limit: int = 30) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def delete_checkin(user_id: int, checkin_date: str) -> bool:
+def delete_checkin(user_id: str | int, checkin_date: str, connection_factory: Callable[[], Any] | None = None) -> bool:
     """Delete one date belonging to the signed-in user only."""
-    if not isinstance(user_id, int) or user_id <= 0:
+    if user_id is None or not str(user_id).strip():
         raise ValueError("A valid signed-in user is required.")
     date.fromisoformat(checkin_date)
-    with get_connection() as conn:
+    with _connection(connection_factory) as conn:
         cursor = conn.execute(
             "DELETE FROM recovery_checkins WHERE user_id = ? AND checkin_date = ?",
             (user_id, checkin_date),
@@ -139,13 +159,13 @@ def delete_checkin(user_id: int, checkin_date: str) -> bool:
         return cursor.rowcount == 1
 
 
-def render_recovery_space(user: dict[str, Any]) -> None:
+def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[], Any] | None = None) -> None:
     """Render the first opt-in Recovery Space UI for a signed-in account."""
-    if not user or not isinstance(user.get("id"), int):
+    if not user or not str(user.get("id", "")).strip():
         st.info("Please sign in to open your private Recovery Space.")
         return
 
-    init_recovery_tables()
+    init_recovery_tables(connection_factory)
     user_id = user["id"]
 
     st.title("My Recovery Space")
@@ -204,6 +224,7 @@ def render_recovery_space(user: dict[str, Any]) -> None:
                 craving_level=craving_level,
                 sleep_quality=sleep_quality,
                 support_preference=support_preference,
+                connection_factory=connection_factory,
             )
             st.success("Your check-in has been saved to your private Recovery Space.")
         except (ValueError, sqlite3.Error):
@@ -211,7 +232,7 @@ def render_recovery_space(user: dict[str, Any]) -> None:
 
     st.divider()
     st.subheader("Your recent check-ins")
-    records = list_checkins(user_id)
+    records = list_checkins(user_id, connection_factory=connection_factory)
     if not records:
         st.caption("No check-ins yet. You can start whenever you feel ready.")
         return
@@ -222,7 +243,7 @@ def render_recovery_space(user: dict[str, Any]) -> None:
         [row["checkin_date"] for row in records],
     )
     if st.button("Delete selected check-in", type="secondary"):
-        if delete_checkin(user_id, delete_date):
+        if delete_checkin(user_id, delete_date, connection_factory=connection_factory):
             st.success("Selected check-in deleted.")
             st.rerun()
         else:
