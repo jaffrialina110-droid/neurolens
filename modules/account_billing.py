@@ -1,0 +1,203 @@
+"""Account fee plans and non-payment checkout-intent prototype.
+
+Prices are intentionally unconfigured until the owner sets policy values in
+Streamlit secrets. This module never collects money or activates paid access.
+"""
+from __future__ import annotations
+import secrets
+from typing import Any
+import streamlit as st
+
+
+def _configured_price(secret_name):
+    try:
+        raw = st.secrets.get(secret_name)
+    except Exception:
+        raw = None
+    if raw in (None, ""):
+        return None
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if 0 < value <= 1000000 else None
+
+
+def init_account_billing(factory):
+    conn = factory()
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS account_fee_intents (
+                intent_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                account_type TEXT NOT NULL CHECK(account_type IN ('recovery_user', 'professional')),
+                amount_pkr INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Awaiting payment',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS recovery_sponsorship_requests (
+                request_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                reason_category TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Pending review',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_account_fee_intents_user ON account_fee_intents(user_id, created_at)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_sponsorship_user ON recovery_sponsorship_requests(user_id, created_at)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _create_fee_intent(user_id, account_type, amount, factory):
+    if account_type not in ("recovery_user", "professional"):
+        raise ValueError("Invalid account category.")
+    if not amount or amount <= 0:
+        raise ValueError("This account fee has not been configured yet.")
+    conn = factory()
+    try:
+        if account_type == "professional":
+            application = conn.execute(
+                "SELECT 1 FROM professional_applications WHERE user_id = ? LIMIT 1",
+                (user_id,),
+            ).fetchone()
+            if not application:
+                raise ValueError("Submit your professional application before requesting its account fee invoice.")
+        existing = conn.execute("""
+            SELECT intent_id FROM account_fee_intents
+            WHERE user_id = ? AND account_type = ? AND status = 'Awaiting payment'
+            ORDER BY created_at DESC LIMIT 1
+        """, (user_id, account_type)).fetchone()
+        if existing:
+            return existing["intent_id"]
+        intent_id = secrets.token_urlsafe(18)
+        conn.execute("""
+            INSERT INTO account_fee_intents(intent_id, user_id, account_type, amount_pkr)
+            VALUES (?, ?, ?, ?)
+        """, (intent_id, user_id, account_type, amount))
+        conn.commit()
+        return intent_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _request_sponsorship(user_id, reason, factory):
+    allowed = {
+        "I cannot afford the account fee right now",
+        "I need temporary financial support",
+        "I prefer not to share financial details",
+    }
+    if reason not in allowed:
+        raise ValueError("Choose one of the available options.")
+    conn = factory()
+    try:
+        existing = conn.execute("""
+            SELECT request_id FROM recovery_sponsorship_requests
+            WHERE user_id = ? AND status = 'Pending review'
+            LIMIT 1
+        """, (user_id,)).fetchone()
+        if existing:
+            return existing["request_id"]
+        request_id = secrets.token_urlsafe(18)
+        conn.execute("""
+            INSERT INTO recovery_sponsorship_requests(request_id, user_id, reason_category)
+            VALUES (?, ?, ?)
+        """, (request_id, user_id, reason))
+        conn.commit()
+        return request_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def render_account_billing(user, factory):
+    user_id = str(user.get("id", "")) if user else ""
+    if not user_id:
+        st.info("Please sign in to view account fee options.")
+        return
+    init_account_billing(factory)
+    recovery_fee = _configured_price("RECOVERY_ACCOUNT_FEE_PKR")
+    professional_fee = _configured_price("PROFESSIONAL_ACCOUNT_FEE_PKR")
+
+    st.title("Account Plans & Fees")
+    st.warning(
+        "Planning prototype only. No payment gateway is connected. "
+        "Creating an invoice request does not charge you or activate a paid plan."
+    )
+    st.subheader("Recovery support account")
+    if recovery_fee is None:
+        st.info("Recovery account fee: Not configured yet.")
+    else:
+        st.write(f"Proposed account fee: PKR {recovery_fee:,}")
+        if st.button("Create recovery account fee request", key="recovery_fee_intent"):
+            try:
+                intent = _create_fee_intent(user_id, "recovery_user", recovery_fee, factory)
+                st.success("Fee request recorded: " + intent)
+            except ValueError as exc:
+                st.error(str(exc))
+
+    st.markdown("**Financial access support**")
+    st.caption("People seeking recovery support should not be excluded solely because they cannot afford a fee. Sponsorship requests are private and reviewed separately.")
+    reason = st.selectbox(
+        "If the fee is difficult to afford, choose an option",
+        [
+            "I cannot afford the account fee right now",
+            "I need temporary financial support",
+            "I prefer not to share financial details",
+        ],
+        key="recovery_sponsorship_reason",
+    )
+    if st.button("Request sponsored access review", key="request_recovery_sponsorship"):
+        try:
+            request_id = _request_sponsorship(user_id, reason, factory)
+            st.success("Private sponsorship request recorded: " + request_id)
+        except ValueError as exc:
+            st.error(str(exc))
+
+    st.divider()
+    st.subheader("Professional account")
+    if professional_fee is None:
+        st.info("Professional account fee: Not configured yet.")
+    else:
+        st.write(f"Proposed account fee: PKR {professional_fee:,}")
+        if st.button("Create professional account fee request", key="professional_fee_intent"):
+            try:
+                intent = _create_fee_intent(user_id, "professional", professional_fee, factory)
+                st.success("Fee request recorded: " + intent)
+            except ValueError as exc:
+                st.error(str(exc))
+
+    st.subheader("Your fee requests")
+    conn = factory()
+    try:
+        rows = conn.execute("""
+            SELECT account_type, amount_pkr, status, created_at
+            FROM account_fee_intents WHERE user_id = ?
+            ORDER BY created_at DESC LIMIT 20
+        """, (user_id,)).fetchall()
+        sponsorships = conn.execute("""
+            SELECT reason_category, status, created_at
+            FROM recovery_sponsorship_requests WHERE user_id = ?
+            ORDER BY created_at DESC LIMIT 10
+        """, (user_id,)).fetchall()
+    finally:
+        conn.close()
+    for row in rows:
+        st.write(
+            f"{row['account_type'].replace('_', ' ').title()} · "
+            f"PKR {int(row['amount_pkr']):,} · {row['status']}"
+        )
+    for row in sponsorships:
+        st.write(f"Sponsored access · {row['status']} · {row['reason_category']}")
+    if not rows and not sponsorships:
+        st.caption("No account fee or sponsorship requests yet.")
