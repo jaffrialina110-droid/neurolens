@@ -35,6 +35,14 @@ class PostgresNeuroSocialServicesTests(unittest.TestCase):
         self.assertTrue(is_verified_postgres_context(mapped))
         self.assertEqual(mapped.postgres_user_id, "pg-account-a")
 
+    def test_revoked_identity_link_blocks_service_before_repository_call(self):
+        # Simulate the mapping being revoked after a previous successful request.
+        self.connection.execute.return_value.fetchone.return_value = None
+        with self.assertRaises(ValueError):
+            self.services.list_friends(self.context)
+        self.friends.list_friends.assert_not_called()
+        self.games.list_sessions.assert_not_called()
+
     def test_mute_operations_receive_mapped_context(self):
         self.friends.mute_user.return_value = True
         self.friends.unmute_user.return_value = True
