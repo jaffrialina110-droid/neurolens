@@ -408,5 +408,49 @@ class PostgresFriendRepositoryTests(unittest.TestCase):
         with self.assertRaises(PostgresFriendRepositoryError):
             PostgresFriendRepository(object())
 
+    def test_block_cancels_pending_requests_and_active_game_sessions(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        self.connection.execute.side_effect = [lock_result, Mock(), Mock(), Mock()]
+
+        self.assertTrue(self.repository.block_user(context, "account-b"))
+
+        statements = [call.args[0] for call in self.connection.execute.call_args_list]
+        self.assertIn("FOR UPDATE", statements[0])
+        request_cancel = next(sql for sql in statements if "UPDATE friend_requests" in sql)
+        game_cancel = next(sql for sql in statements if "UPDATE friend_game_sessions" in sql)
+        self.assertIn("SET status = 'cancelled'", request_cancel)
+        self.assertIn("status = 'pending'", request_cancel)
+        self.assertIn("SET status = 'cancelled'", game_cancel)
+        self.assertIn("status IN ('pending', 'active')", game_cancel)
+        self.assertEqual(self.connection.execute.call_args_list[0].args[1], (["account-a", "account-b"],))
+        self.assertEqual(self.connection.execute.call_args_list[3].args[1], (
+            "account-a", "account-b", "account-b", "account-a"
+        ))
+
+    def test_remove_friend_cancels_pending_and_active_game_sessions(self):
+        context = mapped_context(self.connection)
+        self.connection.reset_mock()
+        lock_result = Mock()
+        lock_result.fetchall.return_value = [("account-a", True), ("account-b", True)]
+        delete_result = Mock()
+        delete_result.fetchone.return_value = ("account-a",)
+        self.connection.execute.side_effect = [lock_result, delete_result, Mock()]
+
+        self.assertTrue(self.repository.remove_friend(context, "account-b"))
+
+        statements = [call.args[0] for call in self.connection.execute.call_args_list]
+        self.assertIn("FOR UPDATE", statements[0])
+        self.assertIn("DELETE FROM friendships", statements[1])
+        game_cancel = statements[2]
+        self.assertIn("UPDATE friend_game_sessions", game_cancel)
+        self.assertIn("SET status = 'cancelled'", game_cancel)
+        self.assertIn("status IN ('pending', 'active')", game_cancel)
+        self.assertEqual(self.connection.execute.call_args_list[2].args[1], (
+            "account-a", "account-b", "account-b", "account-a"
+        ))
+
 if __name__ == "__main__":
     unittest.main()
