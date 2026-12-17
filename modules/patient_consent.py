@@ -56,6 +56,23 @@ def init_consent_tables(connection_factory: Callable[[], Any]) -> None:
             ON patient_professional_consents(professional_user_id, status, expires_on)
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS patient_consent_audit (
+                event_id TEXT PRIMARY KEY,
+                consent_id TEXT NOT NULL,
+                actor_user_id TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                event_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_consent_audit_consent
+            ON patient_consent_audit(consent_id, event_at)
+            """
+        )
         conn.commit()
     finally:
         conn.close()
@@ -93,6 +110,53 @@ def list_verified_professionals(connection_factory: Callable[[], Any]) -> list[d
             """
         ).fetchall()
         return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def _write_audit_event(
+    conn: Any,
+    consent_id: str,
+    actor_user_id: str,
+    event_type: str,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO patient_consent_audit (
+            event_id, consent_id, actor_user_id, event_type
+        ) VALUES (?, ?, ?, ?)
+        """,
+        (secrets.token_urlsafe(16), consent_id, actor_user_id, event_type),
+    )
+
+
+def _expire_due_consents(connection_factory: Callable[[], Any]) -> None:
+    conn = _connect(connection_factory)
+    try:
+        due = conn.execute(
+            """
+            SELECT consent_id, patient_user_id
+            FROM patient_professional_consents
+            WHERE status = 'Active' AND expires_on < ?
+            """,
+            (date.today().isoformat(),),
+        ).fetchall()
+        for item in due:
+            conn.execute(
+                """
+                UPDATE patient_professional_consents
+                SET status = 'Expired'
+                WHERE consent_id = ? AND status = 'Active'
+                """,
+                (item["consent_id"],),
+            )
+            _write_audit_event(
+                conn, item["consent_id"], item["patient_user_id"], "Expired"
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -140,6 +204,7 @@ def grant_consent(
                 expires_on.isoformat(),
             ),
         )
+        _write_audit_event(conn, consent_id, patient_user_id, "Granted")
         conn.commit()
         return consent_id
     except Exception:
@@ -153,6 +218,7 @@ def list_patient_consents(
     patient_user_id: str,
     connection_factory: Callable[[], Any],
 ) -> list[dict[str, Any]]:
+    _expire_due_consents(connection_factory)
     conn = _connect(connection_factory)
     try:
         rows = conn.execute(
@@ -177,6 +243,7 @@ def list_professional_consents(
     professional_user_id: str,
     connection_factory: Callable[[], Any],
 ) -> list[dict[str, Any]]:
+    _expire_due_consents(connection_factory)
     conn = _connect(connection_factory)
     try:
         rows = conn.execute(
@@ -208,6 +275,8 @@ def revoke_patient_consent(
             """,
             (consent_id, patient_user_id),
         )
+        if cursor.rowcount == 1:
+            _write_audit_event(conn, consent_id, patient_user_id, "Revoked")
         conn.commit()
         return cursor.rowcount == 1
     except Exception:
