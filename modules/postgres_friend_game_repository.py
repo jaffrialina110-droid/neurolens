@@ -170,6 +170,8 @@ class PostgresFriendGameRepository:
 
     @staticmethod
     def _session_view(row, actor, include_challenge=False):
+        if actor not in (row[1], row[2]):
+            raise PostgresFriendGameError("This game session is unavailable.")
         is_challenger = actor == row[1]
         result = {
             "id": row[0],
