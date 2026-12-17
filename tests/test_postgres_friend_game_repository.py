@@ -75,5 +75,19 @@ class PostgresFriendGameRepositoryTests(unittest.TestCase):
             opponent_view["challenge"]["sequence"],
         )
 
+    def test_non_participant_cannot_read_session_view_or_scores(self):
+        row = (
+            "game-1", "account-a", "account-b", "memory_sequence", "active",
+            {"sequence": "123456", "length": 6},
+            {"sequence": "654321", "length": 6},
+            4, 2, "2026-01-01T00:00:00Z",
+        )
+        with self.assertRaises(PostgresFriendGameError):
+            self.repository._session_view(row, "account-outsider")
+        with self.assertRaises(PostgresFriendGameError):
+            self.repository._session_view(
+                row, "account-outsider", include_challenge=True
+            )
+
 if __name__ == "__main__":
     unittest.main()
