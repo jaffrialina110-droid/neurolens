@@ -97,9 +97,10 @@ Not implemented or not yet verified:
 - Consent still does not grant access to recovery check-ins, journals, or other patient records.
 - Consultation Fees & Billing prototype: verified professionals can publish a consultation fee in PKR; patients can generate an invoice for an accepted appointment; the ledger calculates a configurable 20–30% NeuroLens share (default 25%) and the professional remainder. Invoice status stays Awaiting payment.
 - Account Plans & Fees prototype: supports configurable recovery-user and professional account fee request records, plus private sponsored-access requests for recovery users who cannot afford a fee. Owner Control Center now has database-backed account fee settings and a sponsorship request review queue. Sponsorship approval is only an administrative review outcome; it does not activate a paid plan or create payment credits.
-- Account fee requests and consultation invoices are not payments. Account fee request rows are read-only in the owner panel. No payment gateway, real payment capture/webhook verification, refunds, payouts, paid-plan activation, or recurring professional subscription billing is implemented.
+- Payment Ledger prototype: includes provider-neutral signed-event verification primitives, idempotent event IDs, PKR amount matching, immutable-style transaction/ledger entries, paid/refunded statuses only after a valid HMAC-signed provider event, and user-owned refund review requests. A Payment History & Refunds page is integrated.
+- No live provider adapter, HTTP webhook endpoint, actual payment capture, automated refund processing, payouts, paid-plan activation, or recurring professional subscription billing is implemented. The event processor is not connected to a public endpoint and must not be treated as a live payment integration.
 - Credential verification remains an owner-reviewed workflow requiring independent checks; it is not integrated with an authoritative licensing registry.
-- Automated tests, runtime/database migration tests, payment reconciliation, security review, and mobile UI review have not yet been completed.
+- Automated tests, runtime/database migration tests, provider-specific signature compatibility, payment reconciliation, security review, and mobile UI review have not yet been completed.
 - No changes have been merged to `main`, and nothing has been deployed from this development branch.
 
 All items above describe code present on the development branch, not a production-ready or clinically validated service.
