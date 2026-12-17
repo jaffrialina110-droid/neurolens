@@ -70,7 +70,8 @@ def _configured_price_from_db(factory, account_type):
             (key,),
         ).fetchone()
         if row:
-            return int(row["amount_pkr"])
+            value = int(row["amount_pkr"])
+            return value if value > 0 else None
     finally:
         conn.close()
     secret = _configured_price(key)
@@ -272,6 +273,7 @@ def _owner_review_sponsorship(request_id, decision, factory):
 
 
 def render_owner_account_billing(factory):
+    init_account_billing(factory)
     st.subheader("Account fee settings")
     st.caption("Owner-only controls. Setting a price does not collect payment or activate paid access.")
     current_recovery = _configured_price_from_db(factory, "recovery_user") or 0
