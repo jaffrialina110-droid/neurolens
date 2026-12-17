@@ -24,6 +24,7 @@ from modules.patient_consent import render_patient_consent, render_professional_
 from modules.secure_appointments import render_secure_appointment_requests
 from modules.consultation_billing import render_consultation_billing
 from modules.account_billing import render_account_billing, render_owner_account_billing
+from modules.payment_ledger import init_payment_ledger, render_payment_history
 
 from PIL import (
     Image,
@@ -1083,6 +1084,7 @@ INITIAL_STAGE_PAGES = [
     "Secure Appointment Requests",
     "Consultation Fees & Billing",
     "Account Plans & Fees",
+    "Payment History & Refunds",
     "Recovery Space",
     "Private Journal",
     "Research Library",
@@ -6383,6 +6385,12 @@ def page_account_billing():
     render_account_billing(current_user(), factory=get_local_db)
 
 
+def page_payment_history():
+    if not require_login():
+        return
+    render_payment_history(current_user(), factory=get_local_db)
+
+
 
 NEUROLENS_PAGE_FUNCTIONS = {
     "Recovery Space": ("page_recovery_space",),
@@ -6391,6 +6399,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Secure Appointment Requests": ("page_secure_appointment_requests",),
     "Consultation Fees & Billing": ("page_consultation_billing",),
     "Account Plans & Fees": ("page_account_billing",),
+    "Payment History & Refunds": ("page_payment_history",),
     "Welcome": ("page_welcome",),
     "Account": ("page_account",),
     "Lab": ("page_lab",),
