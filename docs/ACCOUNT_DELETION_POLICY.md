@@ -138,3 +138,39 @@ The legacy storage module initializes its own users table and social/profile con
 7. Implement deletion only after policy approval and tests against a copy of real schema/migration history.
 
 No account deletion workflow or destructive migration is implemented by this inventory update. Runtime tests and deployed-database inspection remain outstanding.
+
+
+## Additional storage, upload, extension, and staff review — 2026-12-17
+
+### Uploaded media and exports
+
+- The inspected app.py contains two photo-upload flows using Streamlit file upload controls. Both decode images in memory, render previews, and expose edited images through download controls. The inspected code does not write these uploaded photos or edited exports to a persistent server-side media directory.
+- The separate Photo Studio module also processes the uploaded image in memory and returns PNG bytes through download controls. It does not create a server-side media archive in the inspected implementation.
+- The repository tree contains an `assets/brain_animation.mp4` media asset and other bundled visual assets. These are application assets, not user-uploaded records.
+- No backup creation, backup rotation, or backup-expiry implementation was found in the inspected repository files. This is not proof that the hosting provider or operator has no backups; deployed platform backups and snapshots must be checked separately.
+
+### Database paths and ignore rules
+
+- The main app uses `APP_DIR / "neurolens_data.db"`.
+- The legacy `modules/storage.py` helper uses `NEUROLENS_DB` when configured, otherwise the relative path `neurolens.sqlite3`.
+- The inspected `.gitignore` already excludes the main database and its SQLite sidecar/journal files, but did not exclude the legacy default `neurolens.sqlite3` and its sidecars. The ignore rules have now been extended to cover that default database and its WAL/SHM/journal files. This prevents accidental future tracking; it does not remove any already-tracked database.
+- Runtime environment variables, actual working directories, hosted persistent disks, and deployed database files have not been inspected.
+
+### Extensions and external storage
+
+- `app.py` defines an extension registry in the main SQLite database. The listed Advanced Stage entries are initialized as Planned and disabled; registry metadata is not itself an extension-owned user-data store.
+- The separate `extensions/__init__.py` registry is an in-memory Python registry. It stores renderer metadata and catches renderer exceptions; it does not persist user records itself.
+- A deeply nested extension file contains a Supabase client factory using Streamlit secrets and a read-only `profiles` connectivity check. The inspected code does not establish that Supabase is actively used by the deployed app, nor identify its tables, policies, storage buckets, retention, or backups. Supabase must be treated as a potential external data store until deployment configuration and actual usage are verified.
+- A separate extension security helper provides token/hash utilities and an in-memory attempt limiter. Its presence does not prove those utilities are integrated into all authentication flows.
+
+### Staff access and permission controls
+
+- The main app has database-backed staff roles and task/project tables. Its role lookup and task queries are scoped by staff user ID; non-Admin task updates include both task ID and assigned user ID in the update condition.
+- The inspected staff schema declares `staff_members.user_id` as INTEGER, while the main application `users.id` is TEXT. The staff query joins these fields directly. This identity-type mismatch requires a schema/runtime compatibility review before deletion or staff-permission guarantees are claimed.
+- A separate deeply nested Staff Workspace module is explicitly marked as a draft: it trusts a session-state `authenticated_staff` dictionary, and stores tasks/projects in Streamlit session state. It explicitly says real staff authentication and server-side role permissions are not connected. Do not treat this draft module as production authorization.
+- The main app defines a `staff_has_permission` helper, but a complete call-site audit is still needed to confirm every sensitive staff action enforces permissions server-side rather than relying on displayed UI controls.
+
+### Deletion and retention implications
+
+- Current photo-upload flows appear transient in application code, so there is no identified per-user server-side photo archive to delete in those flows. Browser downloads, client/device copies, Streamlit hosting caches/temp storage, provider logs, and any future media integrations remain outside this code-level finding.
+- No account deletion should be implemented until the Supabase deployment status, staff identity mismatch, external backups, and all permission-check call sites are resolved. This section is a repository-code inventory, not a certification of deployed data flows.
