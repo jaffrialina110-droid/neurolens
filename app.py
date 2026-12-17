@@ -23,7 +23,7 @@ from modules.professional_portal import render_professional_portal
 from modules.patient_consent import render_patient_consent, render_professional_consent_view, is_verified_professional
 from modules.secure_appointments import render_secure_appointment_requests
 from modules.consultation_billing import render_consultation_billing
-from modules.account_billing import render_account_billing
+from modules.account_billing import render_account_billing, render_owner_account_billing
 
 from PIL import (
     Image,
@@ -5498,12 +5498,13 @@ def page_owner_control_center():
 
     st.divider()
 
-    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_roadmap = st.tabs([
+    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_billing, tab_roadmap = st.tabs([
         "Users",
         "Appointments",
         "Research",
         "AI Activity",
         "Security",
+        "Billing & Sponsorship",
         "Advanced Stage"
     ])
 
@@ -5598,6 +5599,9 @@ def page_owner_control_center():
             "This dashboard does not replace database-level security, "
             "Supabase RLS policies, server-side authorization or security audits."
         )
+
+    with tab_billing:
+        render_owner_account_billing(get_local_db)
 
     with tab_roadmap:
         st.subheader("Advanced Stage — Preview")
