@@ -50,7 +50,7 @@ def init_recovery_tables(connection_factory: Callable[[], Any] | None = None) ->
             """
             CREATE TABLE IF NOT EXISTS recovery_checkins (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
+                user_id TEXT NOT NULL,
                 checkin_date TEXT NOT NULL,
                 mood TEXT NOT NULL,
                 energy TEXT NOT NULL,
