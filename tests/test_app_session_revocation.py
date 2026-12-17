@@ -536,5 +536,57 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertNotIn("auth_session_generation", self.session)
 
 
+    def test_account_switch_requires_fresh_auth_before_neurosocial_access(self):
+        from unittest.mock import Mock, patch
+        from modules.postgres_neurosocial_runtime import render_staging_neurosocial
+
+        # Simulate a fresh login in the same browser session as a different account.
+        self.session.update({
+            "authenticated": True,
+            "user_id": "account-b",
+            "user": {
+                "id": "account-b",
+                "username": "bob",
+                "email": "bob@example.test",
+                "display_name": "Bob",
+                "role": "user",
+            },
+            "auth_session_id": "fresh-account-b-session",
+            "auth_session_generation": 9,
+        })
+        self.assertTrue(self.require_login())
+        self.assertEqual(self.current_user()["id"], "account-b")
+
+        environ = {
+            "NEUROLENS_ENABLE_POSTGRES_NEUROSOCIAL": "1",
+            "NEUROLENS_ENV": "staging",
+            "NEUROLENS_STAGING_DATABASE_URL": "postgresql://user:pass@localhost/staging",
+        }
+        connection = Mock()
+        connection_context = Mock()
+        connection_context.__enter__.return_value = connection
+        staging_connection = Mock(return_value=connection_context)
+
+        with patch(
+            "modules.postgres_neurosocial_runtime.staging_database_connection",
+            staging_connection,
+        ), patch(
+            "modules.postgres_neurosocial_runtime.render_postgres_neurosocial"
+        ) as render:
+            result = render_staging_neurosocial(
+                self.st,
+                self.current_user,
+                self.session["authenticated"],
+                environ=environ,
+                connector=Mock(),
+            )
+
+        self.assertEqual(result, "rendered")
+        staging_connection.assert_called_once()
+        context = render.call_args.args[3]
+        self.assertEqual(context.legacy_user_id, "account-b")
+        self.assertTrue(self.session["authenticated"])
+
+
 if __name__ == "__main__":
     unittest.main()
