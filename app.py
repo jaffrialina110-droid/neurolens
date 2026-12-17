@@ -6331,7 +6331,15 @@ def page_recovery_space():
 def page_professional_portal():
     if not require_login():
         return
-    if not is_neurolens_owner():\n        st.info("Professional application review is available only to the NeuroLens owner.")\n        render_professional_portal(current_user(), connection_factory=get_local_db)\n        return\n    render_professional_portal(\n        current_user(),\n        connection_factory=get_local_db,\n        owner_access=True,\n    )
+    if not is_neurolens_owner():
+        st.info("Professional application review is available only to the NeuroLens owner.")
+        render_professional_portal(current_user(), connection_factory=get_local_db)
+        return
+    render_professional_portal(
+        current_user(),
+        connection_factory=get_local_db,
+        owner_access=True,
+    )
 
 
 NEUROLENS_PAGE_FUNCTIONS = {
