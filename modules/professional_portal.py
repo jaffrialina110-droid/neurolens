@@ -40,6 +40,10 @@ def init_professional_tables(connection_factory: Callable[[], Any]) -> None:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(professional_applications)").fetchall()}
         if "review_note" not in columns:
             conn.execute("ALTER TABLE professional_applications ADD COLUMN review_note TEXT NOT NULL DEFAULT ''")
+        # Registration identifiers are not collected in this prototype.
+        # Clear legacy values rather than retaining them in plaintext.
+        if "registration_number" in columns:
+            conn.execute("UPDATE professional_applications SET registration_number = NULL")
         conn.execute(
             """
             CREATE INDEX IF NOT EXISTS idx_professional_applications_status
@@ -59,7 +63,7 @@ def get_application(user_id: str | int, connection_factory: Callable[[], Any]) -
         row = conn.execute(
             """
             SELECT professional_type, full_name, qualifications, institution,
-                   issuing_body, registration_number, country, practice_scope,
+                   issuing_body, country, practice_scope,
                    status, submitted_at
             FROM professional_applications
             WHERE user_id = ?
@@ -85,7 +89,7 @@ def save_application(
         value = values.get(field, "").strip()
         if not value or len(value) > 500:
             raise ValueError("Complete all required fields (maximum 500 characters each).")
-    for field in ("issuing_body", "registration_number"):
+    for field in ("issuing_body",):
         if len(values.get(field, "")) > 200:
             raise ValueError("Verification fields must be 200 characters or fewer.")
 
@@ -95,16 +99,14 @@ def save_application(
             """
             INSERT INTO professional_applications (
                 user_id, professional_type, full_name, qualifications,
-                institution, issuing_body, registration_number, country,
-                practice_scope, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending review')
+                institution, issuing_body, country, practice_scope, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending review')
             ON CONFLICT(user_id) DO UPDATE SET
                 professional_type=excluded.professional_type,
                 full_name=excluded.full_name,
                 qualifications=excluded.qualifications,
                 institution=excluded.institution,
                 issuing_body=excluded.issuing_body,
-                registration_number=excluded.registration_number,
                 country=excluded.country,
                 practice_scope=excluded.practice_scope,
                 status='Pending review',
@@ -117,7 +119,6 @@ def save_application(
                 values["qualifications"].strip(),
                 values["institution"].strip(),
                 values.get("issuing_body", "").strip(),
-                values.get("registration_number", "").strip(),
                 values["country"].strip(),
                 values["practice_scope"].strip(),
             ),
@@ -130,7 +131,11 @@ def save_application(
         conn.close()
 
 
-def render_professional_portal(\n    user: dict[str, Any],\n    connection_factory: Callable[[], Any],\n    owner_access: bool = False,\n) -> None:
+def render_professional_portal(
+    user: dict[str, Any],
+    connection_factory: Callable[[], Any],
+    owner_access: bool = False,
+) -> None:
     if not user or not str(user.get("id", "")).strip():
         st.info("Please sign in to access the Professional Portal.")
         return
@@ -144,9 +149,9 @@ def render_professional_portal(\n    user: dict[str, Any],\n    connection_facto
         "consultations. All applications remain pending review."
     )
     st.markdown(
-        "**Privacy:** Information is stored against your signed-in account. "
-        "Do not upload identity documents here; secure document verification "
-        "and retention controls have not yet been implemented."
+        "**Privacy:** Basic application details are stored against your signed-in account. "
+        "Do not enter licence numbers or upload identity documents here; secure "
+        "credential storage and document verification are not yet implemented."
     )
 
     existing = get_application(user["id"], connection_factory)
@@ -173,7 +178,6 @@ def render_professional_portal(\n    user: dict[str, Any],\n    connection_facto
         qualifications = st.text_input("Qualifications", value=existing["qualifications"] if existing else "")
         institution = st.text_input("Institution / organization", value=existing["institution"] if existing else "")
         issuing_body = st.text_input("Licensing / credential issuing body (if applicable)", value=existing["issuing_body"] if existing else "")
-        registration_number = st.text_input("Professional registration number (if applicable)", value=existing["registration_number"] if existing else "")
         country = st.text_input("Country of practice / work", value=existing["country"] if existing else "")
         practice_scope = st.text_area(
             "Describe your professional or research scope",
@@ -195,7 +199,6 @@ def render_professional_portal(\n    user: dict[str, Any],\n    connection_facto
                 "qualifications": qualifications,
                 "institution": institution,
                 "issuing_body": issuing_body,
-                "registration_number": registration_number,
                 "country": country,
                 "practice_scope": practice_scope,
             }
@@ -225,7 +228,7 @@ def list_applications_for_owner(connection_factory: Callable[[], Any]) -> list[d
         rows = conn.execute(
             """
             SELECT id, user_id, professional_type, full_name, qualifications,
-                   institution, issuing_body, registration_number, country,
+                   institution, issuing_body, country,
                    practice_scope, status, submitted_at, updated_at, review_note
             FROM professional_applications
             ORDER BY CASE status WHEN 'Pending review' THEN 0 ELSE 1 END,
@@ -295,7 +298,6 @@ def render_owner_review_queue(connection_factory: Callable[[], Any]) -> None:
     st.write(f"**Institution:** {selected['institution']}")
     st.write(f"**Country:** {selected['country']}")
     st.write(f"**Issuing body:** {selected['issuing_body'] or 'Not provided'}")
-    st.write(f"**Registration number:** {selected['registration_number'] or 'Not provided'}")
     st.write(f"**Scope:** {selected['practice_scope']}")
     st.caption(f"Account ID: {selected['user_id']} · Submitted: {selected['submitted_at']}")
     if selected.get("review_note"):
