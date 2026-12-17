@@ -20,7 +20,7 @@ import pandas as pd
 
 from modules.recovery_space import render_recovery_space
 from modules.professional_portal import render_professional_portal
-from modules.patient_consent import render_patient_consent, render_professional_consent_view
+from modules.patient_consent import render_patient_consent, render_professional_consent_view, is_verified_professional
 
 from PIL import (
     Image,
@@ -6301,6 +6301,7 @@ NEUROLENS_NAVIGATION = [
     "Private Journal",
     "Recovery Space",
     "Professional Portal",
+    "Patient Consent Centre",
     "Research Library",
     "Research Book",
     "Personal eBook",
@@ -6350,7 +6351,7 @@ def page_patient_consent_centre():
         return
     user = current_user()
     render_patient_consent(user, connection_factory=get_local_db)
-    if user:
+    if user and is_verified_professional(str(user.get("id", "")), get_local_db):
         render_professional_consent_view(user, connection_factory=get_local_db)
 
 
