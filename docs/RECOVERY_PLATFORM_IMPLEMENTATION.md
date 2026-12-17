@@ -95,9 +95,10 @@ Implemented in code on `recovery-platform-development`:
 
 Not implemented or not yet verified:
 - Consent still does not grant access to recovery check-ins, journals, or other patient records.
-- No secure video/telehealth, confirmed appointment calendar, payments, payouts, or NeuroLens commission processing.
+- Consultation Fees & Billing prototype: verified professionals can publish a consultation fee in PKR; patients can generate an invoice for an accepted appointment; the ledger calculates a configurable 20–30% NeuroLens share (default 25%) and the professional remainder. Invoice status stays Awaiting payment.
+- No payment gateway, real payment capture/webhook verification, refunds, payouts, or professional-account subscription billing is implemented.
 - Credential verification remains an owner-reviewed workflow requiring independent checks; it is not integrated with an authoritative licensing registry.
-- Automated tests, runtime/database migration tests, security review, and mobile UI review have not yet been completed.
+- Automated tests, runtime/database migration tests, payment reconciliation, security review, and mobile UI review have not yet been completed.
 - No changes have been merged to `main`, and nothing has been deployed from this development branch.
 
 All items above describe code present on the development branch, not a production-ready or clinically validated service.
