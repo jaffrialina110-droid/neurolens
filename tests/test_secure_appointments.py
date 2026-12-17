@@ -10,7 +10,6 @@ from datetime import date, timedelta
 
 from modules.patient_consent import init_consent_tables
 from modules.secure_appointments import (
-    ALLOWED_SCHEDULING_NOTES,
     _patient_requests,
     _professional_requests,
     cancel_request,
@@ -187,9 +186,7 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         request_id = self.create()
         with self.assertRaisesRegex(ValueError, "cancellation reason"):
             cancel_request(request_id, "patient-a", "private medical reason", self.factory)
-        self.assertIn("Plans changed", ALLOWED_SCHEDULING_NOTES | {
-            "Plans changed"
-        } if isinstance(ALLOWED_SCHEDULING_NOTES, set) else {"Plans changed"})
+        self.assertTrue(cancel_request(request_id, "patient-a", "Plans changed", self.factory))
 
     def test_other_professional_cannot_respond_or_approve_reschedule(self):
         self.add_consent()
