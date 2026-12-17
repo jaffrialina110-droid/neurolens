@@ -95,3 +95,46 @@ Do not add a hard-delete action until the complete inventory, migrations, retent
 ## Release boundary
 
 All work remains on `recovery-platform-development`. No merge to `main` and no deployment is authorized by this document.
+
+
+## Repository inventory review — 2026-12-17
+
+This is a code-level inventory of the database declarations inspected on the development branch. It is not yet a runtime inventory: tables created dynamically by extensions, deployed database state, uploaded files, backups, and external provider records still require separate discovery.
+
+### Main application database (app.py / get_local_db)
+
+The inspected core schema declares:
+
+- `users`: account root; no dependent rows should be hard-deleted until retention and identity policy is approved.
+- `user_settings`: FK to users, currently default RESTRICT behavior (no ON DELETE action).
+- `ai_conversations`: has `user_id` but no declared FK to users.
+- `ai_messages`: FKs to both `ai_conversations` and `users`, both default RESTRICT; conversation ownership is not enforced by a composite FK.
+- `challenge_results`, `journal_entries`, `research_bookmarks`, `appointment_requests`: FK to users, default RESTRICT. Journal content is encrypted and needs a key/retention review before deletion design.
+- `audit_logs`: nullable `user_id`, no declared FK; retention/anonymization policy required.
+- `journal_vault` and `ebook_chapters`: declared later in app.py with user ownership FKs; inspect their full columns and encryption/storage behavior before migration.
+- `staff_members`, `staff_tasks`, `research_projects`: integer user/actor references are stored without declared FKs in the inspected DDL. The main users table uses TEXT IDs, so these legacy integer relationships need explicit reconciliation, not implicit cascade.
+- `extension_registry` and `schema_migrations`: operational metadata, not ordinary user-owned content.
+- A second legacy `appointment_requests` initializer exists later in app.py and uses INTEGER `user_id`, unlike the core TEXT-ID table with the same name. This schema collision requires migration/runtime investigation before any deletion logic.
+
+### Recovery, professional, consent, appointments, billing and ledger modules
+
+- `recovery_checkins`, `recovery_goals`, `professional_applications`, `patient_professional_consents`, `secure_appointment_requests`, `professional_consultation_pricing`, `consultation_invoices`, `account_fee_intents`, `recovery_sponsorship_requests`, and `payment_refund_requests` declare user FKs with ON DELETE CASCADE in the inspected modules.
+- `consultation_invoices` also references `secure_appointment_requests` with ON DELETE CASCADE. **Correction to earlier preliminary notes:** invoice rows are not protected from cascade deletion by the inspected schema. This is a material financial-record retention risk; do not hard-delete user or appointment rows until invoice retention, anonymization, and ledger linkage are designed.
+- `payment_ledger_entries` references `payment_transactions` with default RESTRICT. `payment_provider_events` and `payment_transactions` use object type/object ID references rather than FKs to invoices or fee intents. These financial/audit rows need a retention strategy independent of account deletion.
+- `patient_consent_audit` stores consent and actor identifiers without declared FKs in its inspected DDL; preserve the minimum legally/operationally required audit trail while removing direct identifiers where policy permits.
+
+### Separate legacy storage database (modules/storage.py)
+
+The legacy storage module initializes its own users table and social/profile content. Inspected tables include `users`, `user_profiles`, `posts`, `comments`, `reactions`, `journal_entries`, `appointments`, `activity_log`, and `research_notes`. Most declared user/post relationships use ON DELETE CASCADE. This database has its own integer user IDs and must not be assumed to share identity with the main app's TEXT user IDs.
+
+### Required migration sequence (not implemented)
+
+1. Enumerate every database path and extension-owned storage at runtime, including deployed and backup copies.
+2. Resolve the duplicate appointment table/schema collision and TEXT-vs-INTEGER identity split.
+3. Add explicit ownership constraints where appropriate; validate and report orphan rows before enabling constraints in production.
+4. Separate deletable user content from financial, consent, security, and audit records that require retention or pseudonymization.
+5. Replace destructive cascades on invoices/financial records with a documented retention-safe relationship model before enabling account deletion.
+6. Define export, confirmation, re-authentication, session revocation, legal holds, backup expiry, and recovery-record deletion behavior.
+7. Implement deletion only after policy approval and tests against a copy of real schema/migration history.
+
+No account deletion workflow or destructive migration is implemented by this inventory update. Runtime tests and deployed-database inspection remain outstanding.
