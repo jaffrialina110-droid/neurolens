@@ -92,6 +92,14 @@ def eligible_professionals(patient_id, factory):
         conn.close()
 
 
+ALLOWED_SCHEDULING_NOTES = {
+    "No additional note",
+    "Please contact me about available times",
+    "I may need to adjust the proposed time",
+    "Please suggest another time",
+}
+
+
 def create_request(patient_id, professional_id, preferred_date, preferred_time, note, factory):
     if not patient_id or not professional_id or patient_id == professional_id:
         raise ValueError("Choose a valid professional.")
@@ -100,8 +108,8 @@ def create_request(patient_id, professional_id, preferred_date, preferred_time, 
     if preferred_time not in {"Flexible", "Morning", "Afternoon", "Evening"}:
         raise ValueError("Choose a valid time preference.")
     note = (note or "").strip()
-    if len(note) > 300:
-        raise ValueError("The scheduling note must be 300 characters or fewer.")
+    if note not in ALLOWED_SCHEDULING_NOTES:
+        raise ValueError("Choose one of the approved scheduling-only messages.")
     conn = _db(factory)
     request_id = secrets.token_urlsafe(18)
     try:
@@ -264,6 +272,34 @@ def respond_reschedule(request_id, professional_id, accept, factory):
         conn.close()
 
 
+
+def mark_request_completed(request_id, professional_id, factory):
+    conn = _db(factory)
+    try:
+        row = conn.execute("""
+            SELECT preferred_date FROM secure_appointment_requests
+            WHERE request_id = ? AND professional_user_id = ? AND status = 'Accepted'
+        """, (request_id, professional_id)).fetchone()
+        if not row:
+            return False
+        if not _verified_professional(conn, professional_id):
+            raise ValueError("A verified, active professional account is required.")
+        if row["preferred_date"] > date.today().isoformat():
+            raise ValueError("An appointment cannot be marked complete before its scheduled date.")
+        cur = conn.execute("""
+            UPDATE secure_appointment_requests
+            SET status = 'Completed', updated_at = CURRENT_TIMESTAMP
+            WHERE request_id = ? AND professional_user_id = ? AND status = 'Accepted'
+        """, (request_id, professional_id))
+        conn.commit()
+        return cur.rowcount == 1
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def cancel_request(request_id, patient_id, reason, factory):
     if reason not in CANCEL_REASONS:
         raise ValueError("Choose a cancellation reason.")
@@ -293,8 +329,8 @@ def render_secure_appointment_requests(user, factory):
         return
     init_secure_appointments(factory)
     st.title("Secure Appointment Requests")
-    st.caption("Scheduling only. Do not enter medical details or emergency information.")
-    st.warning("Requests require an active appointment-coordination consent and a verified professional. This is not an emergency service.")
+    st.caption("Scheduling only. Secure chat and medical-record sharing are not enabled.")
+    st.warning("Requests require active appointment-coordination consent and a verified professional. Only predefined scheduling messages are allowed; do not send health details. This is not an emergency service.")
 
     professionals = eligible_professionals(user_id, factory)
     if professionals:
@@ -303,7 +339,7 @@ def render_secure_appointment_requests(user, factory):
             chosen = st.selectbox("Professional", list(labels))
             when = st.date_input("Preferred date", value=date.today() + timedelta(days=1), min_value=date.today(), max_value=date.today() + timedelta(days=90))
             time_pref = st.selectbox("Preferred time", ["Flexible", "Morning", "Afternoon", "Evening"])
-            note = st.text_area("Short scheduling note (optional; no health details)", max_chars=300)
+            note = st.selectbox("Scheduling message (optional)", sorted(ALLOWED_SCHEDULING_NOTES))
             sent = st.form_submit_button("Send appointment request")
         if sent:
             try:
@@ -390,6 +426,14 @@ def render_secure_appointment_requests(user, factory):
                                     st.rerun()
                             except ValueError as exc:
                                 st.error(str(exc))
+                if item["status"] == "Accepted":
+                    if st.button("Mark appointment completed", key="complete_appt_" + item["request_id"]):
+                        try:
+                            if mark_request_completed(item["request_id"], user_id, factory):
+                                st.success("Appointment marked completed.")
+                                st.rerun()
+                        except ValueError as exc:
+                            st.error(str(exc))
                 if item["status"] == "Accepted" and item["reschedule_status"] == "Pending":
                     st.write("**Requested new time:** " + str(item["reschedule_date"]) + " · " + str(item["reschedule_time"]))
                     left, right = st.columns(2)
