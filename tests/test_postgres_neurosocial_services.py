@@ -43,6 +43,29 @@ class PostgresNeuroSocialServicesTests(unittest.TestCase):
         self.friends.list_friends.assert_not_called()
         self.games.list_sessions.assert_not_called()
 
+    def test_successful_request_then_account_deactivation_or_link_revocation_fails_closed(self):
+        # First request resolves the active link/account; the next request sees
+        # the joined identity/account no longer eligible (revoked link or inactive account).
+        self.connection.execute.side_effect = [
+            Mock(fetchone=Mock(return_value=("pg-account-a",))),
+            Mock(fetchone=Mock(return_value=None)),
+        ]
+        self.friends.list_friends.return_value = [("pg-account-b",)]
+
+        self.assertEqual(self.services.list_friends(self.context), [("pg-account-b",)])
+        first_context = self.friends.list_friends.call_args.args[0]
+        self.assertTrue(is_verified_postgres_context(first_context))
+        self.assertEqual(first_context.postgres_user_id, "pg-account-a")
+
+        with self.assertRaises(ValueError):
+            self.services.list_friends(self.context)
+
+        self.friends.list_friends.assert_called_once()
+        identity_sql = self.connection.execute.call_args_list[1].args[0]
+        self.assertIn("link.status = 'active'", identity_sql)
+        self.assertIn("account.active IS TRUE", identity_sql)
+        self.assertIn("JOIN users AS account", identity_sql)
+
     def test_mute_operations_receive_mapped_context(self):
         self.friends.mute_user.return_value = True
         self.friends.unmute_user.return_value = True
