@@ -286,6 +286,30 @@ def revoke_patient_consent(
         conn.close()
 
 
+
+def list_patient_consent_events(
+    consent_id: str,
+    patient_user_id: str,
+    connection_factory: Callable[[], Any],
+) -> list[dict[str, Any]]:
+    conn = _connect(connection_factory)
+    try:
+        rows = conn.execute(
+            """
+            SELECT e.event_type, e.event_at
+            FROM patient_consent_audit AS e
+            JOIN patient_professional_consents AS c
+              ON c.consent_id = e.consent_id
+            WHERE e.consent_id = ? AND c.patient_user_id = ?
+            ORDER BY e.event_at ASC
+            """,
+            (consent_id, patient_user_id),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
 def _effective_status(item: dict[str, Any]) -> str:
     if item["status"] == "Revoked":
         return "Revoked"
@@ -363,6 +387,15 @@ def render_patient_consent(user: dict[str, Any], connection_factory: Callable[[]
             st.write("**Purposes:** " + ", ".join(CONSENT_PURPOSES.get(x, x) for x in purposes))
             st.write(f"**Granted:** {item['granted_at']}")
             st.write(f"**Expires:** {item['expires_on']}")
+            with st.expander("Consent activity history"):
+                events = list_patient_consent_events(
+                    item["consent_id"], patient_id, connection_factory
+                )
+                if events:
+                    for event in events:
+                        st.write(f"{event['event_at']} · {event['event_type']}")
+                else:
+                    st.caption("No activity events available.")
             if status == "Active":
                 if st.button("Revoke consent", key=f"revoke_{item['consent_id']}"):
                     try:
