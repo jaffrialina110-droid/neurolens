@@ -1,0 +1,131 @@
+"""Focused unit tests for the provider-neutral payment ledger.
+
+Run with: python -m unittest discover -s tests -v
+These tests use SQLite in-memory storage and never contact a payment provider.
+"""
+import hashlib
+import hmac
+import json
+import sqlite3
+import unittest
+
+from modules.payment_ledger import (
+    init_payment_ledger,
+    verify_and_process_provider_event,
+)
+
+
+class PaymentLedgerTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:neurolens_payment_test_{id(self)}?mode=memory&cache=shared"
+        self.anchor = sqlite3.connect(self.db_uri, uri=True)
+        self.anchor.row_factory = sqlite3.Row
+        self.anchor.execute("""
+            CREATE TABLE consultation_invoices (
+                invoice_id TEXT PRIMARY KEY,
+                gross_fee_pkr INTEGER NOT NULL,
+                payment_status TEXT NOT NULL,
+                platform_fee_pkr INTEGER NOT NULL,
+                professional_share_pkr INTEGER NOT NULL
+            )
+        """)
+        self.anchor.execute("""
+            INSERT INTO consultation_invoices
+            VALUES ('invoice-1', 1000, 'Awaiting payment', 250, 750)
+        """)
+        self.anchor.commit()
+        init_payment_ledger(self.factory)
+
+    def tearDown(self):
+        self.anchor.close()
+
+    def factory(self):
+        conn = sqlite3.connect(self.db_uri, uri=True)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def signed_event(self, event):
+        payload = json.dumps(event, separators=(",", ":")).encode("utf-8")
+        signature = hmac.new(b"test-secret", payload, hashlib.sha256).hexdigest()
+        return payload, signature
+
+    def event(self, event_id, event_type, amount=1000, provider_reference="provider-ref"):
+        return {
+            "event_id": event_id,
+            "event_type": event_type,
+            "object_type": "consultation_invoice",
+            "object_id": "invoice-1",
+            "provider_reference": provider_reference,
+            "amount_pkr": amount,
+            "currency": "PKR",
+        }
+
+    def test_invalid_signature_is_rejected(self):
+        payload, _ = self.signed_event(self.event("evt-1", "payment.succeeded"))
+        with self.assertRaisesRegex(ValueError, "signature is invalid"):
+            verify_and_process_provider_event(payload, "bad-signature", "test-secret", self.factory)
+
+    def test_amount_mismatch_does_not_mark_invoice_paid(self):
+        payload, signature = self.signed_event(self.event("evt-2", "payment.succeeded", 999))
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            self.assertEqual(status, "Awaiting payment")
+        finally:
+            conn.close()
+
+    def test_signed_payment_is_idempotent_and_records_split(self):
+        payload, signature = self.signed_event(self.event("evt-3", "payment.succeeded"))
+        first = verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+        second = verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+        self.assertEqual(first["status"], "processed")
+        self.assertEqual(second["status"], "duplicate")
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            entries = {
+                row["entry_type"]: row["amount_pkr"]
+                for row in conn.execute("SELECT entry_type, amount_pkr FROM payment_ledger_entries")
+            }
+            self.assertEqual(status, "Paid")
+            self.assertEqual(entries["payment_received"], 1000)
+            self.assertEqual(entries["platform_commission"], 250)
+            self.assertEqual(entries["professional_payable"], 750)
+        finally:
+            conn.close()
+
+    def test_full_refund_reverses_all_consultation_ledger_entries(self):
+        payment_payload, payment_sig = self.signed_event(
+            self.event("evt-payment", "payment.succeeded")
+        )
+        verify_and_process_provider_event(payment_payload, payment_sig, "test-secret", self.factory)
+
+        refund_payload, refund_sig = self.signed_event(
+            self.event("evt-refund", "refund.succeeded", provider_reference="refund-ref")
+        )
+        result = verify_and_process_provider_event(
+            refund_payload, refund_sig, "test-secret", self.factory
+        )
+        self.assertEqual(result["status"], "processed")
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            net_total = conn.execute(
+                "SELECT SUM(amount_pkr) AS total FROM payment_ledger_entries"
+            ).fetchone()["total"]
+            self.assertEqual(status, "Refunded")
+            self.assertEqual(net_total, 0)
+        finally:
+            conn.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
