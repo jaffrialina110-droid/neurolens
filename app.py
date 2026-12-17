@@ -6322,7 +6322,7 @@ NEUROLENS_NAVIGATION = [
 def page_recovery_space():
     if not require_login():
         return
-    render_recovery_space(current_user())
+    render_recovery_space(current_user(), connection_factory=get_local_db)
 
 
 NEUROLENS_PAGE_FUNCTIONS = {
