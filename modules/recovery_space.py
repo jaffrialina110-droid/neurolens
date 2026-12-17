@@ -1,0 +1,229 @@
+"""Opt-in NeuroLens recovery check-ins.
+
+This module stores only structured, self-reported check-in fields. It deliberately
+does not store journal text, diagnosis, substance details, or free-text crisis notes.
+"""
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+from typing import Any
+
+import streamlit as st
+
+from modules.storage import get_connection
+
+
+MOOD_OPTIONS = ["Very difficult", "Difficult", "Neutral", "Okay", "Good"]
+ENERGY_OPTIONS = ["Very low", "Low", "Moderate", "High", "Very high"]
+SUPPORT_OPTIONS = [
+    "No additional support right now",
+    "I would like coping ideas",
+    "I would like to contact a trusted person",
+    "I would like professional support",
+]
+
+
+def init_recovery_tables() -> None:
+    """Create the opt-in recovery tables without changing legacy tables."""
+    with get_connection() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS recovery_checkins (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                checkin_date TEXT NOT NULL,
+                mood TEXT NOT NULL,
+                energy TEXT NOT NULL,
+                craving_level INTEGER,
+                sleep_quality TEXT NOT NULL,
+                support_preference TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, checkin_date),
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_recovery_checkins_user_date
+            ON recovery_checkins(user_id, checkin_date DESC)
+            """
+        )
+
+
+def save_checkin(
+    user_id: int,
+    checkin_date: str,
+    mood: str,
+    energy: str,
+    craving_level: int | None,
+    sleep_quality: str,
+    support_preference: str,
+) -> None:
+    """Insert or update only the authenticated user's structured check-in."""
+    if not isinstance(user_id, int) or user_id <= 0:
+        raise ValueError("A valid signed-in user is required.")
+    date.fromisoformat(checkin_date)
+    if mood not in MOOD_OPTIONS:
+        raise ValueError("Invalid mood selection.")
+    if energy not in ENERGY_OPTIONS:
+        raise ValueError("Invalid energy selection.")
+    if sleep_quality not in ENERGY_OPTIONS:
+        raise ValueError("Invalid sleep selection.")
+    if support_preference not in SUPPORT_OPTIONS:
+        raise ValueError("Invalid support selection.")
+    if craving_level is not None and (
+        not isinstance(craving_level, int) or not 0 <= craving_level <= 10
+    ):
+        raise ValueError("Craving level must be between 0 and 10.")
+
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO recovery_checkins
+                (user_id, checkin_date, mood, energy, craving_level,
+                 sleep_quality, support_preference)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, checkin_date) DO UPDATE SET
+                mood=excluded.mood,
+                energy=excluded.energy,
+                craving_level=excluded.craving_level,
+                sleep_quality=excluded.sleep_quality,
+                support_preference=excluded.support_preference,
+                updated_at=CURRENT_TIMESTAMP
+            """,
+            (
+                user_id,
+                checkin_date,
+                mood,
+                energy,
+                craving_level,
+                sleep_quality,
+                support_preference,
+            ),
+        )
+
+
+def list_checkins(user_id: int, limit: int = 30) -> list[dict[str, Any]]:
+    """Return only the requested user's recent structured check-ins."""
+    if not isinstance(user_id, int) or user_id <= 0:
+        raise ValueError("A valid signed-in user is required.")
+    safe_limit = max(1, min(int(limit), 90))
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT checkin_date, mood, energy, craving_level,
+                   sleep_quality, support_preference
+            FROM recovery_checkins
+            WHERE user_id = ?
+            ORDER BY checkin_date DESC
+            LIMIT ?
+            """,
+            (user_id, safe_limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def delete_checkin(user_id: int, checkin_date: str) -> bool:
+    """Delete one date belonging to the signed-in user only."""
+    if not isinstance(user_id, int) or user_id <= 0:
+        raise ValueError("A valid signed-in user is required.")
+    date.fromisoformat(checkin_date)
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM recovery_checkins WHERE user_id = ? AND checkin_date = ?",
+            (user_id, checkin_date),
+        )
+        return cursor.rowcount == 1
+
+
+def render_recovery_space(user: dict[str, Any]) -> None:
+    """Render the first opt-in Recovery Space UI for a signed-in account."""
+    if not user or not isinstance(user.get("id"), int):
+        st.info("Please sign in to open your private Recovery Space.")
+        return
+
+    init_recovery_tables()
+    user_id = user["id"]
+
+    st.title("My Recovery Space")
+    st.caption("A private space for optional, self-reported check-ins.")
+    st.info(
+        "This is a wellbeing reflection tool, not a medical assessment or "
+        "treatment. Your entries are stored separately from the Private Journal "
+        "and are not automatically shared with professionals or researchers."
+    )
+
+    with st.form("recovery_daily_checkin"):
+        st.subheader("Daily check-in")
+        checkin_date = st.date_input("Date", value=date.today())
+        mood = st.select_slider(
+            "How are you feeling?",
+            options=MOOD_OPTIONS,
+            value="Neutral",
+        )
+        energy = st.select_slider(
+            "How is your energy?",
+            options=ENERGY_OPTIONS,
+            value="Moderate",
+        )
+        sleep_quality = st.select_slider(
+            "How was your sleep?",
+            options=ENERGY_OPTIONS,
+            value="Moderate",
+        )
+        track_craving = st.checkbox(
+            "Include an optional craving-intensity check-in"
+        )
+        craving_level = None
+        if track_craving:
+            craving_level = st.slider(
+                "Craving intensity (self-reported)",
+                min_value=0,
+                max_value=10,
+                value=0,
+            )
+        support_preference = st.selectbox(
+            "What kind of support would help?",
+            SUPPORT_OPTIONS,
+        )
+        submitted = st.form_submit_button(
+            "Save private check-in",
+            use_container_width=True,
+        )
+
+    if submitted:
+        try:
+            save_checkin(
+                user_id=user_id,
+                checkin_date=checkin_date.isoformat(),
+                mood=mood,
+                energy=energy,
+                craving_level=craving_level,
+                sleep_quality=sleep_quality,
+                support_preference=support_preference,
+            )
+            st.success("Your check-in has been saved to your private Recovery Space.")
+        except (ValueError, sqlite3.Error):
+            st.error("The check-in could not be saved. Please try again.")
+
+    st.divider()
+    st.subheader("Your recent check-ins")
+    records = list_checkins(user_id)
+    if not records:
+        st.caption("No check-ins yet. You can start whenever you feel ready.")
+        return
+
+    st.dataframe(records, use_container_width=True, hide_index=True)
+    delete_date = st.selectbox(
+        "Choose a check-in date to delete",
+        [row["checkin_date"] for row in records],
+    )
+    if st.button("Delete selected check-in", type="secondary"):
+        if delete_checkin(user_id, delete_date):
+            st.success("Selected check-in deleted.")
+            st.rerun()
+        else:
+            st.info("No matching check-in was found.")
