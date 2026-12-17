@@ -217,7 +217,13 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# NeuroLens private database files
+# NeuroLens private database files and SQLite sidecars/backups
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
 neurolens_data.db
 neurolens_data.db-wal
 neurolens_data.db-shm

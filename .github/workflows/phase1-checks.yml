@@ -1,0 +1,94 @@
+name: NeuroLens Phase 1 checks
+
+on:
+  push:
+    branches: [neurolens-platform-phase1, neurolens-staging-preview]
+  pull_request:
+    branches: [main, neurolens-staging-preview]
+    paths:
+      - "app.py"
+      - "modules/**"
+      - "scripts/**"
+      - "docs/**"
+      - "tests/**"
+      - "requirements.txt"
+      - ".github/workflows/phase1-checks.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: neurolens_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d neurolens_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NEUROLENS_TEST_POSTGRES_DSN: postgresql://postgres:postgres@localhost:5432/neurolens_test
+      PGOPTIONS: "-c statement_timeout=20000 -c lock_timeout=15000"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Install disposable PostgreSQL test driver
+        run: python -m pip install 'psycopg[binary]>=3.2,<4'
+      - name: Verify installed dependency consistency
+        run: python -m pip check
+      - name: Audit Python dependencies for known vulnerabilities
+        run: |
+          python -m pip install --upgrade pip-audit
+          pip-audit -r requirements.txt
+      - name: Verify required Phase 1 files exist
+        run: |
+          test -f modules/auth.py
+          test -f modules/storage.py
+          test -f modules/config.py
+          test -f modules/account_adapter.py
+          test -f modules/login_rate_limit.py
+          test -f tests/test_login_rate_limit.py
+          test -f tests/test_account_password_change.py
+          test -f tests/test_app_session_revocation.py
+          test -f modules/ebook_pdf.py
+          test -f tests/test_ebook_pdf.py
+          test -f modules/ebook_metadata.py
+          test -f tests/test_ebook_metadata.py
+          test -f modules/ebook_metadata_migration.py
+          test -f tests/test_ebook_metadata_migration.py
+          test -f modules/ebook_repository.py
+          test -f tests/test_ebook_repository.py
+          test -f tests/test_auth.py
+          test -f tests/test_config.py
+          test -f tests/test_storage.py
+          test -f tests/test_account_adapter.py
+      - name: Compile Phase 1 modules
+        run: python -m py_compile modules/auth.py modules/storage.py modules/config.py modules/account_adapter.py modules/login_rate_limit.py modules/ebook_pdf.py modules/ebook_metadata.py modules/ebook_metadata_migration.py modules/ebook_repository.py tests/test_ebook_metadata.py tests/test_ebook_metadata_migration.py tests/test_ebook_repository.py tests/test_auth.py tests/test_config.py tests/test_storage.py tests/test_account_adapter.py tests/test_login_rate_limit.py tests/test_account_password_change.py tests/test_app_session_revocation.py tests/test_ebook_pdf.py
+      - name: Compile legacy core module syntax without importing it
+        run: python -m py_compile modules/core.py
+      - name: Compile staging application entry point
+        run: python -m py_compile app.py
+      - name: Compile SQLite maintenance utilities
+        run: python -m py_compile scripts/backup_sqlite.py scripts/audit_sqlite_schema.py
+      - name: Run isolated unit tests
+        timeout-minutes: 10
+        run: python -m unittest discover -s tests -v
