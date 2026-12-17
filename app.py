@@ -18,6 +18,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
 
+from modules.recovery_space import render_recovery_space
+
 from PIL import (
     Image,
     ImageEnhance,
@@ -1070,6 +1072,7 @@ INITIAL_STAGE_PAGES = [
     "Brain Puzzle",
     "Cognitive Challenges",
     "Personal Healing",
+    "Recovery Space",
     "Private Journal",
     "Research Library",
     "Personal eBook",
@@ -6316,7 +6319,14 @@ NEUROLENS_NAVIGATION = [
 ]
 
 
+def page_recovery_space():
+    if not require_login():
+        return
+    render_recovery_space(current_user())
+
+
 NEUROLENS_PAGE_FUNCTIONS = {
+    "Recovery Space": ("page_recovery_space",),
     "Welcome": ("page_welcome",),
     "Account": ("page_account",),
     "Lab": ("page_lab",),
