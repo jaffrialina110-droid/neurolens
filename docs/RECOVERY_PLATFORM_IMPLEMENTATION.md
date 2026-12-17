@@ -86,5 +86,18 @@ Build the recovery-support capabilities as a separate, opt-in product area witho
 - Manual mobile-width review is completed.
 - Deployment is separate from the main production branch until reviewed and explicitly approved.
 
-## Current status
-Only the repository baseline and development branch are established. The phases above are planned; none of the new recovery-platform capabilities should be treated as implemented by this document.
+## Current status (development branch only)
+Implemented in code on `recovery-platform-development`:
+- Recovery Space prototype: user-scoped self-reported check-ins, goals, weekly/monthly summaries, fictional story reflections, and a bounded rule-based support companion.
+- Professional application intake and owner review states. Verification status is not itself a clinical licence check or patient-data permission.
+- Patient Consent Centre: purpose-limited, revocable consent records for verified professionals, consent expiry processing, and patient-visible grant/revoke/expiry audit events.
+- Secure Appointment Requests: a request can be created only when the patient has an active, unexpired `appointment_coordination` consent for that verified professional. Professional responses re-check verification and consent. Requests contain scheduling details and an optional short non-medical note only.
+
+Not implemented or not yet verified:
+- Consent still does not grant access to recovery check-ins, journals, or other patient records.
+- No secure video/telehealth, confirmed appointment calendar, payments, payouts, or NeuroLens commission processing.
+- Credential verification remains an owner-reviewed workflow requiring independent checks; it is not integrated with an authoritative licensing registry.
+- Automated tests, runtime/database migration tests, security review, and mobile UI review have not yet been completed.
+- No changes have been merged to `main`, and nothing has been deployed from this development branch.
+
+All items above describe code present on the development branch, not a production-ready or clinically validated service.
