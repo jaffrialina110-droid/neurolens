@@ -91,7 +91,7 @@ Implemented in code on `recovery-platform-development`:
 - Recovery Space prototype: user-scoped self-reported check-ins, goals, weekly/monthly summaries, fictional story reflections, and a bounded rule-based support companion.
 - Professional application intake and owner review states. Verification status is not itself a clinical licence check or patient-data permission.
 - Patient Consent Centre: purpose-limited, revocable consent records for verified professionals, consent expiry processing, and patient-visible grant/revoke/expiry audit events.
-- Secure Appointment Requests: a request can be created only when the patient has an active, unexpired `appointment_coordination` consent for that verified professional. Professional responses re-check verification and consent. Requests contain scheduling details and an optional short non-medical note only.
+- Secure Appointment Requests: a request can be created only when the patient has an active, unexpired `appointment_coordination` consent for that verified professional. Professional responses and reschedule decisions re-check verification and consent. Patients can request a new time, cancel with a reason, and verified professionals can mark an accepted appointment completed on or after its scheduled date. Free-text scheduling notes have been replaced by predefined scheduling-only messages; secure chat and medical-record sharing are not enabled.
 
 Not implemented or not yet verified:
 - Consent still does not grant access to recovery check-ins, journals, or other patient records.
