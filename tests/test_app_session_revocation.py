@@ -475,7 +475,7 @@ class AppSessionRevocationTests(unittest.TestCase):
 
 
     def test_logout_then_neurosocial_runtime_rejects_old_session_before_database(self):
-        from unittest.mock import Mock, patch
+        from unittest.mock import MagicMock, Mock, patch
         from modules.postgres_neurosocial_runtime import render_staging_neurosocial
 
         self.assertTrue(self.require_login())
@@ -486,7 +486,7 @@ class AppSessionRevocationTests(unittest.TestCase):
             "NEUROLENS_STAGING_DATABASE_URL": "postgresql://user:pass@localhost/staging",
         }
         connection = Mock()
-        connection_context = Mock()
+        connection_context = MagicMock()
         connection_context.__enter__.return_value = connection
         staging_connection = Mock(return_value=connection_context)
         connector = Mock()
@@ -537,7 +537,7 @@ class AppSessionRevocationTests(unittest.TestCase):
 
 
     def test_account_switch_requires_fresh_auth_before_neurosocial_access(self):
-        from unittest.mock import Mock, patch
+        from unittest.mock import MagicMock, Mock, patch
         from modules.postgres_neurosocial_runtime import render_staging_neurosocial
 
         # Simulate a fresh login in the same browser session as a different account.
@@ -563,7 +563,7 @@ class AppSessionRevocationTests(unittest.TestCase):
             "NEUROLENS_STAGING_DATABASE_URL": "postgresql://user:pass@localhost/staging",
         }
         connection = Mock()
-        connection_context = Mock()
+        connection_context = MagicMock()
         connection_context.__enter__.return_value = connection
         staging_connection = Mock(return_value=connection_context)
 
