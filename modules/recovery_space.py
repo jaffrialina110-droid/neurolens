@@ -725,3 +725,64 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
             st.rerun()
         else:
             st.info("No matching check-in was found.")
+
+
+    st.divider()
+    st.subheader("Ayna Support Companion — early prototype")
+    st.caption(
+        "This is a guided, rule-based support tool, not a live AI therapist. "
+        "It does not diagnose, prescribe, or replace professional care. "
+        "Your selection is handled in this session and is not saved here."
+    )
+    support_topic = st.selectbox(
+        "What kind of support would help right now?",
+        [
+            "I feel overwhelmed",
+            "I am having a craving",
+            "I feel lonely or unsupported",
+            "I need help taking one small step",
+            "I may be in immediate danger",
+        ],
+        key="recovery_support_topic",
+    )
+    support_guidance = {
+        "I feel overwhelmed": (
+            "Pause somewhere as safe and comfortable as possible. Try naming "
+            "five things you can see, four things you can feel, and three things "
+            "you can hear. Then choose one small next step, such as drinking "
+            "water or messaging someone you trust."
+        ),
+        "I am having a craving": (
+            "If it feels safe, create a little distance from the trigger and "
+            "delay acting while you contact a trusted support person. Move to a "
+            "safer place and consider contacting a qualified health professional. "
+            "If you may have taken an unsafe substance or feel physically unwell, "
+            "seek urgent medical help now."
+        ),
+        "I feel lonely or unsupported": (
+            "You could send a simple message: 'I am having a difficult moment. "
+            "Could you stay with me or talk for a little while?' If the first "
+            "person is unavailable, try another trusted person or a local "
+            "professional support service."
+        ),
+        "I need help taking one small step": (
+            "Choose just one manageable action for the next few minutes: sit "
+            "somewhere safe, drink water if appropriate, step away from a "
+            "trigger, or contact someone supportive. You do not need to solve "
+            "everything at once."
+        ),
+        "I may be in immediate danger": (
+            "Please do not rely on this app for emergency help. Contact your "
+            "local emergency service now or go to the nearest emergency "
+            "department. If possible, tell a trusted person nearby and ask them "
+            "to stay with you. If there may have been an overdose, severe "
+            "withdrawal, loss of consciousness, breathing difficulty, or risk "
+            "of self-harm, seek emergency medical help immediately."
+        ),
+    }
+    st.info(support_guidance[support_topic])
+    st.caption(
+        "For urgent danger, overdose symptoms, severe withdrawal, or risk of "
+        "self-harm, contact emergency medical services immediately. The app "
+        "cannot monitor you or dispatch help."
+    )
