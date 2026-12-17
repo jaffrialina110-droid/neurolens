@@ -125,6 +125,17 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "consent"):
             self.create()
 
+    def test_inactive_professional_account_blocks_creation(self):
+        self.add_consent()
+        conn = self.factory()
+        try:
+            conn.execute("UPDATE users SET active=0 WHERE id='doctor-a'")
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(ValueError, "consent"):
+            self.create()
+
     def test_professional_response_rechecks_verification_and_consent(self):
         self.add_consent()
         request_id = self.create()
