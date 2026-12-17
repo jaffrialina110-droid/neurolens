@@ -21,6 +21,7 @@ import pandas as pd
 from modules.recovery_space import render_recovery_space
 from modules.professional_portal import render_professional_portal
 from modules.patient_consent import render_patient_consent, render_professional_consent_view, is_verified_professional
+from modules.secure_appointments import render_secure_appointment_requests
 
 from PIL import (
     Image,
@@ -1077,6 +1078,7 @@ INITIAL_STAGE_PAGES = [
     "Recovery Space",
     "Professional Portal",
     "Patient Consent Centre",
+    "Secure Appointment Requests",
     "Recovery Space",
     "Private Journal",
     "Research Library",
@@ -6355,11 +6357,18 @@ def page_patient_consent_centre():
         render_professional_consent_view(user, connection_factory=get_local_db)
 
 
+def page_secure_appointment_requests():
+    if not require_login():
+        return
+    render_secure_appointment_requests(current_user(), factory=get_local_db)
+
+
 
 NEUROLENS_PAGE_FUNCTIONS = {
     "Recovery Space": ("page_recovery_space",),
     "Professional Portal": ("page_professional_portal",),
     "Patient Consent Centre": ("page_patient_consent_centre",),
+    "Secure Appointment Requests": ("page_secure_appointment_requests",),
     "Welcome": ("page_welcome",),
     "Account": ("page_account",),
     "Lab": ("page_lab",),
