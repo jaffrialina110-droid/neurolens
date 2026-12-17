@@ -1,7 +1,7 @@
 """Professional portal application intake.
 
 Submitting an application does not create professional privileges. All applications
-remain pending until an authorized, documented verification process is implemented.
+remain pending until an authorized owner review is completed.
 """
 from __future__ import annotations
 
@@ -146,7 +146,7 @@ def render_professional_portal(
     st.warning(
         "Submitting this form does not verify your identity or credentials, "
         "create a doctor/researcher account, grant patient access, or enable "
-        "consultations. All applications remain pending review."
+        "consultations. Applications require owner review before any future professional privileges can be considered."
     )
     st.markdown(
         "**Privacy:** Basic application details are stored against your signed-in account. "
