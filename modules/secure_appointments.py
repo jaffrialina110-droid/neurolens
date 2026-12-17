@@ -31,6 +31,16 @@ def init_secure_appointments(factory):
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_secure_appt_professional ON secure_appointment_requests(professional_user_id, status)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_secure_appt_patient ON secure_appointment_requests(patient_user_id, created_at)")
+
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(secure_appointment_requests)").fetchall()}
+        for column, definition in {
+            "cancel_reason": "TEXT NOT NULL DEFAULT ''",
+            "reschedule_date": "TEXT",
+            "reschedule_time": "TEXT",
+            "reschedule_status": "TEXT NOT NULL DEFAULT ''",
+        }.items():
+            if column not in existing:
+                conn.execute(f"ALTER TABLE secure_appointment_requests ADD COLUMN {column} {definition}")
         conn.commit()
     finally:
         conn.close()
@@ -116,7 +126,8 @@ def _patient_requests(patient_id, factory):
     try:
         rows = conn.execute("""
             SELECT r.request_id, r.preferred_date, r.preferred_time, r.scheduling_note,
-                   r.status, a.full_name AS professional_name, a.professional_type
+                   r.status, r.cancel_reason, r.reschedule_date, r.reschedule_time,
+                   r.reschedule_status, a.full_name AS professional_name, a.professional_type
             FROM secure_appointment_requests r
             JOIN professional_applications a ON a.user_id = r.professional_user_id
             WHERE r.patient_user_id = ? ORDER BY r.created_at DESC
@@ -131,7 +142,8 @@ def _professional_requests(professional_id, factory):
     try:
         rows = conn.execute("""
             SELECT r.request_id, r.preferred_date, r.preferred_time, r.scheduling_note,
-                   r.status, u.display_name AS patient_name
+                   r.status, r.reschedule_date, r.reschedule_time, r.reschedule_status,
+                   u.display_name AS patient_name
             FROM secure_appointment_requests r
             JOIN users u ON u.id = r.patient_user_id
             WHERE r.professional_user_id = ? ORDER BY r.created_at DESC
@@ -170,18 +182,108 @@ def respond_request(request_id, professional_id, status, factory):
         conn.close()
 
 
-def cancel_request(request_id, patient_id, factory):
+
+
+CANCEL_REASONS = [
+    "Plans changed",
+    "I am no longer available",
+    "I found another appointment",
+    "Other scheduling reason",
+]
+
+
+def request_reschedule(request_id, patient_id, new_date, new_time, factory):
+    if new_date < date.today() or new_date > date.today() + timedelta(days=90):
+        raise ValueError("Choose a new date within the next 90 days.")
+    if new_time not in {"Flexible", "Morning", "Afternoon", "Evening"}:
+        raise ValueError("Choose a valid time preference.")
+    conn = _db(factory)
+    try:
+        row = conn.execute("""
+            SELECT professional_user_id, status FROM secure_appointment_requests
+            WHERE request_id = ? AND patient_user_id = ?
+        """, (request_id, patient_id)).fetchone()
+        if not row or row["status"] != "Accepted":
+            raise ValueError("Only an accepted appointment can be rescheduled.")
+        if not _active_scope(conn, patient_id, row["professional_user_id"]):
+            raise ValueError("The appointment-coordination consent is no longer active.")
+        cur = conn.execute("""
+            UPDATE secure_appointment_requests
+            SET reschedule_date = ?, reschedule_time = ?,
+                reschedule_status = 'Pending', updated_at = CURRENT_TIMESTAMP
+            WHERE request_id = ? AND patient_user_id = ? AND status = 'Accepted'
+        """, (new_date.isoformat(), new_time, request_id, patient_id))
+        conn.commit()
+        return cur.rowcount == 1
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def respond_reschedule(request_id, professional_id, accept, factory):
+    conn = _db(factory)
+    try:
+        row = conn.execute("""
+            SELECT patient_user_id, reschedule_date, reschedule_time
+            FROM secure_appointment_requests
+            WHERE request_id = ? AND professional_user_id = ?
+              AND status = 'Accepted' AND reschedule_status = 'Pending'
+        """, (request_id, professional_id)).fetchone()
+        if not row:
+            return False
+        if not _verified_professional(conn, professional_id):
+            raise ValueError("A verified, active professional account is required.")
+        if not _active_scope(conn, row["patient_user_id"], professional_id):
+            raise ValueError("The appointment-coordination consent is no longer active.")
+        if accept:
+            conn.execute("""
+                UPDATE secure_appointment_requests
+                SET preferred_date = reschedule_date,
+                    preferred_time = reschedule_time,
+                    reschedule_date = NULL, reschedule_time = NULL,
+                    reschedule_status = 'Accepted',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE request_id = ? AND professional_user_id = ?
+            """, (request_id, professional_id))
+        else:
+            conn.execute("""
+                UPDATE secure_appointment_requests
+                SET reschedule_date = NULL, reschedule_time = NULL,
+                    reschedule_status = 'Declined',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE request_id = ? AND professional_user_id = ?
+            """, (request_id, professional_id))
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def cancel_request(request_id, patient_id, reason, factory):
+    if reason not in CANCEL_REASONS:
+        raise ValueError("Choose a cancellation reason.")
     conn = _db(factory)
     try:
         cur = conn.execute("""
             UPDATE secure_appointment_requests
-            SET status = 'Cancelled', updated_at = CURRENT_TIMESTAMP
-            WHERE request_id = ? AND patient_user_id = ? AND status = 'Pending'
-        """, (request_id, patient_id))
+            SET status = 'Cancelled', cancel_reason = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE request_id = ? AND patient_user_id = ?
+              AND status IN ('Pending', 'Accepted')
+        """, (reason, request_id, patient_id))
         conn.commit()
         return cur.rowcount == 1
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
+
 
 
 def render_secure_appointment_requests(user, factory):
@@ -223,10 +325,38 @@ def render_secure_appointment_requests(user, factory):
             st.write(item["preferred_date"] + " · " + item["preferred_time"] + " · " + item["status"])
             if item["scheduling_note"]:
                 st.caption(item["scheduling_note"])
-            if item["status"] == "Pending" and st.button("Cancel request", key="cancel_appt_" + item["request_id"]):
-                if cancel_request(item["request_id"], user_id, factory):
-                    st.success("Request cancelled.")
-                    st.rerun()
+            if item["status"] in {"Pending", "Accepted"}:
+                with st.expander("Cancel appointment request"):
+                    reason = st.selectbox("Reason", CANCEL_REASONS, key="cancel_reason_" + item["request_id"])
+                    if st.button("Confirm cancellation", key="cancel_appt_" + item["request_id"]):
+                        try:
+                            if cancel_request(item["request_id"], user_id, reason, factory):
+                                st.success("Request cancelled.")
+                                st.rerun()
+                            else:
+                                st.info("This request can no longer be cancelled.")
+                        except ValueError as exc:
+                            st.error(str(exc))
+            if item["status"] == "Accepted":
+                with st.expander("Request a new appointment time"):
+                    new_date = st.date_input(
+                        "New preferred date", value=date.today() + timedelta(days=1),
+                        min_value=date.today(), max_value=date.today() + timedelta(days=90),
+                        key="reschedule_date_" + item["request_id"]
+                    )
+                    new_time = st.selectbox(
+                        "New preferred time", ["Flexible", "Morning", "Afternoon", "Evening"],
+                        key="reschedule_time_" + item["request_id"]
+                    )
+                    if st.button("Send reschedule request", key="reschedule_send_" + item["request_id"]):
+                        try:
+                            if request_reschedule(item["request_id"], user_id, new_date, new_time, factory):
+                                st.success("Reschedule request sent to the professional.")
+                                st.rerun()
+                        except ValueError as exc:
+                            st.error(str(exc))
+                if item["reschedule_status"]:
+                    st.caption("Reschedule request status: " + item["reschedule_status"])
 
     conn = _db(factory)
     try:
@@ -257,6 +387,25 @@ def render_secure_appointment_requests(user, factory):
                             try:
                                 if respond_request(item["request_id"], user_id, "Declined", factory):
                                     st.info("Request declined.")
+                                    st.rerun()
+                            except ValueError as exc:
+                                st.error(str(exc))
+                if item["status"] == "Accepted" and item["reschedule_status"] == "Pending":
+                    st.write("**Requested new time:** " + str(item["reschedule_date"]) + " · " + str(item["reschedule_time"]))
+                    left, right = st.columns(2)
+                    with left:
+                        if st.button("Approve new time", key="approve_reschedule_" + item["request_id"]):
+                            try:
+                                if respond_reschedule(item["request_id"], user_id, True, factory):
+                                    st.success("New time approved.")
+                                    st.rerun()
+                            except ValueError as exc:
+                                st.error(str(exc))
+                    with right:
+                        if st.button("Decline new time", key="decline_reschedule_" + item["request_id"]):
+                            try:
+                                if respond_reschedule(item["request_id"], user_id, False, factory):
+                                    st.info("Reschedule request declined.")
                                     st.rerun()
                             except ValueError as exc:
                                 st.error(str(exc))
