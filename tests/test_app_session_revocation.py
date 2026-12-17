@@ -588,5 +588,79 @@ class AppSessionRevocationTests(unittest.TestCase):
         self.assertTrue(self.session["authenticated"])
 
 
+    def test_successful_login_clears_previous_account_data_before_binding_new_identity(self):
+        page = next(
+            item for item in TREE.body
+            if isinstance(item, ast.FunctionDef) and item.name == "page_account"
+        )
+        login_branch = next(
+            (
+                item for item in ast.walk(page)
+                if isinstance(item, ast.If)
+                and isinstance(item.test, ast.Call)
+                and isinstance(item.test.func, ast.Attribute)
+                and item.test.func.attr == "button"
+                and item.test.args
+                and isinstance(item.test.args[0], ast.Call)
+                and isinstance(item.test.args[0].func, ast.Name)
+                and item.test.args[0].func.id == "translate_text"
+                and item.test.args[0].args
+                and isinstance(item.test.args[0].args[0], ast.Constant)
+                and item.test.args[0].args[0].value == "Login"
+            ),
+            None,
+        )
+        self.assertIsNotNone(login_branch, "Login action must remain explicit")
+
+        successful_login = next(
+            (
+                item for item in ast.walk(login_branch)
+                if isinstance(item, ast.If)
+                and isinstance(item.test, ast.Name)
+                and item.test.id == "user"
+                and any(
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "clear_account_scoped_session_data"
+                    for statement in item.body
+                    for node in ast.walk(statement)
+                )
+            ),
+            None,
+        )
+        self.assertIsNotNone(successful_login, "Successful login must clear old account data")
+
+        body = successful_login.body
+        def statement_index_for_call(name):
+            return next(
+                index for index, statement in enumerate(body)
+                if any(
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == name
+                    for node in ast.walk(statement)
+                )
+            )
+
+        account_cleanup_index = statement_index_for_call("clear_account_scoped_session_data")
+        private_cleanup_index = statement_index_for_call("clear_private_session")
+        identity_assignment_indices = [
+            index for index, statement in enumerate(body)
+            if isinstance(statement, (ast.Assign, ast.AnnAssign))
+            and any(
+                isinstance(target, ast.Attribute)
+                and target.attr in ("authenticated", "user", "user_id")
+                for target in (
+                    statement.targets if isinstance(statement, ast.Assign)
+                    else [statement.target]
+                )
+            )
+        ]
+        self.assertTrue(identity_assignment_indices, "Login must bind the new account identity")
+        first_identity_binding = min(identity_assignment_indices)
+        self.assertLess(account_cleanup_index, first_identity_binding)
+        self.assertLess(private_cleanup_index, first_identity_binding)
+
+
 if __name__ == "__main__":
     unittest.main()
