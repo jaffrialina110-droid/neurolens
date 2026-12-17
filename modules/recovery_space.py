@@ -207,6 +207,62 @@ def get_weekly_summary(
     }
 
 
+
+def get_monthly_summary(
+    user_id: str | int,
+    year: int,
+    month: int,
+    connection_factory: Callable[[], Any] | None = None,
+) -> dict[str, Any]:
+    """Summarize one user's structured check-ins for a calendar month."""
+    if user_id is None or not str(user_id).strip():
+        raise ValueError("A valid signed-in user is required.")
+    if not 1 <= month <= 12:
+        raise ValueError("Month must be between 1 and 12.")
+    month_start = date(year, month, 1)
+    if month == 12:
+        next_month = date(year + 1, 1, 1)
+    else:
+        next_month = date(year, month + 1, 1)
+    month_end = date.fromordinal(next_month.toordinal() - 1)
+    with _connection(connection_factory) as conn:
+        rows = conn.execute(
+            """
+            SELECT mood, energy, craving_level, sleep_quality, support_preference
+            FROM recovery_checkins
+            WHERE user_id = ? AND checkin_date BETWEEN ? AND ?
+            ORDER BY checkin_date ASC
+            """,
+            (user_id, month_start.isoformat(), month_end.isoformat()),
+        ).fetchall()
+    records = [dict(row) for row in rows]
+    def counts_for(field: str) -> dict[str, int]:
+        result: dict[str, int] = {}
+        for record in records:
+            value = record[field]
+            result[value] = result.get(value, 0) + 1
+        return result
+    craving_values = [
+        row["craving_level"] for row in records
+        if row["craving_level"] is not None
+    ]
+    return {
+        "month_start": month_start.isoformat(),
+        "month_end": month_end.isoformat(),
+        "days_in_month": month_end.day,
+        "checkin_count": len(records),
+        "mood_counts": counts_for("mood"),
+        "energy_counts": counts_for("energy"),
+        "sleep_counts": counts_for("sleep_quality"),
+        "support_counts": counts_for("support_preference"),
+        "average_craving": (
+            round(sum(craving_values) / len(craving_values), 1)
+            if craving_values else None
+        ),
+        "craving_entries": len(craving_values),
+    }
+
+
 def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[], Any] | None = None) -> None:
     """Render the first opt-in Recovery Space UI for a signed-in account."""
     if not user or not str(user.get("id", "")).strip():
@@ -330,6 +386,59 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
     st.caption(
         "This report describes only your self-reported entries. "
         "It is not a diagnosis, treatment assessment, or measure of clinical recovery."
+    )
+
+
+    st.divider()
+    st.subheader("Monthly reflection")
+    selected_month = st.date_input(
+        "Choose any date in the month",
+        value=date.today().replace(day=1),
+        key="recovery_month_picker",
+    )
+    monthly = get_monthly_summary(
+        user_id,
+        selected_month.year,
+        selected_month.month,
+        connection_factory=connection_factory,
+    )
+    st.caption(
+        f"Period: {monthly['month_start']} to {monthly['month_end']}"
+    )
+    month_col1, month_col2 = st.columns(2)
+    month_col1.metric(
+        "Check-ins this month",
+        f"{monthly['checkin_count']} / {monthly['days_in_month']}",
+    )
+    month_col2.metric(
+        "Average craving rating",
+        (
+            f"{monthly['average_craving']} / 10"
+            if monthly["average_craving"] is not None
+            else "Not recorded"
+        ),
+    )
+    for section_title, field_name in (
+        ("Mood pattern", "mood_counts"),
+        ("Energy pattern", "energy_counts"),
+        ("Sleep pattern", "sleep_counts"),
+    ):
+        pattern = monthly[field_name]
+        st.caption(section_title)
+        if pattern:
+            st.dataframe(
+                [
+                    {"Self-report": label, "Entries": count}
+                    for label, count in pattern.items()
+                ],
+                use_container_width=True,
+                hide_index=True,
+            )
+        else:
+            st.caption("No entries recorded for this month.")
+    st.caption(
+        "Monthly summaries are based only on your own saved check-ins. "
+        "They do not diagnose a condition or measure treatment success."
     )
 
     st.divider()
