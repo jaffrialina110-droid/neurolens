@@ -164,6 +164,20 @@ def render_professional_portal(
             "to Pending review."
         )
 
+        if existing["status"] == "Verified":
+            st.divider()
+            st.subheader("Verified Professional Dashboard")
+            st.success("Your professional application has been marked Verified.")
+            st.write(f"**Professional type:** {existing['professional_type']}")
+            st.write(f"**Qualifications:** {existing['qualifications']}")
+            st.write(f"**Institution:** {existing['institution']}")
+            st.write(f"**Country:** {existing['country']}")
+            st.write(f"**Professional scope:** {existing['practice_scope']}")
+            st.info(
+                "This is a profile summary only. Patient records, patient contact, "
+                "appointment bookings, and consultation payments are not enabled."
+            )
+
     with st.form("professional_application_form"):
         professional_type = st.selectbox(
             "Professional category",
