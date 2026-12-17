@@ -61,6 +61,24 @@ def init_consent_tables(connection_factory: Callable[[], Any]) -> None:
         conn.close()
 
 
+
+def is_verified_professional(user_id: str, connection_factory: Callable[[], Any]) -> bool:
+    if not user_id:
+        return False
+    conn = _connect(connection_factory)
+    try:
+        row = conn.execute(
+            """
+            SELECT 1 FROM professional_applications
+            WHERE user_id = ? AND status = 'Verified'
+            """,
+            (user_id,),
+        ).fetchone()
+        return bool(row)
+    finally:
+        conn.close()
+
+
 def list_verified_professionals(connection_factory: Callable[[], Any]) -> list[dict[str, Any]]:
     conn = _connect(connection_factory)
     try:
