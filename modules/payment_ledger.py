@@ -332,7 +332,15 @@ def render_payment_history(user, factory):
 
 
 
-def _owner_review_refund(refund_request_id, decision, factory):
+def _require_payment_owner(user, owner_email):
+    expected = str(owner_email or "").strip().lower()
+    actual = str(user.get("email", "") or "").strip().lower() if isinstance(user, dict) else ""
+    if not expected or not actual or actual != expected:
+        raise PermissionError("Owner authorization is required.")
+
+
+def _owner_review_refund(refund_request_id, decision, factory, user, owner_email):
+    _require_payment_owner(user, owner_email)
     allowed = {"Approved for provider processing", "Declined"}
     if decision not in allowed:
         raise ValueError("Invalid refund review outcome.")
@@ -352,7 +360,8 @@ def _owner_review_refund(refund_request_id, decision, factory):
         conn.close()
 
 
-def render_owner_payment_review(factory):
+def render_owner_payment_review(factory, user, owner_email):
+    _require_payment_owner(user, owner_email)
     init_payment_ledger(factory)
     st.subheader("Refund review queue")
     st.caption("Approval means the request may be sent to a payment provider for processing. It does not issue a refund or change the transaction status.")
@@ -390,7 +399,7 @@ def render_owner_payment_review(factory):
                 with left:
                     if st.button("Approve for provider", key="refund_approve_" + row["refund_request_id"]):
                         try:
-                            _owner_review_refund(row["refund_request_id"], "Approved for provider processing", factory)
+                            _owner_review_refund(row["refund_request_id"], "Approved for provider processing", factory, user, owner_email)
                             st.success("Approved for provider processing. No refund has been issued.")
                             st.rerun()
                         except Exception:
@@ -398,7 +407,7 @@ def render_owner_payment_review(factory):
                 with right:
                     if st.button("Decline", key="refund_decline_" + row["refund_request_id"]):
                         try:
-                            _owner_review_refund(row["refund_request_id"], "Declined", factory)
+                            _owner_review_refund(row["refund_request_id"], "Declined", factory, user, owner_email)
                             st.success("Refund request declined.")
                             st.rerun()
                         except Exception:
