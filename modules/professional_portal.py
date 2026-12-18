@@ -267,7 +267,7 @@ def render_professional_portal(
         render_owner_review_queue(user, owner_email, connection_factory)
 
 
-REVIEW_STATUSES = ["Pending review", "More information requested", "Rejected", "Verified"]
+REVIEW_STATUSES = ["Pending review", "More information requested", "Rejected", "Verified", "Suspended"]
 
 
 def list_applications_for_owner(
@@ -306,7 +306,7 @@ def update_application_review(
     if status not in REVIEW_STATUSES:
         raise ValueError("Invalid review status.")
     if status == "Verified" and not verification_confirmed:
-        raise ValueError("Confirm that credentials were checked independently before verification.")
+        raise ValueError("Confirm that credentials were checked independently before verification or reactivation.")
     if len(review_note) > 1000:
         raise ValueError("Review note is too long.")
     conn = connection_factory()
@@ -385,8 +385,9 @@ def render_owner_review_queue(
     st.subheader("Professional application review")
     st.warning(
         "Owner-only area. Review identity and credentials using an appropriate "
-        "independent process. Marking an application Verified records review "
-        "status only; it does not grant patient-data access or clinical privileges."
+        "independent process. Verified records review status only; it does not "
+        "grant patient-data access or clinical privileges. Suspended professionals "
+        "are excluded from consent and appointment eligibility checks."
     )
     audit_rows = list_professional_review_audit(owner_user, owner_email, connection_factory)
     with st.expander("Recent review audit history"):
@@ -425,9 +426,11 @@ def render_owner_review_queue(
             if selected["status"] in REVIEW_STATUSES else 0,
         )
         verification_confirmed = st.checkbox(
-            "I independently checked the applicant's identity and relevant credentials outside NeuroLens."
+            "I independently checked the applicant's identity and relevant credentials outside NeuroLens (required for verification/reactivation)."
         )
         review_note = st.text_area("Internal review note (max 1,000 characters)", max_chars=1000)
+        if status == "Suspended":
+            st.warning("Suspension immediately removes this professional from Verified-only consent and appointment eligibility.")
         save_review = st.form_submit_button("Save review outcome")
 
     if save_review:
