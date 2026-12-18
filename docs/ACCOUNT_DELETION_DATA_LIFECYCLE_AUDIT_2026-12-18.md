@@ -98,3 +98,18 @@ The integration commits have no reported GitHub Actions run yet. Tests are added
 The main app's Owner Control Center now includes an account-deletion request review panel. Access is checked against the configured `OWNER_EMAIL` and the signed-in user's email. The review action records reviewer identity, request ID, timestamp, and the fixed outcome `Retention review required; deletion not approved`.
 
 This is deliberately not an approval or deletion workflow. The request remains Pending, the user row remains protected by the database trigger, and no personal or financial data is erased. A separate test checks that a non-owner cannot record a review and that the request remains Pending after the owner acknowledgement. Tests have been added but no CI run has yet verified the latest commits.
+
+## Account data export and retention draft — 2026-12-18
+
+A main-app JSON export has been added:
+
+- `modules/main_account_export.py` builds an export for one account ID and queries only allowlisted main-app tables.
+- The Account page exposes a JSON download to the signed-in account holder.
+- Password hashes and salts are explicitly excluded.
+- Journal entries are exported only in their stored encrypted form.
+- The export notice states that separate modules and external providers may hold additional data.
+- Tests cover account isolation, secret exclusion, and invalid/unknown account IDs.
+
+A separate draft retention matrix is at `docs/ACCOUNT_DATA_RETENTION_MATRIX_DRAFT_2026-12-18.md`. It assigns no retention durations and is not an approved legal/accounting policy. It identifies decisions needed for appointments, audit history, private journal ciphertext, backups, external providers, and financial records.
+
+The export and retention draft do not make deletion complete. No deletion executor has been implemented, and no CI run has yet been confirmed for these latest changes.
