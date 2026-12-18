@@ -115,3 +115,21 @@ Changes on the development branch:
 - Preserved the existing Simple Mode / Research Mode, topic summaries, concept map, suggested references, and session-state research notes.
 
 **Validation status:** route and import were statically checked. Streamlit runtime and topic content accuracy were not independently tested; research notes currently save in session state, not persistent user storage.
+
+
+## Private Ask Ayna audit and safe route (2026-12-18)
+
+Findings:
+
+- The sidebar route already listed `page_private_ask_ayna`, but no such function existed in `app.py` and no dedicated Private Ask Ayna module was found in the development-branch tree.
+- The existing `modules/modules/modules/modules/ayna_ai.py` is the general Ask Ayna AI. It keeps the visible conversation in Streamlit session state; it is not a dedicated encrypted private-chat store.
+- The existing Private Journal vault is a separate feature. It uses per-user vault records, PBKDF2-HMAC-SHA256 derivation, Fernet-wrapped master keys, and a recovery code. This does not mean Ayna AI conversations are encrypted or private-persisted.
+- The inspected Private Journal flow uses a 6–12 digit PIN, PBKDF2-HMAC-SHA256 (310,000 iterations) for secret verification and 480,000 iterations for key derivation, plus a five-failure/five-minute lockout. Runtime/security testing is still required; this is not a full security certification.
+
+Change:
+
+- Added `page_private_ask_ayna()` as an authenticated, explicit unavailable-state page. It does not accept or store sensitive messages and explains the missing safeguards instead of pretending private chat is operational.
+
+Still required before enabling private AI chat: dedicated per-user encrypted message storage, secure key management, authorization checks on every read/write/delete, retention and account-deletion behavior, export/deletion controls, rate limiting, audit review, and automated security tests. No chat history is copied from the general Ask Ayna feature.
+
+**Validation:** static source inspection only. Streamlit runtime and security tests were not run.
