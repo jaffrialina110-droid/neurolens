@@ -1,0 +1,60 @@
+# NeuroLens 22-Module / Navigation Audit
+
+Audit date: 2026-12-18  
+Audited ref: `recovery-platform-development`  
+Scope: static inspection of `app.py` navigation, page-function registry, and repository tree. This is a code-structure audit, not a runtime or clinical validation.
+
+## Important interpretation
+
+A page name appearing in navigation is not proof that its feature works. A page-function name being defined is only evidence that a Python entry point exists; its internal behavior, authorization, database compatibility, mobile layout, and runtime execution need separate review. No completion percentage is assigned from this static scan alone.
+
+## Findings
+
+- The sidebar navigation registry contains 35 page labels.
+- The page-function registry contains 39 route entries (including four additional billing/appointment pages that are not in the sidebar list).
+- 13 registered navigation labels have no matching page function in the inspected `app.py` definitions. The final router therefore displays its “page not available” warning for those entries.
+- Several page functions exist, but this audit does not establish that their features are complete or safe for production.
+- `page_photo_studio` and `page_progress_dashboard` are each defined twice in `app.py`; Python uses the later definition. These duplicates need a behavior-by-behavior comparison before removing either definition.
+- The legacy router and its helper definitions remain earlier in the file. The final startup block now calls the later `run_neurolens` implementation; the earlier startup guard was removed in the preceding commit.
+- The repository has deeply nested module paths (for example, multiple repeated `modules/` directories). This makes imports and ownership harder to audit and should be cleaned up only with a dedicated migration and import review.
+
+## Navigation labels with a page-function symbol found
+
+These labels have a matching function symbol in the final route registry and `app.py`: Welcome, Account, Lab, Cognitive Challenges, CSTC Circuit Learning, Explore Brain, Personal Healing, Private Journal, Recovery Space, Professional Portal, Patient Consent Centre, Research Library, Personal eBook, Photo Studio, Progress Dashboard, My Progress, Ayna AI, Ask Ayna, Appointments, Owner Control Center, Staff Workspace, Advanced Stage.
+
+This is only route-symbol evidence. It does not mean all these modules are complete.
+
+## Navigation labels with no matching page-function symbol
+
+- Brain Journey
+- Brain Puzzle
+- Research Book
+- Private Ask Ayna
+- AI Mood & Behaviour
+- NeuroSocial
+- Behaviour Decoding Forum
+- Eye Tracking
+- EEG / Biosignal Lab
+- Brain Exercises
+- Payment Demo
+- System Health
+- Settings
+
+These entries currently route to the final router's unavailable-page warning rather than a working page function.
+
+## Registered routes outside the 35-label sidebar
+
+The route registry also includes Secure Appointment Requests, Consultation Fees & Billing, Account Plans & Fees, and Payment History & Refunds. These have page-function symbols, but are not present in the visible sidebar navigation list captured in this audit. Their reachability must be checked before calling them user-accessible.
+
+## Next engineering actions
+
+1. Decide which of the 13 unavailable navigation entries should be hidden, visibly marked Planned, or implemented. Do not silently map them to unrelated pages.
+2. Compare the two definitions each of `page_photo_studio` and `page_progress_dashboard`; consolidate only after preserving the intended behavior.
+3. Review whether the four billing/appointment routes should be deliberately added to navigation with appropriate login and role guards.
+4. Audit each of the 22 user-planned modules against its actual implementation, not just navigation names.
+5. Run import/startup and module-level tests in a project runtime, then do a mobile-width manual review.
+6. Keep the development branch separate. Do not merge or deploy until explicitly approved.
+
+## Not verified by this audit
+
+No Streamlit app launch, Python test suite, database migration, hosted environment, payment provider, or live user workflow was executed. No conclusion is made about clinical effectiveness, professional credential validity, or production security.
