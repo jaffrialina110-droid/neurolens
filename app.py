@@ -27,6 +27,7 @@ from modules.consultation_billing import render_consultation_billing
 from modules.account_billing import render_account_billing, render_owner_account_billing
 from modules.payment_ledger import init_payment_ledger, render_payment_history, render_owner_payment_review
 from modules.brain_journey import render_brain_journey
+from puzzle import puzzle_screen
 
 from PIL import (
     Image,
@@ -6342,6 +6343,13 @@ NEUROLENS_NAVIGATION = [
 
 def page_brain_journey():
     render_brain_journey()
+
+
+def page_brain_puzzle():
+    if not feature_enabled("brain_puzzle"):
+        st.info("Brain Puzzle is currently unavailable.")
+        return
+    puzzle_screen(str(APP_DIR / "brain.png"))
 
 
 def page_recovery_space():
