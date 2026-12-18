@@ -123,6 +123,33 @@ class PatientConsentPrivacyTests(unittest.TestCase):
             conn.close()
 
 
+
+    def test_existing_consent_is_marked_unavailable_after_professional_deactivation(self):
+        self.grant("patient-a", "doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'doctor-a'")
+            conn.commit()
+        finally:
+            conn.close()
+
+        records = list_patient_consents("patient-a", self.factory)
+        self.assertEqual(records[0]["status"], "Professional unavailable")
+
+    def test_existing_consent_is_marked_unavailable_after_verification_revoked(self):
+        self.grant("patient-a", "doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status = 'Rejected' WHERE user_id = 'doctor-a'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        records = list_patient_consents("patient-a", self.factory)
+        self.assertEqual(records[0]["status"], "Professional unavailable")
+
     def test_inactive_verified_professional_cannot_receive_consent(self):
         conn = self.factory()
         try:
