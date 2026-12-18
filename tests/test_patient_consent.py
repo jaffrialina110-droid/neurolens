@@ -122,6 +122,18 @@ class PatientConsentPrivacyTests(unittest.TestCase):
         finally:
             conn.close()
 
+
+    def test_inactive_verified_professional_cannot_receive_consent(self):
+        conn = self.factory()
+        try:
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'doctor-a'")
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(ValueError, "verified professional"):
+            self.grant("patient-a", "doctor-a")
+
     def test_unverified_professional_cannot_receive_consent(self):
         conn = self.factory()
         try:
