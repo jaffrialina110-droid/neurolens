@@ -26,7 +26,7 @@ from modules.secure_appointments import render_secure_appointment_requests
 from modules.consultation_billing import render_consultation_billing
 from modules.account_billing import render_account_billing, render_owner_account_billing
 from modules.payment_ledger import init_payment_ledger, render_payment_history, render_owner_payment_review
-from modules.main_account_deletion import render_main_account_deletion
+from modules.main_account_deletion import render_main_account_deletion, render_owner_deletion_review
 from modules.brain_journey import render_brain_journey
 from modules.research import research_screen
 from modules.behaviour import behaviour_screen
@@ -5484,6 +5484,13 @@ def page_owner_control_center():
         return
 
     st.success("Owner access verified.")
+
+    render_owner_deletion_review(
+        st.session_state.user,
+        get_owner_email(),
+        get_local_db,
+    )
+
 
     st.markdown("### Platform Overview")
 
