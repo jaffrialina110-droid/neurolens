@@ -556,7 +556,8 @@ CANCEL_REASONS = [
 def request_reschedule(request_id, patient_id, new_date, new_time, factory):
     if new_date < date.today() or new_date > date.today() + timedelta(days=90):
         raise ValueError("Choose a new date within the next 90 days.")
-    if new_time not in {"Flexible", "Morning", "Afternoon", "Evening"}:
+    exact_time = _valid_clock(new_time)
+    if new_time not in {"Flexible", "Morning", "Afternoon", "Evening"} and not exact_time:
         raise ValueError("Choose a valid time preference.")
     conn = _db(factory)
     try:
@@ -568,6 +569,24 @@ def request_reschedule(request_id, patient_id, new_date, new_time, factory):
             raise ValueError("Only an accepted appointment can be rescheduled.")
         if not _active_scope(conn, patient_id, row["professional_user_id"]):
             raise ValueError("The appointment-coordination consent is no longer active.")
+        if exact_time:
+            inside = conn.execute("""
+                SELECT 1 FROM professional_weekly_availability
+                WHERE professional_user_id = ? AND weekday = ? AND active = 1
+                  AND start_time <= ? AND end_time > ?
+                LIMIT 1
+            """, (row["professional_user_id"], new_date.weekday(), new_time, new_time)).fetchone()
+            if not inside:
+                raise ValueError("Choose a reschedule time inside the professional's published availability.")
+            occupied = conn.execute("""
+                SELECT 1 FROM secure_appointment_requests
+                WHERE professional_user_id = ? AND preferred_date = ?
+                  AND preferred_time = ? AND status = 'Accepted'
+                  AND request_id != ?
+                LIMIT 1
+            """, (row["professional_user_id"], new_date.isoformat(), new_time, request_id)).fetchone()
+            if occupied:
+                raise ValueError("That reschedule time has already been booked.")
         cur = conn.execute("""
             UPDATE secure_appointment_requests
             SET reschedule_date = ?, reschedule_time = ?,
@@ -604,6 +623,25 @@ def respond_reschedule(request_id, professional_id, accept, factory):
             raise ValueError("A verified, active professional account is required.")
         if not _active_scope(conn, row["patient_user_id"], professional_id):
             raise ValueError("The appointment-coordination consent is no longer active.")
+        if accept and _valid_clock(row["reschedule_time"]):
+            inside = conn.execute("""
+                SELECT 1 FROM professional_weekly_availability
+                WHERE professional_user_id = ? AND weekday = ? AND active = 1
+                  AND start_time <= ? AND end_time > ?
+                LIMIT 1
+            """, (professional_id, date.fromisoformat(row["reschedule_date"]).weekday(),
+                  row["reschedule_time"], row["reschedule_time"])).fetchone()
+            if not inside:
+                raise ValueError("The requested reschedule time is no longer in published availability.")
+            conflict = conn.execute("""
+                SELECT 1 FROM secure_appointment_requests
+                WHERE professional_user_id = ? AND preferred_date = ?
+                  AND preferred_time = ? AND status = 'Accepted'
+                  AND request_id != ? LIMIT 1
+            """, (professional_id, row["reschedule_date"],
+                  row["reschedule_time"], request_id)).fetchone()
+            if conflict:
+                raise ValueError("That reschedule time has already been booked.")
         if accept:
             conn.execute("""
                 UPDATE secure_appointment_requests
