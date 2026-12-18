@@ -212,6 +212,31 @@ class RecoverySpacePrivacyTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_database_triggers_reject_invalid_updates(self):
+        self.save("user-a", date.today())
+        goal_id = create_recovery_goal(
+            "user-a", GOAL_OPTIONS[0], connection_factory=self.factory
+        )
+        conn = self.factory()
+        try:
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "Invalid recovery check-in"):
+                conn.execute(
+                    "UPDATE recovery_checkins SET mood = ? WHERE user_id = ?",
+                    ("Unapproved mood", "user-a"),
+                )
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "Invalid recovery goal"):
+                conn.execute(
+                    "UPDATE recovery_goals SET status = ? WHERE id = ?",
+                    ("Deleted", goal_id),
+                )
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "Invalid recovery goal"):
+                conn.execute(
+                    "UPDATE recovery_goals SET target_date = ? WHERE id = ?",
+                    ("2026-02-30", goal_id),
+                )
+        finally:
+            conn.close()
+
     def test_boolean_craving_score_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "between 0 and 10"):
             save_checkin(
