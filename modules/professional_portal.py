@@ -353,6 +353,19 @@ def update_application_review(
                 ).fetchall()
             }
             if "secure_appointment_requests" in tables:
+                professional_user_id = str(conn.execute(
+                    "SELECT user_id FROM professional_applications WHERE id = ?",
+                    (int(application_id),),
+                ).fetchone()[0])
+                affected = conn.execute(
+                    """
+                    SELECT request_id, patient_user_id, status
+                    FROM secure_appointment_requests
+                    WHERE professional_user_id = ?
+                      AND status IN ('Pending', 'Accepted')
+                    """,
+                    (professional_user_id,),
+                ).fetchall()
                 conn.execute(
                     """
                     UPDATE secure_appointment_requests
@@ -365,11 +378,36 @@ def update_application_review(
                     WHERE professional_user_id = ?
                       AND status IN ('Pending', 'Accepted')
                     """,
-                    (str(conn.execute(
-                        "SELECT user_id FROM professional_applications WHERE id = ?",
-                        (int(application_id),),
-                    ).fetchone()[0]),),
+                    (professional_user_id,),
                 )
+                if "appointment_status_history" in tables:
+                    for appointment in affected:
+                        conn.execute(
+                            """
+                            INSERT INTO appointment_status_history
+                            (request_id, actor_user_id, event_type, previous_status, new_status)
+                            VALUES (?, ?, 'Professional account suspended', ?, 'Professional unavailable')
+                            """,
+                            (
+                                appointment["request_id"],
+                                str(owner_user.get("id", "")),
+                                appointment["status"],
+                            ),
+                        )
+                if "appointment_notifications" in tables:
+                    for appointment in affected:
+                        conn.execute(
+                            """
+                            INSERT INTO appointment_notifications
+                            (recipient_user_id, request_id, message)
+                            VALUES (?, ?, ?)
+                            """,
+                            (
+                                appointment["patient_user_id"],
+                                appointment["request_id"],
+                                "Your appointment is unavailable because the professional account was suspended.",
+                            ),
+                        )
         conn.commit()
         return True
     except Exception:
