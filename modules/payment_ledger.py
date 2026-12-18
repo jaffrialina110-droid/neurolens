@@ -103,10 +103,17 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
         raise ValueError("Unsupported payment object type.")
     if str(event["currency"]).upper() != "PKR":
         raise ValueError("Only PKR payment events are currently supported.")
+    raw_amount = event["amount_pkr"]
+    if isinstance(raw_amount, bool):
+        raise ValueError("Payment amount must be a whole-PKR integer.")
     try:
-        amount = int(event["amount_pkr"])
-    except (TypeError, ValueError) as exc:
+        amount = int(raw_amount)
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("Invalid payment amount.") from exc
+    if isinstance(raw_amount, float) and raw_amount != amount:
+        raise ValueError("Payment amount must be a whole-PKR integer.")
+    if isinstance(raw_amount, str) and raw_amount.strip() != str(amount):
+        raise ValueError("Payment amount must be a whole-PKR integer.")
     if amount <= 0:
         raise ValueError("Payment amount must be positive.")
 
