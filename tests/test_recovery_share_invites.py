@@ -1,0 +1,113 @@
+"""Patient-issued, one-use recovery sharing invitation tests."""
+import sqlite3
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+from modules.patient_consent import grant_consent, init_consent_tables, revoke_patient_consent
+from modules.recovery_space import init_recovery_tables
+from modules.recovery_share_invites import (
+    create_recovery_share_invite, get_granted_recovery_data,
+    init_recovery_share_tables, list_professional_recovery_share_grants,
+    redeem_recovery_share_invite,
+)
+
+
+class RecoveryShareInviteTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:neurolens_share_invite_{id(self)}?mode=memory&cache=shared"
+        self.anchor = sqlite3.connect(self.db_uri, uri=True)
+        self.anchor.row_factory = sqlite3.Row
+        self.anchor.executescript("""
+            CREATE TABLE users (id TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1);
+            CREATE TABLE professional_applications (
+                user_id TEXT PRIMARY KEY, full_name TEXT NOT NULL,
+                professional_type TEXT NOT NULL, qualifications TEXT,
+                institution TEXT, country TEXT, status TEXT NOT NULL
+            );
+            INSERT INTO users(id, active) VALUES
+                ('patient-a',1), ('doctor-a',1), ('doctor-b',1);
+            INSERT INTO professional_applications VALUES
+                ('doctor-a','Doctor A','Doctor','MBBS','Clinic A','PK','Verified'),
+                ('doctor-b','Doctor B','Doctor','MBBS','Clinic B','PK','Verified');
+        """)
+        self.anchor.commit()
+        init_consent_tables(self.factory)
+        init_recovery_tables(self.factory)
+        init_recovery_share_tables(self.factory)
+        conn = self.factory()
+        try:
+            conn.execute("""
+                INSERT INTO recovery_checkins
+                (user_id,checkin_date,mood,energy,craving_level,sleep_quality,support_preference)
+                VALUES (?,?,?,?,?,?,?)
+            """, ('patient-a', date.today().isoformat(), 'Okay', 'Moderate', 2, 'Good', 'No additional support right now'))
+            conn.commit()
+        finally:
+            conn.close()
+        self.consent_id = grant_consent(
+            'patient-a', 'doctor-a', ['recovery_summary', 'recovery_goals'],
+            date.today() + timedelta(days=10), self.factory
+        )
+        self.now = datetime(2026, 12, 18, 7, 0, tzinfo=timezone.utc)
+
+    def tearDown(self):
+        self.anchor.close()
+
+    def factory(self):
+        conn = sqlite3.connect(self.db_uri, uri=True)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        return conn
+
+    def make_invite(self):
+        return create_recovery_share_invite(
+            'patient-a', self.consent_id, 'recovery_summary', self.factory, now=self.now
+        )
+
+    def test_patient_can_create_invite_and_exact_professional_redeems(self):
+        token = self.make_invite()
+        grant = redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        rows = get_granted_recovery_data(
+            grant, 'doctor-a', 'recovery_summary', self.factory, now=self.now
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['mood'], 'Okay')
+        self.assertNotIn('patient_user_id', rows[0])
+        self.assertEqual(len(list_professional_recovery_share_grants(
+            'doctor-a', 'recovery_summary', self.factory, now=self.now
+        )), 1)
+
+    def test_other_professional_cannot_redeem(self):
+        token = self.make_invite()
+        with self.assertRaises(ValueError):
+            redeem_recovery_share_invite(token, 'doctor-b', self.factory, now=self.now)
+
+    def test_invite_is_one_use(self):
+        token = self.make_invite()
+        redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        with self.assertRaises(ValueError):
+            redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+
+    def test_expired_invite_cannot_be_redeemed(self):
+        token = self.make_invite()
+        later = self.now + timedelta(hours=25)
+        with self.assertRaises(ValueError):
+            redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=later)
+
+    def test_revoked_consent_blocks_existing_grant(self):
+        token = self.make_invite()
+        grant = redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        self.assertTrue(revoke_patient_consent(self.consent_id, 'patient-a', self.factory))
+        self.assertEqual(get_granted_recovery_data(
+            grant, 'doctor-a', 'recovery_summary', self.factory, now=self.now
+        ), [])
+
+    def test_wrong_patient_cannot_issue_invite(self):
+        with self.assertRaises(ValueError):
+            create_recovery_share_invite(
+                'doctor-a', self.consent_id, 'recovery_summary', self.factory, now=self.now
+            )
+
+
+if __name__ == '__main__':
+    unittest.main()
