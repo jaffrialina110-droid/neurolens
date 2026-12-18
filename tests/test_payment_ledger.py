@@ -64,6 +64,26 @@ class PaymentLedgerTests(unittest.TestCase):
             event["original_payment_reference"] = original_payment_reference
         return event
 
+
+    def test_fractional_and_boolean_payment_amounts_are_rejected(self):
+        for amount in (1000.5, True, "1000.5", "01000"):
+            with self.subTest(amount=amount):
+                payload, signature = self.signed_event(
+                    self.event("evt-invalid-amount-" + str(amount), "payment.succeeded", amount)
+                )
+                with self.assertRaises(ValueError):
+                    verify_and_process_provider_event(
+                        payload, signature, "test-secret", self.factory
+                    )
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            self.assertEqual(status, "Awaiting payment")
+        finally:
+            conn.close()
+
     def test_invalid_signature_is_rejected(self):
         payload, _ = self.signed_event(self.event("evt-1", "payment.succeeded"))
         with self.assertRaisesRegex(ValueError, "signature is invalid"):
