@@ -10,6 +10,7 @@ from datetime import date, timedelta
 
 from modules.patient_consent import (
     grant_consent,
+    has_active_consent,
     init_consent_tables,
     list_patient_consents,
     list_professional_consents,
@@ -91,6 +92,66 @@ class PatientConsentPrivacyTests(unittest.TestCase):
         self.assertEqual(
             json.loads(records[0]["purposes_json"]),
             ["appointment_coordination", "recovery_goals"],
+        )
+
+    def test_active_consent_authorizes_only_the_selected_purpose(self):
+        self.grant("patient-a", "doctor-a")
+        self.assertTrue(
+            has_active_consent("patient-a", "doctor-a", "recovery_goals", self.factory)
+        )
+        self.assertFalse(
+            has_active_consent("patient-a", "doctor-a", "recovery_summary", self.factory)
+        )
+        self.assertFalse(
+            has_active_consent("patient-b", "doctor-a", "recovery_goals", self.factory)
+        )
+        self.assertFalse(
+            has_active_consent("patient-a", "doctor-b", "recovery_goals", self.factory)
+        )
+
+    def test_revoked_or_expired_consent_does_not_authorize_access(self):
+        consent_id = self.grant("patient-a", "doctor-a")
+        self.assertTrue(
+            has_active_consent("patient-a", "doctor-a", "recovery_goals", self.factory)
+        )
+        self.assertTrue(revoke_patient_consent(consent_id, "patient-a", self.factory))
+        self.assertFalse(
+            has_active_consent("patient-a", "doctor-a", "recovery_goals", self.factory)
+        )
+
+        self.grant("patient-b", "doctor-b")
+        self.assertFalse(
+            has_active_consent(
+                "patient-b", "doctor-b", "recovery_goals", self.factory,
+                today=date.today() + timedelta(days=31),
+            )
+        )
+
+    def test_consent_does_not_authorize_when_professional_is_unverified_or_inactive(self):
+        self.grant("patient-a", "doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status = 'Rejected' WHERE user_id = 'doctor-a'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertFalse(
+            has_active_consent("patient-a", "doctor-a", "recovery_goals", self.factory)
+        )
+
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status = 'Verified' WHERE user_id = 'doctor-a'"
+            )
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'doctor-a'")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertFalse(
+            has_active_consent("patient-a", "doctor-a", "recovery_goals", self.factory)
         )
 
     def test_another_patient_cannot_revoke_consent(self):
