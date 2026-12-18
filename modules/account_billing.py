@@ -54,6 +54,19 @@ def init_account_billing(factory):
                 FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS sponsorship_review_audit (
+                audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_id TEXT NOT NULL,
+                actor_user_id TEXT NOT NULL,
+                actor_email TEXT NOT NULL,
+                previous_status TEXT NOT NULL,
+                new_status TEXT NOT NULL,
+                reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(request_id) REFERENCES recovery_sponsorship_requests(request_id) ON DELETE CASCADE
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_sponsorship_audit_request ON sponsorship_review_audit(request_id, reviewed_at)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_account_fee_intents_user ON account_fee_intents(user_id, created_at)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sponsorship_user ON recovery_sponsorship_requests(user_id, created_at)")
         conn.commit()
@@ -246,7 +259,15 @@ def render_account_billing(user, factory):
 
 
 
-def _owner_set_account_fee(account_type, amount_pkr, factory):
+def _require_account_billing_owner(user, owner_email):
+    expected = str(owner_email or "").strip().lower()
+    actual = str(user.get("email", "") or "").strip().lower() if isinstance(user, dict) else ""
+    if not expected or not actual or actual != expected:
+        raise PermissionError("Owner authorization is required.")
+
+
+def _owner_set_account_fee(account_type, amount_pkr, factory, user, owner_email):
+    _require_account_billing_owner(user, owner_email)
     if account_type not in ("recovery_user", "professional"):
         raise ValueError("Invalid account category.")
     amount = int(amount_pkr)
@@ -270,17 +291,34 @@ def _owner_set_account_fee(account_type, amount_pkr, factory):
         conn.close()
 
 
-def _owner_review_sponsorship(request_id, decision, factory):
+def _owner_review_sponsorship(request_id, decision, factory, user, owner_email):
+    _require_account_billing_owner(user, owner_email)
     allowed = {"Approved for sponsored access review", "Declined"}
     if decision not in allowed:
         raise ValueError("Invalid sponsorship review outcome.")
     conn = factory()
     try:
+        row = conn.execute(
+            "SELECT status FROM recovery_sponsorship_requests WHERE request_id = ?",
+            (request_id,),
+        ).fetchone()
+        if not row or row["status"] != "Pending review":
+            return False
         cur = conn.execute("""
             UPDATE recovery_sponsorship_requests
             SET status = ?
             WHERE request_id = ? AND status = 'Pending review'
         """, (decision, request_id))
+        if cur.rowcount == 1:
+            conn.execute("""
+                INSERT INTO sponsorship_review_audit
+                (request_id, actor_user_id, actor_email, previous_status, new_status)
+                VALUES (?, ?, ?, ?, ?)
+            """, (
+                request_id, str(user.get("id", "")),
+                str(user.get("email", "")).strip().lower(),
+                row["status"], decision,
+            ))
         conn.commit()
         return cur.rowcount == 1
     except Exception:
@@ -290,7 +328,8 @@ def _owner_review_sponsorship(request_id, decision, factory):
         conn.close()
 
 
-def render_owner_account_billing(factory):
+def render_owner_account_billing(factory, user, owner_email):
+    _require_account_billing_owner(user, owner_email)
     init_account_billing(factory)
     st.subheader("Account fee settings")
     st.caption("Owner-only controls. Setting a price does not collect payment or activate paid access.")
@@ -310,8 +349,8 @@ def render_owner_account_billing(factory):
         save_fees = st.form_submit_button("Save account fee settings")
     if save_fees:
         try:
-            _owner_set_account_fee("recovery_user", recovery_fee, factory)
-            _owner_set_account_fee("professional", professional_fee, factory)
+            _owner_set_account_fee("recovery_user", recovery_fee, factory, user, owner_email)
+            _owner_set_account_fee("professional", professional_fee, factory, user, owner_email)
             st.success("Account fee settings saved.")
             st.rerun()
         except Exception:
@@ -352,7 +391,7 @@ def render_owner_account_billing(factory):
                 with left:
                     if st.button("Approve review", key="sponsor_approve_" + request["request_id"]):
                         try:
-                            _owner_review_sponsorship(request["request_id"], "Approved for sponsored access review", factory)
+                            _owner_review_sponsorship(request["request_id"], "Approved for sponsored access review", factory, user, owner_email)
                             st.success("Sponsorship request approved for follow-up.")
                             st.rerun()
                         except Exception:
@@ -360,11 +399,27 @@ def render_owner_account_billing(factory):
                 with right:
                     if st.button("Decline", key="sponsor_decline_" + request["request_id"]):
                         try:
-                            _owner_review_sponsorship(request["request_id"], "Declined", factory)
+                            _owner_review_sponsorship(request["request_id"], "Declined", factory, user, owner_email)
                             st.success("Request declined.")
                             st.rerun()
                         except Exception:
                             st.error("Could not update request.")
+
+    st.divider()
+    st.subheader("Sponsorship review audit")
+    audit_conn = factory()
+    try:
+        audit_rows = audit_conn.execute("""
+            SELECT request_id, actor_email, previous_status, new_status, reviewed_at
+            FROM sponsorship_review_audit
+            ORDER BY reviewed_at DESC LIMIT 50
+        """).fetchall()
+    finally:
+        audit_conn.close()
+    if audit_rows:
+        st.dataframe([dict(row) for row in audit_rows], use_container_width=True, hide_index=True)
+    else:
+        st.caption("No sponsorship review decisions recorded yet.")
 
     st.divider()
     st.subheader("Account fee requests (read-only)")
