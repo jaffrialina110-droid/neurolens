@@ -1,6 +1,8 @@
 # modules/behaviour.py
 # NEUROLENS — AI Mood & Behaviour Lab
 
+import html
+import os
 import streamlit as st
 
 
@@ -276,7 +278,10 @@ def _ai_analysis(text):
 
         from google import genai
 
-        client = genai.Client()
+        api_key = st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+        if not api_key:
+            return _fallback_analysis(text)
+        client = genai.Client(api_key=api_key)
 
         prompt = f"""
 You are Ayna, an educational cognitive-neuroscience AI assistant.
@@ -304,7 +309,7 @@ Keep the explanation friendly and concise.
 """
 
         response = client.models.generate_content(
-            model="gemini-3.6-flash",
+            model="gemini-2.5-flash",
             contents=prompt,
         )
 
@@ -392,7 +397,10 @@ def _analyse_voice(audio):
         # Try optional Gemini audio understanding.
         from google import genai
 
-        client = genai.Client()
+        api_key = st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+        if not api_key:
+            return {"emoji": "🎙️", "mood": "Voice received", "message": "Voice AI analysis needs GEMINI_API_KEY. Your recording was not analysed."}
+        client = genai.Client(api_key=api_key)
 
         audio_bytes = audio.getvalue()
 
@@ -400,7 +408,7 @@ def _analyse_voice(audio):
             model="gemini-3.6-flash",
             contents=[
                 {
-                    "mime_type": "audio/wav",
+                    "mime_type": audio.type or "audio/wav",
                     "data": audio_bytes,
                 },
                 """
@@ -499,6 +507,8 @@ def behaviour_screen():
 
     st.session_state.behaviour_language = language
 
+    st.info("This is an optional self-reflection tool, not a clinical or validated emotion test. Text or audio you submit may be sent to the configured AI provider for processing. Results are estimates and are not saved to a private health record.")
+
     # -----------------------------------------
     # BRAIN MONITOR
     # -----------------------------------------
@@ -547,6 +557,8 @@ def behaviour_screen():
         "Record your voice"
     )
 
+    voice_consent = st.checkbox("I agree to send this voice recording to the configured AI provider for analysis.", key="behaviour_voice_consent")
+
     if st.button(
         "🎙️ Send Voice",
         use_container_width=True,
@@ -558,6 +570,9 @@ def behaviour_screen():
             st.warning(
                 "Pehle voice record karo."
             )
+
+        elif not voice_consent:
+            st.warning("Voice analysis se pehle consent dena zaroori hai.")
 
         else:
 
@@ -592,6 +607,8 @@ def behaviour_screen():
         height=110,
     )
 
+    text_consent = st.checkbox("I agree to send this text to the configured AI provider when AI analysis is available.", key="behaviour_text_consent")
+
     if st.button(
         "📤 Send Text",
         use_container_width=True,
@@ -602,6 +619,9 @@ def behaviour_screen():
             st.warning(
                 "Pehle kuch text likho."
             )
+
+        elif not text_consent:
+            st.warning("Text analysis se pehle consent dena zaroori hai.")
 
         else:
 
@@ -636,15 +656,15 @@ def behaviour_screen():
             <div class="mood-card">
 
                 <div class="mood-emoji">
-                    {result["emoji"]}
+                    {html.escape(str(result["emoji"]))}
                 </div>
 
                 <div class="mood-name">
-                    {result["mood"]}
+                    {html.escape(str(result["mood"]))}
                 </div>
 
                 <div class="mood-note">
-                    {result["message"]}
+                    {html.escape(str(result["message"]))}
                 </div>
 
             </div>
