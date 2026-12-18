@@ -344,6 +344,32 @@ def update_application_review(
                 status,
             ),
         )
+        # Existing requests are explicitly marked unavailable when a professional
+        # is suspended. Keep this in the same transaction as the status change.
+        if status == "Suspended":
+            tables = {
+                row[0] for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            if "secure_appointment_requests" in tables:
+                conn.execute(
+                    """
+                    UPDATE secure_appointment_requests
+                    SET status = 'Professional unavailable',
+                        cancel_reason = 'Professional account unavailable',
+                        reschedule_date = NULL,
+                        reschedule_time = NULL,
+                        reschedule_status = 'Unavailable',
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE professional_user_id = ?
+                      AND status IN ('Pending', 'Accepted')
+                    """,
+                    (str(conn.execute(
+                        "SELECT user_id FROM professional_applications WHERE id = ?",
+                        (int(application_id),),
+                    ).fetchone()[0]),),
+                )
         conn.commit()
         return True
     except Exception:
