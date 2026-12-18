@@ -102,3 +102,16 @@ Changes on the development branch:
 - Preserved the existing 3×3, 4×4, and 5×5 levels and touch/mouse drag interactions; no duplicate puzzle module was created.
 
 **Validation status:** source wiring and file paths were statically checked against the repository tree. The Streamlit app and iframe were not launched; mobile drag behavior and completion messaging remain untested. This is not a runtime-verified feature yet.
+
+
+## Research Book connection update (2026-12-18)
+
+Repository-tree inspection identified an existing `modules/research.py` implementation with `research_screen()` and `render()`. The existing Research Library in `app.py` is a separate Europe PMC publication search and bookmark page; it is not substituted for the Research Book.
+
+Changes on the development branch:
+
+- Imported `research_screen` from `modules.research` in `app.py`.
+- Added `page_research_book()` calling the existing research screen. The final route registry already maps the Research Book label to this function.
+- Preserved the existing Simple Mode / Research Mode, topic summaries, concept map, suggested references, and session-state research notes.
+
+**Validation status:** route and import were statically checked. Streamlit runtime and topic content accuracy were not independently tested; research notes currently save in session state, not persistent user storage.
