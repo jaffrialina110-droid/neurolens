@@ -458,6 +458,21 @@ def create_replacement_request(
         conn.close()
 
 
+def patient_appointment_category(item, today=None):
+    """Classify a patient's own appointment row for dashboard filtering."""
+    today = today or date.today()
+    status = item.get("status", "")
+    if status == "Completed":
+        return "Completed"
+    if status in {"Pending", "Accepted"}:
+        try:
+            appointment_day = date.fromisoformat(item.get("preferred_date", ""))
+        except (TypeError, ValueError):
+            return "Past / closed"
+        return "Upcoming" if appointment_day >= today else "Past / closed"
+    return "Past / closed"
+
+
 def _patient_requests(patient_id, factory):
     conn = _db(factory)
     try:
@@ -818,8 +833,31 @@ def render_secure_appointment_requests(user, factory):
     else:
         st.info("No professional has an active appointment-coordination consent from you. Grant that specific consent in Patient Consent Centre first.")
 
-    st.subheader("My requests")
-    for item in _patient_requests(user_id, factory):
+    st.subheader("My appointment dashboard")
+    patient_requests = _patient_requests(user_id, factory)
+    categories = ["All", "Upcoming", "Completed", "Past / closed"]
+    counts = {
+        category: sum(
+            1 for request in patient_requests
+            if category == "All" or patient_appointment_category(request) == category
+        )
+        for category in categories
+    }
+    summary_cols = st.columns(3)
+    for column, category in zip(summary_cols, ["Upcoming", "Completed", "Past / closed"]):
+        with column:
+            st.metric(category, counts[category])
+    selected_category = st.selectbox(
+        "Filter appointments", categories, key="patient_appointment_filter"
+    )
+    visible_requests = [
+        item for item in patient_requests
+        if selected_category == "All"
+        or patient_appointment_category(item) == selected_category
+    ]
+    if not visible_requests:
+        st.info("No appointments in this category yet.")
+    for item in visible_requests:
         with st.container(border=True):
             st.write("**" + item["professional_name"] + " · " + item["professional_type"] + "**")
             st.write(item["preferred_date"] + " · " + item["preferred_time"] + " · " + item["status"])
