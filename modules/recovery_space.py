@@ -115,7 +115,9 @@ def save_checkin(
     if support_preference not in SUPPORT_OPTIONS:
         raise ValueError("Invalid support selection.")
     if craving_level is not None and (
-        not isinstance(craving_level, int) or not 0 <= craving_level <= 10
+        isinstance(craving_level, bool)
+        or not isinstance(craving_level, int)
+        or not 0 <= craving_level <= 10
     ):
         raise ValueError("Craving level must be between 0 and 10.")
 
