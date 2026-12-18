@@ -133,3 +133,20 @@ Change:
 Still required before enabling private AI chat: dedicated per-user encrypted message storage, secure key management, authorization checks on every read/write/delete, retention and account-deletion behavior, export/deletion controls, rate limiting, audit review, and automated security tests. No chat history is copied from the general Ask Ayna feature.
 
 **Validation:** static source inspection only. Streamlit runtime and security tests were not run.
+
+
+## AI Mood & Behaviour connection update (2026-12-18)
+
+Found existing `modules/behaviour.py` with text mood reflection, optional Gemini analysis, audio input, and spoken response. It was not connected: sidebar referenced `page_mood_behaviour`, but no route function existed.
+
+Changes on the development branch:
+
+- Imported `behaviour_screen` and added `page_mood_behaviour()` to the final router namespace.
+- Added an `ai_mood_behaviour` feature flag (enabled in the current development branch).
+- Updated Gemini setup to use configured `GEMINI_API_KEY` and model `gemini-2.5-flash`.
+- Added explicit consent checkboxes before submitting text or voice to AI processing.
+- Used the uploaded audio's reported MIME type rather than hardcoding WAV.
+- Escaped AI-returned display text before inserting it into HTML.
+- Added self-reflection / non-diagnostic and AI-provider processing disclosure.
+
+Limitations: local text fallback uses simple keyword matching and can misread context, sarcasm, negation or multilingual phrasing. Audio analysis requires configured Gemini access and supported audio input. The page does not persist mood history and does not measure brain activity or diagnose mental-health conditions. Static review only; runtime, audio MIME compatibility, provider behavior, and security tests have not been run.
