@@ -408,10 +408,11 @@ def render_patient_consent(user: dict[str, Any], connection_factory: Callable[[]
     st.title("Patient Consent Centre")
     st.caption("You control which verified professional receives a consent record.")
 
-    st.warning(
-        "Important: This prototype records your choice only. It does not share "
-        "recovery records, journal entries, check-ins, or other private data. "
-        "A separate secure access system and consent enforcement are still required."
+    st.info(
+        "Your consent alone does not reveal records. To share a recovery summary "
+        "or selected goals, create a one-use code below and send it only to the "
+        "verified professional named in that consent. The code expires within "
+        "24 hours; future access still depends on active consent."
     )
 
     professionals = list_verified_professionals(connection_factory)
