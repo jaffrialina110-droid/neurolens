@@ -69,3 +69,13 @@ The original audit's statement that no user-facing request flow existed is super
 **This is a request-and-review intake flow only.** It does not approve, execute, or complete account deletion; it does not export data, anonymize records, erase backups, or delete data from external providers. No administrator review/approval UI or deletion executor has been implemented. Do not describe the feature as account deletion or complete erasure.
 
 Automated test coverage has been added, including a test for the production-style context-manager connection contract. The latest commits do not yet have a reported GitHub Actions run, so the new tests remain unverified by CI.
+
+## Integration review addendum — main application account model
+
+A follow-up review of the development-branch `app.py` found that the account-deletion module is not yet integrated with the main application's account model:
+
+- The main app's `users.id` is declared as `TEXT PRIMARY KEY`; the request service currently accepts only positive integer user IDs.
+- The main app stores `password_hash` and `password_salt` separately and verifies them through its own authentication helpers; the modular deletion service expects a combined `salt:digest` hash and imports `modules.auth.verify_password`.
+- The main app defines its own session-based authentication and database connection helpers. The deletion UI currently added to `modules/auth.py` is not imported by `app.py` (the main app imports other feature modules directly).
+
+Therefore the request UI/service in `modules/auth.py` must be treated as a separate modular-auth path, not as a confirmed user-facing feature in the main NeuroLens application. Do not expose it as active account deletion in the main app. Before adding an owner review queue, choose and document the canonical account/authentication layer, then adapt the service to its ID type, password verification, connection contract, and session identity. Add integration tests against the actual main-app schema and login flow. No account deletion or data erasure should be enabled until that work and the retention policy are complete.
