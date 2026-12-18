@@ -180,6 +180,37 @@ class RecoverySpacePrivacyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Year"):
             get_monthly_summary("user-a", True, 1, self.factory)
 
+    def test_database_triggers_reject_invalid_checkin_and_goal_writes(self):
+        conn = self.factory()
+        try:
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "Invalid recovery check-in"):
+                conn.execute(
+                    """
+                    INSERT INTO recovery_checkins
+                    (user_id, checkin_date, mood, energy, craving_level, sleep_quality, support_preference)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    ("user-a", "2026-02-30", MOOD_OPTIONS[0], ENERGY_OPTIONS[0],
+                     2, ENERGY_OPTIONS[0], SUPPORT_OPTIONS[0]),
+                )
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "Invalid recovery check-in"):
+                conn.execute(
+                    """
+                    INSERT INTO recovery_checkins
+                    (user_id, checkin_date, mood, energy, craving_level, sleep_quality, support_preference)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    ("user-a", "2026-02-01", MOOD_OPTIONS[0], ENERGY_OPTIONS[0],
+                     11, ENERGY_OPTIONS[0], SUPPORT_OPTIONS[0]),
+                )
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "Invalid recovery goal"):
+                conn.execute(
+                    "INSERT INTO recovery_goals (user_id, goal_key) VALUES (?, ?)",
+                    ("user-a", "Unapproved goal"),
+                )
+        finally:
+            conn.close()
+
     def test_boolean_craving_score_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "between 0 and 10"):
             save_checkin(
