@@ -354,7 +354,7 @@ class PaymentLedgerTests(unittest.TestCase):
         payload, signature = self.signed_event(
             self.event("evt-refund-no-reference", "refund.succeeded", provider_reference="refund-ref")
         )
-        with self.assertRaisesRegex(ValueError, "original payment reference"):
+        with self.assertRaisesRegex(ValueError, "original_payment_reference"):
             verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
 
     def test_full_refund_reverses_all_consultation_ledger_entries(self):
