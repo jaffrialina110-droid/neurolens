@@ -24,6 +24,9 @@ def _connection(connection_factory: Callable[[], Any] | None = None) -> Iterator
         return
     conn = connection_factory()
     try:
+        # SQLite disables foreign-key enforcement per connection by default.
+        # Enforce it even for injected/test connection factories.
+        conn.execute("PRAGMA foreign_keys = ON")
         yield conn
         conn.commit()
     except Exception:
