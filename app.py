@@ -5607,7 +5607,7 @@ def page_owner_control_center():
         )
 
     with tab_billing:
-        render_owner_account_billing(get_local_db)
+        render_owner_account_billing(get_local_db, st.session_state.get("user"), get_owner_email())
         st.divider()
         render_owner_payment_review(get_local_db, st.session_state.get("user"), get_owner_email())
 
