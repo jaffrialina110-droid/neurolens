@@ -14,6 +14,20 @@ import streamlit as st
 PROFESSIONAL_TYPES = ["Doctor", "Therapist", "Researcher"]
 
 
+def _is_owner(user: dict[str, Any] | None, owner_email: str) -> bool:
+    expected = str(owner_email or "").strip().lower()
+    actual = str(user.get("email", "") or "").strip().lower() if isinstance(user, dict) else ""
+    return bool(expected and actual and actual == expected)
+
+
+def _require_owner(user: dict[str, Any] | None, owner_email: str) -> None:
+    expected = str(owner_email or "").strip().lower()
+    actual = str(user.get("email", "") or "").strip().lower() if isinstance(user, dict) else ""
+    if not expected or not actual or actual != expected:
+        raise PermissionError("Owner authorization is required.")
+
+
+
 def init_professional_tables(connection_factory: Callable[[], Any]) -> None:
     conn = connection_factory()
     try:
@@ -135,6 +149,7 @@ def render_professional_portal(
     user: dict[str, Any],
     connection_factory: Callable[[], Any],
     owner_access: bool = False,
+    owner_email: str = "",
 ) -> None:
     if not user or not str(user.get("id", "")).strip():
         st.info("Please sign in to access the Professional Portal.")
@@ -230,13 +245,19 @@ def render_professional_portal(
         "- Verified professional dashboards and patient-consent workflows\n"
         "- Appointment marketplace, payment collection, payouts, and commission ledger"
     )
+    if owner_access and _is_owner(user, owner_email):
+        st.divider()
+        render_owner_review_queue(user, owner_email, connection_factory)
 
 
 REVIEW_STATUSES = ["Pending review", "More information requested", "Rejected", "Verified"]
 
 
-def list_applications_for_owner(connection_factory: Callable[[], Any]) -> list[dict[str, Any]]:
-    """Return limited application fields for the owner review queue."""
+def list_applications_for_owner(
+    user: dict[str, Any], owner_email: str, connection_factory: Callable[[], Any]
+) -> list[dict[str, Any]]:
+    """Return limited application fields only to the configured owner."""
+    _require_owner(user, owner_email)
     conn = connection_factory()
     try:
         rows = conn.execute(
@@ -259,9 +280,12 @@ def update_application_review(
     status: str,
     review_note: str,
     connection_factory: Callable[[], Any],
+    owner_user: dict[str, Any],
+    owner_email: str,
     verification_confirmed: bool = False,
 ) -> bool:
-    """Update review status; 'Verified' requires explicit offline-check attestation."""
+    """Update review status only for the configured owner."""
+    _require_owner(owner_user, owner_email)
     if status not in REVIEW_STATUSES:
         raise ValueError("Invalid review status.")
     if status == "Verified" and not verification_confirmed:
@@ -287,15 +311,18 @@ def update_application_review(
         conn.close()
 
 
-def render_owner_review_queue(connection_factory: Callable[[], Any]) -> None:
-    """Owner-only review UI. Caller must enforce owner identity."""
+def render_owner_review_queue(
+    owner_user: dict[str, Any], owner_email: str, connection_factory: Callable[[], Any]
+) -> None:
+    """Owner-only review UI with authorization enforced in this module."""
+    _require_owner(owner_user, owner_email)
     st.subheader("Professional application review")
     st.warning(
         "Owner-only area. Review identity and credentials using an appropriate "
         "independent process. Marking an application Verified records review "
         "status only; it does not grant patient-data access or clinical privileges."
     )
-    applications = list_applications_for_owner(connection_factory)
+    applications = list_applications_for_owner(owner_user, owner_email, connection_factory)
     if not applications:
         st.caption("No professional applications have been submitted.")
         return
@@ -337,6 +364,8 @@ def render_owner_review_queue(connection_factory: Callable[[], Any]) -> None:
                 status,
                 review_note,
                 connection_factory,
+                owner_user=owner_user,
+                owner_email=owner_email,
                 verification_confirmed=verification_confirmed,
             )
             if updated:
