@@ -5,6 +5,8 @@ import unittest
 from modules.account_billing import (
     _create_fee_intent,
     _request_sponsorship,
+    _owner_set_account_fee,
+    _owner_review_sponsorship,
     init_account_billing,
 )
 
@@ -28,6 +30,7 @@ class AccountBillingTests(unittest.TestCase):
         """)
         self.anchor.commit()
         init_account_billing(self.factory)
+        self.owner = {"id": "owner-1", "email": "owner@example.com"}
 
     def tearDown(self):
         self.anchor.close()
@@ -72,6 +75,52 @@ class AccountBillingTests(unittest.TestCase):
             _create_fee_intent('patient-1', 'professional', 5000, self.factory)
         intent = _create_fee_intent('professional-1', 'professional', 5000, self.factory)
         self.assertTrue(intent)
+
+
+    def test_owner_mutations_require_exact_configured_owner_email(self):
+        for bad_user, configured in (
+            ({"id": "x", "email": "other@example.com"}, "owner@example.com"),
+            (self.owner, ""),
+            (None, "owner@example.com"),
+        ):
+            with self.subTest(bad_user=bad_user, configured=configured):
+                with self.assertRaises(PermissionError):
+                    _owner_set_account_fee("recovery_user", 3000, self.factory, bad_user, configured)
+                with self.assertRaises(PermissionError):
+                    _owner_review_sponsorship("missing", "Declined", self.factory, bad_user, configured)
+
+    def test_owner_fee_setting_and_sponsorship_decision_are_audited(self):
+        _owner_set_account_fee("recovery_user", 3000, self.factory, self.owner, "owner@example.com")
+        request_id = _request_sponsorship("patient-1", "I cannot afford the account fee right now", self.factory)
+        self.assertTrue(_owner_review_sponsorship(
+            request_id, "Approved for sponsored access review", self.factory,
+            self.owner, "owner@example.com"
+        ))
+        conn = self.factory()
+        try:
+            fee = conn.execute("SELECT amount_pkr FROM platform_fee_settings WHERE setting_key = 'RECOVERY_ACCOUNT_FEE_PKR'").fetchone()
+            audit = conn.execute(
+                "SELECT actor_user_id, actor_email, previous_status, new_status FROM sponsorship_review_audit WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+            self.assertEqual(fee["amount_pkr"], 3000)
+            self.assertEqual(audit["actor_user_id"], "owner-1")
+            self.assertEqual(audit["actor_email"], "owner@example.com")
+            self.assertEqual(audit["previous_status"], "Pending review")
+            self.assertEqual(audit["new_status"], "Approved for sponsored access review")
+        finally:
+            conn.close()
+
+    def test_non_pending_sponsorship_cannot_be_reviewed_twice(self):
+        request_id = _request_sponsorship("patient-1", "I cannot afford the account fee right now", self.factory)
+        self.assertTrue(_owner_review_sponsorship(request_id, "Declined", self.factory, self.owner, "owner@example.com"))
+        self.assertFalse(_owner_review_sponsorship(request_id, "Approved for sponsored access review", self.factory, self.owner, "owner@example.com"))
+        conn = self.factory()
+        try:
+            count = conn.execute("SELECT COUNT(*) FROM sponsorship_review_audit WHERE request_id = ?", (request_id,)).fetchone()[0]
+            self.assertEqual(count, 1)
+        finally:
+            conn.close()
 
 
 if __name__ == "__main__":
