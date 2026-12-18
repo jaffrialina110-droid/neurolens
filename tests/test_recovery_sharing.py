@@ -34,7 +34,7 @@ class RecoverySharingTests(unittest.TestCase):
             conn.execute("""
                 INSERT INTO recovery_checkins
                 (user_id,checkin_date,mood,energy,craving_level,sleep_quality,support_preference)
-                VALUES ('patient-a',?,'Okay','Moderate',2,'Good','No additional support right now')
+                VALUES ('patient-a',?,'Okay','Moderate',2,'Moderate','No additional support right now')
             """, (date.today().isoformat(),))
             conn.execute("""
                 INSERT INTO recovery_checkins
