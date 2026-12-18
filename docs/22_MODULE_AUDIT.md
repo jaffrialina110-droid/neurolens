@@ -58,3 +58,13 @@ The route registry also includes Secure Appointment Requests, Consultation Fees 
 ## Not verified by this audit
 
 No Streamlit app launch, Python test suite, database migration, hosted environment, payment provider, or live user workflow was executed. No conclusion is made about clinical effectiveness, professional credential validity, or production security.
+
+
+## Duplicate page-definition follow-up (2026-12-18)
+
+A direct comparison of the two definitions of each duplicated page in `app.py` found:
+
+- `page_photo_studio` at lines 3948 and 4384: both definitions are exactly identical (123 lines each). The later definition currently overrides the earlier one. Removing one copy is a low-risk cleanup candidate, subject to reviewing surrounding section boundaries.
+- `page_progress_dashboard` at lines 4071 and 4507: the definitions are not identical. Their dashboard logic shares the same first 213 lines, but the earlier definition contains two additional navigation buttons: **Open Interactive Lab** and **Explore the Brain**. The later definition (the active one) does not contain those buttons. The later definition is 15 lines shorter.
+
+**Decision:** Do not remove or replace the Progress Dashboard definition until the two navigation actions are deliberately preserved or confirmed obsolete. No source-code cleanup was made in this follow-up; this is a static source comparison, not a runtime test.
