@@ -265,6 +265,91 @@ class PaymentLedgerTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_payment_processing_rolls_back_all_writes_on_ledger_failure(self):
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER reject_payment_ledger_insert
+                BEFORE INSERT ON payment_ledger_entries
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated ledger write failure');
+                END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+
+        payload, signature = self.signed_event(
+            self.event("evt-atomic-payment", "payment.succeeded")
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated ledger write failure"):
+            verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+
+        conn = self.factory()
+        try:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM payment_transactions").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM payment_provider_events").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM payment_ledger_entries").fetchone()[0], 0)
+            status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            self.assertEqual(status, "Awaiting payment")
+        finally:
+            conn.close()
+
+    def test_refund_processing_rolls_back_when_refund_registry_write_fails(self):
+        payment_payload, payment_sig = self.signed_event(
+            self.event("evt-atomic-refund-payment", "payment.succeeded")
+        )
+        verify_and_process_provider_event(payment_payload, payment_sig, "test-secret", self.factory)
+
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER reject_refund_registry_insert
+                BEFORE INSERT ON processed_provider_refunds
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated refund registry failure');
+                END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+
+        refund_payload, refund_sig = self.signed_event(
+            self.event(
+                "evt-atomic-refund", "refund.succeeded",
+                provider_reference="atomic-refund-reference",
+                original_payment_reference="provider-ref",
+            )
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated refund registry failure"):
+            verify_and_process_provider_event(
+                refund_payload, refund_sig, "test-secret", self.factory
+            )
+
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            tx_status = conn.execute(
+                "SELECT status FROM payment_transactions WHERE provider_reference='provider-ref'"
+            ).fetchone()["status"]
+            self.assertEqual(status, "Paid")
+            self.assertEqual(tx_status, "Paid")
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM payment_ledger_entries WHERE entry_type LIKE 'refund%'"
+            ).fetchone()[0], 0)
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM processed_provider_refunds"
+            ).fetchone()[0], 0)
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM payment_provider_events WHERE event_id='evt-atomic-refund'"
+            ).fetchone()[0], 0)
+        finally:
+            conn.close()
+
     def test_refund_without_original_payment_reference_is_rejected(self):
         payload, signature = self.signed_event(
             self.event("evt-refund-no-reference", "refund.succeeded", provider_reference="refund-ref")
