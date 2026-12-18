@@ -40,7 +40,7 @@ class RecoveryShareInviteTests(unittest.TestCase):
                 INSERT INTO recovery_checkins
                 (user_id,checkin_date,mood,energy,craving_level,sleep_quality,support_preference)
                 VALUES (?,?,?,?,?,?,?)
-            """, ('patient-a', date.today().isoformat(), 'Okay', 'Moderate', 2, 'Good', 'No additional support right now'))
+            """, ('patient-a', date.today().isoformat(), 'Okay', 'Moderate', 2, 'Moderate', 'No additional support right now'))
             conn.commit()
         finally:
             conn.close()
