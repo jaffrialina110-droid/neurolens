@@ -40,6 +40,40 @@ class PaymentLedgerTests(unittest.TestCase):
     def tearDown(self):
         self.anchor.close()
 
+    def test_refund_registry_migration_is_idempotent_and_references_transactions(self):
+        # Re-running initialization simulates an application restart or upgrade.
+        init_payment_ledger(self.factory)
+        conn = self.factory()
+        try:
+            foreign_keys = conn.execute(
+                "PRAGMA foreign_key_list(processed_provider_refunds)"
+            ).fetchall()
+            self.assertTrue(any(
+                row["table"] == "payment_transactions"
+                and row["from"] == "transaction_id"
+                and row["to"] == "transaction_id"
+                for row in foreign_keys
+            ))
+            columns = {
+                row["name"]: row
+                for row in conn.execute(
+                    "PRAGMA table_info(processed_provider_refunds)"
+                ).fetchall()
+            }
+            self.assertIn("refund_reference", columns)
+            self.assertIn("original_payment_reference", columns)
+            self.assertIn("transaction_id", columns)
+            self.assertIn("event_id", columns)
+            self.assertEqual(
+                conn.execute(
+                    "SELECT COUNT(*) FROM sqlite_master "
+                    "WHERE type='table' AND name='processed_provider_refunds'"
+                ).fetchone()[0],
+                1,
+            )
+        finally:
+            conn.close()
+
     def factory(self):
         conn = sqlite3.connect(self.db_uri, uri=True)
         conn.row_factory = sqlite3.Row
