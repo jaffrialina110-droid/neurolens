@@ -359,6 +359,12 @@ def render_secure_appointment_requests(user, factory):
         with st.container(border=True):
             st.write("**" + item["professional_name"] + " · " + item["professional_type"] + "**")
             st.write(item["preferred_date"] + " · " + item["preferred_time"] + " · " + item["status"])
+            if item["status"] == "Professional unavailable":
+                st.warning(
+                    "This professional is currently unavailable on NeuroLens. "
+                    "Your appointment request is no longer active; choose another "
+                    "verified professional if you still need an appointment."
+                )
             if item["scheduling_note"]:
                 st.caption(item["scheduling_note"])
             if item["status"] in {"Pending", "Accepted"}:
