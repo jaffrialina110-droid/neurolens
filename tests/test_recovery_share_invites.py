@@ -103,6 +103,21 @@ class RecoveryShareInviteTests(unittest.TestCase):
         self.assertEqual(get_granted_recovery_data(
             grant, 'doctor-a', 'recovery_summary', self.factory, now=self.now
         ), [])
+        self.assertEqual(list_patient_recovery_share_grants(
+            'patient-a', self.factory, now=self.now
+        ), [])
+
+    def test_pending_invite_is_hidden_after_consent_revocation(self):
+        self.make_invite()
+        self.assertEqual(len(list_patient_recovery_share_invites(
+            'patient-a', self.factory, now=self.now
+        )), 1)
+        self.assertTrue(revoke_patient_consent(
+            self.consent_id, 'patient-a', self.factory
+        ))
+        self.assertEqual(list_patient_recovery_share_invites(
+            'patient-a', self.factory, now=self.now
+        ), [])
 
     def test_patient_can_revoke_one_share_and_professional_loses_access(self):
         token = self.make_invite()
