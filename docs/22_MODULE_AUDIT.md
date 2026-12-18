@@ -88,3 +88,17 @@ A focused source check found:
 - GitHub code search did not return a matching existing implementation. This is not proof that no deeply nested or differently named implementation exists.
 
 **Decision:** Do not create a placeholder route that suggests the puzzle is working, and do not map it to Brain Journey. The next safe step is to inspect the full repository file tree and assets for an existing brain image/puzzle implementation. If none exists, implement the planned 3×3/4×4 image-reconstruction game as a separate module, with an explicit image asset and session-scoped puzzle state. No Brain Puzzle source code was changed in this audit.
+
+
+## Brain Puzzle connection update (2026-12-18)
+
+Repository-tree inspection identified an existing root-level `puzzle.py` implementation and a root-level `brain.png` asset. The earlier check only tested likely `modules/...` paths and therefore missed this implementation.
+
+Changes on the development branch:
+
+- Imported `puzzle_screen` from the existing root-level `puzzle.py` in `app.py`.
+- Added `page_brain_puzzle()` to the final router's function namespace. It respects the existing `brain_puzzle` feature flag and passes the repository's actual `brain.png` path.
+- Updated `puzzle.py` to embed the local image as a data URI before rendering the isolated HTML component, avoiding reliance on an iframe-relative local file URL.
+- Preserved the existing 3×3, 4×4, and 5×5 levels and touch/mouse drag interactions; no duplicate puzzle module was created.
+
+**Validation status:** source wiring and file paths were statically checked against the repository tree. The Streamlit app and iframe were not launched; mobile drag behavior and completion messaging remain untested. This is not a runtime-verified feature yet.
