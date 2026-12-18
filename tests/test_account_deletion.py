@@ -1,5 +1,7 @@
 """Tests for non-destructive, account-scoped deletion requests."""
+import os
 import sqlite3
+import tempfile
 import unittest
 
 from modules.account_deletion import (
@@ -13,31 +15,36 @@ from modules.auth import hash_password
 
 class AccountDeletionRequestTests(unittest.TestCase):
     def setUp(self):
-        self.conn = sqlite3.connect(":memory:")
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA foreign_keys = ON")
-        self.conn.execute("""
-            CREATE TABLE users (
-                id INTEGER PRIMARY KEY,
-                username TEXT NOT NULL,
-                email TEXT NOT NULL,
-                display_name TEXT NOT NULL,
-                password_hash TEXT NOT NULL
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_path = os.path.join(self.temp_dir.name, "test.sqlite3")
+        with self.connection() as conn:
+            conn.execute("""
+                CREATE TABLE users (
+                    id INTEGER PRIMARY KEY,
+                    username TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    display_name TEXT NOT NULL,
+                    password_hash TEXT NOT NULL
+                )
+            """)
+            conn.executemany(
+                "INSERT INTO users(id, username, email, display_name, password_hash) VALUES (?, ?, ?, ?, ?)",
+                [
+                    (1, "userone", "one@example.test", "User One", hash_password("CorrectHorse1!")),
+                    (2, "usertwo", "two@example.test", "User Two", hash_password("CorrectHorse2!")),
+                ],
             )
-        """)
-        self.conn.executemany(
-            "INSERT INTO users(id, username, email, display_name, password_hash) VALUES (?, ?, ?, ?, ?)",
-            [
-                (1, "userone", "one@example.test", "User One", hash_password("CorrectHorse1!")),
-                (2, "usertwo", "two@example.test", "User Two", hash_password("CorrectHorse2!")),
-            ],
-        )
-        self.conn.commit()
-        self.factory = lambda: self.conn
+        self.factory = self.connection
         init_account_deletion_tables(self.factory)
 
     def tearDown(self):
-        self.conn.close()
+        self.temp_dir.cleanup()
+
+    def connection(self):
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        return conn
 
     def test_wrong_password_does_not_create_request(self):
         ok, _ = request_account_deletion(1, "wrong-password", self.factory)
@@ -48,7 +55,8 @@ class AccountDeletionRequestTests(unittest.TestCase):
         ok, message = request_account_deletion(1, "CorrectHorse1!", self.factory)
         self.assertTrue(ok)
         self.assertIn("have not been deleted", message)
-        self.assertIsNotNone(self.conn.execute("SELECT 1 FROM users WHERE id = 1").fetchone())
+        with self.connection() as conn:
+            self.assertIsNotNone(conn.execute("SELECT 1 FROM users WHERE id = 1").fetchone())
         self.assertEqual(get_account_deletion_request(1, self.factory)["status"], "Pending")
 
     def test_repeated_request_is_idempotent(self):
@@ -72,10 +80,11 @@ class AccountDeletionRequestTests(unittest.TestCase):
 
     def test_pending_request_restricts_accidental_account_deletion(self):
         request_account_deletion(1, "CorrectHorse1!", self.factory)
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.conn.execute("DELETE FROM users WHERE id = 1")
-        self.conn.rollback()
-        self.assertIsNotNone(self.conn.execute("SELECT 1 FROM users WHERE id = 1").fetchone())
+        with self.connection() as conn:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("DELETE FROM users WHERE id = 1")
+        with self.connection() as conn:
+            self.assertIsNotNone(conn.execute("SELECT 1 FROM users WHERE id = 1").fetchone())
 
 
 if __name__ == "__main__":
