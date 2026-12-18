@@ -63,6 +63,23 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
                 new_status TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE appointment_status_history (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_id TEXT NOT NULL,
+                actor_user_id TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                previous_status TEXT NOT NULL DEFAULT '',
+                new_status TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE appointment_notifications (
+                notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                recipient_user_id TEXT NOT NULL,
+                request_id TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                read_at TEXT
+            );
         """)
         self.anchor.commit()
 
@@ -160,6 +177,25 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
         self.assertEqual(row["status"], "Professional unavailable")
         self.assertEqual(row["cancel_reason"], "Professional account unavailable")
         self.assertEqual(row["reschedule_status"], "Unavailable")
+        conn = self.factory()
+        try:
+            history = conn.execute(
+                "SELECT actor_user_id, event_type, previous_status, new_status "
+                "FROM appointment_status_history WHERE request_id='appt-1'"
+            ).fetchall()
+            notice = conn.execute(
+                "SELECT recipient_user_id, message FROM appointment_notifications "
+                "WHERE request_id='appt-1'"
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["actor_user_id"], "owner-1")
+        self.assertEqual(history[0]["event_type"], "Professional account suspended")
+        self.assertEqual(history[0]["previous_status"], "Pending")
+        self.assertEqual(history[0]["new_status"], "Professional unavailable")
+        self.assertEqual(notice["recipient_user_id"], "patient-1")
+        self.assertIn("suspended", notice["message"])
 
     def test_reactivation_requires_independent_credential_confirmation(self):
         owner = {"id": "owner-1", "email": "owner@example.com"}
