@@ -159,6 +159,27 @@ class RecoverySpacePrivacyTests(unittest.TestCase):
         self.assertEqual(remaining_checkins, 0)
         self.assertEqual(remaining_goals, 0)
 
+    def test_checkin_and_goal_dates_require_canonical_iso_format(self):
+        invalid_dates = ["2026-2-01", "20260201", "not-a-date", " 2026-02-01 "]
+        for invalid in invalid_dates:
+            with self.subTest(value=invalid):
+                with self.assertRaises(ValueError):
+                    save_checkin(
+                        "user-a", invalid, MOOD_OPTIONS[0], ENERGY_OPTIONS[0],
+                        None, ENERGY_OPTIONS[0], SUPPORT_OPTIONS[0], self.factory,
+                    )
+                with self.assertRaises(ValueError):
+                    create_recovery_goal(
+                        "user-a", GOAL_OPTIONS[0], target_date=invalid,
+                        connection_factory=self.factory,
+                    )
+
+    def test_month_summary_rejects_boolean_calendar_values(self):
+        with self.assertRaisesRegex(ValueError, "Month"):
+            get_monthly_summary("user-a", 2026, True, self.factory)
+        with self.assertRaisesRegex(ValueError, "Year"):
+            get_monthly_summary("user-a", True, 1, self.factory)
+
     def test_boolean_craving_score_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "between 0 and 10"):
             save_checkin(
