@@ -6352,6 +6352,35 @@ def page_research_book():
     research_screen()
 
 
+def page_neurosocial():
+    render_brand_header()
+    st.title("NeuroSocial")
+    if not feature_enabled("advanced_neurosocial"):
+        st.info("NeuroSocial is not enabled in this build.")
+        st.caption(
+            "Community profiles, posts, comments, direct messages, and "
+            "notifications are not currently available."
+        )
+        return
+    st.warning(
+        "NeuroSocial backend is not implemented yet. No posts, messages, "
+        "or profile data are being collected on this page."
+    )
+
+
+def page_forum():
+    render_brand_header()
+    st.title("Behaviour Decoding Forum")
+    st.info(
+        "The discussion forum is not implemented yet. Posting, comments, "
+        "and member messaging are unavailable."
+    )
+    st.caption(
+        "Please do not share personal, health, or recovery information "
+        "in an unofficial discussion space."
+    )
+
+
 def page_mood_behaviour():
     if not feature_enabled("ai_mood_behaviour"):
         st.info("AI Mood & Behaviour is currently unavailable.")
