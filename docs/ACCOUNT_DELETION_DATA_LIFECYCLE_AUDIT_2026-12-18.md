@@ -79,3 +79,16 @@ A follow-up review of the development-branch `app.py` found that the account-del
 - The main app defines its own session-based authentication and database connection helpers. The deletion UI currently added to `modules/auth.py` is not imported by `app.py` (the main app imports other feature modules directly).
 
 Therefore the request UI/service in `modules/auth.py` must be treated as a separate modular-auth path, not as a confirmed user-facing feature in the main NeuroLens application. Do not expose it as active account deletion in the main app. Before adding an owner review queue, choose and document the canonical account/authentication layer, then adapt the service to its ID type, password verification, connection contract, and session identity. Add integration tests against the actual main-app schema and login flow. No account deletion or data erasure should be enabled until that work and the retention policy are complete.
+
+## Main-app integration addendum — 2026-12-18
+
+A separate request-intake path has now been added for the main app's actual account schema:
+
+- `modules/main_account_deletion.py` uses the main app's TEXT user IDs, `password_hash` + `password_salt` fields, active-account check, and injected `verify_secret` function.
+- The Account page in `app.py` renders the request/cancel controls only for a signed-in account, passing the current session user's ID.
+- A separate `main_account_deletion_requests` table and database trigger protect a user row while a request is Pending.
+- `tests/test_main_account_deletion.py` adds seven tests for password verification, inactive accounts, idempotency, account scoping, cancellation/retry, pending-delete protection, and invalid IDs.
+
+This is still request intake only. There is no owner review queue, deletion executor, data export, approved retention matrix, backup expiry workflow, or external-provider deletion. The older modular-auth request path remains separate and should not be treated as the main app's account workflow.
+
+The integration commits have no reported GitHub Actions run yet. Tests are added but not verified as passing.
