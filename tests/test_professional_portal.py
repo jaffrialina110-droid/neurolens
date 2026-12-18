@@ -4,6 +4,7 @@ import unittest
 
 from modules.professional_portal import (
     list_applications_for_owner,
+    list_professional_review_audit,
     update_application_review,
 )
 
@@ -34,6 +35,15 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
                 institution, issuing_body, country, practice_scope, status
             ) VALUES (1, 'pro-1', 'Doctor', 'Test Professional', 'MBBS',
                       'Clinic', '', 'PK', 'General practice', 'Pending review');
+            CREATE TABLE professional_review_audit (
+                audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                application_id INTEGER NOT NULL,
+                owner_user_id TEXT NOT NULL,
+                owner_email TEXT NOT NULL,
+                previous_status TEXT NOT NULL,
+                new_status TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
         """)
         self.anchor.commit()
 
@@ -69,6 +79,28 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
             "owner@example.com",
         )
         self.assertTrue(changed)
+
+
+    def test_owner_review_update_writes_audit_event(self):
+        owner = {"id": "owner-1", "email": "owner@example.com"}
+        changed = update_application_review(
+            1, "Rejected", "Credentials could not be confirmed.",
+            self.factory, owner, "owner@example.com",
+        )
+        self.assertTrue(changed)
+        rows = list_professional_review_audit(owner, "owner@example.com", self.factory)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["previous_status"], "Pending review")
+        self.assertEqual(rows[0]["new_status"], "Rejected")
+        self.assertEqual(rows[0]["owner_user_id"], "owner-1")
+
+    def test_non_owner_cannot_read_review_audit(self):
+        with self.assertRaises(PermissionError):
+            list_professional_review_audit(
+                {"id": "other", "email": "other@example.com"},
+                "owner@example.com",
+                self.factory,
+            )
 
     def test_verification_still_requires_independent_check_confirmation(self):
         with self.assertRaisesRegex(ValueError, "independently"):
