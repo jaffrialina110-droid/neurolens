@@ -28,6 +28,7 @@ from modules.account_billing import render_account_billing, render_owner_account
 from modules.payment_ledger import init_payment_ledger, render_payment_history, render_owner_payment_review
 from modules.main_account_deletion import render_main_account_deletion, render_owner_deletion_review
 from modules.main_account_export import build_main_account_export
+from modules.private_ebook_export import build_private_ebook_export
 from modules.brain_journey import render_brain_journey
 from modules.research import research_screen
 from modules.behaviour import behaviour_screen
@@ -3884,6 +3885,22 @@ def page_personal_ebook():
                 st.error(
                     "PDF export unavailable. Install reportlab."
                 )
+
+        st.warning(
+            "JSON and PDF downloads contain readable private writing and are not encrypted. "
+            "Download only to a device and location you trust."
+        )
+        try:
+            ebook_json = build_private_ebook_export(ebook_title, chapters)
+            st.download_button(
+                "Download My eBook (JSON)",
+                data=ebook_json.encode("utf-8"),
+                file_name="my_neurolens_ebook.json",
+                mime="application/json",
+                key="download_private_ebook_json",
+            )
+        except ValueError:
+            st.error("Your private eBook export could not be prepared.")
 
     st.caption(
         "Your eBook chapters are encrypted at rest. "
