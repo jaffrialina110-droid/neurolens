@@ -22,6 +22,7 @@ from modules.recovery_space import (
     list_recovery_goals,
     save_checkin,
     update_recovery_goal_status,
+    _connection,
 )
 
 
@@ -48,7 +49,6 @@ class RecoverySpacePrivacyTests(unittest.TestCase):
     def factory(self):
         conn = sqlite3.connect(self.db_uri, uri=True)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
     def save(self, user_id, when):
@@ -139,22 +139,23 @@ class RecoverySpacePrivacyTests(unittest.TestCase):
         self.assertEqual(summary_a["checkin_count"], 1)
         self.assertEqual(summary_b["checkin_count"], 1)
 
+    def test_recovery_connection_enables_foreign_keys_for_custom_factories(self):
+        with _connection(self.factory) as conn:
+            enabled = conn.execute("PRAGMA foreign_keys").fetchone()[0]
+        self.assertEqual(enabled, 1)
+
     def test_account_deletion_cascades_recovery_checkins_and_goals(self):
         self.save("user-a", date.today())
         create_recovery_goal("user-a", GOAL_OPTIONS[0], connection_factory=self.factory)
 
-        conn = self.factory()
-        try:
+        with _connection(self.factory) as conn:
             conn.execute("DELETE FROM users WHERE id = 'user-a'")
-            conn.commit()
             remaining_checkins = conn.execute(
                 "SELECT COUNT(*) FROM recovery_checkins WHERE user_id='user-a'"
             ).fetchone()[0]
             remaining_goals = conn.execute(
                 "SELECT COUNT(*) FROM recovery_goals WHERE user_id='user-a'"
             ).fetchone()[0]
-        finally:
-            conn.close()
 
         self.assertEqual(remaining_checkins, 0)
         self.assertEqual(remaining_goals, 0)
