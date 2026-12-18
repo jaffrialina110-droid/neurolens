@@ -164,6 +164,57 @@ def render_main_account_deletion(user: dict[str, Any], connection_factory, passw
                         st.rerun()
 
 
+
+def record_main_deletion_review(
+    request_id: str,
+    owner_user: dict[str, Any],
+    configured_owner_email: str,
+    connection_factory: Callable[[], Any],
+) -> bool:
+    """Record a retention-review acknowledgement for a pending request only."""
+    owner_email = str(configured_owner_email or "").strip().lower()
+    signed_in_email = str((owner_user or {}).get("email", "") or "").strip().lower()
+    owner_id = str((owner_user or {}).get("id", "") or "")
+    if not owner_email or signed_in_email != owner_email or not owner_id:
+        return False
+    if not isinstance(request_id, str) or not request_id.strip():
+        return False
+    conn = connection_factory()
+    try:
+        pending = conn.execute("""
+            SELECT 1 FROM main_account_deletion_requests
+            WHERE request_id = ? AND status = 'Pending'
+        """, (request_id,)).fetchone()
+        if not pending:
+            return False
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS main_account_deletion_reviews (
+                review_id TEXT PRIMARY KEY,
+                request_id TEXT NOT NULL UNIQUE,
+                reviewer_user_id TEXT NOT NULL,
+                reviewer_email TEXT NOT NULL,
+                review_outcome TEXT NOT NULL,
+                reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CHECK(review_outcome = 'Retention review required; deletion not approved')
+            )
+        """)
+        cursor = conn.execute("""
+            INSERT OR IGNORE INTO main_account_deletion_reviews (
+                review_id, request_id, reviewer_user_id,
+                reviewer_email, review_outcome
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            secrets.token_hex(16), request_id, owner_id, signed_in_email,
+            "Retention review required; deletion not approved",
+        ))
+        conn.commit()
+        return cursor.rowcount == 1
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
 def render_owner_deletion_review(
     owner_user: dict[str, Any],
     configured_owner_email: str,
@@ -230,25 +281,12 @@ def render_owner_deletion_review(
                     "Acknowledge retention review required",
                     key=f"ack_deletion_{item['request_id']}",
                 ):
-                    review_conn = connection_factory()
-                    try:
-                        review_conn.execute("""
-                            INSERT OR IGNORE INTO main_account_deletion_reviews (
-                                review_id, request_id, reviewer_user_id,
-                                reviewer_email, review_outcome
-                            ) VALUES (?, ?, ?, ?, ?)
-                        """, (
-                            secrets.token_hex(16),
-                            item["request_id"],
-                            str(owner_user.get("id", "")),
-                            signed_in_email,
-                            "Retention review required; deletion not approved",
-                        ))
-                        review_conn.commit()
-                    except Exception:
-                        review_conn.rollback()
-                        raise
-                    finally:
-                        review_conn.close()
-                    st.success("Review acknowledgement recorded. Deletion is still not approved.")
-                    st.rerun()
+                    recorded = record_main_deletion_review(
+                        item["request_id"], owner_user,
+                        configured_owner_email, connection_factory
+                    )
+                    if recorded:
+                        st.success("Review acknowledgement recorded. Deletion is still not approved.")
+                        st.rerun()
+                    else:
+                        st.info("This request has already been reviewed or is no longer pending.")
