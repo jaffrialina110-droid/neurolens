@@ -38,9 +38,17 @@ def init_secure_appointments(factory):
             "reschedule_date": "TEXT",
             "reschedule_time": "TEXT",
             "reschedule_status": "TEXT NOT NULL DEFAULT ''",
+            "replacement_for_request_id": "TEXT",
         }.items():
             if column not in existing:
                 conn.execute(f"ALTER TABLE secure_appointment_requests ADD COLUMN {column} {definition}")
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_appointment_single_replacement
+            ON secure_appointment_requests(replacement_for_request_id)
+            WHERE replacement_for_request_id IS NOT NULL
+            """
+        )
         conn.commit()
     finally:
         conn.close()
@@ -122,6 +130,67 @@ def create_request(patient_id, professional_id, preferred_date, preferred_time, 
         """, (request_id, patient_id, professional_id, preferred_date.isoformat(), preferred_time, note))
         conn.commit()
         return request_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def create_replacement_request(
+    patient_id, original_request_id, new_professional_id,
+    preferred_date, preferred_time, note, factory
+):
+    """Create a patient-authorized replacement; never transfers consent or data."""
+    if not patient_id or not original_request_id or not new_professional_id:
+        raise ValueError("Choose a valid replacement appointment.")
+    if preferred_date < date.today() or preferred_date > date.today() + timedelta(days=90):
+        raise ValueError("Choose a date within the next 90 days.")
+    if preferred_time not in {"Flexible", "Morning", "Afternoon", "Evening"}:
+        raise ValueError("Choose a valid time preference.")
+    note = (note or "").strip()
+    if note not in ALLOWED_SCHEDULING_NOTES:
+        raise ValueError("Choose one of the approved scheduling-only messages.")
+
+    conn = _db(factory)
+    replacement_id = secrets.token_urlsafe(18)
+    try:
+        original = conn.execute(
+            """
+            SELECT professional_user_id, status
+            FROM secure_appointment_requests
+            WHERE request_id = ? AND patient_user_id = ?
+            """,
+            (original_request_id, patient_id),
+        ).fetchone()
+        if not original or original["status"] != "Professional unavailable":
+            raise ValueError("Only your unavailable appointment can be replaced.")
+        if original["professional_user_id"] == new_professional_id:
+            raise ValueError("Choose a different verified professional.")
+        if not _active_scope(conn, patient_id, new_professional_id):
+            raise ValueError(
+                "Active appointment-coordination consent with the new professional is required. "
+                "Grant consent separately before requesting a replacement."
+            )
+        conn.execute(
+            """
+            INSERT INTO secure_appointment_requests (
+                request_id, patient_user_id, professional_user_id,
+                preferred_date, preferred_time, scheduling_note,
+                replacement_for_request_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                replacement_id, patient_id, new_professional_id,
+                preferred_date.isoformat(), preferred_time, note,
+                original_request_id,
+            ),
+        )
+        conn.commit()
+        return replacement_id
+    except sqlite3.IntegrityError as exc:
+        conn.rollback()
+        raise ValueError("A replacement request already exists for this appointment.") from exc
     except Exception:
         conn.rollback()
         raise
@@ -362,9 +431,66 @@ def render_secure_appointment_requests(user, factory):
             if item["status"] == "Professional unavailable":
                 st.warning(
                     "This professional is currently unavailable on NeuroLens. "
-                    "Your appointment request is no longer active; choose another "
-                    "verified professional if you still need an appointment."
+                    "No appointment or private information has been transferred."
                 )
+                alternatives = [
+                    p for p in professionals
+                    if p["professional_id"] != item["professional_user_id"]
+                ]
+                if alternatives:
+                    alternative_labels = {
+                        f"{p['full_name']} · {p['professional_type']}": p["professional_id"]
+                        for p in alternatives
+                    }
+                    with st.expander("Request a replacement with another professional"):
+                        st.caption(
+                            "Only professionals with your separate, active appointment-coordination "
+                            "consent are listed. You choose whether to send a new request."
+                        )
+                        with st.form("replacement_form_" + item["request_id"]):
+                            replacement_label = st.selectbox(
+                                "Choose another professional",
+                                list(alternative_labels),
+                                key="replacement_prof_" + item["request_id"],
+                            )
+                            replacement_date = st.date_input(
+                                "Preferred date",
+                                value=date.today() + timedelta(days=1),
+                                min_value=date.today(),
+                                max_value=date.today() + timedelta(days=90),
+                                key="replacement_date_" + item["request_id"],
+                            )
+                            replacement_time = st.selectbox(
+                                "Preferred time",
+                                ["Flexible", "Morning", "Afternoon", "Evening"],
+                                key="replacement_time_" + item["request_id"],
+                            )
+                            replacement_note = st.selectbox(
+                                "Scheduling message",
+                                sorted(ALLOWED_SCHEDULING_NOTES),
+                                key="replacement_note_" + item["request_id"],
+                            )
+                            replacement_sent = st.form_submit_button("Send new appointment request")
+                        if replacement_sent:
+                            try:
+                                new_ref = create_replacement_request(
+                                    user_id, item["request_id"],
+                                    alternative_labels[replacement_label],
+                                    replacement_date, replacement_time,
+                                    replacement_note, factory,
+                                )
+                                st.success("New appointment request sent. The original unavailable request remains in your history.")
+                                st.caption("New reference: " + new_ref)
+                                st.rerun()
+                            except ValueError as exc:
+                                st.error(str(exc))
+                            except sqlite3.Error:
+                                st.error("The replacement request could not be saved. Please try again.")
+                else:
+                    st.info(
+                        "No alternative verified professional with your active appointment consent is available. "
+                        "You can review Patient Consent Centre and grant consent separately if you choose."
+                    )
             if item["scheduling_note"]:
                 st.caption(item["scheduling_note"])
             if item["status"] in {"Pending", "Accepted"}:
