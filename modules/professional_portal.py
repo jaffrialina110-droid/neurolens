@@ -64,6 +64,23 @@ def init_professional_tables(connection_factory: Callable[[], Any]) -> None:
             ON professional_applications(status, submitted_at)
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS professional_review_audit (
+                audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                application_id INTEGER NOT NULL,
+                owner_user_id TEXT NOT NULL,
+                owner_email TEXT NOT NULL,
+                previous_status TEXT NOT NULL,
+                new_status TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_professional_review_audit_created "
+            "ON professional_review_audit(created_at DESC)"
+        )
         conn.commit()
     finally:
         conn.close()
@@ -294,6 +311,13 @@ def update_application_review(
         raise ValueError("Review note is too long.")
     conn = connection_factory()
     try:
+        current = conn.execute(
+            "SELECT status FROM professional_applications WHERE id = ?",
+            (int(application_id),),
+        ).fetchone()
+        if not current:
+            return False
+        previous_status = str(current["status"] if hasattr(current, "keys") else current[0])
         cursor = conn.execute(
             """
             UPDATE professional_applications
@@ -302,11 +326,53 @@ def update_application_review(
             """,
             (status, review_note.strip(), int(application_id)),
         )
+        if cursor.rowcount != 1:
+            conn.rollback()
+            return False
+        conn.execute(
+            """
+            INSERT INTO professional_review_audit (
+                application_id, owner_user_id, owner_email,
+                previous_status, new_status
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                int(application_id),
+                str(owner_user.get("id", "")),
+                str(owner_user.get("email", "")).strip().lower(),
+                previous_status,
+                status,
+            ),
+        )
         conn.commit()
-        return cursor.rowcount == 1
+        return True
     except Exception:
         conn.rollback()
         raise
+    finally:
+        conn.close()
+
+
+def list_professional_review_audit(
+    owner_user: dict[str, Any], owner_email: str,
+    connection_factory: Callable[[], Any], limit: int = 50
+) -> list[dict[str, Any]]:
+    """Return a bounded review audit history to the configured owner only."""
+    _require_owner(owner_user, owner_email)
+    safe_limit = max(1, min(int(limit), 200))
+    conn = connection_factory()
+    try:
+        rows = conn.execute(
+            """
+            SELECT application_id, owner_user_id, owner_email,
+                   previous_status, new_status, created_at
+            FROM professional_review_audit
+            ORDER BY audit_id DESC
+            LIMIT ?
+            """,
+            (safe_limit,),
+        ).fetchall()
+        return [dict(row) for row in rows]
     finally:
         conn.close()
 
@@ -322,6 +388,13 @@ def render_owner_review_queue(
         "independent process. Marking an application Verified records review "
         "status only; it does not grant patient-data access or clinical privileges."
     )
+    audit_rows = list_professional_review_audit(owner_user, owner_email, connection_factory)
+    with st.expander("Recent review audit history"):
+        if audit_rows:
+            st.dataframe(audit_rows, use_container_width=True, hide_index=True)
+        else:
+            st.caption("No review actions have been recorded yet.")
+
     applications = list_applications_for_owner(owner_user, owner_email, connection_factory)
     if not applications:
         st.caption("No professional applications have been submitted.")
