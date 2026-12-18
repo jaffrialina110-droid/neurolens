@@ -25,6 +25,8 @@ from modules.secure_appointments import (
     list_professional_calendar,
     patient_appointment_category,
     mark_appointment_notification_read,
+    count_unread_appointment_notifications,
+    mark_all_appointment_notifications_read,
     mark_request_completed,
     request_reschedule,
     respond_request,
@@ -681,6 +683,46 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         respond_request(request_id, "doctor-a", "Accepted", self.factory)
         with self.assertRaisesRegex(ValueError, "before its scheduled date"):
             mark_request_completed(request_id, "doctor-a", self.factory)
+
+
+    def test_unread_notification_count_and_mark_all_are_account_scoped(self):
+        conn = self.factory()
+        try:
+            conn.executemany("""
+                INSERT INTO appointment_notifications
+                (recipient_user_id, request_id, message)
+                VALUES (?, ?, ?)
+            """, [
+                ("patient-a", "req-a1", "Your request was accepted."),
+                ("patient-a", "req-a2", "Your appointment was rescheduled."),
+                ("patient-b", "req-b1", "Your request was declined."),
+            ])
+            conn.commit()
+        finally:
+            conn.close()
+
+        self.assertEqual(count_unread_appointment_notifications("patient-a", self.factory), 2)
+        self.assertEqual(mark_all_appointment_notifications_read("patient-a", self.factory), 2)
+        self.assertEqual(count_unread_appointment_notifications("patient-a", self.factory), 0)
+        self.assertEqual(count_unread_appointment_notifications("patient-b", self.factory), 1)
+
+    def test_single_notification_read_is_recipient_scoped(self):
+        conn = self.factory()
+        try:
+            cur = conn.execute("""
+                INSERT INTO appointment_notifications
+                (recipient_user_id, request_id, message)
+                VALUES (?, ?, ?)
+            """, ("patient-a", "req-a", "Appointment update"))
+            notification_id = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+
+        self.assertFalse(mark_appointment_notification_read(notification_id, "patient-b", self.factory))
+        self.assertEqual(count_unread_appointment_notifications("patient-a", self.factory), 1)
+        self.assertTrue(mark_appointment_notification_read(notification_id, "patient-a", self.factory))
+        self.assertEqual(count_unread_appointment_notifications("patient-a", self.factory), 0)
 
 
 if __name__ == "__main__":
