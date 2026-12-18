@@ -8,7 +8,8 @@ from modules.recovery_space import init_recovery_tables
 from modules.recovery_share_invites import (
     create_recovery_share_invite, get_granted_recovery_data,
     init_recovery_share_tables, list_professional_recovery_share_grants,
-    redeem_recovery_share_invite,
+    redeem_recovery_share_invite, list_patient_recovery_share_grants,
+    revoke_recovery_share_grant,
 )
 
 
@@ -25,7 +26,7 @@ class RecoveryShareInviteTests(unittest.TestCase):
                 institution TEXT, country TEXT, status TEXT NOT NULL
             );
             INSERT INTO users(id, active) VALUES
-                ('patient-a',1), ('doctor-a',1), ('doctor-b',1);
+                ('patient-a',1), ('patient-b',1), ('doctor-a',1), ('doctor-b',1);
             INSERT INTO professional_applications VALUES
                 ('doctor-a','Doctor A','Doctor','MBBS','Clinic A','PK','Verified'),
                 ('doctor-b','Doctor B','Doctor','MBBS','Clinic B','PK','Verified');
@@ -101,6 +102,56 @@ class RecoveryShareInviteTests(unittest.TestCase):
         self.assertEqual(get_granted_recovery_data(
             grant, 'doctor-a', 'recovery_summary', self.factory, now=self.now
         ), [])
+
+    def test_patient_can_revoke_one_share_and_professional_loses_access(self):
+        token = self.make_invite()
+        grant = redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        self.assertEqual(len(list_patient_recovery_share_grants(
+            'patient-a', self.factory, now=self.now
+        )), 1)
+        self.assertFalse(revoke_recovery_share_grant(
+            'patient-b', grant, self.factory, now=self.now
+        ))
+        self.assertTrue(revoke_recovery_share_grant(
+            'patient-a', grant, self.factory, now=self.now
+        ))
+        self.assertFalse(revoke_recovery_share_grant(
+            'patient-a', grant, self.factory, now=self.now
+        ))
+        self.assertEqual(list_patient_recovery_share_grants(
+            'patient-a', self.factory, now=self.now
+        ), [])
+        self.assertEqual(get_granted_recovery_data(
+            grant, 'doctor-a', 'recovery_summary', self.factory, now=self.now
+        ), [])
+        self.assertEqual(list_professional_recovery_share_grants(
+            'doctor-a', 'recovery_summary', self.factory, now=self.now
+        ), [])
+
+    def test_share_lifecycle_is_audited_without_token(self):
+        token = self.make_invite()
+        grant = redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        self.assertTrue(revoke_recovery_share_grant(
+            'patient-a', grant, self.factory, now=self.now
+        ))
+        conn = self.factory()
+        try:
+            events = conn.execute("""
+                SELECT event_type, patient_user_id, professional_user_id, purpose
+                FROM recovery_share_audit ORDER BY occurred_at, event_type
+            """).fetchall()
+            self.assertEqual([row['event_type'] for row in events], [
+                'Created', 'Redeemed', 'Revoked'
+            ])
+            self.assertTrue(all(row['patient_user_id'] == 'patient-a' for row in events))
+            self.assertTrue(all(row['professional_user_id'] == 'doctor-a' for row in events))
+            columns = [row['name'] for row in conn.execute(
+                "PRAGMA table_info(recovery_share_audit)"
+            ).fetchall()]
+            self.assertNotIn('token', columns)
+            self.assertNotIn('token_hash', columns)
+        finally:
+            conn.close()
 
     def test_wrong_patient_cannot_issue_invite(self):
         with self.assertRaises(ValueError):
