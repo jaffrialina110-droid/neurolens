@@ -202,7 +202,7 @@ def _patient_requests(patient_id, factory):
     conn = _db(factory)
     try:
         rows = conn.execute("""
-            SELECT r.request_id, r.preferred_date, r.preferred_time, r.scheduling_note,
+            SELECT r.request_id, r.professional_user_id, r.preferred_date, r.preferred_time, r.scheduling_note,
                    r.status, r.cancel_reason, r.reschedule_date, r.reschedule_time,
                    r.reschedule_status, a.full_name AS professional_name, a.professional_type
             FROM secure_appointment_requests r
