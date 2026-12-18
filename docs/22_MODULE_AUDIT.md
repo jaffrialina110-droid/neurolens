@@ -176,3 +176,17 @@ Changes on the development branch:
 - No hardware integration or simulated physiological result was added.
 
 Before implementation: define supported devices and permissions, calibration and signal-quality checks, local-first processing, data retention/deletion, consent and withdrawal, accessibility alternatives, and non-diagnostic interpretation. Browser/Streamlit hardware permissions and device compatibility require testing on target devices. Static review only; no runtime tests.
+
+
+## Brain Exercises / Adaptive Cognitive Exercises audit (2026-12-18)
+
+Repository inspection found two existing task implementations: `modules/exercises.py` (adaptive difficulty across Attention, Working Memory, Memory, Decision Making, Inhibitory Control and Cognitive Flexibility) and the deeply nested `modules/modules/modules/modules/modules/cognitive_challenges.py` (Memory Sequence, Attention, Stroop, Pattern Recognition and Decision & Reward). The app already has a separate `page_cognitive_challenges()` implementation and route. The sidebar's `Brain Exercises` route referenced a missing `page_brain_exercises` function.
+
+Changes on the development branch:
+
+- Imported the existing `exercises_screen` from `modules.exercises`.
+- Added `page_brain_exercises()` and connected the existing sidebar route to it.
+- Kept the existing `cognitive_challenges` feature flag as the gate.
+- No new clinical scoring or brain-activity claims added. Existing exercise history is held in Streamlit session state and is not durable across sessions.
+
+Static code review only. Adaptive difficulty uses recent task accuracy as a practice-level heuristic; it is not a validated assessment. Runtime, state-transition, mobile layout and accessibility tests have not been run. The second deeply nested cognitive_challenges module was not changed because a separate page implementation already exists in app.py.
