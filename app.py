@@ -6561,6 +6561,7 @@ def page_professional_portal():
         current_user(),
         connection_factory=get_local_db,
         owner_access=True,
+        owner_email=get_owner_email(),
     )
 
 def page_patient_consent_centre():
