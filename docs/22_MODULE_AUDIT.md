@@ -150,3 +150,16 @@ Changes on the development branch:
 - Added self-reflection / non-diagnostic and AI-provider processing disclosure.
 
 Limitations: local text fallback uses simple keyword matching and can misread context, sarcasm, negation or multilingual phrasing. Audio analysis requires configured Gemini access and supported audio input. The page does not persist mood history and does not measure brain activity or diagnose mental-health conditions. Static review only; runtime, audio MIME compatibility, provider behavior, and security tests have not been run.
+
+
+## NeuroSocial and Behaviour Decoding Forum audit (2026-12-18)
+
+Repository tree and `app.py` search found no dedicated NeuroSocial or Forum module, database schema, post/comment handlers, messaging backend, moderation workflow, or privacy controls. Sidebar route registry referenced `page_neurosocial` and `page_forum`, but those route functions were absent. The Advanced NeuroSocial feature flag is currently disabled.
+
+Changes on the development branch:
+
+- Added `page_neurosocial()` with an explicit disabled/unavailable state; it does not collect profiles, posts, comments, messages, or notification data.
+- Added `page_forum()` with an explicit unavailable state; it does not accept posts or comments.
+- Kept the Advanced NeuroSocial feature flag disabled. No mock community backend or fake messaging capability was introduced.
+
+Before implementation, design and test: user-controlled profiles and visibility, private-by-default recovery information, consent-based direct messaging, block/report controls, moderation queue and escalation policy, abuse/rate limiting, deletion/export/retention, age and safety policy, and strict separation of public community data from private recovery records. Static review only; no runtime tests.
