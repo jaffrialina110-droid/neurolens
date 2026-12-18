@@ -764,7 +764,8 @@ def respond_reschedule(request_id, professional_id, accept, factory):
             """, (request_id, professional_id))
             msg = "Your appointment reschedule request was declined."
         _record_appointment_event(
-            conn, request_id, professional_id, "Reschedule response",
+            conn, request_id, professional_id,
+            "Reschedule approved" if accept else "Reschedule declined",
             "Accepted", "Accepted", row["patient_user_id"], msg
         )
         conn.commit()
@@ -815,6 +816,14 @@ def cancel_request(request_id, patient_id, reason, factory):
         raise ValueError("Choose a cancellation reason.")
     conn = _db(factory)
     try:
+        prior = conn.execute("""
+            SELECT professional_user_id, status
+            FROM secure_appointment_requests
+            WHERE request_id = ? AND patient_user_id = ?
+              AND status IN ('Pending', 'Accepted')
+        """, (request_id, patient_id)).fetchone()
+        if not prior:
+            return False
         cur = conn.execute("""
             UPDATE secure_appointment_requests
             SET status = 'Cancelled', cancel_reason = ?,
@@ -823,16 +832,11 @@ def cancel_request(request_id, patient_id, reason, factory):
               AND status IN ('Pending', 'Accepted')
         """, (reason, request_id, patient_id))
         if cur.rowcount == 1:
-            prof = conn.execute(
-                "SELECT professional_user_id FROM secure_appointment_requests WHERE request_id=?",
-                (request_id,),
-            ).fetchone()
-            if prof:
-                _record_appointment_event(
-                    conn, request_id, patient_id, "Appointment cancelled",
-                    "", "Cancelled", prof["professional_user_id"],
-                    "A patient cancelled an appointment request."
-                )
+            _record_appointment_event(
+                conn, request_id, patient_id, "Appointment cancelled",
+                prior["status"], "Cancelled", prior["professional_user_id"],
+                "A patient cancelled an appointment request."
+            )
         conn.commit()
         return cur.rowcount == 1
     except Exception:
