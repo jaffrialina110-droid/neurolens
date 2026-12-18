@@ -6352,6 +6352,40 @@ def page_research_book():
     research_screen()
 
 
+def page_eye_tracking():
+    render_brand_header()
+    st.title("Eye Tracking")
+    st.info(
+        "Eye-tracking hardware and calibration are not connected in this build."
+    )
+    st.warning(
+        "This page does not access your camera, estimate gaze, or measure "
+        "attention. No eye or face data is collected."
+    )
+    st.caption(
+        "A future implementation needs explicit camera consent, local-first "
+        "processing where possible, calibration, device compatibility checks, "
+        "and clear deletion controls."
+    )
+
+
+def page_eeg_lab():
+    render_brand_header()
+    st.title("EEG / Biosignal Lab")
+    st.info(
+        "No EEG or biosignal device integration is currently available."
+    )
+    st.warning(
+        "This page does not connect to sensors or measure brain activity. "
+        "No physiological data is collected."
+    )
+    st.caption(
+        "A future implementation needs a validated device interface, signal "
+        "quality checks, informed consent, secure storage, and clear "
+        "non-diagnostic interpretation."
+    )
+
+
 def page_neurosocial():
     render_brand_header()
     st.title("NeuroSocial")
