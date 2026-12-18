@@ -362,7 +362,7 @@ def create_request(patient_id, professional_id, preferred_date, preferred_time, 
             inside = conn.execute("""
                 SELECT 1 FROM professional_weekly_availability
                 WHERE professional_user_id = ? AND weekday = ? AND active = 1
-                  AND start_time <= ? AND end_time >= ?
+                  AND start_time <= ? AND end_time > ?
                 LIMIT 1
             """, (professional_id, preferred_date.weekday(), preferred_time, preferred_time)).fetchone()
             if not inside:
