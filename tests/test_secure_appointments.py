@@ -322,6 +322,32 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already been booked"):
             respond_request(second, "doctor-a", "Accepted", self.factory)
 
+    def test_database_rejects_duplicate_accepted_exact_time_slot(self):
+        self.add_consent()
+        self.add_consent(patient="patient-b")
+        appointment_day = date.today() + timedelta(days=2)
+        save_professional_availability(
+            "doctor-a", appointment_day.weekday(), "09:00", "11:00", self.factory
+        )
+        first = create_request(
+            "patient-a", "doctor-a", appointment_day, "09:30",
+            "No additional note", self.factory
+        )
+        second = create_request(
+            "patient-b", "doctor-a", appointment_day, "09:30",
+            "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(first, "doctor-a", "Accepted", self.factory))
+        conn = self.factory()
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE secure_appointment_requests SET status='Accepted' WHERE request_id=?",
+                    (second,),
+                )
+        finally:
+            conn.close()
+
     def test_verified_professional_can_save_and_remove_weekly_availability(self):
         self.assertTrue(save_professional_availability(
             "doctor-a", 0, "09:00", "12:00", self.factory
