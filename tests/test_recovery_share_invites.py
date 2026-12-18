@@ -9,7 +9,8 @@ from modules.recovery_share_invites import (
     create_recovery_share_invite, get_granted_recovery_data,
     init_recovery_share_tables, list_professional_recovery_share_grants,
     redeem_recovery_share_invite, list_patient_recovery_share_grants,
-    revoke_recovery_share_grant,
+    revoke_recovery_share_grant, revoke_recovery_share_invite,
+    list_patient_recovery_share_invites, list_patient_recovery_share_audit,
 )
 
 
@@ -152,6 +153,46 @@ class RecoveryShareInviteTests(unittest.TestCase):
             self.assertNotIn('token_hash', columns)
         finally:
             conn.close()
+
+    def test_patient_can_cancel_pending_invite(self):
+        token = self.make_invite()
+        conn = self.factory()
+        try:
+            invite = conn.execute(
+                "SELECT invite_id FROM recovery_share_invites WHERE patient_user_id = ?",
+                ('patient-a',)
+            ).fetchone()
+            invite_id = invite['invite_id']
+        finally:
+            conn.close()
+        self.assertEqual(len(list_patient_recovery_share_invites(
+            'patient-a', self.factory, now=self.now
+        )), 1)
+        self.assertFalse(revoke_recovery_share_invite(
+            'patient-b', invite_id, self.factory, now=self.now
+        ))
+        self.assertTrue(revoke_recovery_share_invite(
+            'patient-a', invite_id, self.factory, now=self.now
+        ))
+        self.assertFalse(revoke_recovery_share_invite(
+            'patient-a', invite_id, self.factory, now=self.now
+        ))
+        with self.assertRaises(ValueError):
+            redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        self.assertEqual(list_patient_recovery_share_invites(
+            'patient-a', self.factory, now=self.now
+        ), [])
+        history = list_patient_recovery_share_audit('patient-a', self.factory)
+        self.assertEqual([event['event_type'] for event in history], ['Revoked', 'Created'])
+
+    def test_patient_audit_history_is_account_scoped(self):
+        self.make_invite()
+        self.assertEqual(len(list_patient_recovery_share_audit(
+            'patient-a', self.factory
+        )), 1)
+        self.assertEqual(list_patient_recovery_share_audit(
+            'patient-b', self.factory
+        ), [])
 
     def test_wrong_patient_cannot_issue_invite(self):
         with self.assertRaises(ValueError):
