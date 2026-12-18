@@ -68,3 +68,10 @@ A direct comparison of the two definitions of each duplicated page in `app.py` f
 - `page_progress_dashboard` at lines 4071 and 4507: the definitions are not identical. Their dashboard logic shares the same first 213 lines, but the earlier definition contains two additional navigation buttons: **Open Interactive Lab** and **Explore the Brain**. The later definition (the active one) does not contain those buttons. The later definition is 15 lines shorter.
 
 **Decision:** Do not remove or replace the Progress Dashboard definition until the two navigation actions are deliberately preserved or confirmed obsolete. No source-code cleanup was made in this follow-up; this is a static source comparison, not a runtime test.
+
+
+## Brain Journey wiring update (2026-12-18)
+
+Repository tree inspection found an existing `modules/brain_journey.py` module with an exported `render_brain_journey` function. It was not connected to the final page router. The development branch now imports that renderer and defines `page_brain_journey()` as its navigation wrapper, so the existing **Brain Journey** navigation entry has a matching page function.
+
+This is a source-wiring change only. The Streamlit page has not been launched, the animation asset has not been runtime-checked, and its voice/AI interactions have not been tested. The other 12 page-function candidates remain without matching definitions in `app.py` at this static inspection point.
