@@ -75,3 +75,16 @@ A direct comparison of the two definitions of each duplicated page in `app.py` f
 Repository tree inspection found an existing `modules/brain_journey.py` module with an exported `render_brain_journey` function. It was not connected to the final page router. The development branch now imports that renderer and defines `page_brain_journey()` as its navigation wrapper, so the existing **Brain Journey** navigation entry has a matching page function.
 
 This is a source-wiring change only. The Streamlit page has not been launched, the animation asset has not been runtime-checked, and its voice/AI interactions have not been tested. The other 12 page-function candidates remain without matching definitions in `app.py` at this static inspection point.
+
+
+## Brain Puzzle follow-up (2026-12-18)
+
+A focused source check found:
+
+- The feature flag `FEATURES["brain_puzzle"]` is enabled.
+- The sidebar contains the **Brain Puzzle** label and the final route registry points it to `page_brain_puzzle`.
+- No `page_brain_puzzle` definition was found in the inspected final `app.py` route section.
+- The likely top-level module candidates `modules/brain_puzzle.py`, `modules/brain_picture_puzzle.py`, and `modules/brain_puzzle_world.py` do not exist on the development branch at those paths.
+- GitHub code search did not return a matching existing implementation. This is not proof that no deeply nested or differently named implementation exists.
+
+**Decision:** Do not create a placeholder route that suggests the puzzle is working, and do not map it to Brain Journey. The next safe step is to inspect the full repository file tree and assets for an existing brain image/puzzle implementation. If none exists, implement the planned 3×3/4×4 image-reconstruction game as a separate module, with an explicit image asset and session-scoped puzzle state. No Brain Puzzle source code was changed in this audit.
