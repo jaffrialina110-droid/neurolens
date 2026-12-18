@@ -338,7 +338,7 @@ def get_weekly_summary(
     """Summarize one user's check-ins for a Monday-to-Sunday period."""
     if user_id is None or not str(user_id).strip():
         raise ValueError("A valid signed-in user is required.")
-    if not isinstance(week_start, date) or isinstance(week_start, datetime):
+    if type(week_start) is not date:
         raise ValueError("Week start must be a date.")
     if week_start.weekday() != 0:
         raise ValueError("The selected week must start on Monday.")
