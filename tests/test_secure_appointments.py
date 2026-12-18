@@ -529,7 +529,45 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         notices = list_appointment_notifications("doctor-a", self.factory)
         self.assertTrue(any("cancelled" in n["message"] for n in notices))
         history = list_appointment_history(request_id, "patient-a", self.factory)
+        self.assertEqual(history[-1]["previous_status"], "Pending")
         self.assertEqual(history[-1]["new_status"], "Cancelled")
+
+
+    def test_accepted_appointment_cancellation_records_exact_previous_status(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertTrue(respond_request(request_id, "doctor-a", "Accepted", self.factory))
+        self.assertTrue(cancel_request(
+            request_id, "patient-a", "Plans changed", self.factory
+        ))
+        history = list_appointment_history(request_id, "patient-a", self.factory)
+        self.assertEqual(history[-1]["event_type"], "Appointment cancelled")
+        self.assertEqual(history[-1]["previous_status"], "Accepted")
+        self.assertEqual(history[-1]["new_status"], "Cancelled")
+
+    def test_reschedule_approval_and_decline_have_distinct_history_events(self):
+        self.add_consent()
+        approved_id = self.create()
+        declined_id = self.create()
+        respond_request(approved_id, "doctor-a", "Accepted", self.factory)
+        respond_request(declined_id, "doctor-a", "Accepted", self.factory)
+        target = date.today() + timedelta(days=6)
+        self.assertTrue(request_reschedule(
+            approved_id, "patient-a", target, "Evening", self.factory
+        ))
+        self.assertTrue(request_reschedule(
+            declined_id, "patient-a", target, "Morning", self.factory
+        ))
+        self.assertTrue(respond_reschedule(approved_id, "doctor-a", True, self.factory))
+        self.assertTrue(respond_reschedule(declined_id, "doctor-a", False, self.factory))
+        approved_history = list_appointment_history(approved_id, "patient-a", self.factory)
+        declined_history = list_appointment_history(declined_id, "patient-a", self.factory)
+        self.assertEqual(approved_history[-1]["event_type"], "Reschedule approved")
+        self.assertEqual(declined_history[-1]["event_type"], "Reschedule declined")
+        self.assertEqual(approved_history[-1]["previous_status"], "Accepted")
+        self.assertEqual(approved_history[-1]["new_status"], "Accepted")
+        self.assertEqual(declined_history[-1]["previous_status"], "Accepted")
+        self.assertEqual(declined_history[-1]["new_status"], "Accepted")
 
     def test_patient_can_create_with_active_unexpired_scoped_consent(self):
         self.add_consent()
