@@ -30,6 +30,23 @@ def init_secure_appointments(factory):
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_secure_appt_professional ON secure_appointment_requests(professional_user_id, status)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS professional_weekly_availability (
+                availability_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                professional_user_id TEXT NOT NULL,
+                weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+                start_time TEXT NOT NULL,
+                end_time TEXT NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(professional_user_id, weekday, start_time, end_time),
+                FOREIGN KEY(professional_user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_professional_availability_weekday
+            ON professional_weekly_availability(professional_user_id, weekday, active)
+        """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_secure_appt_patient ON secure_appointment_requests(patient_user_id, created_at)")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS appointment_status_history (
@@ -166,6 +183,97 @@ def list_appointment_history(request_id, patient_id, factory):
             WHERE request_id = ? ORDER BY event_id ASC
         """, (request_id,)).fetchall()
         return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+WEEKDAY_LABELS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def _valid_clock(value):
+    if not isinstance(value, str) or len(value) != 5 or value[2] != ":":
+        return False
+    try:
+        hour, minute = (int(part) for part in value.split(":"))
+    except (TypeError, ValueError):
+        return False
+    return 0 <= hour <= 23 and minute in {0, 30}
+
+
+def save_professional_availability(professional_id, weekday, start_time, end_time, factory):
+    """Add a recurring weekly availability window for a verified active professional."""
+    try:
+        weekday = int(weekday)
+    except (TypeError, ValueError):
+        raise ValueError("Choose a valid weekday.")
+    if weekday < 0 or weekday > 6:
+        raise ValueError("Choose a valid weekday.")
+    if not _valid_clock(start_time) or not _valid_clock(end_time):
+        raise ValueError("Choose valid half-hour times.")
+    if start_time >= end_time:
+        raise ValueError("End time must be later than start time.")
+    conn = _db(factory)
+    try:
+        if not _verified_professional(conn, professional_id):
+            raise ValueError("Only verified, active professionals can manage availability.")
+        overlaps = conn.execute("""
+            SELECT 1 FROM professional_weekly_availability
+            WHERE professional_user_id = ? AND weekday = ? AND active = 1
+              AND start_time < ? AND end_time > ?
+            LIMIT 1
+        """, (professional_id, weekday, end_time, start_time)).fetchone()
+        if overlaps:
+            raise ValueError("This time overlaps an existing availability window.")
+        conn.execute("""
+            INSERT INTO professional_weekly_availability
+            (professional_user_id, weekday, start_time, end_time)
+            VALUES (?, ?, ?, ?)
+        """, (professional_id, weekday, start_time, end_time))
+        conn.commit()
+        return True
+    except sqlite3.IntegrityError as exc:
+        conn.rollback()
+        raise ValueError("This availability window already exists.") from exc
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def list_professional_availability(professional_id, factory, patient_id=None):
+    """Patients may view a schedule only while their appointment consent is active."""
+    conn = _db(factory)
+    try:
+        if patient_id is not None and not _active_scope(conn, patient_id, professional_id):
+            return []
+        if not _verified_professional(conn, professional_id):
+            return []
+        rows = conn.execute("""
+            SELECT availability_id, weekday, start_time, end_time
+            FROM professional_weekly_availability
+            WHERE professional_user_id = ? AND active = 1
+            ORDER BY weekday, start_time
+        """, (professional_id,)).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def delete_professional_availability(availability_id, professional_id, factory):
+    conn = _db(factory)
+    try:
+        if not _verified_professional(conn, professional_id):
+            raise ValueError("Only verified, active professionals can manage availability.")
+        cur = conn.execute("""
+            DELETE FROM professional_weekly_availability
+            WHERE availability_id = ? AND professional_user_id = ?
+        """, (int(availability_id), professional_id))
+        conn.commit()
+        return cur.rowcount == 1
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -578,6 +686,17 @@ def render_secure_appointment_requests(user, factory):
         with st.container(border=True):
             st.write("**" + item["professional_name"] + " · " + item["professional_type"] + "**")
             st.write(item["preferred_date"] + " · " + item["preferred_time"] + " · " + item["status"])
+            schedule = list_professional_availability(
+                item["professional_user_id"], factory, patient_id=user_id
+            )
+            if schedule:
+                with st.expander("Professional's weekly availability"):
+                    for slot in schedule:
+                        st.write(
+                            WEEKDAY_LABELS[slot["weekday"]] + " · "
+                            + slot["start_time"] + "–" + slot["end_time"]
+                        )
+                    st.caption("These are recurring availability windows, not confirmed appointment slots. The professional must accept your request.")
             if item["status"] == "Professional unavailable":
                 st.warning(
                     "This professional is currently unavailable on NeuroLens. "
@@ -694,6 +813,42 @@ def render_secure_appointment_requests(user, factory):
         conn.close()
     if verified:
         st.divider()
+        st.subheader("Manage your weekly availability")
+        with st.expander("Add an available time window"):
+            with st.form("professional_weekly_availability_form"):
+                weekday_label = st.selectbox("Day", WEEKDAY_LABELS)
+                time_options = [f"{hour:02d}:{minute:02d}" for hour in range(24) for minute in (0, 30)]
+                start_time = st.selectbox("Start time", time_options, index=18)
+                end_time = st.selectbox("End time", time_options, index=24)
+                availability_saved = st.form_submit_button("Save availability")
+            if availability_saved:
+                try:
+                    save_professional_availability(
+                        user_id, WEEKDAY_LABELS.index(weekday_label),
+                        start_time, end_time, factory
+                    )
+                    st.success("Weekly availability saved.")
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+        current_availability = list_professional_availability(user_id, factory)
+        if current_availability:
+            for slot in current_availability:
+                left, right = st.columns([4, 1])
+                with left:
+                    st.write(
+                        WEEKDAY_LABELS[slot["weekday"]] + " · "
+                        + slot["start_time"] + "–" + slot["end_time"]
+                    )
+                with right:
+                    if st.button("Remove", key="remove_availability_" + str(slot["availability_id"])):
+                        delete_professional_availability(
+                            slot["availability_id"], user_id, factory
+                        )
+                        st.rerun()
+        else:
+            st.caption("No weekly availability has been added yet.")
+
         st.subheader("Requests received by your professional account")
         for item in _professional_requests(user_id, factory):
             with st.container(border=True):
