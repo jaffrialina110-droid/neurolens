@@ -194,6 +194,12 @@ class RecoveryShareInviteTests(unittest.TestCase):
             'patient-b', self.factory
         ), [])
 
+    def test_audit_history_limit_is_validated(self):
+        with self.assertRaises(ValueError):
+            list_patient_recovery_share_audit('patient-a', self.factory, limit=0)
+        with self.assertRaises(ValueError):
+            list_patient_recovery_share_audit('patient-a', self.factory, limit=101)
+
     def test_wrong_patient_cannot_issue_invite(self):
         with self.assertRaises(ValueError):
             create_recovery_share_invite(
