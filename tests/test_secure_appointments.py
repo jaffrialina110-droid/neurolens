@@ -211,6 +211,31 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         request_id = self.create()
         self.assertEqual(list_appointment_history(request_id, "patient-b", self.factory), [])
 
+
+    def test_reschedule_request_notifies_professional_and_records_history(self):
+        self.add_consent()
+        request_id = self.create()
+        respond_request(request_id, "doctor-a", "Accepted", self.factory)
+        request_reschedule(
+            request_id, "patient-a", date.today() + timedelta(days=6),
+            "Evening", self.factory,
+        )
+        notices = list_appointment_notifications("doctor-a", self.factory)
+        self.assertTrue(any("reschedule" in n["message"] for n in notices))
+        history = list_appointment_history(request_id, "patient-a", self.factory)
+        self.assertIn("Reschedule requested", [e["event_type"] for e in history])
+
+    def test_patient_cancellation_notifies_professional_and_is_logged(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertTrue(cancel_request(
+            request_id, "patient-a", "Plans changed", self.factory
+        ))
+        notices = list_appointment_notifications("doctor-a", self.factory)
+        self.assertTrue(any("cancelled" in n["message"] for n in notices))
+        history = list_appointment_history(request_id, "patient-a", self.factory)
+        self.assertEqual(history[-1]["new_status"], "Cancelled")
+
     def test_patient_can_create_with_active_unexpired_scoped_consent(self):
         self.add_consent()
         request_id = self.create()
