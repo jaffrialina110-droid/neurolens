@@ -12,6 +12,7 @@ import unittest
 from modules.payment_ledger import (
     init_payment_ledger,
     verify_and_process_provider_event,
+    _require_payment_owner,
 )
 
 
@@ -64,6 +65,18 @@ class PaymentLedgerTests(unittest.TestCase):
             event["original_payment_reference"] = original_payment_reference
         return event
 
+
+
+    def test_refund_review_requires_configured_owner_identity(self):
+        _require_payment_owner({"email": "owner@example.com"}, "OWNER@example.com")
+        for user, owner_email in (
+            ({"email": "other@example.com"}, "owner@example.com"),
+            ({"email": "owner@example.com"}, ""),
+            (None, "owner@example.com"),
+        ):
+            with self.subTest(user=user, owner_email=owner_email):
+                with self.assertRaises(PermissionError):
+                    _require_payment_owner(user, owner_email)
 
     def test_fractional_and_boolean_payment_amounts_are_rejected(self):
         for amount in (1000.5, True, "1000.5", "01000"):
