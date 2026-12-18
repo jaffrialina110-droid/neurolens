@@ -97,6 +97,57 @@ class PaymentLedgerTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_provider_event_identifiers_must_be_bounded_strings(self):
+        invalid_cases = (
+            ("event_id", ["not", "an", "id"]),
+            ("event_id", "x" * 201),
+            ("event_type", 123),
+            ("object_type", {"type": "consultation_invoice"}),
+            ("object_id", " "),
+            ("provider_reference", "ref " ),
+            ("provider_reference", "r" * 201),
+            ("currency", "PKRR"),
+        )
+        for index, (field, value) in enumerate(invalid_cases):
+            with self.subTest(field=field, value=value):
+                event = self.event(f"evt-invalid-identity-{index}", "payment.succeeded")
+                event[field] = value
+                payload, signature = self.signed_event(event)
+                with self.assertRaises(ValueError):
+                    verify_and_process_provider_event(
+                        payload, signature, "test-secret", self.factory
+                    )
+        conn = self.factory()
+        try:
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM payment_provider_events").fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM payment_transactions").fetchone()[0],
+                0,
+            )
+            status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            self.assertEqual(status, "Awaiting payment")
+        finally:
+            conn.close()
+
+    def test_refund_original_reference_must_be_bounded_string(self):
+        for index, value in enumerate((["bad"], "x" * 201, " ")):
+            with self.subTest(value=value):
+                event = self.event(
+                    f"evt-invalid-original-ref-{index}", "refund.succeeded",
+                    provider_reference="refund-reference",
+                    original_payment_reference=value,
+                )
+                payload, signature = self.signed_event(event)
+                with self.assertRaises(ValueError):
+                    verify_and_process_provider_event(
+                        payload, signature, "test-secret", self.factory
+                    )
+
     def test_invalid_signature_is_rejected(self):
         payload, _ = self.signed_event(self.event("evt-1", "payment.succeeded"))
         with self.assertRaisesRegex(ValueError, "signature is invalid"):
