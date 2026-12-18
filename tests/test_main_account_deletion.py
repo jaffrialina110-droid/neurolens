@@ -7,6 +7,7 @@ import unittest
 from modules.main_account_deletion import (
     cancel_main_account_deletion, get_main_deletion_request,
     init_main_account_deletion, request_main_account_deletion,
+    record_main_deletion_review,
 )
 
 
