@@ -21,13 +21,27 @@ def init_account_deletion_tables(connection_factory: Callable[[], Any]) -> None:
                 requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 cancelled_at TEXT,
                 reviewed_at TEXT,
-                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE RESTRICT,
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
                 CHECK(status IN ('Pending', 'Cancelled', 'Approved for review', 'Completed'))
             )
         """)
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_account_deletion_status
             ON account_deletion_requests(status, requested_at)
+        """)
+        # A pending request must not be bypassed by a direct user-row deletion.
+        # Once cancelled or formally reviewed, the request row may cascade with
+        # account deletion; retention of any separate audit must be policy-led.
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS prevent_delete_with_pending_request
+            BEFORE DELETE ON users
+            WHEN EXISTS (
+                SELECT 1 FROM account_deletion_requests
+                WHERE user_id = OLD.id AND status = 'Pending'
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'A pending account deletion request must be reviewed first');
+            END
         """)
         conn.commit()
     finally:
@@ -49,7 +63,6 @@ def request_account_deletion(
     if not isinstance(password, str) or not password:
         return False, "Enter your current password to confirm this request."
 
-    # Local import avoids coupling auth's module initialization to this module.
     from modules.auth import verify_password
 
     conn = connection_factory()
