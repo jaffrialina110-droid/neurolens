@@ -474,6 +474,33 @@ def _patient_requests(patient_id, factory):
         conn.close()
 
 
+def list_professional_calendar(professional_id, start_date, end_date, factory):
+    """Return only this verified professional's accepted appointments in a date range."""
+    if isinstance(start_date, str):
+        start_date = date.fromisoformat(start_date)
+    if isinstance(end_date, str):
+        end_date = date.fromisoformat(end_date)
+    if start_date > end_date:
+        raise ValueError("Calendar start date must be on or before its end date.")
+    conn = _db(factory)
+    try:
+        if not _verified_professional(conn, professional_id):
+            return []
+        rows = conn.execute("""
+            SELECT r.request_id, r.preferred_date, r.preferred_time,
+                   r.status, u.display_name AS patient_name
+            FROM secure_appointment_requests r
+            JOIN users u ON u.id = r.patient_user_id
+            WHERE r.professional_user_id = ?
+              AND r.status = 'Accepted'
+              AND r.preferred_date >= ? AND r.preferred_date <= ?
+            ORDER BY r.preferred_date, r.preferred_time
+        """, (professional_id, start_date.isoformat(), end_date.isoformat())).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
 def _professional_requests(professional_id, factory):
     conn = _db(factory)
     try:
@@ -969,6 +996,39 @@ def render_secure_appointment_requests(user, factory):
                         st.rerun()
         else:
             st.caption("No weekly availability has been added yet.")
+
+        st.subheader("Appointment calendar")
+        today = date.today()
+        week_start = today - timedelta(days=today.weekday())
+        month_start = today.replace(day=1)
+        if month_start.month == 12:
+            next_month = month_start.replace(year=month_start.year + 1, month=1)
+        else:
+            next_month = month_start.replace(month=month_start.month + 1)
+        month_end = next_month - timedelta(days=1)
+        calendar_tabs = st.tabs(["Daily", "Weekly", "Monthly"])
+        calendar_ranges = [
+            (today, today),
+            (week_start, week_start + timedelta(days=6)),
+            (month_start, month_end),
+        ]
+        for calendar_tab, date_range, label in zip(
+            calendar_tabs, calendar_ranges, ["Today", "This week", "This month"]
+        ):
+            with calendar_tab:
+                appointments = list_professional_calendar(
+                    user_id, date_range[0], date_range[1], factory
+                )
+                st.caption(label + " · " + str(len(appointments)) + " accepted appointment(s)")
+                if appointments:
+                    for appointment in appointments:
+                        st.write(
+                            appointment["preferred_date"] + " · "
+                            + appointment["preferred_time"] + " · "
+                            + appointment["patient_name"]
+                        )
+                else:
+                    st.info("No accepted appointments in this period.")
 
         st.subheader("Requests received by your professional account")
         for item in _professional_requests(user_id, factory):
