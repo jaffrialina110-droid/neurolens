@@ -2,7 +2,7 @@
 from __future__ import annotations
 import secrets
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Callable
 import streamlit as st
 
@@ -200,6 +200,41 @@ def _valid_clock(value):
     return 0 <= hour <= 23 and minute in {0, 30}
 
 
+def available_slots_for_date(professional_id, appointment_date, factory, exclude_request_id=None):
+    """Return half-hour starts inside the weekly schedule, excluding accepted bookings."""
+    if appointment_date < date.today() or appointment_date > date.today() + timedelta(days=90):
+        return []
+    conn = _db(factory)
+    try:
+        if not _verified_professional(conn, professional_id):
+            return []
+        windows = conn.execute("""
+            SELECT start_time, end_time FROM professional_weekly_availability
+            WHERE professional_user_id = ? AND weekday = ? AND active = 1
+            ORDER BY start_time
+        """, (professional_id, appointment_date.weekday())).fetchall()
+        booked = conn.execute("""
+            SELECT preferred_time FROM secure_appointment_requests
+            WHERE professional_user_id = ? AND preferred_date = ?
+              AND status = 'Accepted'
+              AND (? IS NULL OR request_id != ?)
+        """, (professional_id, appointment_date.isoformat(),
+              exclude_request_id, exclude_request_id)).fetchall()
+        occupied = {row["preferred_time"] for row in booked}
+        slots = []
+        for window in windows:
+            current = datetime.strptime(window["start_time"], "%H:%M")
+            end = datetime.strptime(window["end_time"], "%H:%M")
+            while current + timedelta(minutes=30) <= end:
+                value = current.strftime("%H:%M")
+                if value not in occupied:
+                    slots.append(value)
+                current += timedelta(minutes=30)
+        return slots
+    finally:
+        conn.close()
+
+
 def save_professional_availability(professional_id, weekday, start_time, end_time, factory):
     """Add a recurring weekly availability window for a verified active professional."""
     try:
@@ -312,7 +347,8 @@ def create_request(patient_id, professional_id, preferred_date, preferred_time, 
         raise ValueError("Choose a valid professional.")
     if preferred_date < date.today() or preferred_date > date.today() + timedelta(days=90):
         raise ValueError("Choose a date within the next 90 days.")
-    if preferred_time not in {"Flexible", "Morning", "Afternoon", "Evening"}:
+    exact_time = _valid_clock(preferred_time)
+    if preferred_time not in {"Flexible", "Morning", "Afternoon", "Evening"} and not exact_time:
         raise ValueError("Choose a valid time preference.")
     note = (note or "").strip()
     if note not in ALLOWED_SCHEDULING_NOTES:
@@ -322,6 +358,23 @@ def create_request(patient_id, professional_id, preferred_date, preferred_time, 
     try:
         if not _active_scope(conn, patient_id, professional_id):
             raise ValueError("Active appointment-coordination consent is required.")
+        if exact_time:
+            inside = conn.execute("""
+                SELECT 1 FROM professional_weekly_availability
+                WHERE professional_user_id = ? AND weekday = ? AND active = 1
+                  AND start_time <= ? AND end_time >= ?
+                LIMIT 1
+            """, (professional_id, preferred_date.weekday(), preferred_time, preferred_time)).fetchone()
+            if not inside:
+                raise ValueError("Choose a time inside the professional's published availability.")
+            occupied = conn.execute("""
+                SELECT 1 FROM secure_appointment_requests
+                WHERE professional_user_id = ? AND preferred_date = ?
+                  AND preferred_time = ? AND status = 'Accepted'
+                LIMIT 1
+            """, (professional_id, preferred_date.isoformat(), preferred_time)).fetchone()
+            if occupied:
+                raise ValueError("That appointment time has already been booked.")
         conn.execute("""
             INSERT INTO secure_appointment_requests
             (request_id, patient_user_id, professional_user_id, preferred_date, preferred_time, scheduling_note)
@@ -452,6 +505,20 @@ def respond_request(request_id, professional_id, status, factory):
             raise ValueError("A verified, active professional account is required.")
         if not _active_scope(conn, row["patient_user_id"], professional_id):
             raise ValueError("The appointment-coordination consent is no longer active.")
+        appointment = conn.execute("""
+            SELECT preferred_date, preferred_time FROM secure_appointment_requests
+            WHERE request_id = ?
+        """, (request_id,)).fetchone()
+        if _valid_clock(appointment["preferred_time"]):
+            conflict = conn.execute("""
+                SELECT 1 FROM secure_appointment_requests
+                WHERE professional_user_id = ? AND preferred_date = ?
+                  AND preferred_time = ? AND status = 'Accepted'
+                  AND request_id != ? LIMIT 1
+            """, (professional_id, appointment["preferred_date"],
+                  appointment["preferred_time"], request_id)).fetchone()
+            if conflict:
+                raise ValueError("That appointment time has already been booked.")
         cur = conn.execute("""
             UPDATE secure_appointment_requests
             SET status = ?, updated_at = CURRENT_TIMESTAMP
