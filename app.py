@@ -6350,6 +6350,25 @@ def page_research_book():
     research_screen()
 
 
+def page_private_ask_ayna():
+    """Safe placeholder until private AI conversation storage is implemented."""
+    render_brand_header()
+    st.title("Private Ask Ayna")
+    st.warning(
+        "Private Ask Ayna is not enabled yet. This page does not save "
+        "or encrypt AI conversations."
+    )
+    if not require_login():
+        st.info("Please log in to continue.")
+        return
+    st.info(
+        "A dedicated private chat requires user-scoped encrypted storage, "
+        "access controls, retention and deletion workflows, and security tests. "
+        "Until those are implemented, please do not enter sensitive or "
+        "personal recovery information here."
+    )
+
+
 def page_brain_puzzle():
     if not feature_enabled("brain_puzzle"):
         st.info("Brain Puzzle is currently unavailable.")
