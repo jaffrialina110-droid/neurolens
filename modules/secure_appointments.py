@@ -207,21 +207,40 @@ def mark_appointment_notification_read(notification_id, user_id, factory):
         conn.close()
 
 
-def list_appointment_history(request_id, patient_id, factory):
-    """Patient-owned history only; no clinical notes are stored here."""
+def list_appointment_history(request_id, viewer_user_id, factory):
+    """Return scheduling history only to the patient or the assigned verified professional."""
+    if not request_id or not viewer_user_id:
+        return []
     conn = _db(factory)
     try:
-        owns = conn.execute(
-            "SELECT 1 FROM secure_appointment_requests WHERE request_id=? AND patient_user_id=?",
-            (request_id, patient_id),
-        ).fetchone()
-        if not owns:
+        appointment = conn.execute("""
+            SELECT patient_user_id, professional_user_id
+            FROM secure_appointment_requests
+            WHERE request_id = ?
+        """, (request_id,)).fetchone()
+        if not appointment:
+            return []
+        is_patient = appointment["patient_user_id"] == viewer_user_id
+        is_professional = (
+            appointment["professional_user_id"] == viewer_user_id
+            and _verified_professional(conn, viewer_user_id)
+        )
+        if not (is_patient or is_professional):
             return []
         rows = conn.execute("""
-            SELECT event_type, previous_status, new_status, created_at
-            FROM appointment_status_history
-            WHERE request_id = ? ORDER BY event_id ASC
-        """, (request_id,)).fetchall()
+            SELECT h.event_type, h.previous_status, h.new_status, h.created_at,
+                   CASE
+                       WHEN h.actor_user_id = ? THEN 'You'
+                       WHEN h.actor_user_id = ? THEN 'Other party'
+                       ELSE 'System'
+                   END AS actor
+            FROM appointment_status_history h
+            WHERE h.request_id = ?
+            ORDER BY h.event_id ASC
+        """, (
+            appointment["patient_user_id"], appointment["professional_user_id"],
+            request_id,
+        )).fetchall()
         return [dict(row) for row in rows]
     finally:
         conn.close()
