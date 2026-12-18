@@ -153,6 +153,38 @@ def list_appointment_notifications(user_id, factory, limit=30):
         conn.close()
 
 
+def count_unread_appointment_notifications(user_id, factory):
+    """Count only unread appointment notifications belonging to this account."""
+    if not user_id:
+        return 0
+    conn = _db(factory)
+    try:
+        row = conn.execute("""
+            SELECT COUNT(*) AS total FROM appointment_notifications
+            WHERE recipient_user_id = ? AND read_at IS NULL
+        """, (user_id,)).fetchone()
+        return int(row["total"])
+    finally:
+        conn.close()
+
+
+def mark_all_appointment_notifications_read(user_id, factory):
+    """Mark only this account's unread appointment notifications as read."""
+    if not user_id:
+        return 0
+    conn = _db(factory)
+    try:
+        cur = conn.execute("""
+            UPDATE appointment_notifications
+            SET read_at = CURRENT_TIMESTAMP
+            WHERE recipient_user_id = ? AND read_at IS NULL
+        """, (user_id,))
+        conn.commit()
+        return cur.rowcount
+    finally:
+        conn.close()
+
+
 def mark_appointment_notification_read(notification_id, user_id, factory):
     conn = _db(factory)
     try:
@@ -795,8 +827,13 @@ def render_secure_appointment_requests(user, factory):
     st.warning("Requests require active appointment-coordination consent and a verified professional. Only predefined scheduling messages are allowed; do not send health details. This is not an emergency service.")
 
     notifications = list_appointment_notifications(user_id, factory)
+    unread_count = count_unread_appointment_notifications(user_id, factory)
+    st.subheader("Appointment notifications")
+    st.caption(f"{unread_count} unread notification(s)")
+    if unread_count and st.button("Mark all as read", key="appt_notice_read_all"):
+        mark_all_appointment_notifications_read(user_id, factory)
+        st.rerun()
     if notifications:
-        st.subheader("Appointment notifications")
         for notification in notifications:
             with st.container(border=True):
                 st.write(notification["message"])
