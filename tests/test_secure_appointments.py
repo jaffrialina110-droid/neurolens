@@ -16,6 +16,9 @@ from modules.secure_appointments import (
     create_request,
     create_replacement_request,
     init_secure_appointments,
+    list_appointment_history,
+    list_appointment_notifications,
+    mark_appointment_notification_read,
     mark_request_completed,
     request_reschedule,
     respond_request,
@@ -173,6 +176,40 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         create_replacement_request(*args)
         with self.assertRaisesRegex(ValueError, "already exists"):
             create_replacement_request(*args)
+
+
+    def test_professional_acceptance_creates_patient_notification_and_history(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertTrue(respond_request(request_id, "doctor-a", "Accepted", self.factory))
+        notices = list_appointment_notifications("patient-a", self.factory)
+        self.assertEqual(len(notices), 1)
+        self.assertIn("accepted", notices[0]["message"])
+        history = list_appointment_history(request_id, "patient-a", self.factory)
+        self.assertEqual([event["event_type"] for event in history],
+                         ["Request created", "Professional response"])
+        self.assertEqual(history[-1]["new_status"], "Accepted")
+
+    def test_decline_notification_is_private_and_read_state_is_owner_scoped(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertTrue(respond_request(request_id, "doctor-a", "Declined", self.factory))
+        notices = list_appointment_notifications("patient-a", self.factory)
+        self.assertIn("declined", notices[0]["message"])
+        self.assertFalse(mark_appointment_notification_read(
+            notices[0]["notification_id"], "patient-b", self.factory
+        ))
+        self.assertTrue(mark_appointment_notification_read(
+            notices[0]["notification_id"], "patient-a", self.factory
+        ))
+        self.assertIsNotNone(
+            list_appointment_notifications("patient-a", self.factory)[0]["read_at"]
+        )
+
+    def test_patient_cannot_read_another_patients_appointment_history(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertEqual(list_appointment_history(request_id, "patient-b", self.factory), [])
 
     def test_patient_can_create_with_active_unexpired_scoped_consent(self):
         self.add_consent()
