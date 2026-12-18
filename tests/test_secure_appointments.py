@@ -22,6 +22,7 @@ from modules.secure_appointments import (
     save_professional_availability,
     list_appointment_history,
     list_appointment_notifications,
+    list_professional_calendar,
     mark_appointment_notification_read,
     mark_request_completed,
     request_reschedule,
@@ -159,6 +160,70 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         self.assertTrue(respond_request(competing, "doctor-a", "Accepted", self.factory))
         with self.assertRaisesRegex(ValueError, "already been booked"):
             respond_reschedule(original, "doctor-a", True, self.factory)
+
+    def test_professional_calendar_returns_only_accepted_appointments_in_range(self):
+        self.add_consent("patient-a", "doctor-a")
+        self.add_consent("patient-b", "doctor-b")
+        today = date.today()
+        doctor_a_request = create_request(
+            "patient-a", "doctor-a", today + timedelta(days=2),
+            "Morning", "No additional note", self.factory
+        )
+        doctor_b_request = create_request(
+            "patient-b", "doctor-b", today + timedelta(days=2),
+            "Morning", "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(
+            doctor_a_request, "doctor-a", "Accepted", self.factory
+        ))
+        self.assertTrue(respond_request(
+            doctor_b_request, "doctor-b", "Accepted", self.factory
+        ))
+        rows = list_professional_calendar(
+            "doctor-a", today, today + timedelta(days=7), self.factory
+        )
+        self.assertEqual([row["request_id"] for row in rows], [doctor_a_request])
+        self.assertEqual(rows[0]["patient_name"], "Patient A")
+
+    def test_professional_calendar_excludes_pending_and_out_of_range_appointments(self):
+        self.add_consent()
+        today = date.today()
+        pending = create_request(
+            "patient-a", "doctor-a", today + timedelta(days=2),
+            "Morning", "No additional note", self.factory
+        )
+        outside = create_request(
+            "patient-a", "doctor-a", today + timedelta(days=10),
+            "Afternoon", "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(
+            outside, "doctor-a", "Accepted", self.factory
+        ))
+        rows = list_professional_calendar(
+            "doctor-a", today, today + timedelta(days=7), self.factory
+        )
+        self.assertEqual(rows, [])
+
+    def test_unverified_professional_cannot_read_calendar(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertTrue(respond_request(
+            request_id, "doctor-a", "Accepted", self.factory
+        ))
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status='Suspended' WHERE user_id='doctor-a'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(
+            list_professional_calendar(
+                "doctor-a", date.today(), date.today() + timedelta(days=7), self.factory
+            ),
+            [],
+        )
 
     def test_patient_can_request_a_published_exact_time_slot(self):
         self.add_consent()
