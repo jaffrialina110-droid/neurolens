@@ -31,6 +31,29 @@ def init_secure_appointments(factory):
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_secure_appt_professional ON secure_appointment_requests(professional_user_id, status)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_secure_appt_patient ON secure_appointment_requests(patient_user_id, created_at)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS appointment_status_history (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_id TEXT NOT NULL,
+                actor_user_id TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                previous_status TEXT NOT NULL DEFAULT '',
+                new_status TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_appointment_history_request ON appointment_status_history(request_id, event_id DESC)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS appointment_notifications (
+                notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                recipient_user_id TEXT NOT NULL,
+                request_id TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                read_at TEXT
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_appointment_notifications_recipient ON appointment_notifications(recipient_user_id, read_at, notification_id DESC)")
 
         existing = {row["name"] for row in conn.execute("PRAGMA table_info(secure_appointment_requests)").fetchall()}
         for column, definition in {
@@ -77,6 +100,74 @@ def _verified_professional(conn, professional_id):
         JOIN users u ON u.id = a.user_id
         WHERE a.user_id = ? AND a.status = 'Verified' AND u.active = 1
     """, (professional_id,)).fetchone())
+
+
+def _record_appointment_event(
+    conn, request_id, actor_user_id, event_type,
+    previous_status="", new_status="", recipient_user_id=None, message=None
+):
+    conn.execute("""
+        INSERT INTO appointment_status_history
+        (request_id, actor_user_id, event_type, previous_status, new_status)
+        VALUES (?, ?, ?, ?, ?)
+    """, (request_id, actor_user_id, event_type, previous_status or "", new_status or ""))
+    if recipient_user_id and message:
+        conn.execute("""
+            INSERT INTO appointment_notifications
+            (recipient_user_id, request_id, message)
+            VALUES (?, ?, ?)
+        """, (recipient_user_id, request_id, message))
+
+
+def list_appointment_notifications(user_id, factory, limit=30):
+    if not user_id:
+        return []
+    safe_limit = max(1, min(int(limit), 100))
+    conn = _db(factory)
+    try:
+        rows = conn.execute("""
+            SELECT notification_id, request_id, message, created_at, read_at
+            FROM appointment_notifications
+            WHERE recipient_user_id = ?
+            ORDER BY notification_id DESC LIMIT ?
+        """, (user_id, safe_limit)).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def mark_appointment_notification_read(notification_id, user_id, factory):
+    conn = _db(factory)
+    try:
+        cur = conn.execute("""
+            UPDATE appointment_notifications
+            SET read_at = CURRENT_TIMESTAMP
+            WHERE notification_id = ? AND recipient_user_id = ? AND read_at IS NULL
+        """, (int(notification_id), user_id))
+        conn.commit()
+        return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
+def list_appointment_history(request_id, patient_id, factory):
+    """Patient-owned history only; no clinical notes are stored here."""
+    conn = _db(factory)
+    try:
+        owns = conn.execute(
+            "SELECT 1 FROM secure_appointment_requests WHERE request_id=? AND patient_user_id=?",
+            (request_id, patient_id),
+        ).fetchone()
+        if not owns:
+            return []
+        rows = conn.execute("""
+            SELECT event_type, previous_status, new_status, created_at
+            FROM appointment_status_history
+            WHERE request_id = ? ORDER BY event_id ASC
+        """, (request_id,)).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
 
 
 def eligible_professionals(patient_id, factory):
