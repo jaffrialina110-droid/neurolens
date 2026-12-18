@@ -1186,6 +1186,19 @@ def render_secure_appointment_requests(user, factory):
             with st.container(border=True):
                 st.write("**" + item["patient_name"] + "**")
                 st.write(item["preferred_date"] + " · " + item["preferred_time"] + " · " + item["status"])
+                with st.expander("Scheduling history"):
+                    history = list_appointment_history(
+                        item["request_id"], user_id, factory
+                    )
+                    if history:
+                        for event in history:
+                            st.write(
+                                event["created_at"] + " · " + event["event_type"]
+                                + " · " + event["previous_status"] + " → "
+                                + event["new_status"] + " · " + event["actor"]
+                            )
+                    else:
+                        st.caption("No scheduling history is available.")
                 if item["scheduling_note"]:
                     st.caption(item["scheduling_note"])
                 if item["status"] == "Pending":
