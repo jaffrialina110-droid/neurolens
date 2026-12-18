@@ -770,5 +770,41 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
             )
 
 
+    def test_assigned_verified_professional_can_read_appointment_history(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertTrue(respond_request(request_id, "doctor-a", "Accepted", self.factory))
+
+        history = list_appointment_history(request_id, "doctor-a", self.factory)
+        self.assertEqual(
+            [event["event_type"] for event in history],
+            ["Request created", "Professional response"],
+        )
+        self.assertEqual(history[0]["actor"], "Other party")
+        self.assertEqual(history[1]["actor"], "You")
+
+    def test_unrelated_professional_cannot_read_appointment_history(self):
+        self.add_consent()
+        request_id = self.create()
+        self.assertEqual(
+            list_appointment_history(request_id, "doctor-b", self.factory), []
+        )
+
+    def test_suspended_professional_cannot_read_appointment_history(self):
+        self.add_consent()
+        request_id = self.create()
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status='Suspended' WHERE user_id='doctor-a'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(
+            list_appointment_history(request_id, "doctor-a", self.factory), []
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
