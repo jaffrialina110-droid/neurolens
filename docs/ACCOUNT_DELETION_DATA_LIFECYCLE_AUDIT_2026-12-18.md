@@ -55,3 +55,17 @@ The shared SQLite connection configuration enables foreign-key enforcement. The 
 ## Release decision
 
 **Not ready to claim account deletion or complete data erasure.** No account deletion UI/service exists in the reviewed auth module, and several related tables lack a defined lifecycle. Keep the feature unadvertised and do not enable real clinical data or live payments on the basis of this audit.
+
+
+## Implementation addendum — 2026-12-18
+
+The original audit's statement that no user-facing request flow existed is superseded by the current development implementation:
+
+- `modules/account_deletion.py` records an authenticated request after current-password verification, exposes account-scoped status, and permits cancellation while Pending.
+- `modules/auth.py` exposes the request and cancellation controls in the signed-in account view.
+- A database trigger blocks direct deletion of a user row while that user's request remains Pending.
+- The service supports both the production `storage.get_connection()` context-manager contract and raw SQLite connection factories used in tests.
+
+**This is a request-and-review intake flow only.** It does not approve, execute, or complete account deletion; it does not export data, anonymize records, erase backups, or delete data from external providers. No administrator review/approval UI or deletion executor has been implemented. Do not describe the feature as account deletion or complete erasure.
+
+Automated test coverage has been added, including a test for the production-style context-manager connection contract. The latest commits do not yet have a reported GitHub Actions run, so the new tests remain unverified by CI.
