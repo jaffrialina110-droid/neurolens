@@ -28,6 +28,7 @@ from modules.account_billing import render_account_billing, render_owner_account
 from modules.payment_ledger import init_payment_ledger, render_payment_history, render_owner_payment_review
 from modules.brain_journey import render_brain_journey
 from modules.research import research_screen
+from modules.behaviour import behaviour_screen
 from puzzle import puzzle_screen
 
 from PIL import (
@@ -167,6 +168,7 @@ FEATURES = {
     "advanced_neurosocial": False,
     "advanced_brain_lab": False,
     "behaviour_decoding": False,
+    "ai_mood_behaviour": True,
     "advanced_photo_studio": False,
     "research_engine_pro": False,
     "hardware_integrations": False,
@@ -6348,6 +6350,13 @@ def page_brain_journey():
 
 def page_research_book():
     research_screen()
+
+
+def page_mood_behaviour():
+    if not feature_enabled("ai_mood_behaviour"):
+        st.info("AI Mood & Behaviour is currently unavailable.")
+        return
+    behaviour_screen()
 
 
 def page_private_ask_ayna():
