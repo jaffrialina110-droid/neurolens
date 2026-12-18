@@ -23,6 +23,7 @@ from modules.secure_appointments import (
     list_appointment_history,
     list_appointment_notifications,
     list_professional_calendar,
+    patient_appointment_category,
     mark_appointment_notification_read,
     mark_request_completed,
     request_reschedule,
@@ -160,6 +161,32 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         self.assertTrue(respond_request(competing, "doctor-a", "Accepted", self.factory))
         with self.assertRaisesRegex(ValueError, "already been booked"):
             respond_reschedule(original, "doctor-a", True, self.factory)
+
+    def test_patient_dashboard_categorizes_upcoming_completed_and_closed(self):
+        today = date.today()
+        self.assertEqual(patient_appointment_category({
+            "status": "Pending",
+            "preferred_date": (today + timedelta(days=2)).isoformat(),
+        }, today), "Upcoming")
+        self.assertEqual(patient_appointment_category({
+            "status": "Accepted",
+            "preferred_date": today.isoformat(),
+        }, today), "Upcoming")
+        self.assertEqual(patient_appointment_category({
+            "status": "Completed",
+            "preferred_date": today.isoformat(),
+        }, today), "Completed")
+        for status in ["Cancelled", "Declined", "Professional unavailable"]:
+            self.assertEqual(patient_appointment_category({
+                "status": status,
+                "preferred_date": today.isoformat(),
+            }, today), "Past / closed")
+
+    def test_patient_dashboard_moves_past_uncompleted_appointment_to_closed(self):
+        self.assertEqual(patient_appointment_category({
+            "status": "Accepted",
+            "preferred_date": (date.today() - timedelta(days=1)).isoformat(),
+        }), "Past / closed")
 
     def test_professional_calendar_custom_date_filter_includes_range_boundaries(self):
         self.add_consent()
