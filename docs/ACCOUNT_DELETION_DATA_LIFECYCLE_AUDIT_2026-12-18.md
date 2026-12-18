@@ -1,0 +1,57 @@
+# Account Deletion & Data Lifecycle Audit — 2026-12-18
+
+## Scope and method
+
+Reviewed the development branch implementations of:
+
+- `modules/auth.py` and `modules/storage.py`
+- `modules/sqlite_config.py`
+- recovery, consent, professional, appointment, account-billing, consultation-billing, and payment-ledger table definitions.
+
+This is a schema/code review, not a legal retention schedule, production security certification, or proof that a deletion workflow exists.
+
+## Current account deletion status
+
+**A user-facing account deletion workflow is not implemented.** The authentication module currently provides registration, authentication, current-user lookup, logout, and auth rendering; it has no account deletion function or authenticated deletion confirmation flow.
+
+The shared SQLite connection configuration enables foreign-key enforcement. The recovery module also explicitly enables foreign keys for its own connection helper. Consequently, declared `ON DELETE CASCADE` relationships can work when deletion is executed through a correctly configured connection.
+
+## Data groups and observed lifecycle behavior
+
+| Data group | Tables | Current relationship / observation |
+|---|---|---|
+| Core profile and community | `user_profiles`, `posts`, `comments`, `reactions`, `journal_entries`, `appointments`, `activity_log`, `research_notes` | Storage schema declares user-linked cascade relationships. |
+| Recovery | `recovery_checkins`, `recovery_goals` | User-linked cascades; recovery tests cover deletion of one user's records while preserving another user's records. |
+| Consent | `patient_professional_consents` | Patient and professional both reference users with cascades. |
+| Consent audit | `patient_consent_audit` | No foreign keys declared for consent, actor, or user. Audit rows can outlive the account/consent they describe. |
+| Professional application | `professional_applications` | User-linked cascade. |
+| Professional review audit | `professional_review_audit` | No foreign keys declared for application or owner. Retention/anonymization policy is not defined. |
+| Appointment requests and availability | `secure_appointment_requests`, `professional_weekly_availability` | User-linked cascades for patient/professional/availability. |
+| Appointment history and notifications | `appointment_status_history`, `appointment_notifications` | No foreign keys declared for request, actor, or recipient. These rows can remain after the associated request/account is deleted. This needs a deliberate migration and lifecycle policy. |
+| Consultation pricing and invoices | `professional_consultation_pricing`, `consultation_invoices` | User-linked cascades; invoices also reference appointment requests with cascade. |
+| Account fee and sponsorship | `account_fee_intents`, `recovery_sponsorship_requests`, `sponsorship_review_audit` | User/request cascades are declared. Sponsorship review audit currently cascades with its sponsorship request. |
+| Payment/refund records | `payment_transactions`, `payment_provider_events`, `processed_provider_refunds`, `payment_ledger_entries`, `payment_refund_requests` | Payment transactions/provider events are not directly linked to user rows. Ledger/refund records have transaction relationships; refund requests have a user cascade. A blanket account cascade could destroy records needed for financial reconciliation. |
+
+## Findings requiring decisions before implementation
+
+1. **Authentication and authorization:** deletion must derive the account ID from the authenticated server-side session, never accept an arbitrary user ID from a form or URL. Require recent re-authentication and explicit confirmation.
+2. **Appointment child records:** history and notifications currently lack declared foreign keys. Decide whether deleting an account/request should erase these rows, retain minimal operational audit, or anonymize them. Then implement a tested migration; simply adding foreign keys to the CREATE TABLE statements will not update existing databases.
+3. **Financial records:** do not cascade-delete payment-provider events, processed refunds, or accounting ledger history by default. Define a retention and pseudonymization approach with qualified legal/accounting review before handling real payments.
+4. **Audit records:** consent and professional review audit rows include actor identifiers; sponsorship audit includes actor email. Define purpose, access, retention period, and pseudonymization rules. Audit retention should not accidentally preserve unnecessary personal identifiers.
+5. **Backups and exports:** no complete account export, backup-expiry, or deletion-from-backups workflow was found in the reviewed authentication/storage code. Document the actual deployment backup process before promising complete erasure.
+6. **External systems:** deletion must eventually cover any configured email, analytics, payment, storage, or other providers. No complete external-provider deletion workflow is established by this review.
+7. **User communication:** distinguish immediate removal from active application data, retention of legally/operationally required records, and expiry of backups. Do not promise instant erasure from every system.
+
+## Safe implementation sequence
+
+1. Agree on a written retention matrix for profile, recovery, appointments, consent, audit, and financial records.
+2. Add an authenticated account-deletion request state machine (requested, cooling-off/pending, approved for execution, completed/cancelled) with recent re-authentication and a clear confirmation.
+3. Add dry-run impact reporting and transactionally scoped deletion/anonymization routines.
+4. Migrate appointment history/notification relationships based on the approved policy; preserve or anonymize only the minimum audit data required.
+5. Keep payment records in a separately governed retention path; pseudonymize personal references where appropriate rather than cascading away the ledger.
+6. Add tests for cross-user isolation, rollback on failure, idempotency, retained audit/financial data, and no orphaned operational records.
+7. Document backup expiry and provider deletion; only then describe the workflow as complete.
+
+## Release decision
+
+**Not ready to claim account deletion or complete data erasure.** No account deletion UI/service exists in the reviewed auth module, and several related tables lack a defined lifecycle. Keep the feature unadvertised and do not enable real clinical data or live payments on the basis of this audit.
