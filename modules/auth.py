@@ -1,4 +1,3 @@
-
 """NeuroLens account signup, login and logout."""
 
 import hashlib
@@ -10,6 +9,12 @@ import sqlite3
 import streamlit as st
 
 from modules.storage import get_connection, init_db, log_activity
+from modules.account_deletion import (
+    cancel_account_deletion_request,
+    get_account_deletion_request,
+    init_account_deletion_tables,
+    request_account_deletion,
+)
 
 
 ITERATIONS = 310_000
@@ -115,6 +120,52 @@ def logout():
     st.rerun()
 
 
+def _render_account_deletion_controls(user):
+    """Expose request/cancel controls; never execute account deletion here."""
+    init_account_deletion_tables(get_connection)
+    user_id = user.get("id")
+    request = get_account_deletion_request(user_id, get_connection)
+
+    with st.expander("Account deletion request"):
+        st.warning(
+            "This submits a request for review only. It does not immediately "
+            "delete your account or data. Some financial, safety, or audit "
+            "records may require a separately explained retention period."
+        )
+        if request and request["status"] == "Pending":
+            st.info("Your account deletion request is pending review.")
+            if st.button("Cancel deletion request", key="nl_cancel_deletion"):
+                if cancel_account_deletion_request(user_id, get_connection):
+                    st.success("Your pending request was cancelled.")
+                    st.rerun()
+                else:
+                    st.error("The request could not be cancelled.")
+        elif request and request["status"] == "Completed":
+            st.info("A deletion request is marked completed.")
+        else:
+            with st.form("nl_account_deletion_request_form"):
+                confirm_password = st.text_input(
+                    "Current password",
+                    type="password",
+                )
+                confirm_request = st.checkbox(
+                    "I understand this is a request for review, not immediate deletion."
+                )
+                submitted = st.form_submit_button("Submit deletion request")
+            if submitted:
+                if not confirm_request:
+                    st.error("Please confirm that you understand the request process.")
+                else:
+                    ok, message = request_account_deletion(
+                        user_id, confirm_password, get_connection
+                    )
+                    if ok:
+                        st.success(message)
+                        st.rerun()
+                    else:
+                        st.error(message)
+
+
 def render_auth():
     init_db()
 
@@ -125,6 +176,7 @@ def render_auth():
         user = current_user()
         st.success(f"Logged in as {user['display_name']}")
         st.caption(f"Username: @{user['username']}")
+        _render_account_deletion_controls(user)
         if st.button("Log out", key="nl_logout"):
             logout()
         return
