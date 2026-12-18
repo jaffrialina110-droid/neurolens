@@ -227,6 +227,10 @@ def list_appointment_history(request_id, viewer_user_id, factory):
         )
         if not (is_patient or is_professional):
             return []
+        other_party_user_id = (
+            appointment["professional_user_id"]
+            if is_patient else appointment["patient_user_id"]
+        )
         rows = conn.execute("""
             SELECT h.event_type, h.previous_status, h.new_status, h.created_at,
                    CASE
@@ -238,8 +242,7 @@ def list_appointment_history(request_id, viewer_user_id, factory):
             WHERE h.request_id = ?
             ORDER BY h.event_id ASC
         """, (
-            appointment["patient_user_id"], appointment["professional_user_id"],
-            request_id,
+            viewer_user_id, other_party_user_id, request_id,
         )).fetchall()
         return [dict(row) for row in rows]
     finally:
@@ -698,7 +701,7 @@ def request_reschedule(request_id, patient_id, new_date, new_time, factory):
             _record_appointment_event(
                 conn, request_id, patient_id, "Reschedule requested",
                 "Accepted", "Reschedule pending", row["professional_user_id"],
-                "A patient requested a change to an accepted appointment time."
+                "A patient requested a reschedule for an accepted appointment."
             )
         conn.commit()
         return cur.rowcount == 1
