@@ -255,14 +255,21 @@ def list_professional_consents(
     connection_factory: Callable[[], Any],
 ) -> list[dict[str, Any]]:
     _expire_due_consents(connection_factory)
+    if not professional_user_id:
+        return []
     conn = _connect(connection_factory)
     try:
         rows = conn.execute(
             """
-            SELECT consent_id, purposes_json, granted_at, expires_on, status, revoked_at
-            FROM patient_professional_consents
-            WHERE professional_user_id = ?
-            ORDER BY granted_at DESC
+            SELECT c.consent_id, c.purposes_json, c.granted_at,
+                   c.expires_on, c.status, c.revoked_at
+            FROM patient_professional_consents AS c
+            JOIN professional_applications AS a
+              ON a.user_id = c.professional_user_id
+            JOIN users AS u ON u.id = c.professional_user_id
+            WHERE c.professional_user_id = ?
+              AND a.status = 'Verified' AND u.active = 1
+            ORDER BY c.granted_at DESC
             """,
             (professional_user_id,),
         ).fetchall()
