@@ -725,5 +725,50 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         self.assertEqual(count_unread_appointment_notifications("patient-a", self.factory), 0)
 
 
+    def test_notification_history_filters_read_and_unread_for_owner(self):
+        conn = self.factory()
+        try:
+            conn.execute("""
+                INSERT INTO appointment_notifications
+                (recipient_user_id, request_id, message, read_at)
+                VALUES (?, ?, ?, NULL)
+            """, ("patient-a", "req-unread", "New appointment update"))
+            conn.execute("""
+                INSERT INTO appointment_notifications
+                (recipient_user_id, request_id, message, read_at)
+                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+            """, ("patient-a", "req-read", "Earlier appointment update"))
+            conn.execute("""
+                INSERT INTO appointment_notifications
+                (recipient_user_id, request_id, message, read_at)
+                VALUES (?, ?, ?, NULL)
+            """, ("patient-b", "req-other", "Private to another account"))
+            conn.commit()
+        finally:
+            conn.close()
+
+        self.assertEqual(
+            [row["request_id"] for row in list_appointment_notifications(
+                "patient-a", self.factory, status="unread"
+            )],
+            ["req-unread"],
+        )
+        self.assertEqual(
+            [row["request_id"] for row in list_appointment_notifications(
+                "patient-a", self.factory, status="read"
+            )],
+            ["req-read"],
+        )
+        self.assertEqual(len(list_appointment_notifications(
+            "patient-a", self.factory, status="all"
+        )), 2)
+
+    def test_notification_history_rejects_unknown_filter(self):
+        with self.assertRaisesRegex(ValueError, "status must be"):
+            list_appointment_notifications(
+                "patient-a", self.factory, status="archived"
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
