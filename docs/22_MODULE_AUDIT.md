@@ -163,3 +163,16 @@ Changes on the development branch:
 - Kept the Advanced NeuroSocial feature flag disabled. No mock community backend or fake messaging capability was introduced.
 
 Before implementation, design and test: user-controlled profiles and visibility, private-by-default recovery information, consent-based direct messaging, block/report controls, moderation queue and escalation policy, abuse/rate limiting, deletion/export/retention, age and safety policy, and strict separation of public community data from private recovery records. Static review only; no runtime tests.
+
+
+## Eye Tracking and EEG / Biosignal Lab audit (2026-12-18)
+
+Repository tree inspection found no eye-tracking, gaze, pupil, webcam, EEG, or biosignal implementation module. No OpenCV/MediaPipe camera processing, sensor interface, calibration routine, or device data pipeline was found in the inspected app source. Sidebar registry referenced `page_eye_tracking` and `page_eeg_lab`, but the functions were absent.
+
+Changes on the development branch:
+
+- Added `page_eye_tracking()` as an explicit unavailable-state page. It does not request camera access or collect face/eye data.
+- Added `page_eeg_lab()` as an explicit unavailable-state page. It does not connect to sensors or claim to measure brain activity.
+- No hardware integration or simulated physiological result was added.
+
+Before implementation: define supported devices and permissions, calibration and signal-quality checks, local-first processing, data retention/deletion, consent and withdrawal, accessibility alternatives, and non-diagnostic interpretation. Browser/Streamlit hardware permissions and device compatibility require testing on target devices. Static review only; no runtime tests.
