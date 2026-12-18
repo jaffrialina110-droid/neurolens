@@ -28,6 +28,17 @@ def init_payment_ledger(factory):
             )
         """)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS processed_provider_refunds (
+                refund_reference TEXT PRIMARY KEY,
+                original_payment_reference TEXT NOT NULL UNIQUE,
+                transaction_id TEXT NOT NULL,
+                event_id TEXT NOT NULL UNIQUE,
+                amount_pkr INTEGER NOT NULL,
+                processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(transaction_id) REFERENCES payment_transactions(transaction_id)
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS payment_transactions (
                 transaction_id TEXT PRIMARY KEY,
                 object_type TEXT NOT NULL,
@@ -172,6 +183,16 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
             else:
                 conn.execute("UPDATE account_fee_intents SET status = 'Paid' WHERE intent_id = ?", (object_id,))
         else:
+            if conn.execute(
+                "SELECT 1 FROM processed_provider_refunds WHERE refund_reference = ?",
+                (str(event["provider_reference"]),),
+            ).fetchone():
+                raise ValueError("This provider refund reference has already been processed.")
+            if conn.execute(
+                "SELECT 1 FROM processed_provider_refunds WHERE original_payment_reference = ?",
+                (str(event["original_payment_reference"]),),
+            ).fetchone():
+                raise ValueError("A full refund has already been recorded for this payment.")
             tx = conn.execute("""
                 SELECT transaction_id, amount_pkr, status FROM payment_transactions
                 WHERE object_type = ? AND object_id = ? AND status = 'Paid'
@@ -209,6 +230,19 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
             else:
                 conn.execute("UPDATE account_fee_intents SET status = 'Refunded' WHERE intent_id = ?", (object_id,))
 
+        if event["event_type"] == "refund.succeeded":
+            conn.execute("""
+                INSERT INTO processed_provider_refunds(
+                    refund_reference, original_payment_reference,
+                    transaction_id, event_id, amount_pkr
+                ) VALUES (?, ?, ?, ?, ?)
+            """, (
+                str(event["provider_reference"]),
+                str(event["original_payment_reference"]),
+                transaction_id,
+                str(event["event_id"]),
+                amount,
+            ))
         conn.execute("""
             INSERT INTO payment_provider_events(
                 event_id, event_type, provider_reference, object_type, object_id, amount_pkr, currency
