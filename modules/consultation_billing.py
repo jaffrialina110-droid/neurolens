@@ -109,7 +109,7 @@ def create_consultation_invoice(request_id, patient_id, factory):
     try:
         appointment = conn.execute("""
             SELECT r.patient_user_id, r.professional_user_id, r.status, r.preferred_date,
-                   p.fee_pkr, a.status AS professional_status, u.active
+                   r.reschedule_status, p.fee_pkr, a.status AS professional_status, u.active
             FROM secure_appointment_requests r
             JOIN professional_consultation_pricing p ON p.professional_user_id = r.professional_user_id
             JOIN professional_applications a ON a.user_id = r.professional_user_id
@@ -118,6 +118,8 @@ def create_consultation_invoice(request_id, patient_id, factory):
         """, (request_id, patient_id)).fetchone()
         if not appointment or appointment["status"] != "Accepted":
             raise ValueError("Only an accepted appointment with a published fee can be invoiced.")
+        if appointment["reschedule_status"] == "Pending":
+            raise ValueError("Resolve the pending reschedule request before creating an invoice.")
         if appointment["professional_status"] != "Verified" or int(appointment["active"]) != 1:
             raise ValueError("This professional account is not currently eligible.")
         if appointment["preferred_date"] < date.today().isoformat():
