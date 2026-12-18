@@ -7,12 +7,29 @@ bypass pending financial, audit, or operational retention requirements.
 from __future__ import annotations
 
 import secrets
-from typing import Any, Callable
+import sqlite3
+from contextlib import contextmanager
+from typing import Any, Callable, Iterator
+
+
+@contextmanager
+def _connection(connection_factory: Callable[[], Any]) -> Iterator[Any]:
+    """Support both storage.get_connection() and raw sqlite connection factories."""
+    resource = connection_factory()
+    if isinstance(resource, sqlite3.Connection):
+        try:
+            yield resource
+        finally:
+            resource.close()
+    else:
+        # Production storage.get_connection is a contextmanager that commits,
+        # rolls back, and closes the underlying connection itself.
+        with resource as conn:
+            yield conn
 
 
 def init_account_deletion_tables(connection_factory: Callable[[], Any]) -> None:
-    conn = connection_factory()
-    try:
+    with _connection(connection_factory) as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS account_deletion_requests (
                 request_id TEXT PRIMARY KEY,
@@ -29,9 +46,6 @@ def init_account_deletion_tables(connection_factory: Callable[[], Any]) -> None:
             CREATE INDEX IF NOT EXISTS idx_account_deletion_status
             ON account_deletion_requests(status, requested_at)
         """)
-        # A pending request must not be bypassed by a direct user-row deletion.
-        # Once cancelled or formally reviewed, the request row may cascade with
-        # account deletion; retention of any separate audit must be policy-led.
         conn.execute("""
             CREATE TRIGGER IF NOT EXISTS prevent_delete_with_pending_request
             BEFORE DELETE ON users
@@ -44,8 +58,6 @@ def init_account_deletion_tables(connection_factory: Callable[[], Any]) -> None:
             END
         """)
         conn.commit()
-    finally:
-        conn.close()
 
 
 def request_account_deletion(
@@ -65,49 +77,47 @@ def request_account_deletion(
 
     from modules.auth import verify_password
 
-    conn = connection_factory()
-    try:
-        user = conn.execute(
-            "SELECT password_hash FROM users WHERE id = ?",
-            (user_id,),
-        ).fetchone()
-        if not user or not verify_password(password, user["password_hash"]):
-            return False, "Password verification failed. No request was created."
+    with _connection(connection_factory) as conn:
+        try:
+            user = conn.execute(
+                "SELECT password_hash FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+            if not user or not verify_password(password, user["password_hash"]):
+                return False, "Password verification failed. No request was created."
 
-        existing = conn.execute(
-            "SELECT request_id, status FROM account_deletion_requests WHERE user_id = ?",
-            (user_id,),
-        ).fetchone()
-        if existing:
-            if existing["status"] == "Pending":
-                return True, "A deletion request is already pending review."
-            if existing["status"] == "Completed":
-                return False, "This account deletion request is already completed."
-            conn.execute(
-                """
-                UPDATE account_deletion_requests
-                SET request_id = ?, status = 'Pending',
-                    requested_at = CURRENT_TIMESTAMP,
-                    cancelled_at = NULL, reviewed_at = NULL
-                WHERE user_id = ?
-                """,
-                (secrets.token_urlsafe(18), user_id),
-            )
-        else:
-            conn.execute(
-                """
-                INSERT INTO account_deletion_requests(request_id, user_id)
-                VALUES (?, ?)
-                """,
-                (secrets.token_urlsafe(18), user_id),
-            )
-        conn.commit()
-        return True, "Your request was recorded. Your account and data have not been deleted."
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+            existing = conn.execute(
+                "SELECT request_id, status FROM account_deletion_requests WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            if existing:
+                if existing["status"] == "Pending":
+                    return True, "A deletion request is already pending review."
+                if existing["status"] == "Completed":
+                    return False, "This account deletion request is already completed."
+                conn.execute(
+                    """
+                    UPDATE account_deletion_requests
+                    SET request_id = ?, status = 'Pending',
+                        requested_at = CURRENT_TIMESTAMP,
+                        cancelled_at = NULL, reviewed_at = NULL
+                    WHERE user_id = ?
+                    """,
+                    (secrets.token_urlsafe(18), user_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO account_deletion_requests(request_id, user_id)
+                    VALUES (?, ?)
+                    """,
+                    (secrets.token_urlsafe(18), user_id),
+                )
+            conn.commit()
+            return True, "Your request was recorded. Your account and data have not been deleted."
+        except Exception:
+            conn.rollback()
+            raise
 
 
 def cancel_account_deletion_request(
@@ -117,23 +127,21 @@ def cancel_account_deletion_request(
     """Cancel only the requesting account's still-pending deletion request."""
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
         return False
-    conn = connection_factory()
-    try:
-        cursor = conn.execute(
-            """
-            UPDATE account_deletion_requests
-            SET status = 'Cancelled', cancelled_at = CURRENT_TIMESTAMP
-            WHERE user_id = ? AND status = 'Pending'
-            """,
-            (user_id,),
-        )
-        conn.commit()
-        return cursor.rowcount == 1
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+    with _connection(connection_factory) as conn:
+        try:
+            cursor = conn.execute(
+                """
+                UPDATE account_deletion_requests
+                SET status = 'Cancelled', cancelled_at = CURRENT_TIMESTAMP
+                WHERE user_id = ? AND status = 'Pending'
+                """,
+                (user_id,),
+            )
+            conn.commit()
+            return cursor.rowcount == 1
+        except Exception:
+            conn.rollback()
+            raise
 
 
 def get_account_deletion_request(
@@ -143,8 +151,7 @@ def get_account_deletion_request(
     """Return only the current account's own deletion-request status."""
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
         return None
-    conn = connection_factory()
-    try:
+    with _connection(connection_factory) as conn:
         row = conn.execute(
             """
             SELECT request_id, status, requested_at, cancelled_at, reviewed_at
@@ -154,5 +161,3 @@ def get_account_deletion_request(
             (user_id,),
         ).fetchone()
         return dict(row) if row else None
-    finally:
-        conn.close()
