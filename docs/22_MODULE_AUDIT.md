@@ -203,3 +203,8 @@ Changes on the development branch:
 - Added an authenticated Settings page to read and save the signed-in user's language preference (English/Urdu) in the existing `user_settings` table. UI translation coverage is not claimed.
 
 Static code review only. No runtime test or payment provider test was run. The save path uses SQLite upsert; compatibility and account/session behavior still need runtime testing.
+
+
+## 22-module roadmap comparison (2026-12-18)
+
+A separate evidence-based matrix is now maintained in `docs/22_MODULE_ROADMAP_STATUS.md`. It distinguishes connected source, partial implementations, placeholders, and modules needing deeper review. Static inspection counted 35 sidebar labels; each has a candidate page function in the current route registry, but this does not mean all 35 pages are fully implemented or runtime-tested. The matrix deliberately assigns no overall completion percentage because acceptance criteria and executed tests are not yet available.
