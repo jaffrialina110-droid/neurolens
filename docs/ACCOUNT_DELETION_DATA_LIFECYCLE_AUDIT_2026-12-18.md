@@ -92,3 +92,9 @@ A separate request-intake path has now been added for the main app's actual acco
 This is still request intake only. There is no owner review queue, deletion executor, data export, approved retention matrix, backup expiry workflow, or external-provider deletion. The older modular-auth request path remains separate and should not be treated as the main app's account workflow.
 
 The integration commits have no reported GitHub Actions run yet. Tests are added but not verified as passing.
+
+## Owner review acknowledgement — 2026-12-18
+
+The main app's Owner Control Center now includes an account-deletion request review panel. Access is checked against the configured `OWNER_EMAIL` and the signed-in user's email. The review action records reviewer identity, request ID, timestamp, and the fixed outcome `Retention review required; deletion not approved`.
+
+This is deliberately not an approval or deletion workflow. The request remains Pending, the user row remains protected by the database trigger, and no personal or financial data is erased. A separate test checks that a non-owner cannot record a review and that the request remains Pending after the owner acknowledgement. Tests have been added but no CI run has yet verified the latest commits.
