@@ -95,6 +95,8 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
     """
     if not secret or not signature or not isinstance(payload, bytes):
         raise ValueError("A configured webhook secret and signature are required.")
+    if len(payload) > 65536:
+        raise ValueError("Provider event payload exceeds the 64 KiB limit.")
     expected = _event_signature(payload, secret)
     if not hmac.compare_digest(expected, str(signature).strip()):
         raise ValueError("Provider event signature is invalid.")
