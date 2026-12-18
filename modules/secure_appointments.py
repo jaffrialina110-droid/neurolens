@@ -136,16 +136,24 @@ def _record_appointment_event(
         """, (recipient_user_id, request_id, message))
 
 
-def list_appointment_notifications(user_id, factory, limit=30):
+def list_appointment_notifications(user_id, factory, limit=30, status="all"):
+    """List only this account's notifications, optionally filtered by read state."""
     if not user_id:
         return []
+    if status not in {"all", "unread", "read"}:
+        raise ValueError("Notification status must be all, unread, or read.")
     safe_limit = max(1, min(int(limit), 100))
+    read_clause = ""
+    if status == "unread":
+        read_clause = " AND read_at IS NULL"
+    elif status == "read":
+        read_clause = " AND read_at IS NOT NULL"
     conn = _db(factory)
     try:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT notification_id, request_id, message, created_at, read_at
             FROM appointment_notifications
-            WHERE recipient_user_id = ?
+            WHERE recipient_user_id = ? {read_clause}
             ORDER BY notification_id DESC LIMIT ?
         """, (user_id, safe_limit)).fetchall()
         return [dict(row) for row in rows]
@@ -826,13 +834,21 @@ def render_secure_appointment_requests(user, factory):
     st.caption("Scheduling only. Secure chat and medical-record sharing are not enabled.")
     st.warning("Requests require active appointment-coordination consent and a verified professional. Only predefined scheduling messages are allowed; do not send health details. This is not an emergency service.")
 
-    notifications = list_appointment_notifications(user_id, factory)
     unread_count = count_unread_appointment_notifications(user_id, factory)
     st.subheader("Appointment notifications")
     st.caption(f"{unread_count} unread notification(s)")
     if unread_count and st.button("Mark all as read", key="appt_notice_read_all"):
         mark_all_appointment_notifications_read(user_id, factory)
         st.rerun()
+    notification_filter = st.selectbox(
+        "Notification history",
+        ["All", "Unread", "Read"],
+        key="appointment_notification_filter",
+    )
+    filter_key = notification_filter.lower()
+    notifications = list_appointment_notifications(
+        user_id, factory, status=filter_key
+    )
     if notifications:
         for notification in notifications:
             with st.container(border=True):
