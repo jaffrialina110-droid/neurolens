@@ -15,7 +15,10 @@ from modules.secure_appointments import (
     cancel_request,
     create_request,
     create_replacement_request,
+    delete_professional_availability,
     init_secure_appointments,
+    list_professional_availability,
+    save_professional_availability,
     list_appointment_history,
     list_appointment_notifications,
     mark_appointment_notification_read,
@@ -91,6 +94,69 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
             "Afternoon", "No additional note", self.factory,
         )
 
+
+    def test_verified_professional_can_save_and_remove_weekly_availability(self):
+        self.assertTrue(save_professional_availability(
+            "doctor-a", 0, "09:00", "12:00", self.factory
+        ))
+        rows = list_professional_availability("doctor-a", self.factory)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["weekday"], rows[0]["start_time"], rows[0]["end_time"]),
+                         (0, "09:00", "12:00"))
+        self.assertTrue(delete_professional_availability(
+            rows[0]["availability_id"], "doctor-a", self.factory
+        ))
+        self.assertEqual(list_professional_availability("doctor-a", self.factory), [])
+
+    def test_availability_rejects_invalid_or_overlapping_windows(self):
+        with self.assertRaisesRegex(ValueError, "later"):
+            save_professional_availability(
+                "doctor-a", 1, "13:00", "12:00", self.factory
+            )
+        with self.assertRaisesRegex(ValueError, "half-hour"):
+            save_professional_availability(
+                "doctor-a", 1, "09:15", "12:00", self.factory
+            )
+        save_professional_availability(
+            "doctor-a", 1, "09:00", "12:00", self.factory
+        )
+        with self.assertRaisesRegex(ValueError, "overlaps"):
+            save_professional_availability(
+                "doctor-a", 1, "11:00", "14:00", self.factory
+            )
+
+    def test_only_verified_active_professional_can_manage_availability(self):
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status='Pending review' WHERE user_id='doctor-a'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(ValueError, "verified"):
+            save_professional_availability(
+                "doctor-a", 2, "09:00", "10:00", self.factory
+            )
+
+    def test_patient_can_view_schedule_only_with_active_appointment_consent(self):
+        save_professional_availability(
+            "doctor-a", 2, "10:00", "13:00", self.factory
+        )
+        self.assertEqual(
+            list_professional_availability("doctor-a", self.factory, patient_id="patient-a"),
+            []
+        )
+        self.add_consent()
+        visible = list_professional_availability(
+            "doctor-a", self.factory, patient_id="patient-a"
+        )
+        self.assertEqual(len(visible), 1)
+        self.assertEqual(visible[0]["start_time"], "10:00")
+        self.assertEqual(
+            list_professional_availability("doctor-a", self.factory, patient_id="patient-b"),
+            []
+        )
 
     def test_patient_can_request_replacement_with_separately_consented_professional(self):
         self.add_consent(doctor="doctor-a")
