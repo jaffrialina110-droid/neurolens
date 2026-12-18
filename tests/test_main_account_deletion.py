@@ -1,0 +1,96 @@
+"""Tests for main-app account deletion request intake."""
+import os
+import sqlite3
+import tempfile
+import unittest
+
+from modules.main_account_deletion import (
+    cancel_main_account_deletion, get_main_deletion_request,
+    init_main_account_deletion, request_main_account_deletion,
+)
+
+
+class MainAccountDeletionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmp.name, "main.sqlite3")
+        with self.connection() as conn:
+            conn.execute("""
+                CREATE TABLE users (
+                    id TEXT PRIMARY KEY, password_hash TEXT NOT NULL,
+                    password_salt TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1
+                )
+            """)
+            conn.executemany(
+                "INSERT INTO users(id,password_hash,password_salt,active) VALUES(?,?,?,1)",
+                [("user-A","hash-A","salt-A"),("user-B","hash-B","salt-B")],
+            )
+        init_main_account_deletion(self.connection)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def connection(self):
+        conn = sqlite3.connect(self.path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        return conn
+
+    @staticmethod
+    def verifier(password, salt, digest):
+        return (password, salt, digest) == ("CorrectPass1!", "salt-A", "hash-A")
+
+    def test_valid_request_is_pending_and_does_not_delete_account(self):
+        ok, msg = request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        self.assertTrue(ok)
+        self.assertIn("NOT been deleted", msg)
+        self.assertEqual(get_main_deletion_request("user-A", self.connection)["status"], "Pending")
+        with self.connection() as conn:
+            self.assertIsNotNone(conn.execute("SELECT 1 FROM users WHERE id='user-A'").fetchone())
+
+    def test_wrong_password_and_inactive_account_are_rejected(self):
+        ok, _ = request_main_account_deletion("user-A", "wrong", self.connection, self.verifier)
+        self.assertFalse(ok)
+        with self.connection() as conn:
+            conn.execute("UPDATE users SET active=0 WHERE id='user-A'")
+        ok, _ = request_main_account_deletion("user-A", "CorrectPass1!", self.connection, self.verifier)
+        self.assertFalse(ok)
+
+    def test_request_is_idempotent(self):
+        request_main_account_deletion("user-A", "CorrectPass1!", self.connection, self.verifier)
+        first = get_main_deletion_request("user-A", self.connection)["request_id"]
+        request_main_account_deletion("user-A", "CorrectPass1!", self.connection, self.verifier)
+        self.assertEqual(first, get_main_deletion_request("user-A", self.connection)["request_id"])
+
+    def test_users_cannot_read_or_cancel_other_requests(self):
+        request_main_account_deletion("user-A", "CorrectPass1!", self.connection, self.verifier)
+        self.assertIsNone(get_main_deletion_request("user-B", self.connection))
+        self.assertFalse(cancel_main_account_deletion("user-B", self.connection))
+        self.assertEqual(get_main_deletion_request("user-A", self.connection)["status"], "Pending")
+
+    def test_owner_can_cancel_own_pending_request_and_retry(self):
+        request_main_account_deletion("user-A", "CorrectPass1!", self.connection, self.verifier)
+        self.assertTrue(cancel_main_account_deletion("user-A", self.connection))
+        self.assertEqual(get_main_deletion_request("user-A", self.connection)["status"], "Cancelled")
+        ok, _ = request_main_account_deletion("user-A", "CorrectPass1!", self.connection, self.verifier)
+        self.assertTrue(ok)
+        self.assertEqual(get_main_deletion_request("user-A", self.connection)["status"], "Pending")
+
+    def test_pending_request_blocks_direct_user_delete(self):
+        request_main_account_deletion("user-A", "CorrectPass1!", self.connection, self.verifier)
+        with self.connection() as conn:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("DELETE FROM users WHERE id='user-A'")
+        with self.connection() as conn:
+            self.assertIsNotNone(conn.execute("SELECT 1 FROM users WHERE id='user-A'").fetchone())
+
+    def test_invalid_ids_rejected(self):
+        ok, _ = request_main_account_deletion("", "CorrectPass1!", self.connection, self.verifier)
+        self.assertFalse(ok)
+        self.assertIsNone(get_main_deletion_request("", self.connection))
+
+
+if __name__ == "__main__":
+    unittest.main()
