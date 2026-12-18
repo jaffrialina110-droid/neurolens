@@ -90,6 +90,94 @@ def init_recovery_tables(connection_factory: Callable[[], Any] | None = None) ->
             ON recovery_goals(user_id, status, target_date)
             """
         )
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS validate_recovery_checkin_insert
+            BEFORE INSERT ON recovery_checkins
+            WHEN
+                date(NEW.checkin_date) IS NULL
+                OR date(NEW.checkin_date) != NEW.checkin_date
+                OR NEW.mood NOT IN ('Very difficult', 'Difficult', 'Neutral', 'Okay', 'Good')
+                OR NEW.energy NOT IN ('Very low', 'Low', 'Moderate', 'High', 'Very high')
+                OR NEW.sleep_quality NOT IN ('Very low', 'Low', 'Moderate', 'High', 'Very high')
+                OR NEW.support_preference NOT IN (
+                    'No additional support right now',
+                    'I would like coping ideas',
+                    'I would like to contact a trusted person',
+                    'I would like professional support'
+                )
+                OR (NEW.craving_level IS NOT NULL AND
+                    (typeof(NEW.craving_level) != 'integer' OR NEW.craving_level < 0 OR NEW.craving_level > 10))
+            BEGIN
+                SELECT RAISE(ABORT, 'Invalid recovery check-in values.');
+            END
+            """
+        )
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS validate_recovery_checkin_update
+            BEFORE UPDATE ON recovery_checkins
+            WHEN
+                date(NEW.checkin_date) IS NULL
+                OR date(NEW.checkin_date) != NEW.checkin_date
+                OR NEW.mood NOT IN ('Very difficult', 'Difficult', 'Neutral', 'Okay', 'Good')
+                OR NEW.energy NOT IN ('Very low', 'Low', 'Moderate', 'High', 'Very high')
+                OR NEW.sleep_quality NOT IN ('Very low', 'Low', 'Moderate', 'High', 'Very high')
+                OR NEW.support_preference NOT IN (
+                    'No additional support right now',
+                    'I would like coping ideas',
+                    'I would like to contact a trusted person',
+                    'I would like professional support'
+                )
+                OR (NEW.craving_level IS NOT NULL AND
+                    (typeof(NEW.craving_level) != 'integer' OR NEW.craving_level < 0 OR NEW.craving_level > 10))
+            BEGIN
+                SELECT RAISE(ABORT, 'Invalid recovery check-in values.');
+            END
+            """
+        )
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS validate_recovery_goal_insert
+            BEFORE INSERT ON recovery_goals
+            WHEN
+                NEW.goal_key NOT IN (
+                    'Build a steady daily routine',
+                    'Practice one healthy coping activity',
+                    'Reach out to a trusted person',
+                    'Attend a support appointment',
+                    'Improve my sleep routine',
+                    'Spend time on a meaningful activity'
+                )
+                OR NEW.status NOT IN ('Active', 'Completed')
+                OR (NEW.target_date IS NOT NULL AND
+                    (date(NEW.target_date) IS NULL OR date(NEW.target_date) != NEW.target_date))
+            BEGIN
+                SELECT RAISE(ABORT, 'Invalid recovery goal values.');
+            END
+            """
+        )
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS validate_recovery_goal_update
+            BEFORE UPDATE ON recovery_goals
+            WHEN
+                NEW.goal_key NOT IN (
+                    'Build a steady daily routine',
+                    'Practice one healthy coping activity',
+                    'Reach out to a trusted person',
+                    'Attend a support appointment',
+                    'Improve my sleep routine',
+                    'Spend time on a meaningful activity'
+                )
+                OR NEW.status NOT IN ('Active', 'Completed')
+                OR (NEW.target_date IS NOT NULL AND
+                    (date(NEW.target_date) IS NULL OR date(NEW.target_date) != NEW.target_date))
+            BEGIN
+                SELECT RAISE(ABORT, 'Invalid recovery goal values.');
+            END
+            """
+        )
 
 
 def _validated_iso_date(value: Any, field_name: str) -> str:
