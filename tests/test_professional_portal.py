@@ -35,6 +35,25 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
                 institution, issuing_body, country, practice_scope, status
             ) VALUES (1, 'pro-1', 'Doctor', 'Test Professional', 'MBBS',
                       'Clinic', '', 'PK', 'General practice', 'Pending review');
+            CREATE TABLE secure_appointment_requests (
+                request_id TEXT PRIMARY KEY,
+                patient_user_id TEXT NOT NULL,
+                professional_user_id TEXT NOT NULL,
+                preferred_date TEXT NOT NULL,
+                preferred_time TEXT NOT NULL,
+                scheduling_note TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Pending',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                cancel_reason TEXT NOT NULL DEFAULT '',
+                reschedule_date TEXT,
+                reschedule_time TEXT,
+                reschedule_status TEXT NOT NULL DEFAULT ''
+            );
+            INSERT INTO secure_appointment_requests (
+                request_id, patient_user_id, professional_user_id,
+                preferred_date, preferred_time, status
+            ) VALUES ('appt-1', 'patient-1', 'pro-1', '2027-01-10', 'Morning', 'Pending');
             CREATE TABLE professional_review_audit (
                 audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 application_id INTEGER NOT NULL,
@@ -121,6 +140,26 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
         audit = list_professional_review_audit(owner, "owner@example.com", self.factory)
         self.assertEqual(audit[0]["previous_status"], "Pending review")
         self.assertEqual(audit[0]["new_status"], "Suspended")
+
+
+    def test_suspension_marks_existing_pending_appointments_unavailable(self):
+        owner = {"id": "owner-1", "email": "owner@example.com"}
+        changed = update_application_review(
+            1, "Suspended", "Temporary suspension.",
+            self.factory, owner, "owner@example.com",
+        )
+        self.assertTrue(changed)
+        conn = self.factory()
+        try:
+            row = conn.execute(
+                "SELECT status, cancel_reason, reschedule_status "
+                "FROM secure_appointment_requests WHERE request_id='appt-1'"
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(row["status"], "Professional unavailable")
+        self.assertEqual(row["cancel_reason"], "Professional account unavailable")
+        self.assertEqual(row["reschedule_status"], "Unavailable")
 
     def test_reactivation_requires_independent_credential_confirmation(self):
         owner = {"id": "owner-1", "email": "owner@example.com"}
