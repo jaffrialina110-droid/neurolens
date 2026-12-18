@@ -348,6 +348,38 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_database_rejects_reschedule_into_an_accepted_slot(self):
+        self.add_consent()
+        self.add_consent(patient="patient-b")
+        original_day = date.today() + timedelta(days=2)
+        target_day = original_day + timedelta(days=1)
+        save_professional_availability(
+            "doctor-a", target_day.weekday(), "09:00", "11:00", self.factory
+        )
+        moving = create_request(
+            "patient-a", "doctor-a", original_day, "Afternoon",
+            "No additional note", self.factory
+        )
+        booked = create_request(
+            "patient-b", "doctor-a", target_day, "09:30",
+            "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(moving, "doctor-a", "Accepted", self.factory))
+        self.assertTrue(respond_request(booked, "doctor-a", "Accepted", self.factory))
+        conn = self.factory()
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    """
+                    UPDATE secure_appointment_requests
+                    SET preferred_date = ?, preferred_time = ?
+                    WHERE request_id = ?
+                    """,
+                    (target_day.isoformat(), "09:30", moving),
+                )
+        finally:
+            conn.close()
+
     def test_verified_professional_can_save_and_remove_weekly_availability(self):
         self.assertTrue(save_professional_availability(
             "doctor-a", 0, "09:00", "12:00", self.factory
