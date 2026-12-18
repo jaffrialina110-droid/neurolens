@@ -65,6 +65,22 @@ def init_recovery_share_tables(connection_factory: Callable[[], Any]) -> None:
             CREATE INDEX IF NOT EXISTS idx_recovery_share_grants_professional
             ON recovery_share_grants(professional_user_id, purpose, expires_at)
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS recovery_share_audit (
+                event_id TEXT PRIMARY KEY,
+                event_type TEXT NOT NULL CHECK(event_type IN ('Created', 'Redeemed', 'Revoked')),
+                invite_id TEXT NOT NULL,
+                grant_id TEXT,
+                patient_user_id TEXT NOT NULL,
+                professional_user_id TEXT NOT NULL,
+                purpose TEXT NOT NULL,
+                occurred_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_recovery_share_audit_patient_time
+            ON recovery_share_audit(patient_user_id, occurred_at DESC)
+        """)
         conn.commit()
     finally:
         conn.close()
@@ -126,16 +142,23 @@ def create_recovery_share_invite(
             row["professional_user_id"], purpose, current.date(),
         ):
             raise ValueError("Active consent for this exact purpose is required.")
+        invite_id = secrets.token_urlsafe(18)
         conn.execute("""
             INSERT INTO recovery_share_invites (
                 invite_id, token_hash, consent_id, patient_user_id,
                 professional_user_id, purpose, created_at, expires_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            secrets.token_urlsafe(18), _token_hash(token), consent_id,
+            invite_id, _token_hash(token), consent_id,
             authenticated_patient_user_id, row["professional_user_id"], purpose,
             current.isoformat(), (current + timedelta(hours=invite_hours)).isoformat(),
         ))
+        conn.execute("""
+            INSERT INTO recovery_share_audit
+            (event_id, event_type, invite_id, patient_user_id, professional_user_id, purpose, occurred_at)
+            VALUES (?, 'Created', ?, ?, ?, ?, ?)
+        """, (secrets.token_urlsafe(18), invite_id, authenticated_patient_user_id,
+              row["professional_user_id"], purpose, current.isoformat()))
         conn.commit()
         return token
     except Exception:
@@ -189,6 +212,13 @@ def redeem_recovery_share_invite(
             invite["patient_user_id"], authenticated_professional_user_id,
             invite["purpose"], current.isoformat(), invite["expires_at"],
         ))
+        conn.execute("""
+            INSERT INTO recovery_share_audit
+            (event_id, event_type, invite_id, grant_id, patient_user_id, professional_user_id, purpose, occurred_at)
+            VALUES (?, 'Redeemed', ?, ?, ?, ?, ?, ?)
+        """, (secrets.token_urlsafe(18), invite["invite_id"], grant_id,
+              invite["patient_user_id"], authenticated_professional_user_id,
+              invite["purpose"], current.isoformat()))
         conn.commit()
         return grant_id
     except Exception:
@@ -218,6 +248,74 @@ def list_professional_recovery_share_grants(
             ORDER BY created_at DESC
         """, (authenticated_professional_user_id, purpose, current.isoformat())).fetchall()
         return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def list_patient_recovery_share_grants(
+    authenticated_patient_user_id: str,
+    connection_factory: Callable[[], Any],
+    *,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """List only the signed-in patient's active, unexpired individual shares."""
+    if not authenticated_patient_user_id:
+        return []
+    current = _now(now)
+    conn = connection_factory()
+    try:
+        rows = conn.execute("""
+            SELECT grant_id, purpose, created_at, expires_at
+            FROM recovery_share_grants
+            WHERE patient_user_id = ? AND revoked_at IS NULL AND expires_at > ?
+            ORDER BY created_at DESC
+        """, (authenticated_patient_user_id, current.isoformat())).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def revoke_recovery_share_grant(
+    authenticated_patient_user_id: str,
+    grant_id: str,
+    connection_factory: Callable[[], Any],
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Revoke one share only when it belongs to the authenticated patient."""
+    if not authenticated_patient_user_id or not grant_id:
+        return False
+    current = _now(now)
+    conn = connection_factory()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        grant = conn.execute("""
+            SELECT invite_id, professional_user_id, purpose
+            FROM recovery_share_grants
+            WHERE grant_id = ? AND patient_user_id = ? AND revoked_at IS NULL
+        """, (grant_id, authenticated_patient_user_id)).fetchone()
+        if not grant:
+            conn.rollback()
+            return False
+        updated = conn.execute("""
+            UPDATE recovery_share_grants SET revoked_at = ?
+            WHERE grant_id = ? AND patient_user_id = ? AND revoked_at IS NULL
+        """, (current.isoformat(), grant_id, authenticated_patient_user_id))
+        if updated.rowcount != 1:
+            conn.rollback()
+            return False
+        conn.execute("""
+            INSERT INTO recovery_share_audit
+            (event_id, event_type, invite_id, grant_id, patient_user_id, professional_user_id, purpose, occurred_at)
+            VALUES (?, 'Revoked', ?, ?, ?, ?, ?, ?)
+        """, (secrets.token_urlsafe(18), grant["invite_id"], grant_id,
+              authenticated_patient_user_id, grant["professional_user_id"],
+              grant["purpose"], current.isoformat()))
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -294,30 +392,51 @@ def render_patient_recovery_share_invites(user, connection_factory):
             if purpose in ALLOWED_PURPOSES:
                 choices.append((record, purpose))
     if not choices:
-        st.info("No active recovery-summary or recovery-goals consent is available to share.")
-        return
-    labels = {
-        f"{item['full_name']} · {CONSENT_PURPOSES[purpose]} · expires {item['expires_on']}": (item, purpose)
-        for item, purpose in choices
-    }
-    with st.form("create_recovery_share_invite"):
-        selected = st.selectbox("Choose what to share and with whom", list(labels))
-        confirm = st.checkbox("I understand this creates a one-use access code for the selected verified professional.")
-        submitted = st.form_submit_button("Create secure sharing code")
-    if submitted:
-        if not confirm:
-            st.error("Please confirm before creating a sharing code.")
-        else:
-            item, purpose = labels[selected]
-            try:
-                token = create_recovery_share_invite(patient_id, item["consent_id"], purpose, connection_factory)
-                st.success("Your one-use code is ready. It is shown only in this session.")
-                st.code(token)
-                st.warning("Send this code only to the named professional using a channel you trust.")
-            except ValueError as exc:
-                st.error(str(exc))
-            except Exception:
-                st.error("A sharing code could not be created. Please try again.")
+        st.info("No active recovery-summary or recovery-goals consent is available to create a new share.")
+    else:
+        labels = {
+            f"{item['full_name']} · {CONSENT_PURPOSES[purpose]} · expires {item['expires_on']}": (item, purpose)
+            for item, purpose in choices
+        }
+        with st.form("create_recovery_share_invite"):
+            selected = st.selectbox("Choose what to share and with whom", list(labels))
+            confirm = st.checkbox("I understand this creates a one-use access code for the selected verified professional.")
+            submitted = st.form_submit_button("Create secure sharing code")
+        if submitted:
+            if not confirm:
+                st.error("Please confirm before creating a sharing code.")
+            else:
+                item, purpose = labels[selected]
+                try:
+                    token = create_recovery_share_invite(patient_id, item["consent_id"], purpose, connection_factory)
+                    st.success("Your one-use code is ready. It is shown only in this session.")
+                    st.code(token)
+                    st.warning("Send this code only to the named professional using a channel you trust.")
+                except ValueError as exc:
+                    st.error(str(exc))
+                except Exception:
+                    st.error("A sharing code could not be created. Please try again.")
+
+    st.markdown("**Your active individual shares**")
+    active_grants = list_patient_recovery_share_grants(patient_id, connection_factory)
+    if not active_grants:
+        st.caption("You have no active individual recovery shares.")
+    else:
+        for grant in active_grants:
+            left, right = st.columns([3, 1])
+            left.caption(
+                f"{CONSENT_PURPOSES.get(grant['purpose'], grant['purpose'])} · "
+                f"expires {grant['expires_at'][:16]}"
+            )
+            if right.button("Revoke share", key=f"revoke_recovery_share_{grant['grant_id']}"):
+                try:
+                    if revoke_recovery_share_grant(patient_id, grant["grant_id"], connection_factory):
+                        st.success("This individual share has been revoked.")
+                        st.rerun()
+                    else:
+                        st.info("This share is no longer active.")
+                except Exception:
+                    st.error("The share could not be revoked. Please try again.")
 
 
 def render_professional_recovery_sharing(user, connection_factory):
