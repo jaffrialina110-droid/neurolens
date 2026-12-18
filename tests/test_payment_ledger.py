@@ -49,8 +49,9 @@ class PaymentLedgerTests(unittest.TestCase):
         signature = hmac.new(b"test-secret", payload, hashlib.sha256).hexdigest()
         return payload, signature
 
-    def event(self, event_id, event_type, amount=1000, provider_reference="provider-ref"):
-        return {
+    def event(self, event_id, event_type, amount=1000, provider_reference="provider-ref",
+              original_payment_reference=None):
+        event = {
             "event_id": event_id,
             "event_type": event_type,
             "object_type": "consultation_invoice",
@@ -59,6 +60,9 @@ class PaymentLedgerTests(unittest.TestCase):
             "amount_pkr": amount,
             "currency": "PKR",
         }
+        if original_payment_reference is not None:
+            event["original_payment_reference"] = original_payment_reference
+        return event
 
     def test_invalid_signature_is_rejected(self):
         payload, _ = self.signed_event(self.event("evt-1", "payment.succeeded"))
@@ -100,6 +104,34 @@ class PaymentLedgerTests(unittest.TestCase):
         finally:
             conn.close()
 
+
+    def test_refund_must_match_original_payment_reference(self):
+        payment_payload, payment_sig = self.signed_event(
+            self.event("evt-payment-ref-check", "payment.succeeded")
+        )
+        verify_and_process_provider_event(payment_payload, payment_sig, "test-secret", self.factory)
+        refund_payload, refund_sig = self.signed_event(
+            self.event("evt-refund-wrong-reference", "refund.succeeded",
+                       provider_reference="refund-ref", original_payment_reference="other-charge")
+        )
+        with self.assertRaisesRegex(ValueError, "No paid transaction exists"):
+            verify_and_process_provider_event(refund_payload, refund_sig, "test-secret", self.factory)
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            self.assertEqual(status, "Paid")
+        finally:
+            conn.close()
+
+    def test_refund_without_original_payment_reference_is_rejected(self):
+        payload, signature = self.signed_event(
+            self.event("evt-refund-no-reference", "refund.succeeded", provider_reference="refund-ref")
+        )
+        with self.assertRaisesRegex(ValueError, "original payment reference"):
+            verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+
     def test_full_refund_reverses_all_consultation_ledger_entries(self):
         payment_payload, payment_sig = self.signed_event(
             self.event("evt-payment", "payment.succeeded")
@@ -107,7 +139,8 @@ class PaymentLedgerTests(unittest.TestCase):
         verify_and_process_provider_event(payment_payload, payment_sig, "test-secret", self.factory)
 
         refund_payload, refund_sig = self.signed_event(
-            self.event("evt-refund", "refund.succeeded", provider_reference="refund-ref")
+            self.event("evt-refund", "refund.succeeded", provider_reference="refund-ref",
+                       original_payment_reference="provider-ref")
         )
         result = verify_and_process_provider_event(
             refund_payload, refund_sig, "test-secret", self.factory
