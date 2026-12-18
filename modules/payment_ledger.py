@@ -28,17 +28,6 @@ def init_payment_ledger(factory):
             )
         """)
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS processed_provider_refunds (
-                refund_reference TEXT PRIMARY KEY,
-                original_payment_reference TEXT NOT NULL UNIQUE,
-                transaction_id TEXT NOT NULL,
-                event_id TEXT NOT NULL UNIQUE,
-                amount_pkr INTEGER NOT NULL,
-                processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY(transaction_id) REFERENCES payment_transactions(transaction_id)
-            )
-        """)
-        conn.execute("""
             CREATE TABLE IF NOT EXISTS payment_transactions (
                 transaction_id TEXT PRIMARY KEY,
                 object_type TEXT NOT NULL,
@@ -49,6 +38,17 @@ def init_payment_ledger(factory):
                 status TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS processed_provider_refunds (
+                refund_reference TEXT PRIMARY KEY,
+                original_payment_reference TEXT NOT NULL UNIQUE,
+                transaction_id TEXT NOT NULL,
+                event_id TEXT NOT NULL UNIQUE,
+                amount_pkr INTEGER NOT NULL,
+                processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(transaction_id) REFERENCES payment_transactions(transaction_id)
             )
         """)
         conn.execute("""
