@@ -98,9 +98,16 @@ def _create_fee_intent(user_id, account_type, amount, factory):
         raise ValueError("Account fee must be a valid whole-PKR amount.")
     try:
         fee = int(amount)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("Account fee must be a valid whole-PKR amount.") from exc
-    if fee <= 0 or fee > 1000000 or (isinstance(amount, float) and amount != fee):
+    if isinstance(amount, str) and amount.strip() != str(fee):
+        raise ValueError("Account fee must be a canonical whole-PKR amount.")
+    try:
+        if amount != fee:
+            raise ValueError("Account fee must be a whole-PKR amount.")
+    except TypeError as exc:
+        raise ValueError("Account fee must be a valid whole-PKR amount.") from exc
+    if fee <= 0 or fee > 1000000:
         raise ValueError("Account fee must be between PKR 1 and PKR 1,000,000.")
     conn = factory()
     try:
@@ -270,7 +277,16 @@ def _owner_set_account_fee(account_type, amount_pkr, factory, user, owner_email)
     _require_account_billing_owner(user, owner_email)
     if account_type not in ("recovery_user", "professional"):
         raise ValueError("Invalid account category.")
-    amount = int(amount_pkr)
+    if isinstance(amount_pkr, bool):
+        raise ValueError("Fee must be a valid whole-PKR amount.")
+    try:
+        amount = int(amount_pkr)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Fee must be a valid whole-PKR amount.") from exc
+    if isinstance(amount_pkr, str) and amount_pkr.strip() != str(amount):
+        raise ValueError("Fee must be a canonical whole-PKR amount.")
+    if amount_pkr != amount:
+        raise ValueError("Fee must be a whole-PKR amount.")
     if amount < 0 or amount > 1000000:
         raise ValueError("Fee must be between PKR 0 and PKR 1,000,000.")
     key = "RECOVERY_ACCOUNT_FEE_PKR" if account_type == "recovery_user" else "PROFESSIONAL_ACCOUNT_FEE_PKR"
