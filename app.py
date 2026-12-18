@@ -6353,6 +6353,93 @@ def page_research_book():
     research_screen()
 
 
+def page_payment_demo():
+    render_brand_header()
+    st.title("Payment Demo")
+    st.info(
+        "A live payment demo is not enabled. NeuroLens does not collect "
+        "card details or process test/live payments from this page."
+    )
+    st.caption(
+        "Consultation invoices and the payment ledger are separate "
+        "development components. No payment gateway, checkout session, "
+        "or provider webhook is connected here."
+    )
+
+
+def page_system_health():
+    render_brand_header()
+    st.title("System Health")
+    st.caption("Basic, non-sensitive local checks only.")
+    try:
+        connection = get_local_db()
+        connection.execute("SELECT 1").fetchone()
+        connection.close()
+        st.success("Local database connection: available")
+    except Exception:
+        st.error("Local database connection: unavailable")
+    st.info(
+        "This page does not expose API keys, passwords, user records, "
+        "payment details, or private recovery information."
+    )
+    st.caption(
+        "This is not a full infrastructure, security, backup, or "
+        "third-party service health check."
+    )
+
+
+def page_settings():
+    if not require_login():
+        return
+    render_brand_header()
+    st.title("Settings")
+    user = current_user()
+    if not user:
+        st.info("Sign in to manage your account settings.")
+        return
+    user_id = str(user.get("id", ""))
+    try:
+        row = db_fetch_one(
+            "SELECT language FROM user_settings WHERE user_id = ?",
+            (user_id,),
+        )
+    except Exception:
+        row = None
+    current_language = (
+        row.get("language") if row else None
+    ) or st.session_state.get("language", "English")
+    supported_languages = ["English", "Urdu"]
+    if current_language not in supported_languages:
+        current_language = "English"
+    selected_language = st.selectbox(
+        "Preferred language",
+        supported_languages,
+        index=supported_languages.index(current_language),
+        key="account_language_setting",
+    )
+    st.caption(
+        "Language preference is saved to your account. "
+        "This setting does not translate every app screen yet."
+    )
+    if st.button("Save language preference", type="primary"):
+        try:
+            connection = get_local_db()
+            connection.execute(
+                """
+                INSERT INTO user_settings (user_id, language, created_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET language = excluded.language
+                """,
+                (user_id, selected_language, datetime.now().isoformat()),
+            )
+            connection.commit()
+            connection.close()
+            st.session_state.language = selected_language
+            st.success("Language preference saved.")
+        except Exception:
+            st.error("Could not save this preference. Please try again.")
+
+
 def page_brain_exercises():
     render_brand_header()
     if not feature_enabled("cognitive_challenges"):
