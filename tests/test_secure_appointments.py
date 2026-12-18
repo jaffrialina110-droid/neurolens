@@ -161,6 +161,34 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already been booked"):
             respond_reschedule(original, "doctor-a", True, self.factory)
 
+    def test_professional_calendar_custom_date_filter_includes_range_boundaries(self):
+        self.add_consent()
+        first_day = date.today() + timedelta(days=3)
+        last_day = date.today() + timedelta(days=5)
+        first = create_request(
+            "patient-a", "doctor-a", first_day, "Morning",
+            "No additional note", self.factory
+        )
+        last = create_request(
+            "patient-a", "doctor-a", last_day, "Evening",
+            "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(first, "doctor-a", "Accepted", self.factory))
+        self.assertTrue(respond_request(last, "doctor-a", "Accepted", self.factory))
+        rows = list_professional_calendar(
+            "doctor-a", first_day, last_day, self.factory
+        )
+        self.assertEqual(
+            {row["request_id"] for row in rows}, {first, last}
+        )
+
+    def test_professional_calendar_rejects_reversed_custom_date_range(self):
+        with self.assertRaisesRegex(ValueError, "on or before"):
+            list_professional_calendar(
+                "doctor-a", date.today() + timedelta(days=5),
+                date.today() + timedelta(days=2), self.factory
+            )
+
     def test_professional_calendar_returns_only_accepted_appointments_in_range(self):
         self.add_consent("patient-a", "doctor-a")
         self.add_consent("patient-b", "doctor-b")
