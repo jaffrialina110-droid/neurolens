@@ -12,6 +12,7 @@ from modules.patient_consent import init_consent_tables
 from modules.secure_appointments import (
     _patient_requests,
     _professional_requests,
+    available_slots_for_date,
     cancel_request,
     create_request,
     create_replacement_request,
@@ -94,6 +95,48 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
             "Afternoon", "No additional note", self.factory,
         )
 
+
+    def test_patient_can_request_a_published_exact_time_slot(self):
+        self.add_consent()
+        appointment_day = date.today() + timedelta(days=2)
+        save_professional_availability(
+            "doctor-a", appointment_day.weekday(), "09:00", "11:00", self.factory
+        )
+        slots = available_slots_for_date("doctor-a", appointment_day, self.factory)
+        self.assertEqual(slots, ["09:00", "09:30", "10:00", "10:30"])
+        request_id = create_request(
+            "patient-a", "doctor-a", appointment_day, "09:30",
+            "No additional note", self.factory
+        )
+        self.assertTrue(request_id)
+
+    def test_exact_time_must_be_inside_published_availability(self):
+        self.add_consent()
+        appointment_day = date.today() + timedelta(days=2)
+        with self.assertRaisesRegex(ValueError, "published availability"):
+            create_request(
+                "patient-a", "doctor-a", appointment_day, "09:30",
+                "No additional note", self.factory
+            )
+
+    def test_professional_cannot_accept_two_requests_for_same_exact_slot(self):
+        self.add_consent()
+        self.add_consent(patient="patient-b")
+        appointment_day = date.today() + timedelta(days=2)
+        save_professional_availability(
+            "doctor-a", appointment_day.weekday(), "09:00", "11:00", self.factory
+        )
+        first = create_request(
+            "patient-a", "doctor-a", appointment_day, "09:30",
+            "No additional note", self.factory
+        )
+        second = create_request(
+            "patient-b", "doctor-a", appointment_day, "09:30",
+            "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(first, "doctor-a", "Accepted", self.factory))
+        with self.assertRaisesRegex(ValueError, "already been booked"):
+            respond_request(second, "doctor-a", "Accepted", self.factory)
 
     def test_verified_professional_can_save_and_remove_weekly_availability(self):
         self.assertTrue(save_professional_availability(
