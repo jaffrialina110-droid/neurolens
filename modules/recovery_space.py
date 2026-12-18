@@ -92,6 +92,18 @@ def init_recovery_tables(connection_factory: Callable[[], Any] | None = None) ->
         )
 
 
+def _validated_iso_date(value: Any, field_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field_name} must be a valid YYYY-MM-DD date.")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"{field_name} must be a valid YYYY-MM-DD date.") from exc
+    if parsed.isoformat() != value:
+        raise ValueError(f"{field_name} must use YYYY-MM-DD format.")
+    return value
+
+
 def save_checkin(
     user_id: str | int,
     checkin_date: str,
@@ -105,7 +117,7 @@ def save_checkin(
     """Insert or update only the authenticated user's structured check-in."""
     if user_id is None or not str(user_id).strip():
         raise ValueError("A valid signed-in user is required.")
-    date.fromisoformat(checkin_date)
+    _validated_iso_date(checkin_date, "Check-in date")
     if mood not in MOOD_OPTIONS:
         raise ValueError("Invalid mood selection.")
     if energy not in ENERGY_OPTIONS:
@@ -245,8 +257,8 @@ def create_recovery_goal(
         raise ValueError("A valid signed-in user is required.")
     if goal_key not in GOAL_OPTIONS:
         raise ValueError("Choose a goal from the approved list.")
-    if target_date:
-        date.fromisoformat(target_date)
+    if target_date is not None:
+        target_date = _validated_iso_date(target_date, "Goal target date")
     with _connection(connection_factory) as conn:
         cursor = conn.execute(
             """
@@ -326,6 +338,8 @@ def get_weekly_summary(
     """Summarize one user's check-ins for a Monday-to-Sunday period."""
     if user_id is None or not str(user_id).strip():
         raise ValueError("A valid signed-in user is required.")
+    if not isinstance(week_start, date) or isinstance(week_start, datetime):
+        raise ValueError("Week start must be a date.")
     if week_start.weekday() != 0:
         raise ValueError("The selected week must start on Monday.")
     week_end = date.fromordinal(week_start.toordinal() + 6)
@@ -376,7 +390,9 @@ def get_monthly_summary(
     """Summarize one user's structured check-ins for a calendar month."""
     if user_id is None or not str(user_id).strip():
         raise ValueError("A valid signed-in user is required.")
-    if not 1 <= month <= 12:
+    if isinstance(year, bool) or not isinstance(year, int) or not 1 <= year <= 9999:
+        raise ValueError("Year must be a valid calendar year.")
+    if isinstance(month, bool) or not isinstance(month, int) or not 1 <= month <= 12:
         raise ValueError("Month must be between 1 and 12.")
     month_start = date(year, month, 1)
     if month == 12:
