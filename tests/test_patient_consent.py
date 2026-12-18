@@ -150,6 +150,30 @@ class PatientConsentPrivacyTests(unittest.TestCase):
         records = list_patient_consents("patient-a", self.factory)
         self.assertEqual(records[0]["status"], "Professional unavailable")
 
+    def test_unverified_or_inactive_professional_cannot_list_consent_metadata(self):
+        self.grant("patient-a", "doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status = 'Rejected' WHERE user_id = 'doctor-a'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(list_professional_consents("doctor-a", self.factory), [])
+
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status = 'Verified' WHERE user_id = 'doctor-a'"
+            )
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'doctor-a'")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(list_professional_consents("doctor-a", self.factory), [])
+        self.assertEqual(list_professional_consents("", self.factory), [])
+
     def test_inactive_verified_professional_cannot_receive_consent(self):
         conn = self.factory()
         try:
