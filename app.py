@@ -27,6 +27,7 @@ from modules.consultation_billing import render_consultation_billing
 from modules.account_billing import render_account_billing, render_owner_account_billing
 from modules.payment_ledger import init_payment_ledger, render_payment_history, render_owner_payment_review
 from modules.main_account_deletion import render_main_account_deletion, render_owner_deletion_review
+from modules.main_account_export import build_main_account_export
 from modules.brain_journey import render_brain_journey
 from modules.research import research_screen
 from modules.behaviour import behaviour_screen
@@ -770,6 +771,25 @@ def page_account():
             st.session_state.ai_messages = []
 
             st.rerun()
+
+        st.divider()
+        st.subheader("Download your NeuroLens data")
+        st.caption(
+            "This export covers the main app database only. Journal content remains "
+            "in its stored encrypted form; separate modules and external providers may hold additional data."
+        )
+        try:
+            account_export = build_main_account_export(str(user["id"]), get_local_db)
+            st.download_button(
+                "Download my data (JSON)",
+                data=account_export.encode("utf-8"),
+                file_name="neurolens_account_export.json",
+                mime="application/json",
+                key="download_main_account_export",
+                use_container_width=True,
+            )
+        except (ValueError, sqlite3.Error):
+            st.error("Your data export could not be prepared. Please try again later.")
 
         render_main_account_deletion(user, get_local_db, verify_secret)
 
