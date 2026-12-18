@@ -103,16 +103,34 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("Provider event payload is invalid.") from exc
 
-    required = ("event_id", "event_type", "object_type", "object_id", "provider_reference", "amount_pkr", "currency")
-    if not isinstance(event, dict) or any(not event.get(k) for k in required):
-        raise ValueError("Provider event is missing required fields.")
-    if event["event_type"] not in ("payment.succeeded", "refund.succeeded"):
+    if not isinstance(event, dict):
+        raise ValueError("Provider event must be a JSON object.")
+
+    def require_text(field, max_length=200):
+        value = event.get(field)
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or len(value) > max_length
+            or value != value.strip()
+        ):
+            raise ValueError(f"Provider event field '{field}' must be a non-empty, trimmed string of at most {max_length} characters.")
+        return value
+
+    # Validate all provider-controlled identifiers before database access.
+    require_text("event_id")
+    event_type = require_text("event_type", 40)
+    object_type = require_text("object_type", 40)
+    require_text("object_id")
+    require_text("provider_reference")
+    currency = require_text("currency", 3)
+    if event_type not in ("payment.succeeded", "refund.succeeded"):
         raise ValueError("Unsupported provider event type.")
-    if event["event_type"] == "refund.succeeded" and not event.get("original_payment_reference"):
-        raise ValueError("Refund event must identify the original payment reference.")
-    if event["object_type"] not in ("consultation_invoice", "account_fee_intent"):
+    if event_type == "refund.succeeded":
+        require_text("original_payment_reference")
+    if object_type not in ("consultation_invoice", "account_fee_intent"):
         raise ValueError("Unsupported payment object type.")
-    if str(event["currency"]).upper() != "PKR":
+    if currency.upper() != "PKR":
         raise ValueError("Only PKR payment events are currently supported.")
     raw_amount = event["amount_pkr"]
     if isinstance(raw_amount, bool):
