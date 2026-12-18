@@ -3,6 +3,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import contextmanager
 
 from modules.account_deletion import (
     cancel_account_deletion_request,
@@ -45,6 +46,27 @@ class AccountDeletionRequestTests(unittest.TestCase):
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         return conn
+
+    @contextmanager
+    def managed_connection(self):
+        conn = self.connection()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def test_context_manager_connection_factory_matches_production_contract(self):
+        init_account_deletion_tables(self.managed_connection)
+        ok, _ = request_account_deletion(
+            1, "CorrectHorse1!", self.managed_connection
+        )
+        self.assertTrue(ok)
+        request = get_account_deletion_request(1, self.managed_connection)
+        self.assertEqual(request["status"], "Pending")
 
     def test_wrong_password_does_not_create_request(self):
         ok, _ = request_account_deletion(1, "wrong-password", self.factory)
