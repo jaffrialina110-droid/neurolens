@@ -81,10 +81,22 @@ def _configured_price_from_db(factory, account_type):
 def _create_fee_intent(user_id, account_type, amount, factory):
     if account_type not in ("recovery_user", "professional"):
         raise ValueError("Invalid account category.")
-    if not amount or amount <= 0:
-        raise ValueError("This account fee has not been configured yet.")
+    if isinstance(amount, bool):
+        raise ValueError("Account fee must be a valid whole-PKR amount.")
+    try:
+        fee = int(amount)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Account fee must be a valid whole-PKR amount.") from exc
+    if fee <= 0 or fee > 1000000 or (isinstance(amount, float) and amount != fee):
+        raise ValueError("Account fee must be between PKR 1 and PKR 1,000,000.")
     conn = factory()
     try:
+        active_user = conn.execute(
+            "SELECT 1 FROM users WHERE id = ? AND active = 1",
+            (user_id,),
+        ).fetchone()
+        if not active_user:
+            raise ValueError("An active account is required to request an account fee.")
         if account_type == "professional":
             application = conn.execute(
                 "SELECT 1 FROM professional_applications WHERE user_id = ? LIMIT 1",
@@ -103,7 +115,7 @@ def _create_fee_intent(user_id, account_type, amount, factory):
         conn.execute("""
             INSERT INTO account_fee_intents(intent_id, user_id, account_type, amount_pkr)
             VALUES (?, ?, ?, ?)
-        """, (intent_id, user_id, account_type, amount))
+        """, (intent_id, user_id, account_type, fee))
         conn.commit()
         return intent_id
     except Exception:
@@ -123,6 +135,12 @@ def _request_sponsorship(user_id, reason, factory):
         raise ValueError("Choose one of the available options.")
     conn = factory()
     try:
+        active_user = conn.execute(
+            "SELECT 1 FROM users WHERE id = ? AND active = 1",
+            (user_id,),
+        ).fetchone()
+        if not active_user:
+            raise ValueError("An active account is required to request sponsorship.")
         existing = conn.execute("""
             SELECT request_id FROM recovery_sponsorship_requests
             WHERE user_id = ? AND status = 'Pending review'
