@@ -96,7 +96,7 @@ def init_recovery_tables(connection_factory: Callable[[], Any] | None = None) ->
             BEFORE INSERT ON recovery_checkins
             WHEN
                 date(NEW.checkin_date) IS NULL
-                OR date(NEW.checkin_date) != NEW.checkin_date
+                OR date(NEW.checkin_date, '+0 days') != NEW.checkin_date
                 OR NEW.mood NOT IN ('Very difficult', 'Difficult', 'Neutral', 'Okay', 'Good')
                 OR NEW.energy NOT IN ('Very low', 'Low', 'Moderate', 'High', 'Very high')
                 OR NEW.sleep_quality NOT IN ('Very low', 'Low', 'Moderate', 'High', 'Very high')
@@ -119,7 +119,7 @@ def init_recovery_tables(connection_factory: Callable[[], Any] | None = None) ->
             BEFORE UPDATE ON recovery_checkins
             WHEN
                 date(NEW.checkin_date) IS NULL
-                OR date(NEW.checkin_date) != NEW.checkin_date
+                OR date(NEW.checkin_date, '+0 days') != NEW.checkin_date
                 OR NEW.mood NOT IN ('Very difficult', 'Difficult', 'Neutral', 'Okay', 'Good')
                 OR NEW.energy NOT IN ('Very low', 'Low', 'Moderate', 'High', 'Very high')
                 OR NEW.sleep_quality NOT IN ('Very low', 'Low', 'Moderate', 'High', 'Very high')
@@ -151,7 +151,7 @@ def init_recovery_tables(connection_factory: Callable[[], Any] | None = None) ->
                 )
                 OR NEW.status NOT IN ('Active', 'Completed')
                 OR (NEW.target_date IS NOT NULL AND
-                    (date(NEW.target_date) IS NULL OR date(NEW.target_date) != NEW.target_date))
+                    (date(NEW.target_date) IS NULL OR date(NEW.target_date, '+0 days') != NEW.target_date))
             BEGIN
                 SELECT RAISE(ABORT, 'Invalid recovery goal values.');
             END
@@ -172,7 +172,7 @@ def init_recovery_tables(connection_factory: Callable[[], Any] | None = None) ->
                 )
                 OR NEW.status NOT IN ('Active', 'Completed')
                 OR (NEW.target_date IS NOT NULL AND
-                    (date(NEW.target_date) IS NULL OR date(NEW.target_date) != NEW.target_date))
+                    (date(NEW.target_date) IS NULL OR date(NEW.target_date, '+0 days') != NEW.target_date))
             BEGIN
                 SELECT RAISE(ABORT, 'Invalid recovery goal values.');
             END
