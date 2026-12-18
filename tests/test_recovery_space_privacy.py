@@ -144,21 +144,35 @@ class RecoverySpacePrivacyTests(unittest.TestCase):
             enabled = conn.execute("PRAGMA foreign_keys").fetchone()[0]
         self.assertEqual(enabled, 1)
 
-    def test_account_deletion_cascades_recovery_checkins_and_goals(self):
+    def test_account_deletion_cascades_only_deleted_users_recovery_data(self):
         self.save("user-a", date.today())
+        self.save("user-b", date.today())
         create_recovery_goal("user-a", GOAL_OPTIONS[0], connection_factory=self.factory)
+        create_recovery_goal("user-b", GOAL_OPTIONS[1], connection_factory=self.factory)
 
         with _connection(self.factory) as conn:
             conn.execute("DELETE FROM users WHERE id = 'user-a'")
-            remaining_checkins = conn.execute(
+            remaining_a_checkins = conn.execute(
                 "SELECT COUNT(*) FROM recovery_checkins WHERE user_id='user-a'"
             ).fetchone()[0]
-            remaining_goals = conn.execute(
+            remaining_a_goals = conn.execute(
                 "SELECT COUNT(*) FROM recovery_goals WHERE user_id='user-a'"
             ).fetchone()[0]
+            remaining_b_checkins = conn.execute(
+                "SELECT COUNT(*) FROM recovery_checkins WHERE user_id='user-b'"
+            ).fetchone()[0]
+            remaining_b_goals = conn.execute(
+                "SELECT COUNT(*) FROM recovery_goals WHERE user_id='user-b'"
+            ).fetchone()[0]
+            remaining_b_account = conn.execute(
+                "SELECT COUNT(*) FROM users WHERE id='user-b'"
+            ).fetchone()[0]
 
-        self.assertEqual(remaining_checkins, 0)
-        self.assertEqual(remaining_goals, 0)
+        self.assertEqual(remaining_a_checkins, 0)
+        self.assertEqual(remaining_a_goals, 0)
+        self.assertEqual(remaining_b_checkins, 1)
+        self.assertEqual(remaining_b_goals, 1)
+        self.assertEqual(remaining_b_account, 1)
 
     def test_checkin_and_goal_dates_require_canonical_iso_format(self):
         invalid_dates = ["2026-2-01", "20260201", "not-a-date", " 2026-02-01 "]
