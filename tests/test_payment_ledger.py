@@ -158,6 +158,62 @@ class PaymentLedgerTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_duplicate_refund_reference_with_new_event_id_is_rejected(self):
+        payment_payload, payment_sig = self.signed_event(
+            self.event("evt-pay-dup-ref", "payment.succeeded")
+        )
+        verify_and_process_provider_event(payment_payload, payment_sig, "test-secret", self.factory)
+        refund = self.event(
+            "evt-refund-dup-one", "refund.succeeded",
+            provider_reference="same-refund-reference",
+            original_payment_reference="provider-ref",
+        )
+        payload, signature = self.signed_event(refund)
+        self.assertEqual(
+            verify_and_process_provider_event(payload, signature, "test-secret", self.factory)["status"],
+            "processed",
+        )
+        retry = dict(refund, event_id="evt-refund-dup-two")
+        payload, signature = self.signed_event(retry)
+        with self.assertRaisesRegex(ValueError, "refund reference has already been processed"):
+            verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+        conn = self.factory()
+        try:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM payment_ledger_entries WHERE entry_type = 'refund_paid'"
+            ).fetchone()[0]
+            self.assertEqual(count, 1)
+        finally:
+            conn.close()
+
+    def test_different_refund_reference_cannot_refund_same_payment_twice(self):
+        payment_payload, payment_sig = self.signed_event(
+            self.event("evt-pay-one-refund", "payment.succeeded")
+        )
+        verify_and_process_provider_event(payment_payload, payment_sig, "test-secret", self.factory)
+        first = self.event(
+            "evt-refund-one", "refund.succeeded",
+            provider_reference="refund-reference-one",
+            original_payment_reference="provider-ref",
+        )
+        payload, signature = self.signed_event(first)
+        verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+        second = dict(
+            first, event_id="evt-refund-two",
+            provider_reference="refund-reference-two",
+        )
+        payload, signature = self.signed_event(second)
+        with self.assertRaisesRegex(ValueError, "full refund has already been recorded"):
+            verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+        conn = self.factory()
+        try:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM payment_ledger_entries WHERE entry_type = 'refund_paid'"
+            ).fetchone()[0]
+            self.assertEqual(count, 1)
+        finally:
+            conn.close()
+
     def test_refund_without_original_payment_reference_is_rejected(self):
         payload, signature = self.signed_event(
             self.event("evt-refund-no-reference", "refund.succeeded", provider_reference="refund-ref")
