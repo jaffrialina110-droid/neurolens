@@ -190,3 +190,16 @@ Changes on the development branch:
 - No new clinical scoring or brain-activity claims added. Existing exercise history is held in Streamlit session state and is not durable across sessions.
 
 Static code review only. Adaptive difficulty uses recent task accuracy as a practice-level heuristic; it is not a validated assessment. Runtime, state-transition, mobile layout and accessibility tests have not been run. The second deeply nested cognitive_challenges module was not changed because a separate page implementation already exists in app.py.
+
+
+## Payment Demo, System Health and Settings audit (2026-12-18)
+
+The sidebar route registry referenced `page_payment_demo`, `page_system_health`, and `page_settings`, but no corresponding page functions were found. The repository does contain a consultation payment ledger and a `user_settings` table with a language field; neither establishes a live payment gateway or a full settings center.
+
+Changes on the development branch:
+
+- Added a Payment Demo unavailable-state page that explicitly states no checkout, card collection, gateway, or provider webhook is connected.
+- Added a limited System Health page that checks only a local SQLite `SELECT 1` connection and does not expose secrets or user records. It is not a full infrastructure/security health check.
+- Added an authenticated Settings page to read and save the signed-in user's language preference (English/Urdu) in the existing `user_settings` table. UI translation coverage is not claimed.
+
+Static code review only. No runtime test or payment provider test was run. The save path uses SQLite upsert; compatibility and account/session behavior still need runtime testing.
