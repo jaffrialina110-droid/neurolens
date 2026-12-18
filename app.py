@@ -29,6 +29,7 @@ from modules.payment_ledger import init_payment_ledger, render_payment_history, 
 from modules.brain_journey import render_brain_journey
 from modules.research import research_screen
 from modules.behaviour import behaviour_screen
+from modules.exercises import exercises_screen
 from puzzle import puzzle_screen
 
 from PIL import (
@@ -6350,6 +6351,14 @@ def page_brain_journey():
 
 def page_research_book():
     research_screen()
+
+
+def page_brain_exercises():
+    render_brand_header()
+    if not feature_enabled("cognitive_challenges"):
+        st.info("Brain Exercises are currently disabled.")
+        return
+    exercises_screen()
 
 
 def page_eye_tracking():
