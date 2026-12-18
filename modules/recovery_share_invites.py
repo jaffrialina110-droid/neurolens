@@ -11,6 +11,11 @@ import secrets
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
+import json
+import streamlit as st
+
+from modules.patient_consent import CONSENT_PURPOSES, list_patient_consents
+
 ALLOWED_PURPOSES = frozenset({"recovery_summary", "recovery_goals"})
 DEFAULT_INVITE_HOURS = 24
 
@@ -266,3 +271,90 @@ def get_granted_recovery_data(
         raise
     finally:
         conn.close()
+
+
+
+def render_patient_recovery_share_invites(user, connection_factory):
+    patient_id = str(user.get("id", "")) if user else ""
+    if not patient_id:
+        return
+    init_recovery_share_tables(connection_factory)
+    st.subheader("Share selected Recovery Space information")
+    st.caption("Create a one-use code for the verified professional already named in your consent. The code expires within 24 hours.")
+    records = list_patient_consents(patient_id, connection_factory)
+    choices = []
+    for record in records:
+        if record.get("status") != "Active" or record.get("expires_on", "") < date.today().isoformat():
+            continue
+        try:
+            purposes = json.loads(record["purposes_json"])
+        except (TypeError, ValueError):
+            continue
+        for purpose in purposes:
+            if purpose in ALLOWED_PURPOSES:
+                choices.append((record, purpose))
+    if not choices:
+        st.info("No active recovery-summary or recovery-goals consent is available to share.")
+        return
+    labels = {
+        f"{item['full_name']} · {CONSENT_PURPOSES[purpose]} · expires {item['expires_on']}": (item, purpose)
+        for item, purpose in choices
+    }
+    with st.form("create_recovery_share_invite"):
+        selected = st.selectbox("Choose what to share and with whom", list(labels))
+        confirm = st.checkbox("I understand this creates a one-use access code for the selected verified professional.")
+        submitted = st.form_submit_button("Create secure sharing code")
+    if submitted:
+        if not confirm:
+            st.error("Please confirm before creating a sharing code.")
+        else:
+            item, purpose = labels[selected]
+            try:
+                token = create_recovery_share_invite(patient_id, item["consent_id"], purpose, connection_factory)
+                st.success("Your one-use code is ready. It is shown only in this session.")
+                st.code(token)
+                st.warning("Send this code only to the named professional using a channel you trust.")
+            except ValueError as exc:
+                st.error(str(exc))
+            except Exception:
+                st.error("A sharing code could not be created. Please try again.")
+
+
+def render_professional_recovery_sharing(user, connection_factory):
+    professional_id = str(user.get("id", "")) if user else ""
+    if not professional_id:
+        return
+    init_recovery_share_tables(connection_factory)
+    st.subheader("Patient-authorized Recovery Space shares")
+    st.caption("Only redeem a code a patient has intentionally sent to you. Codes are bound to your verified account, can be used once, and expire within 24 hours.")
+    with st.form("redeem_recovery_share_invite"):
+        token = st.text_input("One-use patient sharing code", type="password")
+        submitted = st.form_submit_button("Redeem sharing code")
+    if submitted:
+        try:
+            grant_id = redeem_recovery_share_invite(token.strip(), professional_id, connection_factory)
+            st.success("Share activated. Patient identity is not displayed.")
+            st.caption(f"Share reference: {grant_id[:10]}…")
+            st.rerun()
+        except ValueError as exc:
+            st.error(str(exc))
+        except Exception:
+            st.error("The sharing code could not be redeemed. Please try again.")
+
+    for purpose, heading in (("recovery_summary", "Recovery summaries"), ("recovery_goals", "Recovery goals")):
+        st.markdown(f"**{heading}**")
+        grants = list_professional_recovery_share_grants(professional_id, purpose, connection_factory)
+        if not grants:
+            st.caption("No active shares for this category.")
+            continue
+        options = {
+            f"Share {grant['grant_id'][:10]}… · expires {grant['expires_at'][:16]}": grant["grant_id"]
+            for grant in grants
+        }
+        selected = st.selectbox("Select a patient-authorized share", list(options), key=f"recovery_share_select_{purpose}")
+        records = get_granted_recovery_data(options[selected], professional_id, purpose, connection_factory)
+        if not records:
+            st.info("No records are available. Consent may have expired or been revoked.")
+        else:
+            st.dataframe(records, use_container_width=True, hide_index=True)
+            st.caption("Read-only, self-reported information; not a diagnosis or clinical assessment.")
