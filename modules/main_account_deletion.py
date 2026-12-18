@@ -162,3 +162,93 @@ def render_main_account_deletion(user: dict[str, Any], connection_factory, passw
                     (st.success if ok else st.error)(message)
                     if ok:
                         st.rerun()
+
+
+def render_owner_deletion_review(
+    owner_user: dict[str, Any],
+    configured_owner_email: str,
+    connection_factory: Callable[[], Any],
+) -> None:
+    """Owner-only review acknowledgement; never approves or executes deletion."""
+    owner_email = str(configured_owner_email or "").strip().lower()
+    signed_in_email = str((owner_user or {}).get("email", "") or "").strip().lower()
+    if not owner_email or not signed_in_email or signed_in_email != owner_email:
+        st.error("Access denied. Configured NeuroLens owner identity required.")
+        return
+
+    conn = connection_factory()
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS main_account_deletion_reviews (
+                review_id TEXT PRIMARY KEY,
+                request_id TEXT NOT NULL UNIQUE,
+                reviewer_user_id TEXT NOT NULL,
+                reviewer_email TEXT NOT NULL,
+                review_outcome TEXT NOT NULL,
+                reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CHECK(review_outcome = 'Retention review required; deletion not approved')
+            )
+        """)
+        conn.commit()
+        rows = conn.execute("""
+            SELECT r.request_id, r.user_id, u.email, u.display_name,
+                   r.requested_at, r.status,
+                   v.reviewer_email, v.reviewed_at, v.review_outcome
+            FROM main_account_deletion_requests r
+            LEFT JOIN users u ON u.id = r.user_id
+            LEFT JOIN main_account_deletion_reviews v ON v.request_id = r.request_id
+            WHERE r.status = 'Pending'
+            ORDER BY r.requested_at ASC
+        """).fetchall()
+    finally:
+        conn.close()
+
+    st.subheader("Account deletion requests")
+    st.warning(
+        "This is an administrative review acknowledgement only. "
+        "It does not approve, execute, or erase an account or its data."
+    )
+    if not rows:
+        st.info("No pending account deletion requests.")
+        return
+
+    for row in rows:
+        item = dict(row)
+        with st.expander(
+            f"Request {item['request_id'][:8]} · {item['display_name'] or 'Account'}"
+        ):
+            st.write("Account email:", item["email"] or "Unavailable")
+            st.write("Requested:", item["requested_at"])
+            st.write("Status:", item["status"])
+            if item["reviewed_at"]:
+                st.info(
+                    f"Reviewed by {item['reviewer_email']} on {item['reviewed_at']}. "
+                    "Deletion remains unapproved."
+                )
+            else:
+                if st.button(
+                    "Acknowledge retention review required",
+                    key=f"ack_deletion_{item['request_id']}",
+                ):
+                    review_conn = connection_factory()
+                    try:
+                        review_conn.execute("""
+                            INSERT OR IGNORE INTO main_account_deletion_reviews (
+                                review_id, request_id, reviewer_user_id,
+                                reviewer_email, review_outcome
+                            ) VALUES (?, ?, ?, ?, ?)
+                        """, (
+                            secrets.token_hex(16),
+                            item["request_id"],
+                            str(owner_user.get("id", "")),
+                            signed_in_email,
+                            "Retention review required; deletion not approved",
+                        ))
+                        review_conn.commit()
+                    except Exception:
+                        review_conn.rollback()
+                        raise
+                    finally:
+                        review_conn.close()
+                    st.success("Review acknowledgement recorded. Deletion is still not approved.")
+                    st.rerun()
