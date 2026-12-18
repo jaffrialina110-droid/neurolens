@@ -399,6 +399,12 @@ def request_reschedule(request_id, patient_id, new_date, new_time, factory):
                 reschedule_status = 'Pending', updated_at = CURRENT_TIMESTAMP
             WHERE request_id = ? AND patient_user_id = ? AND status = 'Accepted'
         """, (new_date.isoformat(), new_time, request_id, patient_id))
+        if cur.rowcount == 1:
+            _record_appointment_event(
+                conn, request_id, patient_id, "Reschedule requested",
+                "Accepted", "Reschedule pending", row["professional_user_id"],
+                "A patient requested a change to an accepted appointment time."
+            )
         conn.commit()
         return cur.rowcount == 1
     except Exception:
@@ -475,6 +481,12 @@ def mark_request_completed(request_id, professional_id, factory):
             SET status = 'Completed', updated_at = CURRENT_TIMESTAMP
             WHERE request_id = ? AND professional_user_id = ? AND status = 'Accepted'
         """, (request_id, professional_id))
+        if cur.rowcount == 1:
+            _record_appointment_event(
+                conn, request_id, professional_id, "Appointment completed",
+                "Accepted", "Completed", row["patient_user_id"],
+                "Your appointment has been marked completed."
+            )
         conn.commit()
         return cur.rowcount == 1
     except Exception:
@@ -496,6 +508,17 @@ def cancel_request(request_id, patient_id, reason, factory):
             WHERE request_id = ? AND patient_user_id = ?
               AND status IN ('Pending', 'Accepted')
         """, (reason, request_id, patient_id))
+        if cur.rowcount == 1:
+            prof = conn.execute(
+                "SELECT professional_user_id FROM secure_appointment_requests WHERE request_id=?",
+                (request_id,),
+            ).fetchone()
+            if prof:
+                _record_appointment_event(
+                    conn, request_id, patient_id, "Appointment cancelled",
+                    "", "Cancelled", prof["professional_user_id"],
+                    "A patient cancelled an appointment request."
+                )
         conn.commit()
         return cur.rowcount == 1
     except Exception:
