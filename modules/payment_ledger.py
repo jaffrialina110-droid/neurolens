@@ -97,6 +97,8 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
         raise ValueError("Provider event is missing required fields.")
     if event["event_type"] not in ("payment.succeeded", "refund.succeeded"):
         raise ValueError("Unsupported provider event type.")
+    if event["event_type"] == "refund.succeeded" and not event.get("original_payment_reference"):
+        raise ValueError("Refund event must identify the original payment reference.")
     if event["object_type"] not in ("consultation_invoice", "account_fee_intent"):
         raise ValueError("Unsupported payment object type.")
     if str(event["currency"]).upper() != "PKR":
@@ -166,8 +168,9 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
             tx = conn.execute("""
                 SELECT transaction_id, amount_pkr, status FROM payment_transactions
                 WHERE object_type = ? AND object_id = ? AND status = 'Paid'
+                  AND provider_reference = ?
                 ORDER BY created_at DESC LIMIT 1
-            """, (object_type, object_id)).fetchone()
+            """, (object_type, object_id, str(event["original_payment_reference"]))).fetchone()
             if not tx:
                 raise ValueError("No paid transaction exists for this refund event.")
             if amount != int(tx["amount_pkr"]):
