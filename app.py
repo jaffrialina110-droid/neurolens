@@ -27,6 +27,7 @@ from modules.consultation_billing import render_consultation_billing
 from modules.account_billing import render_account_billing, render_owner_account_billing
 from modules.payment_ledger import init_payment_ledger, render_payment_history, render_owner_payment_review
 from modules.brain_journey import render_brain_journey
+from modules.research import research_screen
 from puzzle import puzzle_screen
 
 from PIL import (
@@ -6343,6 +6344,10 @@ NEUROLENS_NAVIGATION = [
 
 def page_brain_journey():
     render_brain_journey()
+
+
+def page_research_book():
+    research_screen()
 
 
 def page_brain_puzzle():
