@@ -219,6 +219,10 @@ def create_request(patient_id, professional_id, preferred_date, preferred_time, 
             (request_id, patient_user_id, professional_user_id, preferred_date, preferred_time, scheduling_note)
             VALUES (?, ?, ?, ?, ?, ?)
         """, (request_id, patient_id, professional_id, preferred_date.isoformat(), preferred_time, note))
+        _record_appointment_event(
+            conn, request_id, patient_id, "Request created", "", "Pending",
+            professional_id, "A patient sent you a new appointment request."
+        )
         conn.commit()
         return request_id
     except Exception:
@@ -276,6 +280,10 @@ def create_replacement_request(
                 preferred_date.isoformat(), preferred_time, note,
                 original_request_id,
             ),
+        )
+        _record_appointment_event(
+            conn, replacement_id, patient_id, "Replacement request created", "", "Pending",
+            new_professional_id, "A patient sent you a replacement appointment request."
         )
         conn.commit()
         return replacement_id
@@ -341,6 +349,16 @@ def respond_request(request_id, professional_id, status, factory):
             SET status = ?, updated_at = CURRENT_TIMESTAMP
             WHERE request_id = ? AND professional_user_id = ? AND status = 'Pending'
         """, (status, request_id, professional_id))
+        if cur.rowcount == 1:
+            message = (
+                "Your appointment request was accepted."
+                if status == "Accepted"
+                else "Your appointment request was declined."
+            )
+            _record_appointment_event(
+                conn, request_id, professional_id, "Professional response",
+                "Pending", status, row["patient_user_id"], message
+            )
         conn.commit()
         return cur.rowcount == 1
     except Exception:
@@ -415,6 +433,7 @@ def respond_reschedule(request_id, professional_id, accept, factory):
                     updated_at = CURRENT_TIMESTAMP
                 WHERE request_id = ? AND professional_user_id = ?
             """, (request_id, professional_id))
+            msg = "Your appointment reschedule request was accepted."
         else:
             conn.execute("""
                 UPDATE secure_appointment_requests
@@ -423,6 +442,11 @@ def respond_reschedule(request_id, professional_id, accept, factory):
                     updated_at = CURRENT_TIMESTAMP
                 WHERE request_id = ? AND professional_user_id = ?
             """, (request_id, professional_id))
+            msg = "Your appointment reschedule request was declined."
+        _record_appointment_event(
+            conn, request_id, professional_id, "Reschedule response",
+            "Accepted", "Accepted", row["patient_user_id"], msg
+        )
         conn.commit()
         return True
     except Exception:
@@ -491,6 +515,18 @@ def render_secure_appointment_requests(user, factory):
     st.title("Secure Appointment Requests")
     st.caption("Scheduling only. Secure chat and medical-record sharing are not enabled.")
     st.warning("Requests require active appointment-coordination consent and a verified professional. Only predefined scheduling messages are allowed; do not send health details. This is not an emergency service.")
+
+    notifications = list_appointment_notifications(user_id, factory)
+    if notifications:
+        st.subheader("Appointment notifications")
+        for notification in notifications:
+            with st.container(border=True):
+                st.write(notification["message"])
+                st.caption(notification["created_at"])
+                if not notification["read_at"]:
+                    if st.button("Mark as read", key="appt_notice_read_" + str(notification["notification_id"])):
+                        mark_appointment_notification_read(notification["notification_id"], user_id, factory)
+                        st.rerun()
 
     professionals = eligible_professionals(user_id, factory)
     if professionals:
@@ -582,6 +618,17 @@ def render_secure_appointment_requests(user, factory):
                         "No alternative verified professional with your active appointment consent is available. "
                         "You can review Patient Consent Centre and grant consent separately if you choose."
                     )
+            with st.expander("Appointment history"):
+                history = list_appointment_history(item["request_id"], user_id, factory)
+                if history:
+                    for event in history:
+                        label = event["event_type"]
+                        if event["previous_status"] or event["new_status"]:
+                            label += " · " + event["previous_status"] + " → " + event["new_status"]
+                        st.write(label)
+                        st.caption(event["created_at"])
+                else:
+                    st.caption("No status history is available for this request.")
             if item["scheduling_note"]:
                 st.caption(item["scheduling_note"])
             if item["status"] in {"Pending", "Accepted"}:
