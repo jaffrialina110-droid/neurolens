@@ -96,6 +96,70 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         )
 
 
+    def test_reschedule_exact_time_must_be_published(self):
+        self.add_consent()
+        appointment_day = date.today() + timedelta(days=2)
+        original = create_request(
+            "patient-a", "doctor-a", appointment_day, "Afternoon",
+            "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(original, "doctor-a", "Accepted", self.factory))
+        with self.assertRaisesRegex(ValueError, "published availability"):
+            request_reschedule(
+                original, "patient-a", appointment_day + timedelta(days=1),
+                "09:30", self.factory
+            )
+
+    def test_reschedule_rejects_already_booked_exact_slot(self):
+        self.add_consent()
+        self.add_consent(patient="patient-b")
+        original_day = date.today() + timedelta(days=2)
+        target_day = original_day + timedelta(days=1)
+        first = create_request(
+            "patient-a", "doctor-a", original_day, "Afternoon",
+            "No additional note", self.factory
+        )
+        second = create_request(
+            "patient-b", "doctor-a", target_day, "09:30",
+            "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(first, "doctor-a", "Accepted", self.factory))
+        self.assertTrue(respond_request(second, "doctor-a", "Accepted", self.factory))
+        save_professional_availability(
+            "doctor-a", target_day.weekday(), "09:00", "11:00", self.factory
+        )
+        with self.assertRaisesRegex(ValueError, "already been booked"):
+            request_reschedule(
+                first, "patient-a", target_day, "09:30", self.factory
+            )
+
+    def test_professional_rechecks_slot_before_accepting_reschedule(self):
+        self.add_consent()
+        original_day = date.today() + timedelta(days=2)
+        target_day = original_day + timedelta(days=1)
+        original = create_request(
+            "patient-a", "doctor-a", original_day, "Afternoon",
+            "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(original, "doctor-a", "Accepted", self.factory))
+        save_professional_availability(
+            "doctor-a", target_day.weekday(), "09:00", "11:00", self.factory
+        )
+        self.assertTrue(request_reschedule(
+            original, "patient-a", target_day, "09:30", self.factory
+        ))
+        save_professional_availability(
+            "doctor-a", target_day.weekday(), "11:00", "12:00", self.factory
+        )
+        # A competing accepted booking after the request must still be detected.
+        competing = create_request(
+            "patient-b", "doctor-a", target_day, "09:30",
+            "No additional note", self.factory
+        )
+        self.assertTrue(respond_request(competing, "doctor-a", "Accepted", self.factory))
+        with self.assertRaisesRegex(ValueError, "already been booked"):
+            respond_reschedule(original, "doctor-a", True, self.factory)
+
     def test_patient_can_request_a_published_exact_time_slot(self):
         self.add_consent()
         appointment_day = date.today() + timedelta(days=2)
