@@ -288,13 +288,36 @@ def list_patient_recovery_share_invites(
     conn = connection_factory()
     try:
         rows = conn.execute("""
-            SELECT invite_id, professional_user_id, purpose, created_at, expires_at
-            FROM recovery_share_invites
-            WHERE patient_user_id = ? AND redeemed_at IS NULL
-              AND revoked_at IS NULL AND expires_at > ?
-            ORDER BY created_at DESC
-        """, (authenticated_patient_user_id, current.isoformat())).fetchall()
-        return [dict(row) for row in rows]
+            SELECT i.invite_id, i.professional_user_id, i.purpose,
+                   i.created_at, i.expires_at, c.purposes_json
+            FROM recovery_share_invites AS i
+            JOIN patient_professional_consents AS c
+              ON c.consent_id = i.consent_id
+             AND c.patient_user_id = i.patient_user_id
+             AND c.professional_user_id = i.professional_user_id
+            JOIN users AS p ON p.id = i.patient_user_id
+            JOIN users AS u ON u.id = i.professional_user_id
+            JOIN professional_applications AS a ON a.user_id = i.professional_user_id
+            WHERE i.patient_user_id = ? AND i.redeemed_at IS NULL
+              AND i.revoked_at IS NULL AND i.expires_at > ?
+              AND c.status = 'Active' AND c.expires_on >= ?
+              AND p.active = 1 AND u.active = 1 AND a.status = 'Verified'
+            ORDER BY i.created_at DESC
+        """, (
+            authenticated_patient_user_id, current.isoformat(),
+            current.date().isoformat(),
+        )).fetchall()
+        visible = []
+        for row in rows:
+            try:
+                purposes = json.loads(row["purposes_json"])
+            except (TypeError, ValueError):
+                continue
+            if isinstance(purposes, list) and row["purpose"] in purposes:
+                item = dict(row)
+                item.pop("purposes_json", None)
+                visible.append(item)
+        return visible
     finally:
         conn.close()
 
@@ -383,12 +406,36 @@ def list_patient_recovery_share_grants(
     conn = connection_factory()
     try:
         rows = conn.execute("""
-            SELECT grant_id, purpose, created_at, expires_at
-            FROM recovery_share_grants
-            WHERE patient_user_id = ? AND revoked_at IS NULL AND expires_at > ?
-            ORDER BY created_at DESC
-        """, (authenticated_patient_user_id, current.isoformat())).fetchall()
-        return [dict(row) for row in rows]
+            SELECT g.grant_id, g.purpose, g.created_at, g.expires_at,
+                   c.purposes_json
+            FROM recovery_share_grants AS g
+            JOIN patient_professional_consents AS c
+              ON c.consent_id = g.consent_id
+             AND c.patient_user_id = g.patient_user_id
+             AND c.professional_user_id = g.professional_user_id
+            JOIN users AS p ON p.id = g.patient_user_id
+            JOIN users AS u ON u.id = g.professional_user_id
+            JOIN professional_applications AS a ON a.user_id = g.professional_user_id
+            WHERE g.patient_user_id = ? AND g.revoked_at IS NULL
+              AND g.expires_at > ? AND c.status = 'Active'
+              AND c.expires_on >= ? AND p.active = 1
+              AND u.active = 1 AND a.status = 'Verified'
+            ORDER BY g.created_at DESC
+        """, (
+            authenticated_patient_user_id, current.isoformat(),
+            current.date().isoformat(),
+        )).fetchall()
+        visible = []
+        for row in rows:
+            try:
+                purposes = json.loads(row["purposes_json"])
+            except (TypeError, ValueError):
+                continue
+            if isinstance(purposes, list) and row["purpose"] in purposes:
+                item = dict(row)
+                item.pop("purposes_json", None)
+                visible.append(item)
+        return visible
     finally:
         conn.close()
 
