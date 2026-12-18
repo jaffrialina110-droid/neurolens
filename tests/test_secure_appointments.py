@@ -14,6 +14,7 @@ from modules.secure_appointments import (
     _professional_requests,
     cancel_request,
     create_request,
+    create_replacement_request,
     init_secure_appointments,
     mark_request_completed,
     request_reschedule,
@@ -86,6 +87,92 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
             patient, doctor, date.today() + timedelta(days=2),
             "Afternoon", "No additional note", self.factory,
         )
+
+
+    def test_patient_can_request_replacement_with_separately_consented_professional(self):
+        self.add_consent(doctor="doctor-a")
+        self.add_consent(doctor="doctor-b")
+        original_id = self.create(doctor="doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE secure_appointment_requests SET status='Professional unavailable' "
+                "WHERE request_id=?",
+                (original_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        replacement_id = create_replacement_request(
+            "patient-a", original_id, "doctor-b",
+            date.today() + timedelta(days=5), "Morning",
+            "No additional note", self.factory,
+        )
+        self.assertTrue(replacement_id)
+        rows = _patient_requests("patient-a", self.factory)
+        replacement = next(row for row in rows if row["request_id"] == replacement_id)
+        self.assertEqual(replacement["professional_user_id"], "doctor-b")
+        self.assertEqual(replacement["status"], "Pending")
+
+    def test_replacement_does_not_work_without_new_professional_consent(self):
+        self.add_consent(doctor="doctor-a")
+        original_id = self.create(doctor="doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE secure_appointment_requests SET status='Professional unavailable' "
+                "WHERE request_id=?",
+                (original_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaisesRegex(ValueError, "consent"):
+            create_replacement_request(
+                "patient-a", original_id, "doctor-b",
+                date.today() + timedelta(days=5), "Morning",
+                "No additional note", self.factory,
+            )
+
+    def test_replacement_requires_patient_ownership_and_unavailable_original(self):
+        self.add_consent(doctor="doctor-a")
+        self.add_consent(doctor="doctor-b")
+        original_id = self.create(doctor="doctor-a")
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            create_replacement_request(
+                "patient-a", original_id, "doctor-b",
+                date.today() + timedelta(days=5), "Morning",
+                "No additional note", self.factory,
+            )
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            create_replacement_request(
+                "patient-b", original_id, "doctor-b",
+                date.today() + timedelta(days=5), "Morning",
+                "No additional note", self.factory,
+            )
+
+    def test_only_one_replacement_can_be_created_for_original_request(self):
+        self.add_consent(doctor="doctor-a")
+        self.add_consent(doctor="doctor-b")
+        original_id = self.create(doctor="doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE secure_appointment_requests SET status='Professional unavailable' "
+                "WHERE request_id=?",
+                (original_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        args = (
+            "patient-a", original_id, "doctor-b",
+            date.today() + timedelta(days=5), "Morning",
+            "No additional note", self.factory,
+        )
+        create_replacement_request(*args)
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            create_replacement_request(*args)
 
     def test_patient_can_create_with_active_unexpired_scoped_consent(self):
         self.add_consent()
