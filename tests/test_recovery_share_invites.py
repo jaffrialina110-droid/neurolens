@@ -171,11 +171,12 @@ class RecoveryShareInviteTests(unittest.TestCase):
         self.assertFalse(revoke_recovery_share_invite(
             'patient-b', invite_id, self.factory, now=self.now
         ))
+        revoked_at = self.now + timedelta(seconds=1)
         self.assertTrue(revoke_recovery_share_invite(
-            'patient-a', invite_id, self.factory, now=self.now
+            'patient-a', invite_id, self.factory, now=revoked_at
         ))
         self.assertFalse(revoke_recovery_share_invite(
-            'patient-a', invite_id, self.factory, now=self.now
+            'patient-a', invite_id, self.factory, now=revoked_at
         ))
         with self.assertRaises(ValueError):
             redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
