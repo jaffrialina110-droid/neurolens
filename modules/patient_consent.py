@@ -182,6 +182,13 @@ def grant_consent(
     conn = _connect(connection_factory)
     consent_id = secrets.token_urlsafe(18)
     try:
+        patient_active = conn.execute(
+            "SELECT 1 FROM users WHERE id = ? AND active = 1",
+            (patient_user_id,),
+        ).fetchone()
+        if not patient_active:
+            raise ValueError("Consent can only be granted by an active patient account.")
+
         verified = conn.execute(
             """
             SELECT 1
