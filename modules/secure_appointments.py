@@ -902,10 +902,21 @@ def render_secure_appointment_requests(user, factory):
                         min_value=date.today(), max_value=date.today() + timedelta(days=90),
                         key="reschedule_date_" + item["request_id"]
                     )
-                    new_time = st.selectbox(
-                        "New preferred time", ["Flexible", "Morning", "Afternoon", "Evening"],
-                        key="reschedule_time_" + item["request_id"]
+                    reschedule_slots = available_slots_for_date(
+                        item["professional_user_id"], new_date, factory,
+                        exclude_request_id=item["request_id"]
                     )
+                    if reschedule_slots:
+                        new_time = st.selectbox(
+                            "Available reschedule start time", reschedule_slots,
+                            key="reschedule_time_" + item["request_id"]
+                        )
+                    else:
+                        new_time = st.selectbox(
+                            "New preferred time", ["Flexible", "Morning", "Afternoon", "Evening"],
+                            key="reschedule_time_" + item["request_id"]
+                        )
+                        st.caption("No published slot for this date. The professional must confirm any alternative time.")
                     if st.button("Send reschedule request", key="reschedule_send_" + item["request_id"]):
                         try:
                             if request_reschedule(item["request_id"], user_id, new_date, new_time, factory):
