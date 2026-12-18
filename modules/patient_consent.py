@@ -86,8 +86,10 @@ def is_verified_professional(user_id: str, connection_factory: Callable[[], Any]
     try:
         row = conn.execute(
             """
-            SELECT 1 FROM professional_applications
-            WHERE user_id = ? AND status = 'Verified'
+            SELECT 1
+            FROM professional_applications AS a
+            JOIN users AS u ON u.id = a.user_id
+            WHERE a.user_id = ? AND a.status = 'Verified' AND u.active = 1
             """,
             (user_id,),
         ).fetchone()
@@ -182,8 +184,10 @@ def grant_consent(
     try:
         verified = conn.execute(
             """
-            SELECT 1 FROM professional_applications
-            WHERE user_id = ? AND status = 'Verified'
+            SELECT 1
+            FROM professional_applications AS a
+            JOIN users AS u ON u.id = a.user_id
+            WHERE a.user_id = ? AND a.status = 'Verified' AND u.active = 1
             """,
             (professional_user_id,),
         ).fetchone()
