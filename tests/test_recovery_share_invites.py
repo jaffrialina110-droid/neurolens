@@ -201,6 +201,35 @@ class RecoveryShareInviteTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             list_patient_recovery_share_audit('patient-a', self.factory, limit=101)
 
+    def test_professional_share_list_hides_grant_after_consent_revocation(self):
+        token = self.make_invite()
+        redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        self.assertEqual(len(list_professional_recovery_share_grants(
+            'doctor-a', 'recovery_summary', self.factory, now=self.now
+        )), 1)
+        self.assertTrue(revoke_patient_consent(
+            self.consent_id, 'patient-a', self.factory
+        ))
+        self.assertEqual(list_professional_recovery_share_grants(
+            'doctor-a', 'recovery_summary', self.factory, now=self.now
+        ), [])
+
+    def test_professional_share_list_hides_grant_after_consent_expiry(self):
+        token = self.make_invite()
+        redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE patient_professional_consents SET expires_on = ? WHERE consent_id = ?",
+                ((self.now.date() - timedelta(days=1)).isoformat(), self.consent_id)
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(list_professional_recovery_share_grants(
+            'doctor-a', 'recovery_summary', self.factory, now=self.now
+        ), [])
+
     def test_wrong_patient_cannot_issue_invite(self):
         with self.assertRaises(ValueError):
             create_recovery_share_invite(
