@@ -1006,6 +1006,45 @@ def render_secure_appointment_requests(user, factory):
         else:
             next_month = month_start.replace(month=month_start.month + 1)
         month_end = next_month - timedelta(days=1)
+        st.caption("In-app reminders are shown here when upcoming accepted appointments are within 7 days. No SMS, email, or background push reminder is sent.")
+        upcoming = list_professional_calendar(
+            user_id, today, today + timedelta(days=7), factory
+        )
+        if upcoming:
+            st.subheader("Upcoming appointment reminders")
+            for appointment in upcoming:
+                st.info(
+                    appointment["preferred_date"] + " · "
+                    + appointment["preferred_time"] + " · "
+                    + appointment["patient_name"]
+                )
+
+        st.subheader("Custom date filter")
+        filter_left, filter_right = st.columns(2)
+        with filter_left:
+            filter_start = st.date_input(
+                "From date", value=today, key="calendar_filter_start"
+            )
+        with filter_right:
+            filter_end = st.date_input(
+                "To date", value=today + timedelta(days=30), key="calendar_filter_end"
+            )
+        if filter_start > filter_end:
+            st.error("The start date must be on or before the end date.")
+        else:
+            filtered = list_professional_calendar(
+                user_id, filter_start, filter_end, factory
+            )
+            st.caption("Custom range · " + str(len(filtered)) + " accepted appointment(s)")
+            for appointment in filtered:
+                with st.expander(
+                    appointment["preferred_date"] + " · "
+                    + appointment["preferred_time"] + " · "
+                    + appointment["patient_name"]
+                ):
+                    st.write("Status: " + appointment["status"])
+                    st.caption("Appointment reference: " + appointment["request_id"])
+
         calendar_tabs = st.tabs(["Daily", "Weekly", "Monthly"])
         calendar_ranges = [
             (today, today),
@@ -1022,11 +1061,13 @@ def render_secure_appointment_requests(user, factory):
                 st.caption(label + " · " + str(len(appointments)) + " accepted appointment(s)")
                 if appointments:
                     for appointment in appointments:
-                        st.write(
+                        with st.expander(
                             appointment["preferred_date"] + " · "
                             + appointment["preferred_time"] + " · "
                             + appointment["patient_name"]
-                        )
+                        ):
+                            st.write("Status: " + appointment["status"])
+                            st.caption("Appointment reference: " + appointment["request_id"])
                 else:
                     st.info("No accepted appointments in this period.")
 
