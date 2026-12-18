@@ -252,6 +252,101 @@ def list_professional_recovery_share_grants(
         conn.close()
 
 
+def list_patient_recovery_share_invites(
+    authenticated_patient_user_id: str,
+    connection_factory: Callable[[], Any],
+    *,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """List pending invitations belonging only to the signed-in patient."""
+    if not authenticated_patient_user_id:
+        return []
+    current = _now(now)
+    conn = connection_factory()
+    try:
+        rows = conn.execute("""
+            SELECT invite_id, professional_user_id, purpose, created_at, expires_at
+            FROM recovery_share_invites
+            WHERE patient_user_id = ? AND redeemed_at IS NULL
+              AND revoked_at IS NULL AND expires_at > ?
+            ORDER BY created_at DESC
+        """, (authenticated_patient_user_id, current.isoformat())).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def revoke_recovery_share_invite(
+    authenticated_patient_user_id: str,
+    invite_id: str,
+    connection_factory: Callable[[], Any],
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Cancel one pending invitation only when it belongs to the signed-in patient."""
+    if not authenticated_patient_user_id or not invite_id:
+        return False
+    current = _now(now)
+    conn = connection_factory()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        invite = conn.execute("""
+            SELECT professional_user_id, purpose
+            FROM recovery_share_invites
+            WHERE invite_id = ? AND patient_user_id = ?
+              AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > ?
+        """, (invite_id, authenticated_patient_user_id, current.isoformat())).fetchone()
+        if not invite:
+            conn.rollback()
+            return False
+        updated = conn.execute("""
+            UPDATE recovery_share_invites SET revoked_at = ?
+            WHERE invite_id = ? AND patient_user_id = ?
+              AND redeemed_at IS NULL AND revoked_at IS NULL
+        """, (current.isoformat(), invite_id, authenticated_patient_user_id))
+        if updated.rowcount != 1:
+            conn.rollback()
+            return False
+        conn.execute("""
+            INSERT INTO recovery_share_audit
+            (event_id, event_type, invite_id, grant_id, patient_user_id, professional_user_id, purpose, occurred_at)
+            VALUES (?, 'Revoked', ?, NULL, ?, ?, ?, ?)
+        """, (secrets.token_urlsafe(18), invite_id, authenticated_patient_user_id,
+              invite["professional_user_id"], invite["purpose"], current.isoformat()))
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def list_patient_recovery_share_audit(
+    authenticated_patient_user_id: str,
+    connection_factory: Callable[[], Any],
+    *,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """Return a bounded, patient-scoped activity history without invite tokens."""
+    if not authenticated_patient_user_id:
+        return []
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("Audit history limit must be between 1 and 100.")
+    conn = connection_factory()
+    try:
+        rows = conn.execute("""
+            SELECT event_type, purpose, occurred_at
+            FROM recovery_share_audit
+            WHERE patient_user_id = ?
+            ORDER BY occurred_at DESC, event_id DESC
+            LIMIT ?
+        """, (authenticated_patient_user_id, limit)).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
 def list_patient_recovery_share_grants(
     authenticated_patient_user_id: str,
     connection_factory: Callable[[], Any],
@@ -417,6 +512,27 @@ def render_patient_recovery_share_invites(user, connection_factory):
                 except Exception:
                     st.error("A sharing code could not be created. Please try again.")
 
+    st.markdown("**Your pending sharing codes**")
+    pending_invites = list_patient_recovery_share_invites(patient_id, connection_factory)
+    if not pending_invites:
+        st.caption("You have no pending sharing codes.")
+    else:
+        for invite in pending_invites:
+            left, right = st.columns([3, 1])
+            left.caption(
+                f"{CONSENT_PURPOSES.get(invite['purpose'], invite['purpose'])} · "
+                f"expires {invite['expires_at'][:16]}"
+            )
+            if right.button("Cancel code", key=f"cancel_recovery_invite_{invite['invite_id']}"):
+                try:
+                    if revoke_recovery_share_invite(patient_id, invite["invite_id"], connection_factory):
+                        st.success("The pending sharing code has been cancelled.")
+                        st.rerun()
+                    else:
+                        st.info("This code is no longer pending.")
+                except Exception:
+                    st.error("The sharing code could not be cancelled. Please try again.")
+
     st.markdown("**Your active individual shares**")
     active_grants = list_patient_recovery_share_grants(patient_id, connection_factory)
     if not active_grants:
@@ -437,6 +553,20 @@ def render_patient_recovery_share_invites(user, connection_factory):
                         st.info("This share is no longer active.")
                 except Exception:
                     st.error("The share could not be revoked. Please try again.")
+
+    with st.expander("Sharing activity history"):
+        audit_events = list_patient_recovery_share_audit(patient_id, connection_factory)
+        if not audit_events:
+            st.caption("No sharing activity recorded yet.")
+        else:
+            st.dataframe([
+                {
+                    "Activity": event["event_type"],
+                    "Information": CONSENT_PURPOSES.get(event["purpose"], event["purpose"]),
+                    "Date (UTC)": event["occurred_at"][:19].replace("T", " "),
+                }
+                for event in audit_events
+            ], use_container_width=True, hide_index=True)
 
 
 def render_professional_recovery_sharing(user, connection_factory):
