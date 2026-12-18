@@ -159,6 +159,14 @@ class RecoverySpacePrivacyTests(unittest.TestCase):
         self.assertEqual(remaining_checkins, 0)
         self.assertEqual(remaining_goals, 0)
 
+    def test_boolean_craving_score_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "between 0 and 10"):
+            save_checkin(
+                "user-a", date.today().isoformat(), MOOD_OPTIONS[0],
+                ENERGY_OPTIONS[0], True, ENERGY_OPTIONS[0],
+                SUPPORT_OPTIONS[0], self.factory,
+            )
+
     def test_blank_user_ids_are_rejected_for_private_data_operations(self):
         with self.assertRaisesRegex(ValueError, "signed-in user"):
             list_checkins("", connection_factory=self.factory)
