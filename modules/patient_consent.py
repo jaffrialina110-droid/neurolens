@@ -98,6 +98,59 @@ def is_verified_professional(user_id: str, connection_factory: Callable[[], Any]
         conn.close()
 
 
+def has_active_consent(
+    patient_user_id: str,
+    professional_user_id: str,
+    purpose: str,
+    connection_factory: Callable[[], Any],
+    today: date | None = None,
+) -> bool:
+    """Check one exact consent scope; this does not fetch or disclose patient data."""
+    if (
+        not patient_user_id
+        or not professional_user_id
+        or patient_user_id == professional_user_id
+        or purpose not in CONSENT_PURPOSES
+    ):
+        return False
+
+    conn = _connect(connection_factory)
+    try:
+        row = conn.execute(
+            """
+            SELECT c.purposes_json
+            FROM patient_professional_consents AS c
+            JOIN users AS p ON p.id = c.patient_user_id
+            JOIN users AS u ON u.id = c.professional_user_id
+            JOIN professional_applications AS a
+              ON a.user_id = c.professional_user_id
+            WHERE c.patient_user_id = ?
+              AND c.professional_user_id = ?
+              AND c.status = 'Active'
+              AND c.expires_on >= ?
+              AND p.active = 1
+              AND u.active = 1
+              AND a.status = 'Verified'
+            ORDER BY c.granted_at DESC
+            """,
+            (
+                patient_user_id,
+                professional_user_id,
+                (today or date.today()).isoformat(),
+            ),
+        ).fetchall()
+        for item in row:
+            try:
+                granted_purposes = json.loads(item["purposes_json"])
+            except (TypeError, ValueError):
+                continue
+            if isinstance(granted_purposes, list) and purpose in granted_purposes:
+                return True
+        return False
+    finally:
+        conn.close()
+
+
 def list_verified_professionals(connection_factory: Callable[[], Any]) -> list[dict[str, Any]]:
     conn = _connect(connection_factory)
     try:
