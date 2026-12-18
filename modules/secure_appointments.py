@@ -89,6 +89,19 @@ def init_secure_appointments(factory):
             WHERE replacement_for_request_id IS NOT NULL
             """
         )
+        # Enforce one accepted exact-time booking per professional/date at the
+        # database layer as well as in application checks, preventing concurrent
+        # acceptance/reschedule operations from double-booking the same slot.
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_appointment_unique_accepted_slot
+            ON secure_appointment_requests(
+                professional_user_id, preferred_date, preferred_time
+            )
+            WHERE status = 'Accepted'
+              AND preferred_time GLOB '[0-2][0-9]:[0-5][0-9]'
+            """
+        )
         conn.commit()
     finally:
         conn.close()
