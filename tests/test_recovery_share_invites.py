@@ -107,6 +107,47 @@ class RecoveryShareInviteTests(unittest.TestCase):
             'patient-a', self.factory, now=self.now
         ), [])
 
+    def test_existing_grant_denied_when_patient_account_is_inactive(self):
+        token = self.make_invite()
+        grant = redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        conn = self.factory()
+        try:
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'patient-a'")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(get_granted_recovery_data(
+            grant, 'doctor-a', 'recovery_summary', self.factory, now=self.now
+        ), [])
+
+    def test_existing_grant_denied_when_professional_account_is_inactive(self):
+        token = self.make_invite()
+        grant = redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        conn = self.factory()
+        try:
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'doctor-a'")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(get_granted_recovery_data(
+            grant, 'doctor-a', 'recovery_summary', self.factory, now=self.now
+        ), [])
+
+    def test_existing_grant_denied_when_professional_is_unverified(self):
+        token = self.make_invite()
+        grant = redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE professional_applications SET status = 'Suspended' WHERE user_id = 'doctor-a'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(get_granted_recovery_data(
+            grant, 'doctor-a', 'recovery_summary', self.factory, now=self.now
+        ), [])
+
     def test_pending_invite_is_hidden_after_consent_revocation(self):
         self.make_invite()
         self.assertEqual(len(list_patient_recovery_share_invites(
