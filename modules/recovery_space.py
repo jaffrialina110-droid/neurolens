@@ -13,6 +13,7 @@ from typing import Any, Callable, Iterator
 import streamlit as st
 
 from modules.storage import get_connection as get_legacy_connection
+from modules.recovery_data_export import build_recovery_data_export
 
 
 @contextmanager
@@ -815,6 +816,26 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
         "and is not saved by this feature. Avoid entering identifying or "
         "highly sensitive details on a shared device."
     )
+
+    st.divider()
+    st.subheader("Download your Recovery Space data")
+    st.caption(
+        "This export contains only your own structured check-ins and goals. "
+        "The downloaded JSON is readable and not encrypted; keep it private."
+    )
+    export_checkins = list_checkins(user_id, connection_factory=connection_factory)
+    export_goals = list_recovery_goals(user_id, connection_factory=connection_factory)
+    try:
+        recovery_export = build_recovery_data_export(export_checkins, export_goals)
+        st.download_button(
+            "Download my Recovery Space data (JSON)",
+            data=recovery_export.encode("utf-8"),
+            file_name="neurolens_recovery_space.json",
+            mime="application/json",
+            key="download_recovery_space_json",
+        )
+    except ValueError:
+        st.error("Your Recovery Space export could not be prepared.")
 
     st.divider()
     st.subheader("Your recent check-ins")
