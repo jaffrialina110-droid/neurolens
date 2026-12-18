@@ -22,6 +22,7 @@ from modules.sqlite_config import configure_sqlite_connection
 from modules.recovery_space import render_recovery_space
 from modules.professional_portal import render_professional_portal
 from modules.patient_consent import render_patient_consent, render_professional_consent_view, is_verified_professional
+from modules.recovery_share_invites import render_patient_recovery_share_invites, render_professional_recovery_sharing
 from modules.secure_appointments import render_secure_appointment_requests
 from modules.consultation_billing import render_consultation_billing
 from modules.account_billing import render_account_billing, render_owner_account_billing
@@ -6616,8 +6617,10 @@ def page_patient_consent_centre():
         return
     user = current_user()
     render_patient_consent(user, connection_factory=get_local_db)
+    render_patient_recovery_share_invites(user, connection_factory=get_local_db)
     if user and is_verified_professional(str(user.get("id", "")), get_local_db):
         render_professional_consent_view(user, connection_factory=get_local_db)
+        render_professional_recovery_sharing(user, connection_factory=get_local_db)
 
 
 def page_secure_appointment_requests():
