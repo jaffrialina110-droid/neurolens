@@ -732,7 +732,12 @@ def render_secure_appointment_requests(user, factory):
         with st.form("secure_appointment_request_form"):
             chosen = st.selectbox("Professional", list(labels))
             when = st.date_input("Preferred date", value=date.today() + timedelta(days=1), min_value=date.today(), max_value=date.today() + timedelta(days=90))
-            time_pref = st.selectbox("Preferred time", ["Flexible", "Morning", "Afternoon", "Evening"])
+            bookable_slots = available_slots_for_date(labels[chosen], when, factory)
+            if bookable_slots:
+                time_pref = st.selectbox("Available appointment start time", bookable_slots)
+            else:
+                time_pref = st.selectbox("Preferred time", ["Flexible", "Morning", "Afternoon", "Evening"])
+                st.caption("No published slots for this date. This is a time preference only; the professional must confirm availability.")
             note = st.selectbox("Scheduling message (optional)", sorted(ALLOWED_SCHEDULING_NOTES))
             sent = st.form_submit_button("Send appointment request")
         if sent:
