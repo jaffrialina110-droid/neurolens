@@ -1,0 +1,268 @@
+"""Patient-issued, professional-bound invitations for Recovery Space sharing.
+
+Invite tokens are random, stored only as SHA-256 hashes, expire quickly, and
+can be redeemed once by the exact verified professional named in consent.
+Subsequent reads require both a live share grant and current patient consent.
+"""
+from __future__ import annotations
+
+import hashlib
+import secrets
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Callable
+
+ALLOWED_PURPOSES = frozenset({"recovery_summary", "recovery_goals"})
+DEFAULT_INVITE_HOURS = 24
+
+
+def _now(value: datetime | None = None) -> datetime:
+    current = value or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        raise ValueError("A timezone-aware timestamp is required.")
+    return current.astimezone(timezone.utc)
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def init_recovery_share_tables(connection_factory: Callable[[], Any]) -> None:
+    conn = connection_factory()
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS recovery_share_invites (
+                invite_id TEXT PRIMARY KEY,
+                token_hash TEXT NOT NULL UNIQUE,
+                consent_id TEXT NOT NULL,
+                patient_user_id TEXT NOT NULL,
+                professional_user_id TEXT NOT NULL,
+                purpose TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                redeemed_at TEXT,
+                revoked_at TEXT
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS recovery_share_grants (
+                grant_id TEXT PRIMARY KEY,
+                invite_id TEXT NOT NULL UNIQUE,
+                consent_id TEXT NOT NULL,
+                patient_user_id TEXT NOT NULL,
+                professional_user_id TEXT NOT NULL,
+                purpose TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_recovery_share_grants_professional
+            ON recovery_share_grants(professional_user_id, purpose, expires_at)
+        """)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _consent_is_active(
+    conn: Any, consent_id: str, patient_id: str, professional_id: str,
+    purpose: str, today: date,
+) -> bool:
+    row = conn.execute("""
+        SELECT c.purposes_json
+        FROM patient_professional_consents c
+        JOIN users p ON p.id = c.patient_user_id
+        JOIN users u ON u.id = c.professional_user_id
+        JOIN professional_applications a ON a.user_id = c.professional_user_id
+        WHERE c.consent_id = ? AND c.patient_user_id = ?
+          AND c.professional_user_id = ? AND c.status = 'Active'
+          AND c.expires_on >= ? AND p.active = 1 AND u.active = 1
+          AND a.status = 'Verified'
+    """, (consent_id, patient_id, professional_id, today.isoformat())).fetchone()
+    if not row:
+        return False
+    import json
+    try:
+        purposes = json.loads(row["purposes_json"])
+    except (TypeError, ValueError):
+        return False
+    return isinstance(purposes, list) and purpose in purposes
+
+
+def create_recovery_share_invite(
+    authenticated_patient_user_id: str,
+    consent_id: str,
+    purpose: str,
+    connection_factory: Callable[[], Any],
+    *,
+    now: datetime | None = None,
+    invite_hours: int = DEFAULT_INVITE_HOURS,
+) -> str:
+    """Create a one-use token; return the raw token once to the patient only."""
+    if not authenticated_patient_user_id or not consent_id or purpose not in ALLOWED_PURPOSES:
+        raise ValueError("A valid patient, consent and sharing purpose are required.")
+    if isinstance(invite_hours, bool) or not isinstance(invite_hours, int) or not 1 <= invite_hours <= 24:
+        raise ValueError("Invite duration must be between 1 and 24 hours.")
+    current = _now(now)
+    token = secrets.token_urlsafe(32)
+    conn = connection_factory()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("""
+            SELECT patient_user_id, professional_user_id
+            FROM patient_professional_consents
+            WHERE consent_id = ?
+        """, (consent_id,)).fetchone()
+        if not row or row["patient_user_id"] != authenticated_patient_user_id:
+            raise ValueError("This consent does not belong to your account.")
+        if not _consent_is_active(
+            conn, consent_id, authenticated_patient_user_id,
+            row["professional_user_id"], purpose, current.date(),
+        ):
+            raise ValueError("Active consent for this exact purpose is required.")
+        conn.execute("""
+            INSERT INTO recovery_share_invites (
+                invite_id, token_hash, consent_id, patient_user_id,
+                professional_user_id, purpose, created_at, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            secrets.token_urlsafe(18), _token_hash(token), consent_id,
+            authenticated_patient_user_id, row["professional_user_id"], purpose,
+            current.isoformat(), (current + timedelta(hours=invite_hours)).isoformat(),
+        ))
+        conn.commit()
+        return token
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def redeem_recovery_share_invite(
+    token: str,
+    authenticated_professional_user_id: str,
+    connection_factory: Callable[[], Any],
+    *,
+    now: datetime | None = None,
+) -> str:
+    """Redeem a one-use invite only from its specifically named professional."""
+    if not token or not authenticated_professional_user_id:
+        raise ValueError("An invite token and signed-in professional are required.")
+    current = _now(now)
+    conn = connection_factory()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        invite = conn.execute("""
+            SELECT * FROM recovery_share_invites
+            WHERE token_hash = ? AND professional_user_id = ?
+              AND redeemed_at IS NULL AND revoked_at IS NULL
+              AND expires_at > ?
+        """, (_token_hash(token), authenticated_professional_user_id, current.isoformat())).fetchone()
+        if not invite:
+            raise ValueError("Invite is invalid, expired, already used, or not addressed to this account.")
+        if not _consent_is_active(
+            conn, invite["consent_id"], invite["patient_user_id"],
+            authenticated_professional_user_id, invite["purpose"], current.date(),
+        ):
+            raise ValueError("The patient's consent is no longer active for this purpose.")
+        grant_id = secrets.token_urlsafe(18)
+        updated = conn.execute("""
+            UPDATE recovery_share_invites SET redeemed_at = ?
+            WHERE invite_id = ? AND redeemed_at IS NULL AND revoked_at IS NULL
+        """, (current.isoformat(), invite["invite_id"]))
+        if updated.rowcount != 1:
+            raise ValueError("Invite has already been used.")
+        conn.execute("""
+            INSERT INTO recovery_share_grants (
+                grant_id, invite_id, consent_id, patient_user_id,
+                professional_user_id, purpose, created_at, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            grant_id, invite["invite_id"], invite["consent_id"],
+            invite["patient_user_id"], authenticated_professional_user_id,
+            invite["purpose"], current.isoformat(), invite["expires_at"],
+        ))
+        conn.commit()
+        return grant_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def list_professional_recovery_share_grants(
+    authenticated_professional_user_id: str,
+    purpose: str,
+    connection_factory: Callable[[], Any],
+    *,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    if not authenticated_professional_user_id or purpose not in ALLOWED_PURPOSES:
+        return []
+    current = _now(now)
+    conn = connection_factory()
+    try:
+        rows = conn.execute("""
+            SELECT grant_id, purpose, created_at, expires_at
+            FROM recovery_share_grants
+            WHERE professional_user_id = ? AND purpose = ?
+              AND revoked_at IS NULL AND expires_at > ?
+            ORDER BY created_at DESC
+        """, (authenticated_professional_user_id, purpose, current.isoformat())).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def get_granted_recovery_data(
+    grant_id: str,
+    authenticated_professional_user_id: str,
+    purpose: str,
+    connection_factory: Callable[[], Any],
+    *,
+    today: date | None = None,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Read data through an active grant and still-current exact patient consent."""
+    if not grant_id or not authenticated_professional_user_id or purpose not in ALLOWED_PURPOSES:
+        return []
+    current = _now(now)
+    conn = connection_factory()
+    try:
+        conn.execute("BEGIN")
+        grant = conn.execute("""
+            SELECT * FROM recovery_share_grants
+            WHERE grant_id = ? AND professional_user_id = ?
+              AND purpose = ? AND revoked_at IS NULL AND expires_at > ?
+        """, (grant_id, authenticated_professional_user_id, purpose, current.isoformat())).fetchone()
+        if not grant or not _consent_is_active(
+            conn, grant["consent_id"], grant["patient_user_id"],
+            authenticated_professional_user_id, purpose, today or current.date(),
+        ):
+            conn.rollback()
+            return []
+        if purpose == "recovery_summary":
+            rows = conn.execute("""
+                SELECT checkin_date, mood, energy, sleep_quality,
+                       craving_level, support_preference
+                FROM recovery_checkins WHERE user_id = ?
+                ORDER BY checkin_date DESC LIMIT 30
+            """, (grant["patient_user_id"],)).fetchall()
+        else:
+            rows = conn.execute("""
+                SELECT goal_key, target_date, status, created_at, updated_at
+                FROM recovery_goals WHERE user_id = ?
+                ORDER BY CASE status WHEN 'Active' THEN 0 ELSE 1 END,
+                         COALESCE(target_date, '9999-12-31') LIMIT 50
+            """, (grant["patient_user_id"],)).fetchall()
+        result = [dict(row) for row in rows]
+        conn.commit()
+        return result
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
