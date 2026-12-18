@@ -60,6 +60,22 @@ class AccountBillingTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     _create_fee_intent('patient-1', 'recovery_user', amount, self.factory)
 
+    def test_fee_intent_rejects_fractional_decimal_and_noncanonical_strings(self):
+        from decimal import Decimal
+        for amount in (Decimal("2500.5"), "02500", "2500.5"):
+            with self.subTest(amount=amount):
+                with self.assertRaises(ValueError):
+                    _create_fee_intent("patient-1", "recovery_user", amount, self.factory)
+
+    def test_owner_fee_setting_rejects_fractional_and_boolean_amounts(self):
+        for amount in (2500.5, True, "02500"):
+            with self.subTest(amount=amount):
+                with self.assertRaises(ValueError):
+                    _owner_set_account_fee(
+                        "recovery_user", amount, self.factory,
+                        self.owner, "owner@example.com"
+                    )
+
     def test_inactive_user_cannot_create_fee_intent_or_sponsorship_request(self):
         with self.assertRaisesRegex(ValueError, "active account"):
             _create_fee_intent('inactive-1', 'recovery_user', 2500, self.factory)
