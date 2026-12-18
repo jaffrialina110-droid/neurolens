@@ -102,6 +102,41 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
                 self.factory,
             )
 
+
+    def test_owner_can_suspend_professional_and_audit_transition(self):
+        owner = {"id": "owner-1", "email": "owner@example.com"}
+        changed = update_application_review(
+            1, "Suspended", "Temporary access suspension.",
+            self.factory, owner, "owner@example.com",
+        )
+        self.assertTrue(changed)
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT status FROM professional_applications WHERE id = 1"
+            ).fetchone()["status"]
+        finally:
+            conn.close()
+        self.assertEqual(status, "Suspended")
+        audit = list_professional_review_audit(owner, "owner@example.com", self.factory)
+        self.assertEqual(audit[0]["previous_status"], "Pending review")
+        self.assertEqual(audit[0]["new_status"], "Suspended")
+
+    def test_reactivation_requires_independent_credential_confirmation(self):
+        owner = {"id": "owner-1", "email": "owner@example.com"}
+        update_application_review(
+            1, "Suspended", "Suspended.", self.factory, owner, "owner@example.com",
+        )
+        with self.assertRaisesRegex(ValueError, "independently"):
+            update_application_review(
+                1, "Verified", "Rechecked.", self.factory, owner, "owner@example.com",
+                verification_confirmed=False,
+            )
+        self.assertTrue(update_application_review(
+            1, "Verified", "Credentials rechecked.", self.factory, owner,
+            "owner@example.com", verification_confirmed=True,
+        ))
+
     def test_verification_still_requires_independent_check_confirmation(self):
         with self.assertRaisesRegex(ValueError, "independently"):
             update_application_review(
