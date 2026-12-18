@@ -54,6 +54,10 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
                 request_id, patient_user_id, professional_user_id,
                 preferred_date, preferred_time, status
             ) VALUES ('appt-1', 'patient-1', 'pro-1', '2027-01-10', 'Morning', 'Pending');
+            INSERT INTO secure_appointment_requests (
+                request_id, patient_user_id, professional_user_id,
+                preferred_date, preferred_time, status
+            ) VALUES ('appt-2', 'patient-2', 'pro-1', '2027-01-11', 'Afternoon', 'Accepted');
             CREATE TABLE professional_review_audit (
                 audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 application_id INTEGER NOT NULL,
@@ -159,7 +163,7 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
         self.assertEqual(audit[0]["new_status"], "Suspended")
 
 
-    def test_suspension_marks_existing_pending_appointments_unavailable(self):
+    def test_suspension_marks_pending_and_accepted_appointments_unavailable(self):
         owner = {"id": "owner-1", "email": "owner@example.com"}
         changed = update_application_review(
             1, "Suspended", "Temporary suspension.",
@@ -196,6 +200,31 @@ class ProfessionalPortalOwnerTests(unittest.TestCase):
         self.assertEqual(history[0]["new_status"], "Professional unavailable")
         self.assertEqual(notice["recipient_user_id"], "patient-1")
         self.assertIn("suspended", notice["message"])
+        conn = self.factory()
+        try:
+            all_events = conn.execute(
+                "SELECT request_id, previous_status, new_status "
+                "FROM appointment_status_history ORDER BY request_id"
+            ).fetchall()
+            all_notices = conn.execute(
+                "SELECT recipient_user_id FROM appointment_notifications "
+                "ORDER BY recipient_user_id"
+            ).fetchall()
+            second_status = conn.execute(
+                "SELECT status FROM secure_appointment_requests WHERE request_id='appt-2'"
+            ).fetchone()["status"]
+        finally:
+            conn.close()
+        self.assertEqual(len(all_events), 2)
+        self.assertEqual(
+            [(row["request_id"], row["previous_status"], row["new_status"]) for row in all_events],
+            [
+                ("appt-1", "Pending", "Professional unavailable"),
+                ("appt-2", "Accepted", "Professional unavailable"),
+            ],
+        )
+        self.assertEqual([row["recipient_user_id"] for row in all_notices], ["patient-1", "patient-2"])
+        self.assertEqual(second_status, "Professional unavailable")
 
     def test_reactivation_requires_independent_credential_confirmation(self):
         owner = {"id": "owner-1", "email": "owner@example.com"}
