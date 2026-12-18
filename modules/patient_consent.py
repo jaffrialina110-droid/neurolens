@@ -229,10 +229,17 @@ def list_patient_consents(
             """
             SELECT c.consent_id, c.professional_user_id, a.full_name,
                    a.professional_type, c.purposes_json, c.granted_at,
-                   c.expires_on, c.revoked_at, c.status
+                   c.expires_on, c.revoked_at,
+                   CASE
+                     WHEN c.status = 'Active'
+                      AND (a.status != 'Verified' OR u.active != 1)
+                     THEN 'Professional unavailable'
+                     ELSE c.status
+                   END AS status
             FROM patient_professional_consents AS c
             JOIN professional_applications AS a
               ON a.user_id = c.professional_user_id
+            JOIN users AS u ON u.id = c.professional_user_id
             WHERE c.patient_user_id = ?
             ORDER BY c.granted_at DESC
             """,
@@ -315,6 +322,8 @@ def list_patient_consent_events(
 
 
 def _effective_status(item: dict[str, Any]) -> str:
+    if item["status"] == "Professional unavailable":
+        return "Professional unavailable"
     if item["status"] == "Revoked":
         return "Revoked"
     if item["expires_on"] < date.today().isoformat():
