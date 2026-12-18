@@ -182,6 +182,26 @@ class PaymentLedgerTests(unittest.TestCase):
                         payload, signature, "test-secret", self.factory
                     )
 
+    def test_provider_event_payload_over_64_kib_is_rejected(self):
+        payload = b" " * (65536 + 1)
+        signature = hmac.new(b"test-secret", payload, hashlib.sha256).hexdigest()
+        with self.assertRaisesRegex(ValueError, "64 KiB limit"):
+            verify_and_process_provider_event(
+                payload, signature, "test-secret", self.factory
+            )
+        conn = self.factory()
+        try:
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM payment_provider_events").fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM payment_transactions").fetchone()[0],
+                0,
+            )
+        finally:
+            conn.close()
+
     def test_invalid_signature_is_rejected(self):
         payload, _ = self.signed_event(self.event("evt-1", "payment.succeeded"))
         with self.assertRaisesRegex(ValueError, "signature is invalid"):
