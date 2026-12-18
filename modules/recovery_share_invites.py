@@ -241,13 +241,36 @@ def list_professional_recovery_share_grants(
     conn = connection_factory()
     try:
         rows = conn.execute("""
-            SELECT grant_id, purpose, created_at, expires_at
-            FROM recovery_share_grants
-            WHERE professional_user_id = ? AND purpose = ?
-              AND revoked_at IS NULL AND expires_at > ?
-            ORDER BY created_at DESC
-        """, (authenticated_professional_user_id, purpose, current.isoformat())).fetchall()
-        return [dict(row) for row in rows]
+            SELECT g.grant_id, g.purpose, g.created_at, g.expires_at,
+                   c.purposes_json
+            FROM recovery_share_grants AS g
+            JOIN patient_professional_consents AS c
+              ON c.consent_id = g.consent_id
+             AND c.patient_user_id = g.patient_user_id
+             AND c.professional_user_id = g.professional_user_id
+            JOIN users AS p ON p.id = g.patient_user_id
+            JOIN users AS u ON u.id = g.professional_user_id
+            JOIN professional_applications AS a ON a.user_id = g.professional_user_id
+            WHERE g.professional_user_id = ? AND g.purpose = ?
+              AND g.revoked_at IS NULL AND g.expires_at > ?
+              AND c.status = 'Active' AND c.expires_on >= ?
+              AND p.active = 1 AND u.active = 1 AND a.status = 'Verified'
+            ORDER BY g.created_at DESC
+        """, (
+            authenticated_professional_user_id, purpose,
+            current.isoformat(), current.date().isoformat(),
+        )).fetchall()
+        visible = []
+        for row in rows:
+            try:
+                purposes = json.loads(row["purposes_json"])
+            except (TypeError, ValueError):
+                continue
+            if isinstance(purposes, list) and purpose in purposes:
+                item = dict(row)
+                item.pop("purposes_json", None)
+                visible.append(item)
+        return visible
     finally:
         conn.close()
 
