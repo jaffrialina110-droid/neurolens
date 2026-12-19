@@ -5691,6 +5691,36 @@ def get_staff_research_projects(user_id):
     ) or []
 
 
+def get_staff_research_project_audit_history(user_id, limit=50):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+        or not staff_has_permission(user_id, "manage_projects")
+    ):
+        return []
+
+    try:
+        safe_limit = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        safe_limit = 50
+
+    return db_fetch_all(
+        """
+        SELECT user_id, action, created_at
+        FROM audit_logs
+        WHERE action IN (
+            'staff_research_project_created',
+            'staff_research_project_updated'
+        )
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (safe_limit,)
+    ) or []
+
+
 def get_active_staff_directory(user_id):
     if not staff_has_permission(user_id, "view_staff"):
         return []
@@ -5987,6 +6017,20 @@ def page_staff_workspace():
                                 )
             else:
                 st.info("No research projects available.")
+
+            if "manage_projects" in permissions:
+                st.markdown("#### Research Project Audit History")
+                project_audit = get_staff_research_project_audit_history(
+                    user_id
+                )
+                if project_audit:
+                    st.dataframe(
+                        pd.DataFrame(project_audit),
+                        use_container_width=True,
+                        hide_index=True
+                    )
+                else:
+                    st.info("No research project audit events recorded yet.")
         else:
             st.info("Your role does not include project access.")
 
