@@ -6,6 +6,7 @@ import unittest
 
 from modules.main_account_deletion import (
     cancel_main_account_deletion, get_main_deletion_request,
+    is_main_account_active,
     init_main_account_deletion, request_main_account_deletion,
     record_main_deletion_review,
 )
@@ -173,6 +174,15 @@ class MainAccountDeletionTests(unittest.TestCase):
             ).fetchone()
         self.assertIsNotNone(old_review)
         self.assertIsNone(new_review)
+
+
+    def test_active_account_revalidation_blocks_inactive_or_missing_users(self):
+        self.assertTrue(is_main_account_active("user-A", self.connection))
+        with self.connection() as conn:
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'user-A'")
+        self.assertFalse(is_main_account_active("user-A", self.connection))
+        self.assertFalse(is_main_account_active("missing-user", self.connection))
+        self.assertFalse(is_main_account_active("", self.connection))
 
 
 if __name__ == "__main__":
