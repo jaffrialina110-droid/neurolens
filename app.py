@@ -5333,6 +5333,7 @@ STAFF_ROLES = {
         "create_tasks",
         "update_tasks",
         "view_projects",
+        "manage_projects",
     ],
     "Researcher": [
         "view_tasks",
@@ -5593,6 +5594,86 @@ def update_staff_task(task_id, status, user_id, role=None):
         return False
 
     create_audit_log(user_id, "staff_task_status_updated")
+    return True
+
+
+def create_staff_research_project(
+    title, description, status, actor_user_id=None
+):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not actor_user_id
+        or actor.get("id") != actor_user_id
+        or not staff_has_permission(actor_user_id, "manage_projects")
+    ):
+        return False
+
+    title = title.strip() if isinstance(title, str) else ""
+    description = description.strip() if isinstance(description, str) else ""
+    allowed_statuses = ["Planning", "Active", "On Hold", "Completed"]
+    if not title or len(title) > 150 or len(description) > 4000:
+        return False
+    if status not in allowed_statuses:
+        return False
+
+    initialize_staff_tables()
+    now = datetime.now().isoformat()
+    success = db_execute(
+        """
+        INSERT INTO research_projects
+        (title, description, status, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (title, description, status, actor_user_id, now)
+    )
+    if not success:
+        return False
+
+    create_audit_log(actor_user_id, "staff_research_project_created")
+    return True
+
+
+def update_staff_research_project(
+    project_id, title, description, status, actor_user_id=None
+):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not actor_user_id
+        or actor.get("id") != actor_user_id
+        or not staff_has_permission(actor_user_id, "manage_projects")
+    ):
+        return False
+
+    title = title.strip() if isinstance(title, str) else ""
+    description = description.strip() if isinstance(description, str) else ""
+    allowed_statuses = ["Planning", "Active", "On Hold", "Completed"]
+    if not title or len(title) > 150 or len(description) > 4000:
+        return False
+    if status not in allowed_statuses:
+        return False
+
+    initialize_staff_tables()
+    existing = db_fetch_one(
+        "SELECT id FROM research_projects WHERE id = ?",
+        (project_id,)
+    )
+    if not existing:
+        return False
+
+    success = db_execute(
+        """
+        UPDATE research_projects
+        SET title = ?, description = ?, status = ?
+        WHERE id = ?
+        """,
+        (title, description, status, project_id)
+    )
+    if not success:
+        return False
+
+    create_audit_log(actor_user_id, "staff_research_project_updated")
     return True
 
 
