@@ -48,6 +48,22 @@ def init_main_account_deletion(connection_factory: Callable[[], Any]) -> None:
         conn.close()
 
 
+
+def is_main_account_active(user_id: str, connection_factory: Callable[[], Any]) -> bool:
+    """Return whether the main-app account still exists and is active."""
+    if not _valid_user_id(user_id):
+        return False
+    conn = connection_factory()
+    try:
+        row = conn.execute(
+            "SELECT active FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        return bool(row and row["active"] == 1)
+    finally:
+        conn.close()
+
+
 def get_main_deletion_request(user_id: str, connection_factory: Callable[[], Any]):
     if not _valid_user_id(user_id):
         return None
