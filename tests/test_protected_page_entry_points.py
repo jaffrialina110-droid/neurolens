@@ -275,6 +275,24 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         self.assertIn("authenticated", constants)
         self.assertIn("staff_task_status_updated", constants)
 
+    def test_staff_role_assignment_is_owner_authorized_and_audited(self):
+        self.assertIn("create_staff_member", self.functions)
+        definition = self.functions["create_staff_member"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        called_names = {node.func.id for node in calls}
+        self.assertIn("is_neurolens_owner", called_names)
+        self.assertIn("db_fetch_one", called_names)
+        self.assertIn("_execute_staff_change_with_audit", called_names)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        self.assertIn("staff_member_role_assigned", constants)
+        self.assertIn("active", constants)
+
     def test_staff_record_requires_active_user_account(self):
         self.assertIn("get_staff_record", self.functions)
         definition = self.functions["get_staff_record"][-1]
