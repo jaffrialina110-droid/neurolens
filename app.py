@@ -5880,6 +5880,39 @@ def page_staff_workspace():
     with tab_projects:
         st.subheader("Research Projects")
 
+        if "manage_projects" in permissions:
+            st.markdown("#### Create a Research Project")
+            with st.form("create_staff_research_project_form"):
+                project_title = st.text_input(
+                    "Project title", max_chars=150
+                )
+                project_description = st.text_area(
+                    "Project description", max_chars=4000
+                )
+                project_status = st.selectbox(
+                    "Project status",
+                    ["Planning", "Active", "On Hold", "Completed"]
+                )
+                project_submitted = st.form_submit_button(
+                    "Create Research Project"
+                )
+
+            if project_submitted:
+                created = create_staff_research_project(
+                    project_title,
+                    project_description,
+                    project_status,
+                    actor_user_id=user_id
+                )
+                if created:
+                    st.success("Research project created.")
+                    st.rerun()
+                else:
+                    st.error(
+                        "Project could not be created. Check the title, "
+                        "description and your active Admin permission."
+                    )
+
         if "view_projects" in permissions:
             projects = get_staff_research_projects(user_id)
 
@@ -5889,6 +5922,69 @@ def page_staff_workspace():
                     use_container_width=True,
                     hide_index=True
                 )
+
+                if "manage_projects" in permissions:
+                    st.markdown("#### Edit a Research Project")
+                    project_options = {
+                        f"{project.get('title', 'Untitled')} (#{project.get('id')})":
+                            project
+                        for project in projects
+                        if isinstance(project, dict)
+                    }
+                    if project_options:
+                        selected_project_label = st.selectbox(
+                            "Select project to edit",
+                            list(project_options.keys()),
+                            key="staff_project_edit_selection"
+                        )
+                        selected_project = project_options[
+                            selected_project_label
+                        ]
+                        with st.form(
+                            f"edit_staff_project_{selected_project.get('id')}"
+                        ):
+                            edited_title = st.text_input(
+                                "Project title",
+                                value=selected_project.get("title", ""),
+                                max_chars=150
+                            )
+                            edited_description = st.text_area(
+                                "Project description",
+                                value=selected_project.get("description", ""),
+                                max_chars=4000
+                            )
+                            project_statuses = [
+                                "Planning", "Active", "On Hold", "Completed"
+                            ]
+                            existing_status = selected_project.get(
+                                "status", "Planning"
+                            )
+                            edited_status = st.selectbox(
+                                "Project status",
+                                project_statuses,
+                                index=project_statuses.index(existing_status)
+                                if existing_status in project_statuses else 0
+                            )
+                            edit_submitted = st.form_submit_button(
+                                "Save Project Changes"
+                            )
+
+                        if edit_submitted:
+                            updated = update_staff_research_project(
+                                selected_project.get("id"),
+                                edited_title,
+                                edited_description,
+                                edited_status,
+                                actor_user_id=user_id
+                            )
+                            if updated:
+                                st.success("Research project updated.")
+                                st.rerun()
+                            else:
+                                st.error(
+                                    "Project update failed. Check your "
+                                    "permissions and the project details."
+                                )
             else:
                 st.info("No research projects available.")
         else:
