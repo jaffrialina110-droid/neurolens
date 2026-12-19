@@ -45,6 +45,12 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_staff_workspace_revalidates_login(self):
         self.assert_page_revalidates_login("page_staff_workspace")
 
+    def test_personal_healing_revalidates_login(self):
+        self.assert_page_revalidates_login("page_personal_healing")
+
+    def test_ayna_ai_revalidates_login(self):
+        self.assert_page_revalidates_login("page_ayna_ai")
+
 
 if __name__ == "__main__":
     unittest.main()
