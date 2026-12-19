@@ -138,8 +138,14 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         }
         self.assertIn("create_staff_research_project", called_names)
         self.assertIn("update_staff_research_project", called_names)
-        self.assertIn("form", called_names)
-        self.assertIn("form_submit_button", called_names)
+        page_source = ast.get_source_segment(
+            Path(__file__).resolve().parents[1].joinpath("app.py").read_text(
+                encoding="utf-8"
+            ),
+            definition,
+        )
+        self.assertIn("st.form(", page_source)
+        self.assertIn("st.form_submit_button(", page_source)
 
     def test_staff_task_creation_requires_authenticated_admin_and_audit(self):
         self.assertIn("create_staff_task", self.functions)
@@ -177,8 +183,14 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         }
         self.assertIn("create_staff_task", called_names)
         self.assertIn("get_active_staff_directory", called_names)
-        self.assertIn("form", called_names)
-        self.assertIn("form_submit_button", called_names)
+        page_source = ast.get_source_segment(
+            Path(__file__).resolve().parents[1].joinpath("app.py").read_text(
+                encoding="utf-8"
+            ),
+            definition,
+        )
+        self.assertIn("st.form(", page_source)
+        self.assertIn("st.form_submit_button(", page_source)
 
     def test_staff_task_update_binds_session_identity_and_permission(self):
         self.assertIn("update_staff_task", self.functions)
