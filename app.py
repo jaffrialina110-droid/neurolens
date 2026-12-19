@@ -1413,9 +1413,6 @@ def render_current_page():
 # MAIN APPLICATION ENTRY
 # ============================================================
 
-def run_neurolens():
-    render_sidebar()
-    render_current_page()
 # ============================================================
 # PART 4 — BRAIN EXPLORER
 # ============================================================
