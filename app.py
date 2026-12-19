@@ -753,6 +753,10 @@ def user_data_query(table, columns="*"):
 # ============================================================
 
 def page_account():
+    # Revalidate stale authenticated sessions before exposing account data.
+    if st.session_state.authenticated and not require_login():
+        st.info("Please log in again to access your account.")
+
     render_brand_header()
 
     st.title("Your NeuroLens Account")
@@ -4126,6 +4130,9 @@ def page_photo_studio():
 # ============================================================
 
 def page_progress_dashboard():
+    if not require_login():
+        return
+
     st.title("📊 My Progress")
     st.caption("Your learning journey and activity overview")
 
@@ -5262,6 +5269,9 @@ def get_user_appointments(user_id):
 
 
 def page_appointments():
+    if not require_login():
+        return
+
     initialize_appointment_table()
 
     st.title("📅 Appointments & Consultation")
@@ -5519,6 +5529,9 @@ def owner_recent_records(table_name, limit=10):
 
 
 def page_owner_control_center():
+    if not require_login():
+        return
+
 
     st.title("🛡️ NeuroLens Owner Control Center")
     st.caption("Platform overview, operational monitoring and management")
@@ -5907,6 +5920,9 @@ def update_staff_task(task_id, status, user_id, role):
 
 
 def page_staff_workspace():
+    if not require_login():
+        return
+
     st.title("👥 NeuroLens Staff Workspace")
     st.caption("Role-based workspace for platform operations")
 
