@@ -694,7 +694,8 @@ def authenticate_user(identifier, password):
 # ============================================================
 
 def current_user():
-    if not st.session_state.authenticated:
+    # Revalidate account status whenever a helper exposes the signed-in user.
+    if not require_login():
         return None
 
     return {
@@ -983,12 +984,8 @@ def save_research_bookmark(title, article_url=""):
 # ============================================================
 
 def account_status():
-    if not st.session_state.authenticated:
-        return "Guest"
-
     user = current_user()
-
-    return user["display_name"]
+    return user["display_name"] if user else "Guest"
 # ============================================================
 # NEUROLENS — WELCOME DASHBOARD
 # ============================================================
@@ -1336,8 +1333,8 @@ def render_sidebar():
         st.markdown("## NEUROLENS")
         st.caption(TAGLINE)
 
-        if st.session_state.authenticated:
-            user = current_user()
+        user = current_user()
+        if user:
             st.success(
                 f"Welcome, {user['display_name']}"
             )
