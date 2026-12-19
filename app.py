@@ -5745,6 +5745,40 @@ def get_staff_research_project_audit_history(user_id, limit=50):
     ) or []
 
 
+def get_staff_audit_history(user_id, limit=50):
+    """Return recent staff-management events to an authorized Admin."""
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+        or not staff_has_permission(user_id, "manage_projects")
+    ):
+        return []
+
+    try:
+        safe_limit = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        safe_limit = 50
+
+    return db_fetch_all(
+        """
+        SELECT user_id, action, created_at
+        FROM audit_logs
+        WHERE action IN (
+            'staff_member_role_assigned',
+            'staff_task_created',
+            'staff_task_status_updated',
+            'staff_research_project_created',
+            'staff_research_project_updated'
+        )
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (safe_limit,)
+    ) or []
+
+
 def get_active_staff_directory(user_id):
     actor = st.session_state.get("user") or {}
     if (
@@ -6080,6 +6114,18 @@ def page_staff_workspace():
                 st.info("No staff members found.")
         else:
             st.info("Team directory access is restricted.")
+
+        if "manage_projects" in permissions:
+            st.markdown("#### Staff Activity Audit History")
+            staff_audit = get_staff_audit_history(user_id)
+            if staff_audit:
+                st.dataframe(
+                    pd.DataFrame(staff_audit),
+                    use_container_width=True,
+                    hide_index=True
+                )
+            else:
+                st.info("No staff activity audit events recorded yet.")
 
     st.divider()
 
