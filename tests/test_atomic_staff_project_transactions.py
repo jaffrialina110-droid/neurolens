@@ -258,5 +258,64 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
         )
 
 
+
+    def test_unassigned_staff_cannot_update_task_or_create_audit(self):
+        self.anchor.execute(
+            """INSERT INTO staff_tasks
+            (status, updated_at, assigned_to) VALUES (?, ?, ?)""",
+            ("Pending", "before", "staff-2"),
+        )
+        self.anchor.commit()
+
+        result = self.run_transaction(
+            """UPDATE staff_tasks SET status = ?, updated_at = ?
+            WHERE id = ? AND assigned_to = ?""",
+            ("Completed", "after", 1, "staff-1"),
+            "staff-1",
+            "staff_task_status_updated",
+        )
+
+        self.assertFalse(result)
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT status, updated_at FROM staff_tasks WHERE id = 1"
+            ).fetchone(),
+            ("Pending", "before"),
+        )
+        self.assertEqual(
+            self.anchor.execute("SELECT * FROM audit_logs").fetchall(),
+            [],
+        )
+
+    def test_task_status_audit_failure_rolls_back_update(self):
+        self.anchor.execute(
+            "INSERT INTO staff_tasks (status, updated_at) VALUES (?, ?)",
+            ("Pending", "before"),
+        )
+        self.anchor.execute(
+            """CREATE TRIGGER reject_audit BEFORE INSERT ON audit_logs
+            BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END"""
+        )
+        self.anchor.commit()
+
+        result = self.run_transaction(
+            "UPDATE staff_tasks SET status = ?, updated_at = ? WHERE id = ?",
+            ("Completed", "after", 1),
+            "staff-1",
+            "staff_task_status_updated",
+        )
+
+        self.assertFalse(result)
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT status, updated_at FROM staff_tasks WHERE id = 1"
+            ).fetchone(),
+            ("Pending", "before"),
+        )
+        self.assertEqual(
+            self.anchor.execute("SELECT * FROM audit_logs").fetchall(),
+            [],
+        )
+
 if __name__ == "__main__":
     unittest.main()
