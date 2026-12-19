@@ -113,7 +113,7 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             ]
             called_names = {node.func.id for node in calls}
             self.assertIn("staff_has_permission", called_names)
-            self.assertIn("_execute_staff_project_change_with_audit", called_names)
+            self.assertIn("_execute_staff_change_with_audit", called_names)
             constants = [
                 node.value for node in ast.walk(definition)
                 if isinstance(node, ast.Constant) and isinstance(node.value, str)
@@ -123,9 +123,9 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             self.assertIn(audit_action, constants)
 
     def test_project_write_and_audit_share_one_transaction(self):
-        self.assertIn("_execute_staff_project_change_with_audit", self.functions)
+        self.assertIn("_execute_staff_change_with_audit", self.functions)
         definition = self.functions[
-            "_execute_staff_project_change_with_audit"
+            "_execute_staff_change_with_audit"
         ][-1]
         calls = [
             node for node in ast.walk(definition)
