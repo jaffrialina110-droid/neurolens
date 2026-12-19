@@ -141,5 +141,39 @@ class MainAccountDeletionTests(unittest.TestCase):
         )
 
 
+    def test_reopened_request_gets_new_id_and_old_review_stays_separate(self):
+        owner = {"id": "owner-1", "email": "owner@example.test"}
+        request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        first = get_main_deletion_request("user-A", self.connection)
+        self.assertTrue(record_main_deletion_review(
+            first["request_id"], owner, "owner@example.test", self.connection
+        ))
+        self.assertTrue(cancel_main_account_deletion("user-A", self.connection))
+
+        ok, _ = request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        self.assertTrue(ok)
+        second = get_main_deletion_request("user-A", self.connection)
+        self.assertNotEqual(first["request_id"], second["request_id"])
+        self.assertEqual(second["status"], "Pending")
+        self.assertFalse(record_main_deletion_review(
+            first["request_id"], owner, "owner@example.test", self.connection
+        ))
+        with self.connection() as conn:
+            old_review = conn.execute(
+                "SELECT request_id FROM main_account_deletion_reviews WHERE request_id = ?",
+                (first["request_id"],),
+            ).fetchone()
+            new_review = conn.execute(
+                "SELECT request_id FROM main_account_deletion_reviews WHERE request_id = ?",
+                (second["request_id"],),
+            ).fetchone()
+        self.assertIsNotNone(old_review)
+        self.assertIsNone(new_review)
+
+
 if __name__ == "__main__":
     unittest.main()
