@@ -49,6 +49,13 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
             "CREATE TABLE research_projects (id INTEGER PRIMARY KEY, title TEXT)"
         )
         self.anchor.execute(
+            """CREATE TABLE staff_tasks (
+                id INTEGER PRIMARY KEY,
+                status TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        self.anchor.execute(
             """CREATE TABLE audit_logs (
                 id TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL,
@@ -117,6 +124,64 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
             [],
         )
         self.assertTrue(self.streamlit.errors)
+
+    def test_task_status_and_audit_commit_together(self):
+        self.anchor.execute(
+            "INSERT INTO staff_tasks (status, updated_at) VALUES (?, ?)",
+            ("Pending", "before"),
+        )
+        self.anchor.commit()
+
+        result = self.run_transaction(
+            "UPDATE staff_tasks SET status = ?, updated_at = ? WHERE id = ?",
+            ("Completed", "after", 1),
+            "staff-1",
+            "staff_task_status_updated",
+        )
+
+        self.assertTrue(result)
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT status, updated_at FROM staff_tasks WHERE id = 1"
+            ).fetchone(),
+            ("Completed", "after"),
+        )
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT user_id, action FROM audit_logs"
+            ).fetchall(),
+            [("staff-1", "staff_task_status_updated")],
+        )
+
+    def test_task_audit_failure_rolls_back_status_change(self):
+        self.anchor.execute(
+            "INSERT INTO staff_tasks (status, updated_at) VALUES (?, ?)",
+            ("Pending", "before"),
+        )
+        self.anchor.execute(
+            """CREATE TRIGGER reject_audit BEFORE INSERT ON audit_logs
+            BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END"""
+        )
+        self.anchor.commit()
+
+        result = self.run_transaction(
+            "UPDATE staff_tasks SET status = ?, updated_at = ? WHERE id = ?",
+            ("Completed", "after", 1),
+            "staff-1",
+            "staff_task_status_updated",
+        )
+
+        self.assertFalse(result)
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT status, updated_at FROM staff_tasks WHERE id = 1"
+            ).fetchone(),
+            ("Pending", "before"),
+        )
+        self.assertEqual(
+            self.anchor.execute("SELECT * FROM audit_logs").fetchall(),
+            [],
+        )
 
     def test_missing_project_update_does_not_create_audit_entry(self):
         result = self.run_transaction(
