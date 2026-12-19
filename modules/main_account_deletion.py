@@ -181,6 +181,29 @@ def render_main_account_deletion(user: dict[str, Any], connection_factory, passw
 
 
 
+def _is_configured_active_owner(
+    owner_user: dict[str, Any],
+    configured_owner_email: str,
+    connection_factory: Callable[[], Any],
+) -> bool:
+    """Verify the supplied owner identity against an active database account."""
+    owner_email = str(configured_owner_email or "").strip().lower()
+    owner_id = str((owner_user or {}).get("id", "") or "")
+    signed_in_email = str((owner_user or {}).get("email", "") or "").strip().lower()
+    if not owner_email or not _valid_user_id(owner_id) or signed_in_email != owner_email:
+        return False
+
+    conn = connection_factory()
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM users WHERE id = ? AND lower(email) = ? AND active = 1",
+            (owner_id, owner_email),
+        ).fetchone()
+        return row is not None
+    finally:
+        conn.close()
+
+
 def record_main_deletion_review(
     request_id: str,
     owner_user: dict[str, Any],
@@ -188,11 +211,11 @@ def record_main_deletion_review(
     connection_factory: Callable[[], Any],
 ) -> bool:
     """Record a retention-review acknowledgement for a pending request only."""
+    if not _is_configured_active_owner(owner_user, configured_owner_email, connection_factory):
+        return False
     owner_email = str(configured_owner_email or "").strip().lower()
     signed_in_email = str((owner_user or {}).get("email", "") or "").strip().lower()
     owner_id = str((owner_user or {}).get("id", "") or "")
-    if not owner_email or signed_in_email != owner_email or not owner_id:
-        return False
     if not isinstance(request_id, str) or not request_id.strip():
         return False
     conn = connection_factory()
@@ -237,10 +260,8 @@ def render_owner_deletion_review(
     connection_factory: Callable[[], Any],
 ) -> None:
     """Owner-only review acknowledgement; never approves or executes deletion."""
-    owner_email = str(configured_owner_email or "").strip().lower()
-    signed_in_email = str((owner_user or {}).get("email", "") or "").strip().lower()
-    if not owner_email or not signed_in_email or signed_in_email != owner_email:
-        st.error("Access denied. Configured NeuroLens owner identity required.")
+    if not _is_configured_active_owner(owner_user, configured_owner_email, connection_factory):
+        st.error("Access denied. Active configured NeuroLens owner account required.")
         return
 
     conn = connection_factory()
