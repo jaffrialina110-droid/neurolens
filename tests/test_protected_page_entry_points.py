@@ -64,6 +64,26 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_application_entry_point_has_single_definition(self):
         self.assertEqual(len(self.functions.get("run_neurolens", [])), 1)
 
+    def test_owner_access_revalidates_configured_active_database_identity(self):
+        self.assertIn("is_neurolens_owner", self.functions)
+        definition = self.functions["is_neurolens_owner"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "get_local_db"
+        ]
+        self.assertTrue(calls, "Owner access must query the live database")
+        sql_literals = [
+            node.value.lower()
+            for node in ast.walk(definition)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+        ]
+        sql = " ".join(sql_literals)
+        self.assertIn("lower(email)", sql)
+        self.assertIn("active = 1", sql)
+
     def test_current_user_revalidates_active_account(self):
         self.assertIn("current_user", self.functions)
         definition = self.functions["current_user"][-1]
