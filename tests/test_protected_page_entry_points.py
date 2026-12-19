@@ -64,6 +64,18 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_application_entry_point_has_single_definition(self):
         self.assertEqual(len(self.functions.get("run_neurolens", [])), 1)
 
+    def test_current_user_revalidates_active_account(self):
+        self.assertIn("current_user", self.functions)
+        definition = self.functions["current_user"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_login"
+        ]
+        self.assertTrue(calls, "current_user must revalidate the active account")
+
+
 
 if __name__ == "__main__":
     unittest.main()
