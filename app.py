@@ -5580,32 +5580,26 @@ def update_staff_task(task_id, status, user_id, role=None):
 
     now = datetime.now().isoformat()
     if role == "Admin":
-        success = db_execute(
-            """
+        query = """
             UPDATE staff_tasks
             SET status = ?, updated_at = ?
             WHERE id = ?
-            """,
-            (status, now, task_id)
-        )
-    else:
-        success = db_execute(
             """
+        values = (status, now, task_id)
+    else:
+        query = """
             UPDATE staff_tasks
             SET status = ?, updated_at = ?
             WHERE id = ? AND assigned_to = ?
-            """,
-            (status, now, task_id, user_id)
-        )
+            """
+        values = (status, now, task_id, user_id)
 
-    if not success:
-        return False
-
-    create_audit_log(user_id, "staff_task_status_updated")
-    return True
+    return _execute_staff_change_with_audit(
+        query, values, user_id, "staff_task_status_updated"
+    )
 
 
-def _execute_staff_project_change_with_audit(
+def _execute_staff_change_with_audit(
     query, values, actor_user_id, audit_action
 ):
     connection = get_local_db()
@@ -5660,7 +5654,7 @@ def create_staff_research_project(
 
     initialize_staff_tables()
     now = datetime.now().isoformat()
-    return _execute_staff_project_change_with_audit(
+    return _execute_staff_change_with_audit(
         """
         INSERT INTO research_projects
         (title, description, status, created_by, created_at)
@@ -5693,7 +5687,7 @@ def update_staff_research_project(
         return False
 
     initialize_staff_tables()
-    return _execute_staff_project_change_with_audit(
+    return _execute_staff_change_with_audit(
         """
         UPDATE research_projects
         SET title = ?, description = ?, status = ?
