@@ -71,3 +71,15 @@ The new tests extract selected functions from `app.py` with Python AST and execu
 **Keep PR #5 in draft. Do not merge or deploy based on this static audit.** No production database, live staff account, role, audit record, or deployment setting was changed by this audit.
 
 Before release, close the revocation, permission-matrix, audit-access, ID-type, integration-test and staging-validation gaps above.
+
+## Follow-up verification — 2026-12-19
+
+A deeper schema check confirmed that the mismatch in Finding 4 is not merely a comment-level concern:
+
+- The canonical `users.id` column is declared `TEXT PRIMARY KEY` in `initialize_database()`.
+- The staff schema declares `staff_members.user_id INTEGER NOT NULL UNIQUE`.
+- The staff task schema also declares `assigned_to INTEGER` and `created_by INTEGER`, despite the main account identifiers being text.
+
+The existing staff transaction test creates its own simplified in-memory tables and does not load the canonical `users` schema, so it cannot catch this cross-schema type mismatch.
+
+**Implementation hold:** I did not add a deactivation/reactivation write path yet. Doing so before resolving the account-ID type mismatch and defining a tested migration could leave staff rows unfindable or create inconsistent assignments for text IDs. The safe next engineering sequence is: (1) add an isolated integration fixture based on the actual `initialize_database()` schema, (2) migrate staff-related account-ID columns to TEXT with preservation/validation of existing rows, (3) test role assignment and permission lookups using non-numeric text IDs, then (4) implement owner-only deactivate/reactivate operations with atomic audit logging and owner lockout protection.
