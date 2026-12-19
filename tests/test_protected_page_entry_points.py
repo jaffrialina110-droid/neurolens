@@ -113,8 +113,7 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             ]
             called_names = {node.func.id for node in calls}
             self.assertIn("staff_has_permission", called_names)
-            self.assertIn("db_execute", called_names)
-            self.assertIn("create_audit_log", called_names)
+            self.assertIn("_execute_staff_project_change_with_audit", called_names)
             constants = [
                 node.value for node in ast.walk(definition)
                 if isinstance(node, ast.Constant) and isinstance(node.value, str)
@@ -122,6 +121,29 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             self.assertIn("authenticated", constants)
             self.assertIn("manage_projects", constants)
             self.assertIn(audit_action, constants)
+
+    def test_project_write_and_audit_share_one_transaction(self):
+        self.assertIn("_execute_staff_project_change_with_audit", self.functions)
+        definition = self.functions[
+            "_execute_staff_project_change_with_audit"
+        ][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+        ]
+        called_methods = {node.func.attr for node in calls}
+        self.assertIn("execute", called_methods)
+        self.assertIn("commit", called_methods)
+        self.assertIn("rollback", called_methods)
+        self.assertIn("close", called_methods)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        sql = " ".join(constants).lower()
+        self.assertIn("insert into audit_logs", sql)
+        self.assertIn("research project operation failed", sql)
 
     def test_project_audit_history_is_authenticated_and_admin_only(self):
         self.assertIn("get_staff_research_project_audit_history", self.functions)
