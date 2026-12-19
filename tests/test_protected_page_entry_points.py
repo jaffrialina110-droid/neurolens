@@ -302,10 +302,13 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         called_names = {node.func.id for node in calls}
         self.assertIn("staff_has_permission", called_names)
         self.assertIn("db_fetch_all", called_names)
-        constants = [
+        sql_constants = [
             node.value for node in ast.walk(definition)
-            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and "staff_member_role_assigned" in node.value
         ]
+        self.assertTrue(sql_constants)
         for action in (
             "staff_member_role_assigned",
             "staff_task_created",
@@ -313,7 +316,7 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             "staff_research_project_created",
             "staff_research_project_updated",
         ):
-            self.assertIn(action, constants)
+            self.assertIn(action, sql_constants[0])
 
     def test_staff_record_requires_active_user_account(self):
         self.assertIn("get_staff_record", self.functions)
