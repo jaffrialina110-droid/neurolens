@@ -25,7 +25,11 @@ class MainAccountDeletionTests(unittest.TestCase):
             """)
             conn.executemany(
                 "INSERT INTO users(id,password_hash,password_salt,active) VALUES(?,?,?,1)",
-                [("user-A","hash-A","salt-A"),("user-B","hash-B","salt-B")],
+                [
+                    ("user-A","hash-A","salt-A"),
+                    ("user-B","hash-B","salt-B"),
+                    ("owner-1","owner-hash","owner-salt"),
+                ],
             )
         init_main_account_deletion(self.connection)
 
@@ -92,14 +96,43 @@ class MainAccountDeletionTests(unittest.TestCase):
         request_main_account_deletion("user-A", "CorrectPass1!", self.connection, self.verifier)
         request = get_main_deletion_request("user-A", self.connection)
         self.assertFalse(record_main_deletion_review(
-            request["request_id"], {"id": "x", "email": "intruder@example.test"},
+            request["request_id"], {"id": "x", "email": "owner@example.test"},
             "owner@example.test", self.connection
         ))
+        with self.connection() as conn:
+            conn.execute(
+                "UPDATE users SET email = ? WHERE id = 'owner-1'",
+                ("owner@example.test",),
+            )
         self.assertTrue(record_main_deletion_review(
             request["request_id"], {"id": "owner-1", "email": "owner@example.test"},
             "owner@example.test", self.connection
         ))
         self.assertEqual(get_main_deletion_request("user-A", self.connection)["status"], "Pending")
+
+    def test_owner_review_requires_active_configured_database_account(self):
+        request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        request = get_main_deletion_request("user-A", self.connection)
+        owner = {"id": "owner-1", "email": "owner@example.test"}
+        self.assertFalse(record_main_deletion_review(
+            request["request_id"], owner, "owner@example.test", self.connection
+        ))
+        with self.connection() as conn:
+            conn.execute(
+                "UPDATE users SET email = ? WHERE id = 'owner-1'",
+                ("owner@example.test",),
+            )
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'owner-1'")
+        self.assertFalse(record_main_deletion_review(
+            request["request_id"], owner, "owner@example.test", self.connection
+        ))
+        with self.connection() as conn:
+            conn.execute("UPDATE users SET active = 1 WHERE id = 'owner-1'")
+        self.assertTrue(record_main_deletion_review(
+            request["request_id"], owner, "owner@example.test", self.connection
+        ))
 
     def test_invalid_ids_rejected(self):
         ok, _ = request_main_account_deletion("", "CorrectPass1!", self.connection, self.verifier)
