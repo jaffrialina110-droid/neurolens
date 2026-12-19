@@ -5424,11 +5424,24 @@ def staff_has_permission(user_id, permission):
     return permission in STAFF_ROLES.get(role, [])
 
 
-def create_staff_member(user_id, role):
-    if role not in STAFF_ROLES:
+def create_staff_member(user_id, role, actor_user_id=None):
+    # Only the configured owner may grant or change staff roles.
+    actor = st.session_state.get("user") or {}
+    if (
+        not actor_user_id
+        or actor.get("id") != actor_user_id
+        or not is_neurolens_owner()
+        or role not in STAFF_ROLES
+    ):
         return False
 
     initialize_staff_tables()
+    target = db_fetch_one(
+        "SELECT 1 FROM users WHERE id = ? AND active = 1",
+        (user_id,)
+    )
+    if not target:
+        return False
 
     db_execute(
         """
@@ -5444,8 +5457,23 @@ def create_staff_member(user_id, role):
     return True
 
 
-def create_staff_task(title, description, category, assigned_to, created_by):
+def create_staff_task(
+    title, description, category, assigned_to, created_by,
+    actor_user_id=None
+):
+    # Task creation is restricted to an active Admin staff account.
+    actor = st.session_state.get("user") or {}
+    if (
+        not actor_user_id
+        or actor.get("id") != actor_user_id
+        or created_by != actor_user_id
+        or not staff_has_permission(actor_user_id, "create_tasks")
+    ):
+        return False
+
     initialize_staff_tables()
+    if not get_staff_record(assigned_to):
+        return False
 
     db_execute(
         """
@@ -5459,11 +5487,12 @@ def create_staff_task(title, description, category, assigned_to, created_by):
             description,
             category,
             assigned_to,
-            created_by,
+            actor_user_id,
             datetime.now().isoformat(),
             datetime.now().isoformat(),
         )
     )
+    return True
 
 
 def get_staff_tasks(user_id, role=None):
