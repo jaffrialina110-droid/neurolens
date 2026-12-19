@@ -292,6 +292,29 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         self.assertIn("staff_member_role_assigned", constants)
         self.assertIn("active = 1", " ".join(constants))
 
+    def test_staff_audit_history_is_admin_scoped_and_action_allowlisted(self):
+        self.assertIn("get_staff_audit_history", self.functions)
+        definition = self.functions["get_staff_audit_history"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        called_names = {node.func.id for node in calls}
+        self.assertIn("staff_has_permission", called_names)
+        self.assertIn("db_fetch_all", called_names)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        for action in (
+            "staff_member_role_assigned",
+            "staff_task_created",
+            "staff_task_status_updated",
+            "staff_research_project_created",
+            "staff_research_project_updated",
+        ):
+            self.assertIn(action, constants)
+
     def test_staff_record_requires_active_user_account(self):
         self.assertIn("get_staff_record", self.functions)
         definition = self.functions["get_staff_record"][-1]
