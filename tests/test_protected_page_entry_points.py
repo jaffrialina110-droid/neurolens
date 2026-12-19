@@ -54,6 +54,10 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_photo_studio_has_single_page_definition(self):
         self.assertEqual(len(self.functions.get("page_photo_studio", [])), 1)
 
+    def test_photo_filter_helper_definitions_are_unique(self):
+        self.assertEqual(len(self.functions.get("apply_photo_filter", [])), 1)
+        self.assertEqual(len(self.functions.get("add_photo_text", [])), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
