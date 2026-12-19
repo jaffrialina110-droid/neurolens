@@ -5532,40 +5532,49 @@ def update_staff_task(task_id, status, user_id, role=None):
         "On Hold",
     ]
 
+    # Bind the requested user ID to the authenticated session identity.
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+    ):
+        return False
+
     if status not in allowed_statuses:
         return False
 
     initialize_staff_tables()
 
-    # Authorization must come from the active staff record, not caller input.
+    # Derive authorization from the active database role and permission set.
     role = get_staff_role(user_id)
-    if not role:
+    if not role or not staff_has_permission(user_id, "update_tasks"):
         return False
 
+    now = datetime.now().isoformat()
     if role == "Admin":
-        db_execute(
+        success = db_execute(
             """
             UPDATE staff_tasks
             SET status = ?, updated_at = ?
             WHERE id = ?
             """,
-            (status, datetime.now().isoformat(), task_id)
+            (status, now, task_id)
         )
     else:
-        db_execute(
+        success = db_execute(
             """
             UPDATE staff_tasks
             SET status = ?, updated_at = ?
             WHERE id = ? AND assigned_to = ?
             """,
-            (
-                status,
-                datetime.now().isoformat(),
-                task_id,
-                user_id,
-            )
+            (status, now, task_id, user_id)
         )
 
+    if not success:
+        return False
+
+    create_audit_log(user_id, "staff_task_status_updated")
     return True
 
 
