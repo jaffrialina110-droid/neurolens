@@ -84,6 +84,32 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         self.assertIn("lower(email)", sql)
         self.assertIn("active = 1", sql)
 
+    def test_staff_permissions_derive_from_active_database_role(self):
+        for name in ("get_staff_tasks", "update_staff_task"):
+            self.assertIn(name, self.functions)
+            definition = self.functions[name][-1]
+            role_checks = [
+                node for node in ast.walk(definition)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "get_staff_role"
+            ]
+            self.assertTrue(
+                role_checks,
+                f"{name} must derive role from the active database record",
+            )
+
+    def test_staff_record_requires_active_user_account(self):
+        self.assertIn("get_staff_record", self.functions)
+        definition = self.functions["get_staff_record"][-1]
+        sql_literals = [
+            node.value.lower()
+            for node in ast.walk(definition)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+        ]
+        self.assertIn("users.active = 1", " ".join(sql_literals))
+
     def test_current_user_revalidates_active_account(self):
         self.assertIn("current_user", self.functions)
         definition = self.functions["current_user"][-1]
