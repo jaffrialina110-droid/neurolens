@@ -19,8 +19,9 @@ class MainAccountDeletionTests(unittest.TestCase):
         with self.connection() as conn:
             conn.execute("""
                 CREATE TABLE users (
-                    id TEXT PRIMARY KEY, password_hash TEXT NOT NULL,
-                    password_salt TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1
+                    id TEXT PRIMARY KEY, email TEXT NOT NULL DEFAULT '',
+                    password_hash TEXT NOT NULL, password_salt TEXT NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1
                 )
             """)
             conn.executemany(
