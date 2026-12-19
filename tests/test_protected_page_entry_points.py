@@ -99,6 +99,40 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
                 f"{name} must derive role from the active database record",
             )
 
+    def test_staff_task_creation_requires_authenticated_admin_and_audit(self):
+        self.assertIn("create_staff_task", self.functions)
+        definition = self.functions["create_staff_task"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+        ]
+        called_names = {node.func.id for node in calls}
+        self.assertIn("staff_has_permission", called_names)
+        self.assertIn("get_staff_record", called_names)
+        self.assertIn("db_execute", called_names)
+        self.assertIn("create_audit_log", called_names)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        self.assertIn("authenticated", constants)
+        self.assertIn("staff_task_created", constants)
+
+    def test_staff_workspace_exposes_admin_task_creation_form(self):
+        self.assertIn("page_staff_workspace", self.functions)
+        definition = self.functions["page_staff_workspace"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+        ]
+        called_names = {node.func.id for node in calls}
+        self.assertIn("create_staff_task", called_names)
+        self.assertIn("get_active_staff_directory", called_names)
+        self.assertIn("form", called_names)
+        self.assertIn("form_submit_button", called_names)
+
     def test_staff_task_update_binds_session_identity_and_permission(self):
         self.assertIn("update_staff_task", self.functions)
         definition = self.functions["update_staff_task"][-1]
