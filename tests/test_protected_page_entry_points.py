@@ -36,6 +36,9 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_progress_dashboard_revalidates_login(self):
         self.assert_page_revalidates_login("page_progress_dashboard")
 
+    def test_progress_dashboard_has_single_page_definition(self):
+        self.assertEqual(len(self.functions.get("page_progress_dashboard", [])), 1)
+
     def test_legacy_appointments_page_revalidates_login(self):
         self.assert_page_revalidates_login("page_appointments")
 
