@@ -123,6 +123,28 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             self.assertIn("manage_projects", constants)
             self.assertIn(audit_action, constants)
 
+    def test_project_audit_history_is_authenticated_and_admin_only(self):
+        self.assertIn("get_staff_research_project_audit_history", self.functions)
+        definition = self.functions[
+            "get_staff_research_project_audit_history"
+        ][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+        ]
+        called_names = {node.func.id for node in calls}
+        self.assertIn("staff_has_permission", called_names)
+        self.assertIn("db_fetch_all", called_names)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        self.assertIn("authenticated", constants)
+        self.assertIn("manage_projects", constants)
+        self.assertIn("staff_research_project_created", constants)
+        self.assertIn("staff_research_project_updated", constants)
+
     def test_staff_project_editor_is_permission_gated(self):
         self.assertIn("page_staff_workspace", self.functions)
         definition = self.functions["page_staff_workspace"][-1]
