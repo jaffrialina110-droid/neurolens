@@ -4569,6 +4569,9 @@ def page_photo_studio():
 # ============================================================
 
 def page_progress_dashboard():
+    if not require_login():
+        return
+
     st.title("📊 My Progress")
     st.caption("Your learning journey and activity overview")
 
