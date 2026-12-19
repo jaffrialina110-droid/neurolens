@@ -51,7 +51,13 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
         self.anchor.execute(
             """CREATE TABLE staff_tasks (
                 id INTEGER PRIMARY KEY,
+                title TEXT,
+                description TEXT,
+                category TEXT,
+                assigned_to TEXT,
                 status TEXT NOT NULL,
+                created_by TEXT,
+                created_at TEXT,
                 updated_at TEXT NOT NULL
             )"""
         )
@@ -124,6 +130,60 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
             [],
         )
         self.assertTrue(self.streamlit.errors)
+
+    def test_task_creation_and_audit_commit_together(self):
+        result = self.run_transaction(
+            """INSERT INTO staff_tasks
+            (title, description, category, assigned_to, status,
+             created_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?)""",
+            ("Review paper", "Read abstract", "Research", "staff-2",
+             "staff-1", "now", "now"),
+            "staff-1",
+            "staff_task_created",
+        )
+
+        self.assertTrue(result)
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT title, assigned_to, status FROM staff_tasks"
+            ).fetchall(),
+            [("Review paper", "staff-2", "Pending")],
+        )
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT user_id, action FROM audit_logs"
+            ).fetchall(),
+            [("staff-1", "staff_task_created")],
+        )
+
+    def test_task_creation_audit_failure_rolls_back_task(self):
+        self.anchor.execute(
+            """CREATE TRIGGER reject_audit BEFORE INSERT ON audit_logs
+            BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END"""
+        )
+        self.anchor.commit()
+
+        result = self.run_transaction(
+            """INSERT INTO staff_tasks
+            (title, description, category, assigned_to, status,
+             created_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?)""",
+            ("Review paper", "Read abstract", "Research", "staff-2",
+             "staff-1", "now", "now"),
+            "staff-1",
+            "staff_task_created",
+        )
+
+        self.assertFalse(result)
+        self.assertEqual(
+            self.anchor.execute("SELECT * FROM staff_tasks").fetchall(),
+            [],
+        )
+        self.assertEqual(
+            self.anchor.execute("SELECT * FROM audit_logs").fetchall(),
+            [],
+        )
 
     def test_task_status_and_audit_commit_together(self):
         self.anchor.execute(
