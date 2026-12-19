@@ -5049,8 +5049,10 @@ def is_neurolens_owner():
         return False
 
     # Recheck configured owner identity and active status against the live DB.
-    conn = get_local_db()
+    # Connection acquisition can fail too; owner access must fail closed.
+    conn = None
     try:
+        conn = get_local_db()
         row = conn.execute(
             "SELECT 1 FROM users "
             "WHERE id = ? AND lower(email) = ? AND active = 1",
@@ -5060,7 +5062,11 @@ def is_neurolens_owner():
     except Exception:
         return False
     finally:
-        conn.close()
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def owner_safe_count(table_name):
