@@ -62,11 +62,8 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
         def get_local_db():
             return sqlite3.connect(self.db_uri, uri=True)
 
-        self.helper = self.transaction_helper.__globals__.copy()
-        self.helper["get_local_db"] = get_local_db
-        self.run_transaction = self.helper[
-            "_execute_staff_project_change_with_audit"
-        ]
+        self.transaction_helper.__globals__["get_local_db"] = get_local_db
+        self.run_transaction = self.transaction_helper
 
     def tearDown(self):
         self.anchor.close()
