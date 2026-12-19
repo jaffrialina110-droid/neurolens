@@ -62,8 +62,9 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
         def get_local_db():
             return sqlite3.connect(self.db_uri, uri=True)
 
-        self.transaction_helper.__globals__["get_local_db"] = get_local_db
-        self.run_transaction = self.transaction_helper
+        transaction_helper = type(self).transaction_helper
+        transaction_helper.__globals__["get_local_db"] = get_local_db
+        self.run_transaction = transaction_helper
 
     def tearDown(self):
         self.anchor.close()
