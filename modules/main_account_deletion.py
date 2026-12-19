@@ -181,25 +181,34 @@ def render_main_account_deletion(user: dict[str, Any], connection_factory, passw
 
 
 
-def _is_configured_active_owner(
+def _owner_identity_matches_database(
     owner_user: dict[str, Any],
     configured_owner_email: str,
-    connection_factory: Callable[[], Any],
+    conn: Any,
 ) -> bool:
-    """Verify the supplied owner identity against an active database account."""
+    """Check owner ID, configured email and active status on an open connection."""
     owner_email = str(configured_owner_email or "").strip().lower()
     owner_id = str((owner_user or {}).get("id", "") or "")
     signed_in_email = str((owner_user or {}).get("email", "") or "").strip().lower()
     if not owner_email or not _valid_user_id(owner_id) or signed_in_email != owner_email:
         return False
 
+    row = conn.execute(
+        "SELECT 1 FROM users WHERE id = ? AND lower(email) = ? AND active = 1",
+        (owner_id, owner_email),
+    ).fetchone()
+    return row is not None
+
+
+def _is_configured_active_owner(
+    owner_user: dict[str, Any],
+    configured_owner_email: str,
+    connection_factory: Callable[[], Any],
+) -> bool:
+    """Verify the supplied owner identity against an active database account."""
     conn = connection_factory()
     try:
-        row = conn.execute(
-            "SELECT 1 FROM users WHERE id = ? AND lower(email) = ? AND active = 1",
-            (owner_id, owner_email),
-        ).fetchone()
-        return row is not None
+        return _owner_identity_matches_database(owner_user, configured_owner_email, conn)
     finally:
         conn.close()
 
@@ -211,15 +220,16 @@ def record_main_deletion_review(
     connection_factory: Callable[[], Any],
 ) -> bool:
     """Record a retention-review acknowledgement for a pending request only."""
-    if not _is_configured_active_owner(owner_user, configured_owner_email, connection_factory):
+    if not isinstance(request_id, str) or not request_id.strip():
         return False
     owner_email = str(configured_owner_email or "").strip().lower()
     signed_in_email = str((owner_user or {}).get("email", "") or "").strip().lower()
     owner_id = str((owner_user or {}).get("id", "") or "")
-    if not isinstance(request_id, str) or not request_id.strip():
-        return False
     conn = connection_factory()
     try:
+        # Revalidate owner and write the acknowledgement in the same DB transaction.
+        if not _owner_identity_matches_database(owner_user, configured_owner_email, conn):
+            return False
         pending = conn.execute("""
             SELECT 1 FROM main_account_deletion_requests
             WHERE request_id = ? AND status = 'Pending'
