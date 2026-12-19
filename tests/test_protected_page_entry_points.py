@@ -129,9 +129,13 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         calls = [
             node for node in ast.walk(definition)
             if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
+            and isinstance(node.func, (ast.Name, ast.Attribute))
         ]
-        called_names = {node.func.id for node in calls}
+        called_names = {
+            node.func.id if isinstance(node.func, ast.Name)
+            else node.func.attr
+            for node in calls
+        }
         self.assertIn("create_staff_research_project", called_names)
         self.assertIn("update_staff_research_project", called_names)
         self.assertIn("form", called_names)
