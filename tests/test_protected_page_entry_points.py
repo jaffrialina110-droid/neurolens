@@ -61,6 +61,9 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         self.assertEqual(len(self.functions.get("apply_photo_filter", [])), 1)
         self.assertEqual(len(self.functions.get("add_photo_text", [])), 1)
 
+    def test_application_entry_point_has_single_definition(self):
+        self.assertEqual(len(self.functions.get("run_neurolens", [])), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
