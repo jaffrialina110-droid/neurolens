@@ -1,0 +1,47 @@
+"""Static regression tests for protected Streamlit page entry points."""
+
+import ast
+import unittest
+from pathlib import Path
+
+
+class ProtectedPageEntryPointTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        source = Path(__file__).resolve().parents[1] / "app.py"
+        cls.tree = ast.parse(source.read_text(encoding="utf-8"))
+        cls.functions = {
+            node.name: node
+            for node in ast.walk(cls.tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+
+    def assert_page_revalidates_login(self, name):
+        self.assertIn(name, self.functions)
+        calls = [
+            node
+            for node in ast.walk(self.functions[name])
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_login"
+        ]
+        self.assertTrue(calls, f"{name} must call require_login()")
+
+    def test_account_page_revalidates_authenticated_session(self):
+        self.assert_page_revalidates_login("page_account")
+
+    def test_progress_dashboard_revalidates_login(self):
+        self.assert_page_revalidates_login("page_progress_dashboard")
+
+    def test_legacy_appointments_page_revalidates_login(self):
+        self.assert_page_revalidates_login("page_appointments")
+
+    def test_owner_control_center_revalidates_login(self):
+        self.assert_page_revalidates_login("page_owner_control_center")
+
+    def test_staff_workspace_revalidates_login(self):
+        self.assert_page_revalidates_login("page_staff_workspace")
+
+
+if __name__ == "__main__":
+    unittest.main()
