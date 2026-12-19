@@ -99,6 +99,28 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
                 f"{name} must derive role from the active database record",
             )
 
+    def test_staff_task_update_binds_session_identity_and_permission(self):
+        self.assertIn("update_staff_task", self.functions)
+        definition = self.functions["update_staff_task"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "staff_has_permission"
+        ]
+        self.assertTrue(calls, "Task updates must enforce update_tasks permission")
+        attributes = [
+            node.attr for node in ast.walk(definition)
+            if isinstance(node, ast.Attribute)
+        ]
+        self.assertIn("session_state", attributes)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        self.assertIn("authenticated", constants)
+        self.assertIn("staff_task_status_updated", constants)
+
     def test_staff_record_requires_active_user_account(self):
         self.assertIn("get_staff_record", self.functions)
         definition = self.functions["get_staff_record"][-1]
