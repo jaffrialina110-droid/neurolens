@@ -36,7 +36,7 @@ class StaffAuditHistoryTests(unittest.TestCase):
             calls.append(("query", query, values))
             return rows or []
 
-        namespace = dict(self.namespace)
+        namespace = {}
         namespace.update({
             "st": StreamlitStub(state),
             "staff_has_permission": staff_has_permission,
