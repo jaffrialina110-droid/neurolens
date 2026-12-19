@@ -18,6 +18,24 @@ import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
 
+from modules.sqlite_config import configure_sqlite_connection
+from modules.recovery_space import render_recovery_space
+from modules.professional_portal import render_professional_portal
+from modules.patient_consent import render_patient_consent, render_professional_consent_view, is_verified_professional
+from modules.recovery_share_invites import render_patient_recovery_share_invites, render_professional_recovery_sharing
+from modules.secure_appointments import render_secure_appointment_requests
+from modules.consultation_billing import render_consultation_billing
+from modules.account_billing import render_account_billing, render_owner_account_billing
+from modules.payment_ledger import init_payment_ledger, render_payment_history, render_owner_payment_review
+from modules.main_account_deletion import render_main_account_deletion, render_owner_deletion_review, is_main_account_active
+from modules.main_account_export import build_main_account_export
+from modules.private_ebook_export import build_private_ebook_export
+from modules.brain_journey import render_brain_journey
+from modules.research import research_screen
+from modules.behaviour import behaviour_screen
+from modules.exercises import exercises_screen
+from puzzle import puzzle_screen
+
 from PIL import (
     Image,
     ImageEnhance,
@@ -155,6 +173,7 @@ FEATURES = {
     "advanced_neurosocial": False,
     "advanced_brain_lab": False,
     "behaviour_decoding": False,
+    "ai_mood_behaviour": True,
     "advanced_photo_studio": False,
     "research_engine_pro": False,
     "hardware_integrations": False,
@@ -367,8 +386,7 @@ def get_local_db():
         str(DB_PATH),
         check_same_thread=False
     )
-    connection.row_factory = sqlite3.Row
-    return connection
+    return configure_sqlite_connection(connection)
 
 
 def initialize_database():
@@ -676,7 +694,8 @@ def authenticate_user(identifier, password):
 # ============================================================
 
 def current_user():
-    if not st.session_state.authenticated:
+    # Revalidate account status whenever a helper exposes the signed-in user.
+    if not require_login():
         return None
 
     return {
@@ -688,6 +707,16 @@ def current_user():
 def require_login():
     if not st.session_state.authenticated:
         st.warning("Please login to access this feature.")
+        return False
+
+    active_user_id = st.session_state.get("user_id")
+    if not is_main_account_active(active_user_id, get_local_db):
+        clear_private_session()
+        st.session_state.authenticated = False
+        st.session_state.user = None
+        st.session_state.user_id = None
+        st.session_state.ai_messages = []
+        st.warning("Your account is no longer active. Please log in again.")
         return False
 
     return True
@@ -725,6 +754,10 @@ def user_data_query(table, columns="*"):
 # ============================================================
 
 def page_account():
+    # Revalidate stale authenticated sessions before exposing account data.
+    if st.session_state.authenticated and not require_login():
+        st.info("Please log in again to access your account.")
+
     render_brand_header()
 
     st.title("Your NeuroLens Account")
@@ -755,6 +788,27 @@ def page_account():
             st.session_state.ai_messages = []
 
             st.rerun()
+
+        st.divider()
+        st.subheader("Download your NeuroLens data")
+        st.caption(
+            "This export covers the main app database only. Journal content remains "
+            "in its stored encrypted form; separate modules and external providers may hold additional data."
+        )
+        try:
+            account_export = build_main_account_export(str(user["id"]), get_local_db)
+            st.download_button(
+                "Download my data (JSON)",
+                data=account_export.encode("utf-8"),
+                file_name="neurolens_account_export.json",
+                mime="application/json",
+                key="download_main_account_export",
+                use_container_width=True,
+            )
+        except (ValueError, sqlite3.Error):
+            st.error("Your data export could not be prepared. Please try again later.")
+
+        render_main_account_deletion(user, get_local_db, verify_secret)
 
         return
 
@@ -930,12 +984,8 @@ def save_research_bookmark(title, article_url=""):
 # ============================================================
 
 def account_status():
-    if not st.session_state.authenticated:
-        return "Guest"
-
     user = current_user()
-
-    return user["display_name"]
+    return user["display_name"] if user else "Guest"
 # ============================================================
 # NEUROLENS — WELCOME DASHBOARD
 # ============================================================
@@ -1070,6 +1120,14 @@ INITIAL_STAGE_PAGES = [
     "Brain Puzzle",
     "Cognitive Challenges",
     "Personal Healing",
+    "Recovery Space",
+    "Professional Portal",
+    "Patient Consent Centre",
+    "Secure Appointment Requests",
+    "Consultation Fees & Billing",
+    "Account Plans & Fees",
+    "Payment History & Refunds",
+    "Recovery Space",
     "Private Journal",
     "Research Library",
     "Personal eBook",
@@ -1275,8 +1333,8 @@ def render_sidebar():
         st.markdown("## NEUROLENS")
         st.caption(TAGLINE)
 
-        if st.session_state.authenticated:
-            user = current_user()
+        user = current_user()
+        if user:
             st.success(
                 f"Welcome, {user['display_name']}"
             )
@@ -1352,11 +1410,6 @@ def render_current_page():
 # MAIN APPLICATION ENTRY
 # ============================================================
 
-def run_neurolens():
-    render_sidebar()
-    render_current_page()
-if __name__ == "__main__":
-    run_neurolens()
 # ============================================================
 # PART 4 — BRAIN EXPLORER
 # ============================================================
@@ -3079,6 +3132,9 @@ HEALING_EXERCISES = {
 
 def page_personal_healing():
 
+    if not require_login():
+        return
+
     render_brand_header()
 
     st.title("Personal Healing Journey")
@@ -3842,6 +3898,22 @@ def page_personal_ebook():
                     "PDF export unavailable. Install reportlab."
                 )
 
+        st.warning(
+            "JSON and PDF downloads contain readable private writing and are not encrypted. "
+            "Download only to a device and location you trust."
+        )
+        try:
+            ebook_json = build_private_ebook_export(ebook_title, chapters)
+            st.download_button(
+                "Download My eBook (JSON)",
+                data=ebook_json.encode("utf-8"),
+                file_name="my_neurolens_ebook.json",
+                mime="application/json",
+                key="download_private_ebook_json",
+            )
+        except ValueError:
+            st.error("Your private eBook export could not be prepared.")
+
     st.caption(
         "Your eBook chapters are encrypted at rest. "
         "PDF exports are downloaded as readable documents."
@@ -3930,6 +4002,19 @@ def add_photo_text(image, text_value):
 
     return img.convert("RGB")
 
+
+# PART 9 — NEUROLENS PROGRESS DASHBOARD
+# ============================================================
+
+# PART 7 PAGE REGISTRATION
+# ============================================================
+
+# page_research_library()
+# page_personal_ebook()
+# are ready for the final application router.
+# ============================================================
+# PART 8 — NEUROLENS CUTE STUDIO / PHOTO STUDIO
+# ============================================================
 
 def page_photo_studio():
     st.title("✨ Cute Studio")
@@ -4055,6 +4140,9 @@ def page_photo_studio():
 # ============================================================
 
 def page_progress_dashboard():
+    if not require_login():
+        return
+
     st.title("📊 My Progress")
     st.caption("Your learning journey and activity overview")
 
@@ -4275,434 +4363,7 @@ def page_progress_dashboard():
     if st.button("Explore the Brain", use_container_width=True):
         st.session_state.page = "Explore Brain"
         st.rerun()
-# ============================================================
-# PART 7 PAGE REGISTRATION
-# ============================================================
 
-# page_research_library()
-# page_personal_ebook()
-# are ready for the final application router.
-# ============================================================
-# PART 8 — NEUROLENS CUTE STUDIO / PHOTO STUDIO
-# ============================================================
-
-def apply_photo_filter(image, filter_name):
-    """Apply a real Pillow-based visual effect."""
-    img = image.convert("RGB")
-
-    if filter_name == "Lavender Sparkle":
-        img = ImageEnhance.Color(img).enhance(0.88)
-        img = ImageEnhance.Brightness(img).enhance(1.08)
-        img = ImageEnhance.Contrast(img).enhance(0.92)
-        overlay = Image.new("RGB", img.size, (205, 180, 255))
-        img = Image.blend(img, overlay, 0.12)
-
-    elif filter_name == "Cute Cat":
-        img = ImageEnhance.Color(img).enhance(1.18)
-        img = ImageEnhance.Brightness(img).enhance(1.06)
-        img = ImageEnhance.Contrast(img).enhance(1.04)
-
-    elif filter_name == "Butterfly Dream":
-        img = ImageEnhance.Color(img).enhance(0.82)
-        img = ImageEnhance.Brightness(img).enhance(1.12)
-        overlay = Image.new("RGB", img.size, (255, 190, 220))
-        img = Image.blend(img, overlay, 0.13)
-
-    elif filter_name == "Clean Portrait":
-        img = ImageEnhance.Color(img).enhance(0.96)
-        img = ImageEnhance.Contrast(img).enhance(1.04)
-        img = ImageEnhance.Sharpness(img).enhance(1.12)
-        img = ImageEnhance.Brightness(img).enhance(1.03)
-
-    elif filter_name == "Blue Cyber":
-        img = ImageEnhance.Color(img).enhance(0.90)
-        blue_layer = Image.new("RGB", img.size, (45, 105, 190))
-        img = Image.blend(img, blue_layer, 0.22)
-        img = ImageEnhance.Contrast(img).enhance(1.18)
-
-    elif filter_name == "Cinematic Vintage":
-        img = ImageEnhance.Color(img).enhance(0.72)
-        warm_layer = Image.new("RGB", img.size, (190, 125, 75))
-        img = Image.blend(img, warm_layer, 0.16)
-        img = ImageEnhance.Contrast(img).enhance(1.12)
-
-    return img
-
-
-def add_photo_text(image, text_value):
-    """Add user-provided text to the image."""
-    if not text_value:
-        return image
-
-    img = image.convert("RGBA")
-    draw = ImageDraw.Draw(img)
-
-    try:
-        font = ImageFont.truetype("DejaVuSans.ttf", max(18, img.width // 22))
-    except Exception:
-        font = ImageFont.load_default()
-
-    margin = max(12, img.width // 35)
-    x = margin
-    y = img.height - margin - max(25, img.width // 18)
-
-    try:
-        draw.text(
-            (x + 2, y + 2),
-            text_value,
-            font=font,
-            fill=(0, 0, 0, 150),
-            stroke_width=1
-        )
-        draw.text(
-            (x, y),
-            text_value,
-            font=font,
-            fill=(255, 255, 255, 255),
-            stroke_width=1
-        )
-    except Exception:
-        pass
-
-    return img.convert("RGB")
-
-
-def page_photo_studio():
-    st.title("✨ Cute Studio")
-    st.caption("Create your own photo aesthetic with NeuroLens.")
-
-    st.info(
-        "Photo filters are visual editing effects. "
-        "They do not identify personality, emotions, or mental health."
-    )
-
-    uploaded = st.file_uploader(
-        "Upload a photo from your device",
-        type=["jpg", "jpeg", "png", "webp"],
-        key="studio_photo_upload"
-    )
-
-    if uploaded is None:
-        st.markdown("### Choose a photo to begin")
-        st.write(
-            "Upload a portrait, selfie, or any image. "
-            "Your original image is kept unchanged in this editing session."
-        )
-        return
-
-    try:
-        original = Image.open(uploaded).convert("RGB")
-    except Exception:
-        st.error("Image open nahi ho saki. Please another image try karein.")
-        return
-
-    st.markdown("### 1. Choose your style")
-
-    filter_names = [
-        "Lavender Sparkle",
-        "Cute Cat",
-        "Butterfly Dream",
-        "Clean Portrait",
-        "Blue Cyber",
-        "Cinematic Vintage"
-    ]
-
-    selected_filter = st.selectbox(
-        "Photo filter",
-        filter_names,
-        key="studio_selected_filter"
-    )
-
-    st.markdown("### 2. Adjust your photo")
-
-    brightness = st.slider(
-        "Brightness",
-        min_value=50,
-        max_value=150,
-        value=100,
-        key="studio_brightness"
-    )
-
-    contrast = st.slider(
-        "Contrast",
-        min_value=50,
-        max_value=150,
-        value=100,
-        key="studio_contrast"
-    )
-
-    text_overlay = st.text_input(
-        "Add your own caption (optional)",
-        max_chars=60,
-        key="studio_text_overlay"
-    )
-
-    edited = apply_photo_filter(original, selected_filter)
-
-    edited = ImageEnhance.Brightness(edited).enhance(
-        brightness / 100
-    )
-
-    edited = ImageEnhance.Contrast(edited).enhance(
-        contrast / 100
-    )
-
-    edited = add_photo_text(edited, text_overlay)
-
-    st.markdown("### 3. Before and after")
-
-    left, right = st.columns(2)
-
-    with left:
-        st.image(
-            original,
-            caption="Original photo",
-            use_container_width=True
-        )
-
-    with right:
-        st.image(
-            edited,
-            caption=selected_filter,
-            use_container_width=True
-        )
-
-    st.markdown("### 4. Save your edited photo")
-
-    output = io.BytesIO()
-    edited.save(output, format="PNG")
-    output.seek(0)
-
-    st.download_button(
-        "⬇️ Download edited photo",
-        data=output.getvalue(),
-        file_name="neurolens_photo.png",
-        mime="image/png",
-        use_container_width=True
-    )
-
-    st.caption(
-        "Note: Cute Cat and Butterfly Dream currently apply color effects; "
-        "automatic cat-ear placement, butterfly stickers, face tracking "
-        "and background cutout are Advanced Stage features."
-    )
-# ============================================================
-# PART 9 — NEUROLENS PROGRESS DASHBOARD
-# ============================================================
-
-def page_progress_dashboard():
-    st.title("📊 My Progress")
-    st.caption("Your learning journey and activity overview")
-
-    user = st.session_state.get("user")
-
-    if not user:
-        st.info("Apni progress dekhne ke liye pehle login karein.")
-        if st.button("Go to Account"):
-            st.session_state.page = "Account"
-            st.rerun()
-        return
-
-    user_id = user.get("id")
-
-    st.markdown("### 🧠 Your NeuroLens Journey")
-
-    try:
-        challenge_rows = db_fetch_all(
-            """
-            SELECT *
-            FROM challenge_results
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            """,
-            (user_id,)
-        )
-    except Exception:
-        challenge_rows = []
-
-    try:
-        bookmark_rows = db_fetch_all(
-            """
-            SELECT *
-            FROM research_bookmarks
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            """,
-            (user_id,)
-        )
-    except Exception:
-        bookmark_rows = []
-
-    try:
-        journal_rows = db_fetch_all(
-            """
-            SELECT *
-            FROM journal_entries
-            WHERE user_id = ?
-            """,
-            (user_id,)
-        )
-    except Exception:
-        journal_rows = []
-
-    total_challenges = len(challenge_rows)
-    total_bookmarks = len(bookmark_rows)
-    total_journal_entries = len(journal_rows)
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("Challenges", total_challenges)
-    col2.metric("Research Saved", total_bookmarks)
-    col3.metric("Journal Entries", total_journal_entries)
-
-    st.divider()
-
-    st.markdown("### 🎯 Cognitive Challenge History")
-
-    if challenge_rows:
-        progress_data = []
-
-        for item in challenge_rows:
-            progress_data.append({
-                "Challenge": item.get("challenge_name", "Challenge"),
-                "Score": item.get("score", 0),
-                "Date": item.get("created_at", "")
-            })
-
-        progress_df = pd.DataFrame(progress_data)
-
-        st.dataframe(
-            progress_df,
-            use_container_width=True,
-            hide_index=True
-        )
-
-        if "Score" in progress_df.columns:
-            numeric_scores = pd.to_numeric(
-                progress_df["Score"],
-                errors="coerce"
-            ).dropna()
-
-            if not numeric_scores.empty:
-                st.markdown("#### Score overview")
-                st.line_chart(numeric_scores.reset_index(drop=True))
-
-                st.metric(
-                    "Average recorded score",
-                    round(float(numeric_scores.mean()), 2)
-                )
-
-    else:
-        st.info(
-            "Abhi koi saved challenge result nahi hai. "
-            "Interactive Lab ya Cognitive Challenges try karein."
-        )
-
-    st.divider()
-
-    st.markdown("### 📚 Research Activity")
-
-    if bookmark_rows:
-        for item in bookmark_rows[:10]:
-            title = item.get("title", "Saved research")
-            st.write("•", title)
-    else:
-        st.write("Aapne abhi tak koi research article bookmark nahi kiya.")
-
-    st.divider()
-
-    st.markdown("### 🌱 Personal Journey")
-
-    st.metric(
-        "Saved journal entries",
-        total_journal_entries
-    )
-
-    st.caption(
-        "Private Journal content yahan display nahi hota. "
-        "Dashboard sirf entry count dikhata hai."
-    )
-
-    st.divider()
-
-    st.markdown("### 💜 Self-Reflection")
-
-    st.write(
-        "Aap apni daily experience ko reflect kar sakte hain. "
-        "Yeh self-reported information hai, brain measurement nahi."
-    )
-
-    with st.form("neurolens_self_reflection"):
-        sleep_quality = st.slider(
-            "How was your sleep quality?",
-            1, 10, 5
-        )
-
-        attention = st.slider(
-            "How focused did you feel?",
-            1, 10, 5
-        )
-
-        mental_load = st.slider(
-            "How mentally overloaded did you feel?",
-            1, 10, 5
-        )
-
-        memory_confidence = st.slider(
-            "How confident did you feel about your memory?",
-            1, 10, 5
-        )
-
-        submitted = st.form_submit_button(
-            "Save reflection",
-            use_container_width=True
-        )
-
-        if submitted:
-            st.session_state["latest_self_reflection"] = {
-                "sleep_quality": sleep_quality,
-                "attention": attention,
-                "mental_load": mental_load,
-                "memory_confidence": memory_confidence,
-                "saved_at": datetime.now().strftime(
-                    "%Y-%m-%d %H:%M"
-                )
-            }
-
-            st.success("Your reflection is saved for this session.")
-
-    reflection = st.session_state.get("latest_self_reflection")
-
-    if reflection:
-        st.markdown("#### Your latest self-reflection")
-
-        reflection_df = pd.DataFrame({
-            "Metric": [
-                "Sleep quality",
-                "Attention",
-                "Mental load",
-                "Memory confidence"
-            ],
-            "Self-reported rating": [
-                reflection["sleep_quality"],
-                reflection["attention"],
-                reflection["mental_load"],
-                reflection["memory_confidence"]
-            ]
-        })
-
-        st.bar_chart(
-            reflection_df.set_index("Metric")
-        )
-
-        st.caption(
-            "Session-only data: this reflection is not yet stored "
-            "permanently in your account."
-        )
-
-    st.divider()
-
-    st.markdown("### 🚀 Keep Exploring")
 # ============================================================
 # PART 10 — NEUROLENS AYNA AI
 # ============================================================
@@ -4915,6 +4576,9 @@ def ayna_create_conversation(user_id, title):
 
 
 def page_ayna_ai():
+    if not require_login():
+        return
+
     st.title("🤖 Ask Ayna AI")
     st.caption(
         "Explore cognition, behavior, neuroscience and research with Ayna."
@@ -5191,6 +4855,9 @@ def get_user_appointments(user_id):
 
 
 def page_appointments():
+    if not require_login():
+        return
+
     initialize_appointment_table()
 
     st.title("📅 Appointments & Consultation")
@@ -5368,8 +5035,38 @@ def is_neurolens_owner():
 
     owner_email = get_owner_email()
     user_email = str(user.get("email", "") or "").strip().lower()
+    owner_user_id = str(user.get("id", "") or "")
+    session_user_id = str(st.session_state.get("user_id", "") or "")
 
-    return bool(owner_email and user_email and user_email == owner_email)
+    # Fail closed if the cached identity differs from the authenticated session.
+    if (
+        not owner_email
+        or not user_email
+        or user_email != owner_email
+        or not owner_user_id
+        or owner_user_id != session_user_id
+    ):
+        return False
+
+    # Recheck configured owner identity and active status against the live DB.
+    # Connection acquisition can fail too; owner access must fail closed.
+    conn = None
+    try:
+        conn = get_local_db()
+        row = conn.execute(
+            "SELECT 1 FROM users "
+            "WHERE id = ? AND lower(email) = ? AND active = 1",
+            (owner_user_id, owner_email),
+        ).fetchone()
+        return row is not None
+    except Exception:
+        return False
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def owner_safe_count(table_name):
@@ -5448,6 +5145,9 @@ def owner_recent_records(table_name, limit=10):
 
 
 def page_owner_control_center():
+    if not require_login():
+        return
+
 
     st.title("🛡️ NeuroLens Owner Control Center")
     st.caption("Platform overview, operational monitoring and management")
@@ -5461,6 +5161,13 @@ def page_owner_control_center():
         return
 
     st.success("Owner access verified.")
+
+    render_owner_deletion_review(
+        st.session_state.user,
+        get_owner_email(),
+        get_local_db,
+    )
+
 
     st.markdown("### Platform Overview")
 
@@ -5484,12 +5191,13 @@ def page_owner_control_center():
 
     st.divider()
 
-    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_roadmap = st.tabs([
+    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_billing, tab_roadmap = st.tabs([
         "Users",
         "Appointments",
         "Research",
         "AI Activity",
         "Security",
+        "Billing & Sponsorship",
         "Advanced Stage"
     ])
 
@@ -5585,6 +5293,11 @@ def page_owner_control_center():
             "Supabase RLS policies, server-side authorization or security audits."
         )
 
+    with tab_billing:
+        render_owner_account_billing(get_local_db, st.session_state.get("user"), get_owner_email())
+        st.divider()
+        render_owner_payment_review(get_local_db, st.session_state.get("user"), get_owner_email())
+
     with tab_roadmap:
         st.subheader("Advanced Stage — Preview")
 
@@ -5626,6 +5339,7 @@ STAFF_ROLES = {
         "create_tasks",
         "update_tasks",
         "view_projects",
+        "manage_projects",
     ],
     "Researcher": [
         "view_tasks",
@@ -5690,6 +5404,7 @@ def get_staff_record(user_id):
         JOIN users ON users.id = staff_members.user_id
         WHERE staff_members.user_id = ?
         AND staff_members.status = 'active'
+        AND users.active = 1
         """,
         (user_id,)
     )
@@ -5716,13 +5431,26 @@ def staff_has_permission(user_id, permission):
     return permission in STAFF_ROLES.get(role, [])
 
 
-def create_staff_member(user_id, role):
-    if role not in STAFF_ROLES:
+def create_staff_member(user_id, role, actor_user_id=None):
+    # Only the configured owner may grant or change staff roles.
+    actor = st.session_state.get("user") or {}
+    if (
+        not actor_user_id
+        or actor.get("id") != actor_user_id
+        or not is_neurolens_owner()
+        or role not in STAFF_ROLES
+    ):
         return False
 
     initialize_staff_tables()
+    target = db_fetch_one(
+        "SELECT 1 FROM users WHERE id = ? AND active = 1",
+        (user_id,)
+    )
+    if not target:
+        return False
 
-    db_execute(
+    return _execute_staff_change_with_audit(
         """
         INSERT INTO staff_members
         (user_id, role, status, created_at)
@@ -5730,16 +5458,45 @@ def create_staff_member(user_id, role):
         ON CONFLICT(user_id)
         DO UPDATE SET role = excluded.role, status = 'active'
         """,
-        (user_id, role, datetime.now().isoformat())
+        (user_id, role, datetime.now().isoformat()),
+        actor_user_id,
+        "staff_member_role_assigned"
     )
 
-    return True
 
+def create_staff_task(
+    title, description, category, assigned_to, created_by,
+    actor_user_id=None
+):
+    # Task creation is restricted to an authenticated active Admin.
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not actor_user_id
+        or actor.get("id") != actor_user_id
+        or created_by != actor_user_id
+        or not staff_has_permission(actor_user_id, "create_tasks")
+    ):
+        return False
 
-def create_staff_task(title, description, category, assigned_to, created_by):
+    title = title.strip() if isinstance(title, str) else ""
+    description = description.strip() if isinstance(description, str) else ""
+    category = category.strip() if isinstance(category, str) else ""
+    if (
+        not title
+        or len(title) > 120
+        or len(description) > 2000
+        or not category
+        or len(category) > 60
+    ):
+        return False
+
     initialize_staff_tables()
+    if not get_staff_record(assigned_to):
+        return False
 
-    db_execute(
+    now = datetime.now().isoformat()
+    return _execute_staff_change_with_audit(
         """
         INSERT INTO staff_tasks
         (title, description, category, assigned_to,
@@ -5751,15 +5508,30 @@ def create_staff_task(title, description, category, assigned_to, created_by):
             description,
             category,
             assigned_to,
-            created_by,
-            datetime.now().isoformat(),
-            datetime.now().isoformat(),
-        )
+            actor_user_id,
+            now,
+            now,
+        ),
+        actor_user_id,
+        "staff_task_created"
     )
 
 
-def get_staff_tasks(user_id, role):
+def get_staff_tasks(user_id, role=None):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+    ):
+        return []
+
     initialize_staff_tables()
+
+    # Never trust a role supplied by the caller; derive it from active DB records.
+    role = get_staff_role(user_id)
+    if not role or not staff_has_permission(user_id, "view_tasks"):
+        return []
 
     if role == "Admin":
         return db_fetch_all(
@@ -5782,7 +5554,7 @@ def get_staff_tasks(user_id, role):
     ) or []
 
 
-def update_staff_task(task_id, status, user_id, role):
+def update_staff_task(task_id, status, user_id, role=None):
     allowed_statuses = [
         "Pending",
         "In Progress",
@@ -5790,39 +5562,259 @@ def update_staff_task(task_id, status, user_id, role):
         "On Hold",
     ]
 
+    # Bind the requested user ID to the authenticated session identity.
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+    ):
+        return False
+
     if status not in allowed_statuses:
         return False
 
     initialize_staff_tables()
 
+    # Derive authorization from the active database role and permission set.
+    role = get_staff_role(user_id)
+    if not role or not staff_has_permission(user_id, "update_tasks"):
+        return False
+
+    now = datetime.now().isoformat()
     if role == "Admin":
-        db_execute(
-            """
+        query = """
             UPDATE staff_tasks
             SET status = ?, updated_at = ?
             WHERE id = ?
-            """,
-            (status, datetime.now().isoformat(), task_id)
-        )
-    else:
-        db_execute(
             """
+        values = (status, now, task_id)
+    else:
+        query = """
             UPDATE staff_tasks
             SET status = ?, updated_at = ?
             WHERE id = ? AND assigned_to = ?
+            """
+        values = (status, now, task_id, user_id)
+
+    return _execute_staff_change_with_audit(
+        query, values, user_id, "staff_task_status_updated"
+    )
+
+
+def _execute_staff_change_with_audit(
+    query, values, actor_user_id, audit_action
+):
+    connection = get_local_db()
+    try:
+        cursor = connection.execute(query, values)
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False
+
+        connection.execute(
+            """
+            INSERT INTO audit_logs
+            (id, user_id, action, created_at)
+            VALUES (?, ?, ?, ?)
             """,
             (
-                status,
-                datetime.now().isoformat(),
-                task_id,
-                user_id,
+                secrets.token_hex(16),
+                actor_user_id,
+                audit_action,
+                datetime.now().isoformat()
             )
         )
+        connection.commit()
+        return True
+    except sqlite3.Error as exc:
+        connection.rollback()
+        st.error(f"Research project operation failed: {exc}")
+        return False
+    finally:
+        connection.close()
 
-    return True
+
+def create_staff_research_project(
+    title, description, status, actor_user_id=None
+):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not actor_user_id
+        or actor.get("id") != actor_user_id
+        or not staff_has_permission(actor_user_id, "manage_projects")
+    ):
+        return False
+
+    title = title.strip() if isinstance(title, str) else ""
+    description = description.strip() if isinstance(description, str) else ""
+    allowed_statuses = ["Planning", "Active", "On Hold", "Completed"]
+    if not title or len(title) > 150 or len(description) > 4000:
+        return False
+    if status not in allowed_statuses:
+        return False
+
+    initialize_staff_tables()
+    now = datetime.now().isoformat()
+    return _execute_staff_change_with_audit(
+        """
+        INSERT INTO research_projects
+        (title, description, status, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (title, description, status, actor_user_id, now),
+        actor_user_id,
+        "staff_research_project_created"
+    )
+
+
+def update_staff_research_project(
+    project_id, title, description, status, actor_user_id=None
+):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not actor_user_id
+        or actor.get("id") != actor_user_id
+        or not staff_has_permission(actor_user_id, "manage_projects")
+    ):
+        return False
+
+    title = title.strip() if isinstance(title, str) else ""
+    description = description.strip() if isinstance(description, str) else ""
+    allowed_statuses = ["Planning", "Active", "On Hold", "Completed"]
+    if not title or len(title) > 150 or len(description) > 4000:
+        return False
+    if status not in allowed_statuses:
+        return False
+
+    initialize_staff_tables()
+    return _execute_staff_change_with_audit(
+        """
+        UPDATE research_projects
+        SET title = ?, description = ?, status = ?
+        WHERE id = ?
+        """,
+        (title, description, status, project_id),
+        actor_user_id,
+        "staff_research_project_updated"
+    )
+
+
+def get_staff_research_projects(user_id):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+        or not staff_has_permission(user_id, "view_projects")
+    ):
+        return []
+
+    return db_fetch_all(
+        """
+        SELECT id, title, description, status, created_at
+        FROM research_projects
+        ORDER BY id DESC
+        """
+    ) or []
+
+
+def get_staff_research_project_audit_history(user_id, limit=50):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+        or not staff_has_permission(user_id, "manage_projects")
+    ):
+        return []
+
+    try:
+        safe_limit = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        safe_limit = 50
+
+    return db_fetch_all(
+        """
+        SELECT user_id, action, created_at
+        FROM audit_logs
+        WHERE action IN (
+            'staff_research_project_created',
+            'staff_research_project_updated'
+        )
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (safe_limit,)
+    ) or []
+
+
+def get_staff_audit_history(user_id, limit=50):
+    """Return recent staff-management events to an authorized Admin."""
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+        or not staff_has_permission(user_id, "manage_projects")
+    ):
+        return []
+
+    try:
+        safe_limit = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        safe_limit = 50
+
+    return db_fetch_all(
+        """
+        SELECT user_id, action, created_at
+        FROM audit_logs
+        WHERE action IN (
+            'staff_member_role_assigned',
+            'staff_task_created',
+            'staff_task_status_updated',
+            'staff_research_project_created',
+            'staff_research_project_updated'
+        )
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (safe_limit,)
+    ) or []
+
+
+def get_active_staff_directory(user_id):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+        or not staff_has_permission(user_id, "view_staff")
+    ):
+        return []
+
+    return db_fetch_all(
+        """
+        SELECT staff_members.id,
+               users.email,
+               staff_members.role,
+               staff_members.status,
+               staff_members.created_at
+        FROM staff_members
+        JOIN users ON users.id = staff_members.user_id
+        WHERE staff_members.status = 'active'
+          AND users.active = 1
+        ORDER BY staff_members.id DESC
+        """
+    ) or []
 
 
 def page_staff_workspace():
+    if not require_login():
+        return
+
     st.title("👥 NeuroLens Staff Workspace")
     st.caption("Role-based workspace for platform operations")
 
@@ -5873,6 +5865,62 @@ def page_staff_workspace():
     with tab_tasks:
         st.subheader("Assigned Tasks")
 
+        if staff_has_permission(user_id, "create_tasks"):
+            st.markdown("#### Create a Staff Task")
+            active_members = get_active_staff_directory(user_id)
+            member_ids = [
+                member.get("id")
+                for member in active_members
+                if isinstance(member, dict) and member.get("id") is not None
+            ]
+            if member_ids:
+                member_labels = {
+                    member.get("id"): member.get("email", "Staff member")
+                    for member in active_members
+                    if isinstance(member, dict)
+                }
+                with st.form("create_staff_task_form"):
+                    new_task_title = st.text_input(
+                        "Task title", max_chars=120
+                    )
+                    new_task_description = st.text_area(
+                        "Task description", max_chars=2000
+                    )
+                    new_task_category = st.selectbox(
+                        "Task category",
+                        ["Research", "Review", "Content", "Operations", "General"]
+                    )
+                    new_task_assignee = st.selectbox(
+                        "Assign to",
+                        member_ids,
+                        format_func=lambda member_id: member_labels.get(
+                            member_id, "Staff member"
+                        )
+                    )
+                    create_task_submitted = st.form_submit_button(
+                        "Create Task"
+                    )
+
+                if create_task_submitted:
+                    created = create_staff_task(
+                        new_task_title,
+                        new_task_description,
+                        new_task_category,
+                        new_task_assignee,
+                        user_id,
+                        actor_user_id=user_id
+                    )
+                    if created:
+                        st.success("Staff task created.")
+                        st.rerun()
+                    else:
+                        st.error(
+                            "Task could not be created. Check the title, "
+                            "description and active staff assignment."
+                        )
+            else:
+                st.info("No active staff members are available for assignment.")
+
         tasks = get_staff_tasks(user_id, role)
 
         if tasks:
@@ -5910,14 +5958,20 @@ def page_staff_workspace():
                         key=f"save_staff_task_{task.get('id')}"
                     ):
                         if staff_has_permission(user_id, "update_tasks"):
-                            update_staff_task(
+                            updated = update_staff_task(
                                 task.get("id"),
                                 selected_status,
                                 user_id,
                                 role
                             )
-                            st.success("Task status updated.")
-                            st.rerun()
+                            if updated:
+                                st.success("Task status updated.")
+                                st.rerun()
+                            else:
+                                st.error(
+                                    "Task update was not completed. "
+                                    "Please verify your active staff access and try again."
+                                )
                         else:
                             st.error("You do not have permission.")
         else:
@@ -5926,14 +5980,41 @@ def page_staff_workspace():
     with tab_projects:
         st.subheader("Research Projects")
 
+        if "manage_projects" in permissions:
+            st.markdown("#### Create a Research Project")
+            with st.form("create_staff_research_project_form"):
+                project_title = st.text_input(
+                    "Project title", max_chars=150
+                )
+                project_description = st.text_area(
+                    "Project description", max_chars=4000
+                )
+                project_status = st.selectbox(
+                    "Project status",
+                    ["Planning", "Active", "On Hold", "Completed"]
+                )
+                project_submitted = st.form_submit_button(
+                    "Create Research Project"
+                )
+
+            if project_submitted:
+                created = create_staff_research_project(
+                    project_title,
+                    project_description,
+                    project_status,
+                    actor_user_id=user_id
+                )
+                if created:
+                    st.success("Research project created.")
+                    st.rerun()
+                else:
+                    st.error(
+                        "Project could not be created. Check the title, "
+                        "description and your active Admin permission."
+                    )
+
         if "view_projects" in permissions:
-            projects = db_fetch_all(
-                """
-                SELECT id, title, description, status, created_at
-                FROM research_projects
-                ORDER BY id DESC
-                """
-            ) or []
+            projects = get_staff_research_projects(user_id)
 
             if projects:
                 st.dataframe(
@@ -5941,8 +6022,85 @@ def page_staff_workspace():
                     use_container_width=True,
                     hide_index=True
                 )
+
+                if "manage_projects" in permissions:
+                    st.markdown("#### Edit a Research Project")
+                    project_options = {
+                        f"{project.get('title', 'Untitled')} (#{project.get('id')})":
+                            project
+                        for project in projects
+                        if isinstance(project, dict)
+                    }
+                    if project_options:
+                        selected_project_label = st.selectbox(
+                            "Select project to edit",
+                            list(project_options.keys()),
+                            key="staff_project_edit_selection"
+                        )
+                        selected_project = project_options[
+                            selected_project_label
+                        ]
+                        with st.form(
+                            f"edit_staff_project_{selected_project.get('id')}"
+                        ):
+                            edited_title = st.text_input(
+                                "Project title",
+                                value=selected_project.get("title", ""),
+                                max_chars=150
+                            )
+                            edited_description = st.text_area(
+                                "Project description",
+                                value=selected_project.get("description", ""),
+                                max_chars=4000
+                            )
+                            project_statuses = [
+                                "Planning", "Active", "On Hold", "Completed"
+                            ]
+                            existing_status = selected_project.get(
+                                "status", "Planning"
+                            )
+                            edited_status = st.selectbox(
+                                "Project status",
+                                project_statuses,
+                                index=project_statuses.index(existing_status)
+                                if existing_status in project_statuses else 0
+                            )
+                            edit_submitted = st.form_submit_button(
+                                "Save Project Changes"
+                            )
+
+                        if edit_submitted:
+                            updated = update_staff_research_project(
+                                selected_project.get("id"),
+                                edited_title,
+                                edited_description,
+                                edited_status,
+                                actor_user_id=user_id
+                            )
+                            if updated:
+                                st.success("Research project updated.")
+                                st.rerun()
+                            else:
+                                st.error(
+                                    "Project update failed. Check your "
+                                    "permissions and the project details."
+                                )
             else:
                 st.info("No research projects available.")
+
+            if "manage_projects" in permissions:
+                st.markdown("#### Research Project Audit History")
+                project_audit = get_staff_research_project_audit_history(
+                    user_id
+                )
+                if project_audit:
+                    st.dataframe(
+                        pd.DataFrame(project_audit),
+                        use_container_width=True,
+                        hide_index=True
+                    )
+                else:
+                    st.info("No research project audit events recorded yet.")
         else:
             st.info("Your role does not include project access.")
 
@@ -5950,18 +6108,7 @@ def page_staff_workspace():
         st.subheader("Team Directory")
 
         if "view_staff" in permissions:
-            members = db_fetch_all(
-                """
-                SELECT staff_members.id,
-                       users.email,
-                       staff_members.role,
-                       staff_members.status,
-                       staff_members.created_at
-                FROM staff_members
-                JOIN users ON users.id = staff_members.user_id
-                ORDER BY staff_members.id DESC
-                """
-            ) or []
+            members = get_active_staff_directory(user_id)
 
             if members:
                 st.dataframe(
@@ -5973,6 +6120,18 @@ def page_staff_workspace():
                 st.info("No staff members found.")
         else:
             st.info("Team directory access is restricted.")
+
+        if "manage_projects" in permissions:
+            st.markdown("#### Staff Activity Audit History")
+            staff_audit = get_staff_audit_history(user_id)
+            if staff_audit:
+                st.dataframe(
+                    pd.DataFrame(staff_audit),
+                    use_container_width=True,
+                    hide_index=True
+                )
+            else:
+                st.info("No staff activity audit events recorded yet.")
 
     st.divider()
 
@@ -6291,6 +6450,9 @@ NEUROLENS_NAVIGATION = [
     "Brain Puzzle",
     "Personal Healing",
     "Private Journal",
+    "Recovery Space",
+    "Professional Portal",
+    "Patient Consent Centre",
     "Research Library",
     "Research Book",
     "Personal eBook",
@@ -6316,7 +6478,269 @@ NEUROLENS_NAVIGATION = [
 ]
 
 
+def page_brain_journey():
+    render_brain_journey()
+
+
+def page_research_book():
+    research_screen()
+
+
+def page_payment_demo():
+    render_brand_header()
+    st.title("Payment Demo")
+    st.info(
+        "A live payment demo is not enabled. NeuroLens does not collect "
+        "card details or process test/live payments from this page."
+    )
+    st.caption(
+        "Consultation invoices and the payment ledger are separate "
+        "development components. No payment gateway, checkout session, "
+        "or provider webhook is connected here."
+    )
+
+
+def page_system_health():
+    render_brand_header()
+    st.title("System Health")
+    st.caption("Basic, non-sensitive local checks only.")
+    try:
+        connection = get_local_db()
+        connection.execute("SELECT 1").fetchone()
+        connection.close()
+        st.success("Local database connection: available")
+    except Exception:
+        st.error("Local database connection: unavailable")
+    st.info(
+        "This page does not expose API keys, passwords, user records, "
+        "payment details, or private recovery information."
+    )
+    st.caption(
+        "This is not a full infrastructure, security, backup, or "
+        "third-party service health check."
+    )
+
+
+def page_settings():
+    if not require_login():
+        return
+    render_brand_header()
+    st.title("Settings")
+    user = current_user()
+    if not user:
+        st.info("Sign in to manage your account settings.")
+        return
+    user_id = str(user.get("id", ""))
+    try:
+        row = db_fetch_one(
+            "SELECT language FROM user_settings WHERE user_id = ?",
+            (user_id,),
+        )
+    except Exception:
+        row = None
+    current_language = (
+        row.get("language") if row else None
+    ) or st.session_state.get("language", "English")
+    supported_languages = ["English", "Urdu"]
+    if current_language not in supported_languages:
+        current_language = "English"
+    selected_language = st.selectbox(
+        "Preferred language",
+        supported_languages,
+        index=supported_languages.index(current_language),
+        key="account_language_setting",
+    )
+    st.caption(
+        "Language preference is saved to your account. "
+        "This setting does not translate every app screen yet."
+    )
+    if st.button("Save language preference", type="primary"):
+        try:
+            connection = get_local_db()
+            connection.execute(
+                """
+                INSERT INTO user_settings (user_id, language, created_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET language = excluded.language
+                """,
+                (user_id, selected_language, datetime.now().isoformat()),
+            )
+            connection.commit()
+            connection.close()
+            st.session_state.language = selected_language
+            st.success("Language preference saved.")
+        except Exception:
+            st.error("Could not save this preference. Please try again.")
+
+
+def page_brain_exercises():
+    render_brand_header()
+    if not feature_enabled("cognitive_challenges"):
+        st.info("Brain Exercises are currently disabled.")
+        return
+    exercises_screen()
+
+
+def page_eye_tracking():
+    render_brand_header()
+    st.title("Eye Tracking")
+    st.info(
+        "Eye-tracking hardware and calibration are not connected in this build."
+    )
+    st.warning(
+        "This page does not access your camera, estimate gaze, or measure "
+        "attention. No eye or face data is collected."
+    )
+    st.caption(
+        "A future implementation needs explicit camera consent, local-first "
+        "processing where possible, calibration, device compatibility checks, "
+        "and clear deletion controls."
+    )
+
+
+def page_eeg_lab():
+    render_brand_header()
+    st.title("EEG / Biosignal Lab")
+    st.info(
+        "No EEG or biosignal device integration is currently available."
+    )
+    st.warning(
+        "This page does not connect to sensors or measure brain activity. "
+        "No physiological data is collected."
+    )
+    st.caption(
+        "A future implementation needs a validated device interface, signal "
+        "quality checks, informed consent, secure storage, and clear "
+        "non-diagnostic interpretation."
+    )
+
+
+def page_neurosocial():
+    render_brand_header()
+    st.title("NeuroSocial")
+    if not feature_enabled("advanced_neurosocial"):
+        st.info("NeuroSocial is not enabled in this build.")
+        st.caption(
+            "Community profiles, posts, comments, direct messages, and "
+            "notifications are not currently available."
+        )
+        return
+    st.warning(
+        "NeuroSocial backend is not implemented yet. No posts, messages, "
+        "or profile data are being collected on this page."
+    )
+
+
+def page_forum():
+    render_brand_header()
+    st.title("Behaviour Decoding Forum")
+    st.info(
+        "The discussion forum is not implemented yet. Posting, comments, "
+        "and member messaging are unavailable."
+    )
+    st.caption(
+        "Please do not share personal, health, or recovery information "
+        "in an unofficial discussion space."
+    )
+
+
+def page_mood_behaviour():
+    if not feature_enabled("ai_mood_behaviour"):
+        st.info("AI Mood & Behaviour is currently unavailable.")
+        return
+    behaviour_screen()
+
+
+def page_private_ask_ayna():
+    """Safe placeholder until private AI conversation storage is implemented."""
+    render_brand_header()
+    st.title("Private Ask Ayna")
+    st.warning(
+        "Private Ask Ayna is not enabled yet. This page does not save "
+        "or encrypt AI conversations."
+    )
+    if not require_login():
+        st.info("Please log in to continue.")
+        return
+    st.info(
+        "A dedicated private chat requires user-scoped encrypted storage, "
+        "access controls, retention and deletion workflows, and security tests. "
+        "Until those are implemented, please do not enter sensitive or "
+        "personal recovery information here."
+    )
+
+
+def page_brain_puzzle():
+    if not feature_enabled("brain_puzzle"):
+        st.info("Brain Puzzle is currently unavailable.")
+        return
+    puzzle_screen(str(APP_DIR / "brain.png"))
+
+
+def page_recovery_space():
+    if not require_login():
+        return
+    render_recovery_space(current_user(), connection_factory=get_local_db)
+
+
+def page_professional_portal():
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.info("Professional application review is available only to the NeuroLens owner.")
+        render_professional_portal(current_user(), connection_factory=get_local_db)
+        return
+    render_professional_portal(
+        current_user(),
+        connection_factory=get_local_db,
+        owner_access=True,
+        owner_email=get_owner_email(),
+    )
+
+def page_patient_consent_centre():
+    if not require_login():
+        return
+    user = current_user()
+    render_patient_consent(user, connection_factory=get_local_db)
+    render_patient_recovery_share_invites(user, connection_factory=get_local_db)
+    if user and is_verified_professional(str(user.get("id", "")), get_local_db):
+        render_professional_consent_view(user, connection_factory=get_local_db)
+        render_professional_recovery_sharing(user, connection_factory=get_local_db)
+
+
+def page_secure_appointment_requests():
+    if not require_login():
+        return
+    render_secure_appointment_requests(current_user(), factory=get_local_db)
+
+
+def page_consultation_billing():
+    if not require_login():
+        return
+    render_consultation_billing(current_user(), factory=get_local_db)
+
+
+def page_account_billing():
+    if not require_login():
+        return
+    render_account_billing(current_user(), factory=get_local_db)
+
+
+def page_payment_history():
+    if not require_login():
+        return
+    render_payment_history(current_user(), factory=get_local_db)
+
+
+
 NEUROLENS_PAGE_FUNCTIONS = {
+    "Recovery Space": ("page_recovery_space",),
+    "Professional Portal": ("page_professional_portal",),
+    "Patient Consent Centre": ("page_patient_consent_centre",),
+    "Secure Appointment Requests": ("page_secure_appointment_requests",),
+    "Consultation Fees & Billing": ("page_consultation_billing",),
+    "Account Plans & Fees": ("page_account_billing",),
+    "Payment History & Refunds": ("page_payment_history",),
     "Welcome": ("page_welcome",),
     "Account": ("page_account",),
     "Lab": ("page_lab",),

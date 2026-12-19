@@ -64,6 +64,283 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_application_entry_point_has_single_definition(self):
         self.assertEqual(len(self.functions.get("run_neurolens", [])), 1)
 
+    def test_owner_access_revalidates_configured_active_database_identity(self):
+        self.assertIn("is_neurolens_owner", self.functions)
+        definition = self.functions["is_neurolens_owner"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "get_local_db"
+        ]
+        self.assertTrue(calls, "Owner access must query the live database")
+        sql_literals = [
+            node.value.lower()
+            for node in ast.walk(definition)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+        ]
+        sql = " ".join(sql_literals)
+        self.assertIn("lower(email)", sql)
+        self.assertIn("active = 1", sql)
+
+    def test_staff_permissions_derive_from_active_database_role(self):
+        for name in ("get_staff_tasks", "update_staff_task"):
+            self.assertIn(name, self.functions)
+            definition = self.functions[name][-1]
+            role_checks = [
+                node for node in ast.walk(definition)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "get_staff_role"
+            ]
+            self.assertTrue(
+                role_checks,
+                f"{name} must derive role from the active database record",
+            )
+
+    def test_research_project_create_and_edit_require_admin_permission(self):
+        for name, audit_action in (
+            ("create_staff_research_project", "staff_research_project_created"),
+            ("update_staff_research_project", "staff_research_project_updated"),
+        ):
+            self.assertIn(name, self.functions)
+            definition = self.functions[name][-1]
+            calls = [
+                node for node in ast.walk(definition)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+            ]
+            called_names = {node.func.id for node in calls}
+            self.assertIn("staff_has_permission", called_names)
+            self.assertIn("_execute_staff_change_with_audit", called_names)
+            constants = [
+                node.value for node in ast.walk(definition)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            ]
+            self.assertIn("authenticated", constants)
+            self.assertIn("manage_projects", constants)
+            self.assertIn(audit_action, constants)
+
+    def test_project_write_and_audit_share_one_transaction(self):
+        self.assertIn("_execute_staff_change_with_audit", self.functions)
+        definition = self.functions[
+            "_execute_staff_change_with_audit"
+        ][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+        ]
+        called_methods = {node.func.attr for node in calls}
+        self.assertIn("execute", called_methods)
+        self.assertIn("commit", called_methods)
+        self.assertIn("rollback", called_methods)
+        self.assertIn("close", called_methods)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        sql = " ".join(constants).lower()
+        self.assertIn("insert into audit_logs", sql)
+        self.assertIn("research project operation failed", sql)
+
+    def test_project_audit_history_is_authenticated_and_admin_only(self):
+        self.assertIn("get_staff_research_project_audit_history", self.functions)
+        definition = self.functions[
+            "get_staff_research_project_audit_history"
+        ][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+        ]
+        called_names = {node.func.id for node in calls}
+        self.assertIn("staff_has_permission", called_names)
+        self.assertIn("db_fetch_all", called_names)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        self.assertIn("authenticated", constants)
+        self.assertIn("manage_projects", constants)
+        sql_constants = [value for value in constants if "staff_research_project_created" in value]
+        self.assertTrue(sql_constants)
+        self.assertIn("staff_research_project_updated", sql_constants[0])
+
+    def test_staff_data_reads_bind_authenticated_session_identity(self):
+        for name in (
+            "get_staff_tasks",
+            "get_staff_research_projects",
+            "get_active_staff_directory",
+        ):
+            self.assertIn(name, self.functions)
+            definition = self.functions[name][-1]
+            constants = [
+                node.value for node in ast.walk(definition)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            ]
+            self.assertIn("authenticated", constants)
+            self.assertIn("user", constants)
+            self.assertIn("id", constants)
+
+    def test_staff_project_editor_is_permission_gated(self):
+        self.assertIn("page_staff_workspace", self.functions)
+        definition = self.functions["page_staff_workspace"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, (ast.Name, ast.Attribute))
+        ]
+        called_names = {
+            node.func.id if isinstance(node.func, ast.Name)
+            else node.func.attr
+            for node in calls
+        }
+        self.assertIn("create_staff_research_project", called_names)
+        self.assertIn("update_staff_research_project", called_names)
+        page_source = ast.get_source_segment(
+            Path(__file__).resolve().parents[1].joinpath("app.py").read_text(
+                encoding="utf-8"
+            ),
+            definition,
+        )
+        self.assertIn("st.form(", page_source)
+        self.assertIn("st.form_submit_button(", page_source)
+
+    def test_staff_task_creation_requires_authenticated_admin_and_audit(self):
+        self.assertIn("create_staff_task", self.functions)
+        definition = self.functions["create_staff_task"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+        ]
+        called_names = {node.func.id for node in calls}
+        self.assertIn("staff_has_permission", called_names)
+        self.assertIn("get_staff_record", called_names)
+        self.assertIn("_execute_staff_change_with_audit", called_names)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        self.assertIn("authenticated", constants)
+        self.assertIn("staff_task_created", constants)
+
+    def test_staff_workspace_exposes_admin_task_creation_form(self):
+        self.assertIn("page_staff_workspace", self.functions)
+        definition = self.functions["page_staff_workspace"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+        ]
+        called_names = {
+            node.func.id if isinstance(node.func, ast.Name)
+            else node.func.attr
+            for node in calls
+            if isinstance(node.func, (ast.Name, ast.Attribute))
+        }
+        self.assertIn("create_staff_task", called_names)
+        self.assertIn("get_active_staff_directory", called_names)
+        page_source = ast.get_source_segment(
+            Path(__file__).resolve().parents[1].joinpath("app.py").read_text(
+                encoding="utf-8"
+            ),
+            definition,
+        )
+        self.assertIn("st.form(", page_source)
+        self.assertIn("st.form_submit_button(", page_source)
+
+    def test_staff_task_update_binds_session_identity_and_permission(self):
+        self.assertIn("update_staff_task", self.functions)
+        definition = self.functions["update_staff_task"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "staff_has_permission"
+        ]
+        self.assertTrue(calls, "Task updates must enforce update_tasks permission")
+        attributes = [
+            node.attr for node in ast.walk(definition)
+            if isinstance(node, ast.Attribute)
+        ]
+        self.assertIn("session_state", attributes)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        self.assertIn("authenticated", constants)
+        self.assertIn("staff_task_status_updated", constants)
+
+    def test_staff_role_assignment_is_owner_authorized_and_audited(self):
+        self.assertIn("create_staff_member", self.functions)
+        definition = self.functions["create_staff_member"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        called_names = {node.func.id for node in calls}
+        self.assertIn("is_neurolens_owner", called_names)
+        self.assertIn("db_fetch_one", called_names)
+        self.assertIn("_execute_staff_change_with_audit", called_names)
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        self.assertIn("staff_member_role_assigned", constants)
+        self.assertIn("active = 1", " ".join(constants))
+
+    def test_staff_audit_history_is_admin_scoped_and_action_allowlisted(self):
+        self.assertIn("get_staff_audit_history", self.functions)
+        definition = self.functions["get_staff_audit_history"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        called_names = {node.func.id for node in calls}
+        self.assertIn("staff_has_permission", called_names)
+        self.assertIn("db_fetch_all", called_names)
+        sql_constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and "staff_member_role_assigned" in node.value
+        ]
+        self.assertTrue(sql_constants)
+        for action in (
+            "staff_member_role_assigned",
+            "staff_task_created",
+            "staff_task_status_updated",
+            "staff_research_project_created",
+            "staff_research_project_updated",
+        ):
+            self.assertIn(action, sql_constants[0])
+
+    def test_staff_record_requires_active_user_account(self):
+        self.assertIn("get_staff_record", self.functions)
+        definition = self.functions["get_staff_record"][-1]
+        sql_literals = [
+            node.value.lower()
+            for node in ast.walk(definition)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+        ]
+        self.assertIn("users.active = 1", " ".join(sql_literals))
+
+    def test_current_user_revalidates_active_account(self):
+        self.assertIn("current_user", self.functions)
+        definition = self.functions["current_user"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_login"
+        ]
+        self.assertTrue(calls, "current_user must revalidate the active account")
+
+
 
 if __name__ == "__main__":
     unittest.main()
