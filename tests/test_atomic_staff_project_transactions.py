@@ -25,7 +25,7 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
         helper = next(
             node for node in tree.body
             if isinstance(node, ast.FunctionDef)
-            and node.name == "_execute_staff_project_change_with_audit"
+            and node.name == "_execute_staff_change_with_audit"
         )
         module = ast.Module(body=[helper], type_ignores=[])
         ast.fix_missing_locations(module)
@@ -39,7 +39,7 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
         }
         exec(compile(module, str(app_path), "exec"), namespace)
         cls.transaction_helper = namespace[
-            "_execute_staff_project_change_with_audit"
+            "_execute_staff_change_with_audit"
         ]
 
     def setUp(self):
