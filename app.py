@@ -5035,8 +5035,32 @@ def is_neurolens_owner():
 
     owner_email = get_owner_email()
     user_email = str(user.get("email", "") or "").strip().lower()
+    owner_user_id = str(user.get("id", "") or "")
+    session_user_id = str(st.session_state.get("user_id", "") or "")
 
-    return bool(owner_email and user_email and user_email == owner_email)
+    # Fail closed if the cached identity differs from the authenticated session.
+    if (
+        not owner_email
+        or not user_email
+        or user_email != owner_email
+        or not owner_user_id
+        or owner_user_id != session_user_id
+    ):
+        return False
+
+    # Recheck configured owner identity and active status against the live DB.
+    conn = get_local_db()
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM users "
+            "WHERE id = ? AND lower(email) = ? AND active = 1",
+            (owner_user_id, owner_email),
+        ).fetchone()
+        return row is not None
+    except Exception:
+        return False
+    finally:
+        conn.close()
 
 
 def owner_safe_count(table_name):
