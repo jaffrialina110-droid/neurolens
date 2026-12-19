@@ -5515,6 +5515,14 @@ def create_staff_task(
 
 
 def get_staff_tasks(user_id, role=None):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+    ):
+        return []
+
     initialize_staff_tables()
 
     # Never trust a role supplied by the caller; derive it from active DB records.
@@ -5678,8 +5686,13 @@ def update_staff_research_project(
 
 
 def get_staff_research_projects(user_id):
-    # Enforce authorization at the data-access boundary, not only in the UI.
-    if not staff_has_permission(user_id, "view_projects"):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+        or not staff_has_permission(user_id, "view_projects")
+    ):
         return []
 
     return db_fetch_all(
@@ -5722,7 +5735,13 @@ def get_staff_research_project_audit_history(user_id, limit=50):
 
 
 def get_active_staff_directory(user_id):
-    if not staff_has_permission(user_id, "view_staff"):
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or actor.get("id") != user_id
+        or not staff_has_permission(user_id, "view_staff")
+    ):
         return []
 
     return db_fetch_all(
