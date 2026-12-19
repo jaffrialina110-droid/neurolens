@@ -5797,7 +5797,7 @@ def get_active_staff_directory(user_id):
 
     return db_fetch_all(
         """
-        SELECT staff_members.id,
+        SELECT staff_members.user_id AS id,
                users.email,
                staff_members.role,
                staff_members.status,
@@ -5806,7 +5806,7 @@ def get_active_staff_directory(user_id):
         JOIN users ON users.id = staff_members.user_id
         WHERE staff_members.status = 'active'
           AND users.active = 1
-        ORDER BY staff_members.id DESC
+        ORDER BY staff_members.user_id DESC
         """
     ) or []
 
