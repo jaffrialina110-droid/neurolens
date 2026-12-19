@@ -5444,7 +5444,7 @@ def create_staff_member(user_id, role, actor_user_id=None):
     if not target:
         return False
 
-    db_execute(
+    return _execute_staff_change_with_audit(
         """
         INSERT INTO staff_members
         (user_id, role, status, created_at)
@@ -5452,10 +5452,10 @@ def create_staff_member(user_id, role, actor_user_id=None):
         ON CONFLICT(user_id)
         DO UPDATE SET role = excluded.role, status = 'active'
         """,
-        (user_id, role, datetime.now().isoformat())
+        (user_id, role, datetime.now().isoformat()),
+        actor_user_id,
+        "staff_member_role_assigned"
     )
-
-    return True
 
 
 def create_staff_task(
