@@ -106,5 +106,40 @@ class MainAccountDeletionTests(unittest.TestCase):
         self.assertIsNone(get_main_deletion_request("", self.connection))
 
 
+    def test_cancelled_request_cannot_receive_retention_review(self):
+        request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        request = get_main_deletion_request("user-A", self.connection)
+        self.assertTrue(cancel_main_account_deletion("user-A", self.connection))
+        self.assertFalse(record_main_deletion_review(
+            request["request_id"],
+            {"id": "owner-1", "email": "owner@example.test"},
+            "owner@example.test",
+            self.connection,
+        ))
+        self.assertEqual(
+            get_main_deletion_request("user-A", self.connection)["status"],
+            "Cancelled",
+        )
+
+    def test_retention_review_acknowledgement_cannot_be_recorded_twice(self):
+        request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        request = get_main_deletion_request("user-A", self.connection)
+        owner = {"id": "owner-1", "email": "owner@example.test"}
+        self.assertTrue(record_main_deletion_review(
+            request["request_id"], owner, "owner@example.test", self.connection
+        ))
+        self.assertFalse(record_main_deletion_review(
+            request["request_id"], owner, "owner@example.test", self.connection
+        ))
+        self.assertEqual(
+            get_main_deletion_request("user-A", self.connection)["status"],
+            "Pending",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
