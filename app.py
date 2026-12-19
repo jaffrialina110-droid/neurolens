@@ -5461,13 +5461,26 @@ def create_staff_task(
     title, description, category, assigned_to, created_by,
     actor_user_id=None
 ):
-    # Task creation is restricted to an active Admin staff account.
+    # Task creation is restricted to an authenticated active Admin.
     actor = st.session_state.get("user") or {}
     if (
-        not actor_user_id
+        not st.session_state.get("authenticated")
+        or not actor_user_id
         or actor.get("id") != actor_user_id
         or created_by != actor_user_id
         or not staff_has_permission(actor_user_id, "create_tasks")
+    ):
+        return False
+
+    title = title.strip() if isinstance(title, str) else ""
+    description = description.strip() if isinstance(description, str) else ""
+    category = category.strip() if isinstance(category, str) else ""
+    if (
+        not title
+        or len(title) > 120
+        or len(description) > 2000
+        or not category
+        or len(category) > 60
     ):
         return False
 
@@ -5475,7 +5488,8 @@ def create_staff_task(
     if not get_staff_record(assigned_to):
         return False
 
-    db_execute(
+    now = datetime.now().isoformat()
+    success = db_execute(
         """
         INSERT INTO staff_tasks
         (title, description, category, assigned_to,
@@ -5488,10 +5502,14 @@ def create_staff_task(
             category,
             assigned_to,
             actor_user_id,
-            datetime.now().isoformat(),
-            datetime.now().isoformat(),
+            now,
+            now,
         )
     )
+    if not success:
+        return False
+
+    create_audit_log(actor_user_id, "staff_task_created")
     return True
 
 
