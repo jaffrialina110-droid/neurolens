@@ -3138,6 +3138,9 @@ HEALING_EXERCISES = {
 
 def page_personal_healing():
 
+    if not require_login():
+        return
+
     render_brand_header()
 
     st.title("Personal Healing Journey")
@@ -4996,6 +4999,9 @@ def ayna_create_conversation(user_id, title):
 
 
 def page_ayna_ai():
+    if not require_login():
+        return
+
     st.title("🤖 Ask Ayna AI")
     st.caption(
         "Explore cognition, behavior, neuroscience and research with Ayna."
