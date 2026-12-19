@@ -61,7 +61,7 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
         )
 
     def test_valid_owner_assignment_uses_atomic_audit_transaction(self):
-        result = self.create_staff_member(
+        result = self.namespace["create_staff_member"](
             "staff-1", "Researcher", actor_user_id="owner-1"
         )
         self.assertTrue(result)
@@ -78,21 +78,21 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
 
     def test_non_owner_cannot_assign_staff_role(self):
         self.namespace["is_neurolens_owner"] = lambda: False
-        result = self.create_staff_member(
+        result = self.namespace["create_staff_member"](
             "staff-1", "Researcher", actor_user_id="owner-1"
         )
         self.assertFalse(result)
         self.assertEqual(self.calls, [])
 
     def test_actor_identity_must_match_session_user(self):
-        result = self.create_staff_member(
+        result = self.namespace["create_staff_member"](
             "staff-1", "Researcher", actor_user_id="someone-else"
         )
         self.assertFalse(result)
         self.assertEqual(self.calls, [])
 
     def test_unknown_role_is_rejected_before_database_access(self):
-        result = self.create_staff_member(
+        result = self.namespace["create_staff_member"](
             "staff-1", "Superuser", actor_user_id="owner-1"
         )
         self.assertFalse(result)
@@ -100,7 +100,7 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
 
     def test_missing_or_inactive_target_is_rejected(self):
         self.namespace["db_fetch_one"] = lambda query, values: None
-        result = self.create_staff_member(
+        result = self.namespace["create_staff_member"](
             "missing-user", "Moderator", actor_user_id="owner-1"
         )
         self.assertFalse(result)
