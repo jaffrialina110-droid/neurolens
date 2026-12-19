@@ -5684,6 +5684,62 @@ def page_staff_workspace():
     with tab_tasks:
         st.subheader("Assigned Tasks")
 
+        if staff_has_permission(user_id, "create_tasks"):
+            st.markdown("#### Create a Staff Task")
+            active_members = get_active_staff_directory(user_id)
+            member_ids = [
+                member.get("id")
+                for member in active_members
+                if isinstance(member, dict) and member.get("id") is not None
+            ]
+            if member_ids:
+                member_labels = {
+                    member.get("id"): member.get("email", "Staff member")
+                    for member in active_members
+                    if isinstance(member, dict)
+                }
+                with st.form("create_staff_task_form"):
+                    new_task_title = st.text_input(
+                        "Task title", max_chars=120
+                    )
+                    new_task_description = st.text_area(
+                        "Task description", max_chars=2000
+                    )
+                    new_task_category = st.selectbox(
+                        "Task category",
+                        ["Research", "Review", "Content", "Operations", "General"]
+                    )
+                    new_task_assignee = st.selectbox(
+                        "Assign to",
+                        member_ids,
+                        format_func=lambda member_id: member_labels.get(
+                            member_id, "Staff member"
+                        )
+                    )
+                    create_task_submitted = st.form_submit_button(
+                        "Create Task"
+                    )
+
+                if create_task_submitted:
+                    created = create_staff_task(
+                        new_task_title,
+                        new_task_description,
+                        new_task_category,
+                        new_task_assignee,
+                        user_id,
+                        actor_user_id=user_id
+                    )
+                    if created:
+                        st.success("Staff task created.")
+                        st.rerun()
+                    else:
+                        st.error(
+                            "Task could not be created. Check the title, "
+                            "description and active staff assignment."
+                        )
+            else:
+                st.info("No active staff members are available for assignment.")
+
         tasks = get_staff_tasks(user_id, role)
 
         if tasks:
