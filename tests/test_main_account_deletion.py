@@ -118,6 +118,26 @@ class MainAccountDeletionTests(unittest.TestCase):
         ))
         self.assertEqual(get_main_deletion_request("user-A", self.connection)["status"], "Pending")
 
+    def test_owner_review_revalidates_and_writes_using_one_connection(self):
+        self._set_owner_email()
+        request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        request = get_main_deletion_request("user-A", self.connection)
+        calls = []
+
+        def counted_connection():
+            calls.append(True)
+            return self.connection()
+
+        self.assertTrue(record_main_deletion_review(
+            request["request_id"],
+            {"id": "owner-1", "email": "owner@example.test"},
+            "owner@example.test",
+            counted_connection,
+        ))
+        self.assertEqual(len(calls), 1)
+
     def test_owner_review_requires_active_configured_database_account(self):
         request_main_account_deletion(
             "user-A", "CorrectPass1!", self.connection, self.verifier
