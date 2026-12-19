@@ -22,8 +22,8 @@ class StaffAuditHistoryTests(unittest.TestCase):
         )
         module = ast.Module(body=[function], type_ignores=[])
         ast.fix_missing_locations(module)
-        cls.namespace = {}
-        exec(compile(module, str(app_path), "exec"), cls.namespace)
+        cls.module = module
+        cls.app_path = app_path
 
     def make_function(self, state, permission=True, rows=None):
         calls = []
@@ -42,6 +42,7 @@ class StaffAuditHistoryTests(unittest.TestCase):
             "staff_has_permission": staff_has_permission,
             "db_fetch_all": db_fetch_all,
         })
+        exec(compile(self.module, str(self.app_path), "exec"), namespace)
         return namespace["get_staff_audit_history"], calls
 
     def test_admin_sees_allowlisted_staff_events_with_bounded_limit(self):
