@@ -5397,6 +5397,7 @@ def get_staff_record(user_id):
         JOIN users ON users.id = staff_members.user_id
         WHERE staff_members.user_id = ?
         AND staff_members.status = 'active'
+        AND users.active = 1
         """,
         (user_id,)
     )
@@ -5465,8 +5466,13 @@ def create_staff_task(title, description, category, assigned_to, created_by):
     )
 
 
-def get_staff_tasks(user_id, role):
+def get_staff_tasks(user_id, role=None):
     initialize_staff_tables()
+
+    # Never trust a role supplied by the caller; derive it from active DB records.
+    role = get_staff_role(user_id)
+    if not role:
+        return []
 
     if role == "Admin":
         return db_fetch_all(
@@ -5489,7 +5495,7 @@ def get_staff_tasks(user_id, role):
     ) or []
 
 
-def update_staff_task(task_id, status, user_id, role):
+def update_staff_task(task_id, status, user_id, role=None):
     allowed_statuses = [
         "Pending",
         "In Progress",
@@ -5501,6 +5507,11 @@ def update_staff_task(task_id, status, user_id, role):
         return False
 
     initialize_staff_tables()
+
+    # Authorization must come from the active staff record, not caller input.
+    role = get_staff_role(user_id)
+    if not role:
+        return False
 
     if role == "Admin":
         db_execute(
