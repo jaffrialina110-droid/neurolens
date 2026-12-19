@@ -78,5 +78,13 @@ class StaffRoleAssignmentTests(unittest.TestCase):
         self.assertIn("ON CONFLICT(user_id)", audit_args[0])
 
 
+    def test_returns_failure_when_atomic_audit_write_fails(self):
+        function, calls = self.build(audit=False)
+
+        self.assertFalse(function("staff-2", "Researcher", "owner-1"))
+        self.assertEqual([call[0] for call in calls], ["initialize", "target", "audit"])
+        self.assertEqual(calls[-1][1][3], "staff_member_role_assigned")
+
+
 if __name__ == "__main__":
     unittest.main()
