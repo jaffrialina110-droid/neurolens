@@ -1,0 +1,69 @@
+"""Static regression tests for protected Streamlit page entry points."""
+
+import ast
+import unittest
+from pathlib import Path
+
+
+class ProtectedPageEntryPointTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        source = Path(__file__).resolve().parents[1] / "app.py"
+        cls.tree = ast.parse(source.read_text(encoding="utf-8"))
+        cls.functions = {}
+        for node in ast.walk(cls.tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                cls.functions.setdefault(node.name, []).append(node)
+
+    def assert_page_revalidates_login(self, name):
+        self.assertIn(name, self.functions)
+        for definition in self.functions[name]:
+            calls = [
+                node
+                for node in ast.walk(definition)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "require_login"
+            ]
+            self.assertTrue(
+                calls,
+                f"{name} definition at line {definition.lineno} must call require_login()",
+            )
+
+    def test_account_page_revalidates_authenticated_session(self):
+        self.assert_page_revalidates_login("page_account")
+
+    def test_progress_dashboard_revalidates_login(self):
+        self.assert_page_revalidates_login("page_progress_dashboard")
+
+    def test_progress_dashboard_has_single_page_definition(self):
+        self.assertEqual(len(self.functions.get("page_progress_dashboard", [])), 1)
+
+    def test_legacy_appointments_page_revalidates_login(self):
+        self.assert_page_revalidates_login("page_appointments")
+
+    def test_owner_control_center_revalidates_login(self):
+        self.assert_page_revalidates_login("page_owner_control_center")
+
+    def test_staff_workspace_revalidates_login(self):
+        self.assert_page_revalidates_login("page_staff_workspace")
+
+    def test_personal_healing_revalidates_login(self):
+        self.assert_page_revalidates_login("page_personal_healing")
+
+    def test_ayna_ai_revalidates_login(self):
+        self.assert_page_revalidates_login("page_ayna_ai")
+
+    def test_photo_studio_has_single_page_definition(self):
+        self.assertEqual(len(self.functions.get("page_photo_studio", [])), 1)
+
+    def test_photo_filter_helper_definitions_are_unique(self):
+        self.assertEqual(len(self.functions.get("apply_photo_filter", [])), 1)
+        self.assertEqual(len(self.functions.get("add_photo_text", [])), 1)
+
+    def test_application_entry_point_has_single_definition(self):
+        self.assertEqual(len(self.functions.get("run_neurolens", [])), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
