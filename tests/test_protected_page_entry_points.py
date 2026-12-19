@@ -145,6 +145,22 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         self.assertIn("staff_research_project_created", constants)
         self.assertIn("staff_research_project_updated", constants)
 
+    def test_staff_data_reads_bind_authenticated_session_identity(self):
+        for name in (
+            "get_staff_tasks",
+            "get_staff_research_projects",
+            "get_active_staff_directory",
+        ):
+            self.assertIn(name, self.functions)
+            definition = self.functions[name][-1]
+            constants = [
+                node.value for node in ast.walk(definition)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            ]
+            self.assertIn("authenticated", constants)
+            self.assertIn("user", constants)
+            self.assertIn("id", constants)
+
     def test_staff_project_editor_is_permission_gated(self):
         self.assertIn("page_staff_workspace", self.functions)
         definition = self.functions["page_staff_workspace"][-1]
