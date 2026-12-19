@@ -27,7 +27,7 @@ from modules.secure_appointments import render_secure_appointment_requests
 from modules.consultation_billing import render_consultation_billing
 from modules.account_billing import render_account_billing, render_owner_account_billing
 from modules.payment_ledger import init_payment_ledger, render_payment_history, render_owner_payment_review
-from modules.main_account_deletion import render_main_account_deletion, render_owner_deletion_review
+from modules.main_account_deletion import render_main_account_deletion, render_owner_deletion_review, is_main_account_active
 from modules.main_account_export import build_main_account_export
 from modules.private_ebook_export import build_private_ebook_export
 from modules.brain_journey import render_brain_journey
@@ -706,6 +706,16 @@ def current_user():
 def require_login():
     if not st.session_state.authenticated:
         st.warning("Please login to access this feature.")
+        return False
+
+    active_user_id = st.session_state.get("user_id")
+    if not is_main_account_active(active_user_id, get_local_db):
+        clear_private_session()
+        st.session_state.authenticated = False
+        st.session_state.user = None
+        st.session_state.user_id = None
+        st.session_state.ai_messages = []
+        st.warning("Your account is no longer active. Please log in again.")
         return False
 
     return True
