@@ -142,8 +142,9 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         ]
         self.assertIn("authenticated", constants)
         self.assertIn("manage_projects", constants)
-        self.assertIn("staff_research_project_created", constants)
-        self.assertIn("staff_research_project_updated", constants)
+        sql_constants = [value for value in constants if "staff_research_project_created" in value]
+        self.assertTrue(sql_constants)
+        self.assertIn("staff_research_project_updated", sql_constants[0])
 
     def test_staff_data_reads_bind_authenticated_session_identity(self):
         for name in (
