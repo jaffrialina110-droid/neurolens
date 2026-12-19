@@ -291,7 +291,7 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             if isinstance(node, ast.Constant) and isinstance(node.value, str)
         ]
         self.assertIn("staff_member_role_assigned", constants)
-        self.assertIn("active", constants)
+        self.assertIn("active = 1", " ".join(constants))
 
     def test_staff_record_requires_active_user_account(self):
         self.assertIn("get_staff_record", self.functions)
