@@ -5605,6 +5605,39 @@ def update_staff_task(task_id, status, user_id, role=None):
     return True
 
 
+def _execute_staff_project_change_with_audit(
+    query, values, actor_user_id, audit_action
+):
+    connection = get_local_db()
+    try:
+        cursor = connection.execute(query, values)
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False
+
+        connection.execute(
+            """
+            INSERT INTO audit_logs
+            (id, user_id, action, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                secrets.token_hex(16),
+                actor_user_id,
+                audit_action,
+                datetime.now().isoformat()
+            )
+        )
+        connection.commit()
+        return True
+    except sqlite3.Error as exc:
+        connection.rollback()
+        st.error(f"Research project operation failed: {exc}")
+        return False
+    finally:
+        connection.close()
+
+
 def create_staff_research_project(
     title, description, status, actor_user_id=None
 ):
@@ -5627,19 +5660,16 @@ def create_staff_research_project(
 
     initialize_staff_tables()
     now = datetime.now().isoformat()
-    success = db_execute(
+    return _execute_staff_project_change_with_audit(
         """
         INSERT INTO research_projects
         (title, description, status, created_by, created_at)
         VALUES (?, ?, ?, ?, ?)
         """,
-        (title, description, status, actor_user_id, now)
+        (title, description, status, actor_user_id, now),
+        actor_user_id,
+        "staff_research_project_created"
     )
-    if not success:
-        return False
-
-    create_audit_log(actor_user_id, "staff_research_project_created")
-    return True
 
 
 def update_staff_research_project(
@@ -5663,26 +5693,16 @@ def update_staff_research_project(
         return False
 
     initialize_staff_tables()
-    existing = db_fetch_one(
-        "SELECT id FROM research_projects WHERE id = ?",
-        (project_id,)
-    )
-    if not existing:
-        return False
-
-    success = db_execute(
+    return _execute_staff_project_change_with_audit(
         """
         UPDATE research_projects
         SET title = ?, description = ?, status = ?
         WHERE id = ?
         """,
-        (title, description, status, project_id)
+        (title, description, status, project_id),
+        actor_user_id,
+        "staff_research_project_updated"
     )
-    if not success:
-        return False
-
-    create_audit_log(actor_user_id, "staff_research_project_updated")
-    return True
 
 
 def get_staff_research_projects(user_id):
