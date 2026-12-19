@@ -34,6 +34,9 @@ class StaffTaskListIsolationTests(unittest.TestCase):
             "get_staff_role": lambda user_id: (
                 calls.append(("role", user_id)) or role
             ),
+            "staff_has_permission": lambda user_id, permission: (
+                calls.append(("permission", user_id, permission)) or True
+            ),
             "db_fetch_all": lambda query, params=(): (
                 calls.append(("fetch", query, params)) or (rows or [])
             ),
@@ -66,6 +69,33 @@ class StaffTaskListIsolationTests(unittest.TestCase):
         self.assertEqual(function("staff-1", role="Admin"), expected)
         self.assertEqual(calls[-1][2], ("staff-1",))
         self.assertIn("WHERE assigned_to = ?", calls[-1][1])
+        self.assertIn(("permission", "staff-1", "view_tasks"), calls)
+
+    def test_user_without_view_permission_gets_no_tasks(self):
+        function, calls = self.build(role="Researcher")
+        # Replace the permission stub with a deny decision.
+        namespace = {
+            "st": SessionStub({
+                "authenticated": True,
+                "user": {"id": "staff-1"},
+            }),
+            "initialize_staff_tables": lambda: calls.append(("initialize",)),
+            "get_staff_role": lambda user_id: (
+                calls.append(("role", user_id)) or "Researcher"
+            ),
+            "staff_has_permission": lambda user_id, permission: (
+                calls.append(("permission", user_id, permission)) or False
+            ),
+            "db_fetch_all": lambda query, params=(): (
+                calls.append(("fetch", query, params)) or []
+            ),
+        }
+        module = ast.Module(body=[self.function], type_ignores=[])
+        ast.fix_missing_locations(module)
+        exec(compile(module, str(self.app_path), "exec"), namespace)
+        self.assertEqual(namespace["get_staff_tasks"]("staff-1"), [])
+        self.assertEqual(calls[-1], ("permission", "staff-1", "view_tasks"))
+        self.assertFalse(any(item[0] == "fetch" for item in calls))
 
     def test_admin_can_fetch_workspace_task_list(self):
         expected = [{"id": 3, "assigned_to": "staff-2"}]
@@ -74,6 +104,7 @@ class StaffTaskListIsolationTests(unittest.TestCase):
         self.assertEqual(calls[-1][2], ())
         self.assertIn("LEFT JOIN users", calls[-1][1])
         self.assertNotIn("WHERE assigned_to = ?", calls[-1][1])
+        self.assertIn(("permission", "staff-1", "view_tasks"), calls)
 
 
 if __name__ == "__main__":
