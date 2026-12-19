@@ -51,6 +51,9 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_ayna_ai_revalidates_login(self):
         self.assert_page_revalidates_login("page_ayna_ai")
 
+    def test_photo_studio_has_single_page_definition(self):
+        self.assertEqual(len(self.functions.get("page_photo_studio", [])), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
