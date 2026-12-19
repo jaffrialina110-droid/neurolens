@@ -47,6 +47,13 @@ class MainAccountDeletionTests(unittest.TestCase):
     def verifier(password, salt, digest):
         return (password, salt, digest) == ("CorrectPass1!", "salt-A", "hash-A")
 
+    def _set_owner_email(self):
+        with self.connection() as conn:
+            conn.execute(
+                "UPDATE users SET email = ? WHERE id = 'owner-1'",
+                ("owner@example.test",),
+            )
+
     def test_valid_request_is_pending_and_does_not_delete_account(self):
         ok, msg = request_main_account_deletion(
             "user-A", "CorrectPass1!", self.connection, self.verifier
@@ -142,6 +149,7 @@ class MainAccountDeletionTests(unittest.TestCase):
 
 
     def test_cancelled_request_cannot_receive_retention_review(self):
+        self._set_owner_email()
         request_main_account_deletion(
             "user-A", "CorrectPass1!", self.connection, self.verifier
         )
@@ -159,6 +167,7 @@ class MainAccountDeletionTests(unittest.TestCase):
         )
 
     def test_retention_review_acknowledgement_cannot_be_recorded_twice(self):
+        self._set_owner_email()
         request_main_account_deletion(
             "user-A", "CorrectPass1!", self.connection, self.verifier
         )
@@ -177,6 +186,7 @@ class MainAccountDeletionTests(unittest.TestCase):
 
 
     def test_reopened_request_gets_new_id_and_old_review_stays_separate(self):
+        self._set_owner_email()
         owner = {"id": "owner-1", "email": "owner@example.test"}
         request_main_account_deletion(
             "user-A", "CorrectPass1!", self.connection, self.verifier
