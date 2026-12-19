@@ -10,22 +10,25 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def setUpClass(cls):
         source = Path(__file__).resolve().parents[1] / "app.py"
         cls.tree = ast.parse(source.read_text(encoding="utf-8"))
-        cls.functions = {
-            node.name: node
-            for node in ast.walk(cls.tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        }
+        cls.functions = {}
+        for node in ast.walk(cls.tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                cls.functions.setdefault(node.name, []).append(node)
 
     def assert_page_revalidates_login(self, name):
         self.assertIn(name, self.functions)
-        calls = [
-            node
-            for node in ast.walk(self.functions[name])
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "require_login"
-        ]
-        self.assertTrue(calls, f"{name} must call require_login()")
+        for definition in self.functions[name]:
+            calls = [
+                node
+                for node in ast.walk(definition)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "require_login"
+            ]
+            self.assertTrue(
+                calls,
+                f"{name} definition at line {definition.lineno} must call require_login()",
+            )
 
     def test_account_page_revalidates_authenticated_session(self):
         self.assert_page_revalidates_login("page_account")
