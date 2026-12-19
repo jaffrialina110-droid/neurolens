@@ -219,8 +219,7 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         called_names = {node.func.id for node in calls}
         self.assertIn("staff_has_permission", called_names)
         self.assertIn("get_staff_record", called_names)
-        self.assertIn("db_execute", called_names)
-        self.assertIn("create_audit_log", called_names)
+        self.assertIn("_execute_staff_change_with_audit", called_names)
         constants = [
             node.value for node in ast.walk(definition)
             if isinstance(node, ast.Constant) and isinstance(node.value, str)
