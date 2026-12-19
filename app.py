@@ -5530,7 +5530,7 @@ def get_staff_tasks(user_id, role=None):
 
     # Never trust a role supplied by the caller; derive it from active DB records.
     role = get_staff_role(user_id)
-    if not role:
+    if not role or not staff_has_permission(user_id, "view_tasks"):
         return []
 
     if role == "Admin":
