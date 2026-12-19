@@ -5490,7 +5490,7 @@ def create_staff_task(
         return False
 
     now = datetime.now().isoformat()
-    success = db_execute(
+    return _execute_staff_change_with_audit(
         """
         INSERT INTO staff_tasks
         (title, description, category, assigned_to,
@@ -5505,13 +5505,10 @@ def create_staff_task(
             actor_user_id,
             now,
             now,
-        )
+        ),
+        actor_user_id,
+        "staff_task_created"
     )
-    if not success:
-        return False
-
-    create_audit_log(actor_user_id, "staff_task_created")
-    return True
 
 
 def get_staff_tasks(user_id, role=None):
