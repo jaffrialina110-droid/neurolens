@@ -2765,7 +2765,13 @@ def unlock_private_vault(pin):
         )
 
     except Exception:
-        st.error("Vault could not be unlocked.")
+        if record_private_vault_failure():
+            st.error(
+                "Vault could not be unlocked. Too many attempts; "
+                "please wait before trying again."
+            )
+        else:
+            st.error("Vault could not be unlocked.")
         return False
 
     st.session_state.private_master_key = (
