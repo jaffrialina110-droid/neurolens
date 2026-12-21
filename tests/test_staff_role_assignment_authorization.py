@@ -12,7 +12,7 @@ class SessionState(dict):
 
 class StreamlitStub:
     def __init__(self):
-        self.session_state = SessionState(user={"id": "owner-1"})
+        self.session_state = SessionState(authenticated=True, user={"id": "owner-1"})
 
 
 class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
@@ -47,7 +47,7 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
         self.calls = []
         self.namespace = type(self).namespace
         self.namespace["st"].session_state = SessionState(
-            user={"id": "owner-1"}
+            authenticated=True, user={"id": "owner-1"}
         )
         self.namespace["is_neurolens_owner"] = lambda: True
         self.namespace["initialize_staff_tables"] = lambda: self.calls.append(
@@ -108,6 +108,16 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
             any(isinstance(item, tuple) and item[0] == "transaction"
                 for item in self.calls)
         )
+
+    def test_unauthenticated_session_cannot_assign_staff_role(self):
+        self.namespace["st"].session_state = SessionState(
+            authenticated=False, user={"id": "owner-1"}
+        )
+        result = self.namespace["create_staff_member"](
+            "staff-1", "Researcher", actor_user_id="owner-1"
+        )
+        self.assertFalse(result)
+        self.assertEqual(self.calls, [])
 
 
 if __name__ == "__main__":
