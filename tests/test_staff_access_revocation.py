@@ -59,6 +59,27 @@ class StaffAccessRevocationTests(unittest.TestCase):
             self.namespace["staff_has_permission"]("staff-1", "manage_staff")
         )
 
+    def test_permission_is_revoked_on_next_check_after_staff_deactivation(self):
+        active_record = {"role": "Researcher"}
+        lookups = []
+
+        def fetch_staff_record(query, values):
+            lookups.append((query, values))
+            return active_record.copy() if active_record else None
+
+        self.namespace["db_fetch_one"] = fetch_staff_record
+
+        self.assertTrue(
+            self.namespace["staff_has_permission"]("staff-1", "view_tasks")
+        )
+        # Simulate an owner deactivating the staff record in the database.
+        active_record.clear()
+        self.assertFalse(
+            self.namespace["staff_has_permission"]("staff-1", "view_tasks")
+        )
+        self.assertEqual(len(lookups), 2)
+        self.assertTrue(all(values == ("staff-1",) for _, values in lookups))
+
     def test_unknown_role_fails_closed(self):
         self.namespace["db_fetch_one"] = (
             lambda query, values: {"role": "Unknown"}
