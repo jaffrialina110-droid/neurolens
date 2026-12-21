@@ -77,6 +77,34 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         }
         self.assertIn("record_private_vault_failure", called_names)
 
+    def test_private_vault_recovery_rotates_recovery_credentials(self):
+        definition = self.functions["recover_private_vault"][-1]
+        constants = [
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        sql = " ".join(constants).lower()
+        self.assertIn("recovery_salt = ?", sql)
+        self.assertIn("recovery_hash = ?", sql)
+        self.assertIn("recovery_wrapped_key = ?", sql)
+        self.assertIn("where user_id = ?", sql)
+        calls = [
+            node.func.id for node in ast.walk(definition)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        self.assertIn("token_urlsafe", calls)
+        self.assertIn("hash_secret", calls)
+        self.assertIn("derive_encryption_key", calls)
+
+    def test_recovery_page_displays_rotated_recovery_code(self):
+        definition = self.functions["page_private_journal"][-1]
+        calls = [
+            node.func.id for node in ast.walk(definition)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        self.assertIn("recover_private_vault", calls)
+        self.assertIn("code", calls)
+
     def test_private_journal_revalidates_login(self):
         self.assert_page_revalidates_login("page_private_journal")
 
