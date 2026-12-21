@@ -40,6 +40,12 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
             INSERT INTO journal_vault VALUES
                 ('user-a', 'old-pin-salt', 'old-pin-hash', 'old-pin-key',
                  'old-recovery-salt', 'old-recovery-hash', 'old-recovery-key');
+            CREATE TABLE journal_vault_attempts (
+                user_id TEXT PRIMARY KEY,
+                failed_attempts INTEGER NOT NULL DEFAULT 0,
+                lock_until REAL
+            );
+            INSERT INTO journal_vault_attempts VALUES ('user-a', 3, NULL);
             CREATE TABLE audit_logs (
                 id TEXT PRIMARY KEY,
                 user_id TEXT,
@@ -87,13 +93,17 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
             audits = connection.execute(
                 "SELECT user_id, action FROM audit_logs"
             ).fetchall()
-            return vault, audits
+            attempts = connection.execute(
+                "SELECT failed_attempts, lock_until "
+                "FROM journal_vault_attempts WHERE user_id = 'user-a'"
+            ).fetchone()
+            return vault, audits, attempts
         finally:
             connection.close()
 
     def test_credentials_and_audit_commit_together(self):
         self.assertTrue(self.invoke())
-        vault, audits = self.read_state()
+        vault, audits, attempts = self.read_state()
         self.assertEqual(
             vault,
             (
@@ -102,6 +112,7 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
             ),
         )
         self.assertEqual(audits, [("user-a", "private_vault_pin_recovered")])
+        self.assertEqual(attempts, (0, None))
 
     def test_audit_failure_rolls_back_credential_rotation(self):
         connection = sqlite3.connect(self.path)
@@ -113,7 +124,7 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
         connection.close()
 
         self.assertFalse(self.invoke())
-        vault, audits = self.read_state()
+        vault, audits, attempts = self.read_state()
         self.assertEqual(
             vault,
             (
@@ -122,6 +133,7 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
             ),
         )
         self.assertEqual(audits, [])
+        self.assertEqual(attempts, (3, None))
 
     def test_missing_vault_row_is_not_reported_as_success(self):
         connection = sqlite3.connect(self.path)
@@ -130,7 +142,10 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
         connection.close()
 
         self.assertFalse(self.invoke())
-        self.assertEqual(self.read_state(), (None, []))
+        vault, audits, attempts = self.read_state()
+        self.assertIsNone(vault)
+        self.assertEqual(audits, [])
+        self.assertEqual(attempts, (3, None))
 
 
 if __name__ == "__main__":
