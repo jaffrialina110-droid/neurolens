@@ -113,5 +113,60 @@ class RecoverySharingTests(unittest.TestCase):
         ), [])
 
 
+    def test_inactive_patient_cannot_share_existing_consent(self):
+        conn = self.factory()
+        try:
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'patient-a'")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(
+            get_consent_scoped_recovery_data(
+                "patient-a", "doctor-a", "recovery_summary", self.factory
+            ),
+            [],
+        )
+
+    def test_consent_expiry_is_valid_on_expiry_date_but_not_after(self):
+        consent_id = self.consent("patient-b", "doctor-b", ["recovery_summary"])
+        expiry = date.today() + timedelta(days=20)
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE patient_professional_consents SET expires_on = ? WHERE consent_id = ?",
+                (expiry.isoformat(), consent_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        on_expiry = get_consent_scoped_recovery_data(
+            "patient-b", "doctor-b", "recovery_summary", self.factory, today=expiry
+        )
+        after_expiry = get_consent_scoped_recovery_data(
+            "patient-b", "doctor-b", "recovery_summary", self.factory,
+            today=expiry + timedelta(days=1),
+        )
+        self.assertEqual(len(on_expiry), 1)
+        self.assertEqual(after_expiry, [])
+
+    def test_malformed_consent_purpose_json_fails_closed(self):
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE patient_professional_consents SET purposes_json = ? WHERE patient_user_id = ?",
+                ("{invalid-json", "patient-a"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(
+            get_consent_scoped_recovery_data(
+                "patient-a", "doctor-a", "recovery_summary", self.factory
+            ),
+            [],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
