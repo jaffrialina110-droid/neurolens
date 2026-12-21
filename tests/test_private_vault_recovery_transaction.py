@@ -179,5 +179,22 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
 
 
 
+    def test_replayed_recovery_rotation_is_rejected(self):
+        self.assertTrue(self.invoke())
+        first_state = self.read_state()
+
+        # A second request based on the old recovery hash is stale.
+        self.assertFalse(self.invoke())
+        second_state = self.read_state()
+
+        self.assertEqual(second_state, first_state)
+        self.assertEqual(
+            second_state[1],
+            [("user-a", "private_vault_pin_recovered")],
+        )
+        self.assertEqual(second_state[2], (0, None))
+
+
+
 if __name__ == "__main__":
     unittest.main()
