@@ -716,6 +716,28 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
             list_appointment_history(request_id, "doctor-a", self.factory), []
         )
 
+    def test_professional_cannot_complete_appointment_after_consent_revocation(self):
+        self.add_consent()
+        request_id = create_request(
+            "patient-a", "doctor-a", date.today(), "Afternoon",
+            "No additional note", self.factory
+        )
+        self.assertTrue(
+            respond_request(request_id, "doctor-a", "Accepted", self.factory)
+        )
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE patient_professional_consents SET status='Revoked' WHERE consent_id=?",
+                ("consent-patient-a-doctor-a",),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(ValueError, "consent"):
+            mark_request_completed(request_id, "doctor-a", self.factory)
+
     def test_professional_read_paths_are_blocked_after_consent_revocation(self):
         self.add_consent()
         appointment_day = date.today() + timedelta(days=2)
