@@ -91,6 +91,61 @@ class OwnerStaffManagementUISecurityTests(unittest.TestCase):
         self.assertIn("user_id", condition)
         self.assertIn("owner_user_id", condition)
 
+
+    def test_patient_consent_page_requires_login_before_rendering(self):
+        app_path = Path(__file__).resolve().parents[1] / "app.py"
+        tree = ast.parse(app_path.read_text(encoding="utf-8"))
+        page = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "page_patient_consent_centre"
+        )
+        self.assertIsInstance(page.body[0], ast.If)
+        guard = page.body[0]
+        self.assertIsInstance(guard.test, ast.UnaryOp)
+        self.assertIsInstance(guard.test.op, ast.Not)
+        self.assertIsInstance(guard.test.operand, ast.Call)
+        self.assertEqual(
+            ast.unparse(guard.test.operand.func),
+            "require_login",
+        )
+        self.assertTrue(any(isinstance(node, ast.Return) for node in guard.body))
+        rendered = [
+            node for node in ast.walk(page)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in {
+                "render_patient_consent",
+                "render_patient_recovery_share_invites",
+            }
+        ]
+        self.assertEqual(len(rendered), 2)
+        self.assertTrue(all(node.lineno > guard.lineno for node in rendered))
+
+    def test_professional_recovery_sharing_requires_verified_account(self):
+        app_path = Path(__file__).resolve().parents[1] / "app.py"
+        tree = ast.parse(app_path.read_text(encoding="utf-8"))
+        page = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "page_patient_consent_centre"
+        )
+        guarded = [
+            node for node in ast.walk(page)
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.Call)
+            and isinstance(node.test.func, ast.Name)
+            and node.test.func.id == "is_verified_professional"
+        ]
+        self.assertEqual(len(guarded), 1)
+        calls = {
+            node.func.id
+            for node in ast.walk(guarded[0])
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        self.assertIn("render_professional_consent_view", calls)
+        self.assertIn("render_professional_recovery_sharing", calls)
+
     def test_assignment_and_reactivation_use_authorized_backend(self):
         calls = [
             node for node in ast.walk(self.page)
