@@ -827,6 +827,8 @@ def mark_request_completed(request_id, professional_id, factory):
             return False
         if not _verified_professional(conn, professional_id):
             raise ValueError("A verified, active professional account is required.")
+        if not _active_scope(conn, row["patient_user_id"], professional_id):
+            raise ValueError("The appointment-coordination consent is no longer active.")
         if row["preferred_date"] > date.today().isoformat():
             raise ValueError("An appointment cannot be marked complete before its scheduled date.")
         cur = conn.execute("""
