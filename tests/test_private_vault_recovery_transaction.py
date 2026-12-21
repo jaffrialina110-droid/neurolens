@@ -80,6 +80,7 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
             "new-recovery-salt",
             "new-recovery-hash",
             "new-recovery-key",
+            "old-recovery-hash",
         )
 
     def read_state(self):
