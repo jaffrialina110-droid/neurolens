@@ -286,6 +286,40 @@ class RecoveryShareInviteTests(unittest.TestCase):
             'doctor-a', 'recovery_summary', self.factory, now=self.now
         ), [])
 
+
+    def test_patient_share_listing_is_scoped_to_authenticated_patient(self):
+        token = self.make_invite()
+        grant = redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        self.assertEqual(len(list_patient_recovery_share_grants(
+            'patient-a', self.factory, now=self.now
+        )), 1)
+        self.assertEqual(list_patient_recovery_share_grants(
+            'patient-b', self.factory, now=self.now
+        ), [])
+
+    def test_professional_share_listing_is_scoped_to_exact_professional(self):
+        token = self.make_invite()
+        redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        self.assertEqual(len(list_professional_recovery_share_grants(
+            'doctor-a', 'recovery_summary', self.factory, now=self.now
+        )), 1)
+        self.assertEqual(list_professional_recovery_share_grants(
+            'doctor-b', 'recovery_summary', self.factory, now=self.now
+        ), [])
+
+    def test_grant_data_cannot_be_read_by_another_professional_or_purpose(self):
+        token = self.make_invite()
+        grant = redeem_recovery_share_invite(token, 'doctor-a', self.factory, now=self.now)
+        self.assertEqual(get_granted_recovery_data(
+            grant, 'doctor-b', 'recovery_summary', self.factory, now=self.now
+        ), [])
+        self.assertEqual(get_granted_recovery_data(
+            grant, 'doctor-a', 'recovery_goals', self.factory, now=self.now
+        ), [])
+        self.assertEqual(get_granted_recovery_data(
+            grant, 'doctor-a', 'unknown-purpose', self.factory, now=self.now
+        ), [])
+
     def test_wrong_patient_cannot_issue_invite(self):
         with self.assertRaises(ValueError):
             create_recovery_share_invite(
