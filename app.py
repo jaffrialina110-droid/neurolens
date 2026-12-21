@@ -363,8 +363,10 @@ def clear_private_session():
 
 def private_vault_attempts_blocked():
     user_id = st.session_state.user_id
-    connection = get_local_db()
+    connection = None
     try:
+        # Include connection creation in the fail-closed error boundary.
+        connection = get_local_db()
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             """
@@ -391,17 +393,27 @@ def private_vault_attempts_blocked():
         connection.commit()
         return False
     except sqlite3.Error:
-        connection.rollback()
+        if connection is not None:
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
         # Fail closed if persistent lockout state cannot be checked.
         return True
     finally:
-        connection.close()
+        if connection is not None:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
 
 def record_private_vault_failure():
     user_id = st.session_state.user_id
-    connection = get_local_db()
+    connection = None
     try:
+        # Include connection creation in the fail-closed error boundary.
+        connection = get_local_db()
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             """
@@ -428,11 +440,19 @@ def record_private_vault_failure():
         connection.commit()
         return locked
     except sqlite3.Error:
-        connection.rollback()
+        if connection is not None:
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
         # Do not allow another guess when persistent state cannot be written.
         return True
     finally:
-        connection.close()
+        if connection is not None:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
 
 def reset_private_vault_attempts():
