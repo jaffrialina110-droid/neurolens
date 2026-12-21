@@ -51,6 +51,32 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_personal_healing_revalidates_login(self):
         self.assert_page_revalidates_login("page_personal_healing")
 
+    def test_private_vault_unlock_clears_previous_master_key_before_attempt(self):
+        definition = self.functions["unlock_private_vault"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+        ]
+        self.assertIn("clear_private_session", [node.func.id for node in calls])
+
+    def test_private_vault_pin_and_recovery_share_attempt_lockout(self):
+        for name in ("unlock_private_vault", "recover_private_vault"):
+            definition = self.functions[name][-1]
+            calls = [
+                node for node in ast.walk(definition)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+            ]
+            called_names = {node.func.id for node in calls}
+            self.assertIn("private_vault_attempts_blocked", called_names)
+        recovery = self.functions["recover_private_vault"][-1]
+        called_names = {
+            node.func.id for node in ast.walk(recovery)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        self.assertIn("record_private_vault_failure", called_names)
+
     def test_private_journal_revalidates_login(self):
         self.assert_page_revalidates_login("page_private_journal")
 
