@@ -81,6 +81,20 @@ def init_recovery_share_tables(connection_factory: Callable[[], Any]) -> None:
             CREATE INDEX IF NOT EXISTS idx_recovery_share_audit_patient_time
             ON recovery_share_audit(patient_user_id, occurred_at DESC)
         """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS prevent_recovery_share_audit_update
+            BEFORE UPDATE ON recovery_share_audit
+            BEGIN
+                SELECT RAISE(ABORT, 'Recovery share audit events are append-only');
+            END
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS prevent_recovery_share_audit_delete
+            BEFORE DELETE ON recovery_share_audit
+            BEGIN
+                SELECT RAISE(ABORT, 'Recovery share audit events are append-only');
+            END
+        """)
         conn.commit()
     finally:
         conn.close()
