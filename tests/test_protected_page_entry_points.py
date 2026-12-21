@@ -342,5 +342,80 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
 
 
 
+    def test_patient_consent_centre_revalidates_login_before_rendering(self):
+        self.assertIn("page_patient_consent_centre", self.functions)
+        definition = self.functions["page_patient_consent_centre"][-1]
+        self.assertTrue(definition.body)
+        first = definition.body[0]
+        self.assertIsInstance(first, ast.If)
+        self.assertIsInstance(first.test, ast.UnaryOp)
+        self.assertIsInstance(first.test.operand, ast.Call)
+        self.assertIsInstance(first.test.operand.func, ast.Name)
+        self.assertEqual(first.test.operand.func.id, "require_login")
+        self.assertTrue(any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "current_user"
+            for node in ast.walk(definition)
+        ))
+
+    def test_patient_consent_centre_uses_verified_session_identity_for_professional_views(self):
+        definition = self.functions["page_patient_consent_centre"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        names = {node.func.id for node in calls}
+        self.assertIn("is_verified_professional", names)
+        self.assertIn("render_professional_consent_view", names)
+        self.assertIn("render_professional_recovery_sharing", names)
+        verified_calls = [
+            node for node in calls if node.func.id == "is_verified_professional"
+        ]
+        self.assertTrue(verified_calls)
+        self.assertTrue(any(
+            isinstance(node, ast.Attribute)
+            and node.attr == "get"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "user"
+            for node in ast.walk(verified_calls[0])
+        ))
+
+    def test_consent_and_recovery_sharing_ui_derive_actor_from_supplied_user(self):
+        for path, function_names in (
+            ("modules/patient_consent.py", ("render_patient_consent", "render_professional_consent_view")),
+            ("modules/recovery_share_invites.py", ("render_patient_recovery_share_invites", "render_professional_recovery_sharing")),
+        ):
+            source = Path(__file__).resolve().parents[1].joinpath(path)
+            tree = ast.parse(source.read_text(encoding="utf-8"))
+            functions = {
+                node.name: node for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef)
+            }
+            for name in function_names:
+                self.assertIn(name, functions)
+                definition = functions[name]
+                self.assertIn("user", [arg.arg for arg in definition.args.args])
+                actor_assignments = [
+                    node for node in ast.walk(definition)
+                    if isinstance(node, ast.Assign)
+                    and any(
+                        isinstance(target, ast.Name)
+                        and target.id in ("patient_id", "professional_id")
+                        for target in node.targets
+                    )
+                ]
+                self.assertTrue(actor_assignments, f"{name} must derive actor ID from user")
+                self.assertTrue(any(
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "get"
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "user"
+                    for assignment in actor_assignments
+                    for node in ast.walk(assignment)
+                ), f"{name} must not accept an actor ID from form input")
+
+
 if __name__ == "__main__":
     unittest.main()
