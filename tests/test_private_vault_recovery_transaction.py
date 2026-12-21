@@ -145,7 +145,7 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
         vault, audits, attempts = self.read_state()
         self.assertIsNone(vault)
         self.assertEqual(audits, [])
-        self.assertEqual(attempts, (3, None))
+        self.assertEqual(attempts, (3, 9999999999))
 
 
 if __name__ == "__main__":
