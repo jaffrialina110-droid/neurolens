@@ -6,6 +6,7 @@ Streamlit application while exercising the production helper bodies.
 """
 
 import ast
+from concurrent.futures import ThreadPoolExecutor
 import sqlite3
 import tempfile
 import time
@@ -169,6 +170,20 @@ class PrivateVaultLockoutRuntimeTests(unittest.TestCase):
         self.namespace["get_local_db"] = unavailable_database
         self.assertTrue(self.namespace["private_vault_attempts_blocked"]())
         self.assertTrue(self.namespace["record_private_vault_failure"]())
+
+
+    def test_concurrent_failures_are_not_lost(self):
+        record = self.namespace["record_private_vault_failure"]
+        worker_count = 10
+
+        # Each worker opens its own SQLite connection through the production
+        # helper. BEGIN IMMEDIATE must serialize the increments safely.
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
+            results = list(executor.map(lambda _: record(), range(worker_count)))
+
+        self.assertEqual(self._row("user-a")[0], worker_count)
+        self.assertTrue(self.namespace["private_vault_attempts_blocked"]())
+        self.assertTrue(any(results))
 
 
 if __name__ == "__main__":
