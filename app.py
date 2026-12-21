@@ -362,24 +362,91 @@ def clear_private_session():
 
 
 def private_vault_attempts_blocked():
-    lock_until = st.session_state.private_lock_until
-    if not lock_until:
+    user_id = st.session_state.user_id
+    connection = get_local_db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            """
+            SELECT failed_attempts, lock_until
+            FROM journal_vault_attempts
+            WHERE user_id = ?
+            """,
+            (user_id,)
+        ).fetchone()
+        if not row or not row["lock_until"]:
+            connection.commit()
+            return False
+        if time.time() < float(row["lock_until"]):
+            connection.commit()
+            return True
+        connection.execute(
+            """
+            UPDATE journal_vault_attempts
+            SET failed_attempts = 0, lock_until = NULL
+            WHERE user_id = ?
+            """,
+            (user_id,)
+        )
+        connection.commit()
         return False
-    if datetime.now() < lock_until:
+    except sqlite3.Error:
+        connection.rollback()
+        # Fail closed if persistent lockout state cannot be checked.
         return True
-    st.session_state.private_lock_until = None
-    st.session_state.private_failed_attempts = 0
-    return False
+    finally:
+        connection.close()
 
 
 def record_private_vault_failure():
-    st.session_state.private_failed_attempts += 1
-    if st.session_state.private_failed_attempts >= 5:
-        st.session_state.private_lock_until = (
-            datetime.now() + timedelta(minutes=5)
+    user_id = st.session_state.user_id
+    connection = get_local_db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            """
+            SELECT failed_attempts
+            FROM journal_vault_attempts
+            WHERE user_id = ?
+            """,
+            (user_id,)
+        ).fetchone()
+        attempts = (int(row["failed_attempts"]) if row else 0) + 1
+        locked = attempts >= 5
+        lock_until = time.time() + 300 if locked else None
+        connection.execute(
+            """
+            INSERT INTO journal_vault_attempts
+                (user_id, failed_attempts, lock_until)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                failed_attempts = excluded.failed_attempts,
+                lock_until = excluded.lock_until
+            """,
+            (user_id, attempts, lock_until)
         )
+        connection.commit()
+        return locked
+    except sqlite3.Error:
+        connection.rollback()
+        # Do not allow another guess when persistent state cannot be written.
         return True
-    return False
+    finally:
+        connection.close()
+
+
+def reset_private_vault_attempts():
+    user_id = st.session_state.user_id
+    return db_execute(
+        """
+        INSERT INTO journal_vault_attempts
+            (user_id, failed_attempts, lock_until)
+        VALUES (?, 0, NULL)
+        ON CONFLICT(user_id) DO UPDATE SET
+            failed_attempts = 0, lock_until = NULL
+        """,
+        (user_id,)
+    )
 
 
 def private_session_active(timeout_minutes=10):
@@ -2414,6 +2481,15 @@ def initialize_private_journal():
         )
     """)
 
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS journal_vault_attempts (
+            user_id TEXT PRIMARY KEY,
+            failed_attempts INTEGER NOT NULL DEFAULT 0,
+            lock_until REAL,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    """)
+
     connection.commit()
     connection.close()
 
@@ -2658,7 +2734,7 @@ def unlock_private_vault(pin):
 
     st.session_state.private_unlocked = True
     st.session_state.private_last_activity = datetime.now()
-    st.session_state.private_failed_attempts = 0
+    reset_private_vault_attempts()
 
     create_audit_log(
         user_id,
@@ -2773,8 +2849,7 @@ def recover_private_vault(recovery_code, new_pin):
         return False, "PIN could not be changed. Please try again.", None
 
     clear_private_session()
-    st.session_state.private_failed_attempts = 0
-    st.session_state.private_lock_until = None
+    reset_private_vault_attempts()
 
     create_audit_log(
         user_id,
