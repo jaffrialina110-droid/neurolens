@@ -75,7 +75,7 @@ class PrivateVaultUnlockRuntimeTests(unittest.TestCase):
             "reset_private_vault_attempts": lambda: (
                 self.events.append("reset") or True
             ),
-            "create_audit_log": lambda *args: self.events.append("audit"),
+            "create_audit_log": lambda *args: (self.events.append("audit") or True),
         }
         self.namespace["st"].session_state = SessionState(
             user_id="user-a",
@@ -133,6 +133,28 @@ class PrivateVaultUnlockRuntimeTests(unittest.TestCase):
         )
         self.assertIn("reset", self.events)
         self.assertIn("audit", self.events)
+
+    def test_reset_failure_does_not_expose_master_key(self):
+        self.namespace["reset_private_vault_attempts"] = lambda: (
+            self.events.append("reset_failed") or False
+        )
+
+        self.assertFalse(self.unlock("correct-pin"))
+        self.assertFalse(self.state.private_unlocked)
+        self.assertFalse(hasattr(self.state, "private_master_key"))
+        self.assertIn("reset_failed", self.events)
+        self.assertNotIn("audit", self.events)
+
+    def test_audit_failure_does_not_expose_master_key(self):
+        self.namespace["create_audit_log"] = lambda *args: (
+            self.events.append("audit_failed") or False
+        )
+
+        self.assertFalse(self.unlock("correct-pin"))
+        self.assertFalse(self.state.private_unlocked)
+        self.assertFalse(hasattr(self.state, "private_master_key"))
+        self.assertIn("reset", self.events)
+        self.assertIn("audit_failed", self.events)
 
 
 if __name__ == "__main__":
