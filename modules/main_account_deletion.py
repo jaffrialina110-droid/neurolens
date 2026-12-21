@@ -33,6 +33,36 @@ def init_main_account_deletion(connection_factory: Callable[[], Any]) -> None:
             ON main_account_deletion_requests(status, requested_at)
         """)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS main_account_deletion_audit (
+                event_id TEXT PRIMARY KEY,
+                request_id TEXT NOT NULL,
+                subject_user_id TEXT NOT NULL,
+                actor_user_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CHECK(action IN ('request_submitted', 'request_reopened',
+                                 'request_cancelled', 'retention_review_acknowledged'))
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_main_deletion_audit_request
+            ON main_account_deletion_audit(request_id, created_at)
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS prevent_main_deletion_audit_update
+            BEFORE UPDATE ON main_account_deletion_audit
+            BEGIN
+                SELECT RAISE(ABORT, 'Deletion audit events are append-only');
+            END
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS prevent_main_deletion_audit_delete
+            BEFORE DELETE ON main_account_deletion_audit
+            BEGIN
+                SELECT RAISE(ABORT, 'Deletion audit events are append-only');
+            END
+        """)
+        conn.execute("""
             CREATE TRIGGER IF NOT EXISTS prevent_main_user_delete_pending_request
             BEFORE DELETE ON users
             WHEN EXISTS (
@@ -47,6 +77,23 @@ def init_main_account_deletion(connection_factory: Callable[[], Any]) -> None:
     finally:
         conn.close()
 
+
+
+def _write_deletion_audit(
+    conn: Any,
+    request_id: str,
+    subject_user_id: str,
+    actor_user_id: str,
+    action: str,
+) -> None:
+    """Append a minimal audit event in the caller's transaction."""
+    conn.execute("""
+        INSERT INTO main_account_deletion_audit (
+            event_id, request_id, subject_user_id, actor_user_id, action
+        ) VALUES (?, ?, ?, ?, ?)
+    """, (
+        secrets.token_hex(16), request_id, subject_user_id, actor_user_id, action
+    ))
 
 
 def is_main_account_active(user_id: str, connection_factory: Callable[[], Any]) -> bool:
@@ -102,18 +149,22 @@ def request_main_account_deletion(
         ).fetchone()
         if existing and existing["status"] == "Pending":
             return True, "A deletion request is already pending."
+        request_id = secrets.token_urlsafe(18)
         if existing:
             conn.execute("""
                 UPDATE main_account_deletion_requests
                 SET request_id = ?, status = 'Pending',
                     requested_at = CURRENT_TIMESTAMP, cancelled_at = NULL
                 WHERE user_id = ?
-            """, (secrets.token_urlsafe(18), user_id))
+            """, (request_id, user_id))
+            action = "request_reopened"
         else:
             conn.execute("""
                 INSERT INTO main_account_deletion_requests(request_id, user_id)
                 VALUES (?, ?)
-            """, (secrets.token_urlsafe(18), user_id))
+            """, (request_id, user_id))
+            action = "request_submitted"
+        _write_deletion_audit(conn, request_id, user_id, user_id, action)
         conn.commit()
         return True, "Request recorded. Your account and data have NOT been deleted."
     except Exception:
@@ -128,11 +179,21 @@ def cancel_main_account_deletion(user_id: str, connection_factory: Callable[[], 
         return False
     conn = connection_factory()
     try:
+        pending = conn.execute("""
+            SELECT request_id FROM main_account_deletion_requests
+            WHERE user_id = ? AND status = 'Pending'
+        """, (user_id,)).fetchone()
+        if not pending:
+            return False
         cursor = conn.execute("""
             UPDATE main_account_deletion_requests
             SET status = 'Cancelled', cancelled_at = CURRENT_TIMESTAMP
             WHERE user_id = ? AND status = 'Pending'
         """, (user_id,))
+        if cursor.rowcount == 1:
+            _write_deletion_audit(
+                conn, pending["request_id"], user_id, user_id, "request_cancelled"
+            )
         conn.commit()
         return cursor.rowcount == 1
     except Exception:
@@ -247,6 +308,10 @@ def record_main_deletion_review(
                 CHECK(review_outcome = 'Retention review required; deletion not approved')
             )
         """)
+        subject = conn.execute("""
+            SELECT user_id FROM main_account_deletion_requests
+            WHERE request_id = ? AND status = 'Pending'
+        """, (request_id,)).fetchone()
         cursor = conn.execute("""
             INSERT OR IGNORE INTO main_account_deletion_reviews (
                 review_id, request_id, reviewer_user_id,
@@ -256,6 +321,11 @@ def record_main_deletion_review(
             secrets.token_hex(16), request_id, owner_id, signed_in_email,
             "Retention review required; deletion not approved",
         ))
+        if cursor.rowcount == 1:
+            _write_deletion_audit(
+                conn, request_id, subject["user_id"], owner_id,
+                "retention_review_acknowledged",
+            )
         conn.commit()
         return cursor.rowcount == 1
     except Exception:
