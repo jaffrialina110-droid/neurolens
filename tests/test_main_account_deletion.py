@@ -307,6 +307,34 @@ class MainAccountDeletionTests(unittest.TestCase):
                 "SELECT COUNT(*) FROM main_account_deletion_audit"
             ).fetchone()[0], 1)
 
+    def test_failed_cancellation_audit_rolls_back_status_change(self):
+        ok, _ = request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        self.assertTrue(ok)
+        with self.connection() as conn:
+            conn.execute("""
+                CREATE TRIGGER fail_deletion_cancel_audit
+                BEFORE INSERT ON main_account_deletion_audit
+                WHEN NEW.action = 'request_cancelled'
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated audit failure');
+                END
+            """)
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            cancel_main_account_deletion("user-A", self.connection)
+
+        self.assertEqual(
+            get_main_deletion_request("user-A", self.connection)["status"],
+            "Pending",
+        )
+        with self.connection() as conn:
+            events = conn.execute(
+                "SELECT action FROM main_account_deletion_audit ORDER BY rowid"
+            ).fetchall()
+        self.assertEqual([row["action"] for row in events], ["request_submitted"])
+
     def test_deletion_audit_events_are_append_only(self):
         request_main_account_deletion(
             "user-A", "CorrectPass1!", self.connection, self.verifier
