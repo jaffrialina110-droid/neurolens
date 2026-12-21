@@ -307,5 +307,41 @@ class PatientConsentPrivacyTests(unittest.TestCase):
             conn.close()
 
 
+    def test_expired_consent_is_marked_and_audited_once(self):
+        consent_id = self.grant("patient-a", "doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE patient_professional_consents SET expires_on = ? WHERE consent_id = ?",
+                ((date.today() - timedelta(days=1)).isoformat(), consent_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        records = list_patient_consents("patient-a", self.factory)
+        self.assertEqual(records[0]["status"], "Expired")
+        conn = self.factory()
+        try:
+            events = conn.execute(
+                "SELECT event_type FROM patient_consent_audit WHERE consent_id = ? ORDER BY rowid",
+                (consent_id,),
+            ).fetchall()
+            self.assertEqual([row["event_type"] for row in events], ["Granted", "Expired"])
+        finally:
+            conn.close()
+
+        list_patient_consents("patient-a", self.factory)
+        conn = self.factory()
+        try:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM patient_consent_audit WHERE consent_id = ? AND event_type = 'Expired'",
+                (consent_id,),
+            ).fetchone()[0]
+            self.assertEqual(count, 1)
+        finally:
+            conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()
