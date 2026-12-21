@@ -130,21 +130,25 @@ class OwnerStaffManagementUISecurityTests(unittest.TestCase):
             if isinstance(node, ast.FunctionDef)
             and node.name == "page_patient_consent_centre"
         )
-        guarded = [
-            node for node in ast.walk(page)
-            if isinstance(node, ast.If)
-            and isinstance(node.test, ast.Call)
-            and isinstance(node.test.func, ast.Name)
-            and node.test.func.id == "is_verified_professional"
-        ]
+        guarded = []
+        for node in ast.walk(page):
+            if not isinstance(node, ast.If):
+                continue
+            calls_in_condition = [
+                child for child in ast.walk(node.test)
+                if isinstance(child, ast.Call)
+                and ast.unparse(child.func) == "is_verified_professional"
+            ]
+            if calls_in_condition:
+                guarded.append(node)
         self.assertEqual(len(guarded), 1)
-        calls = {
-            node.func.id
+        rendered = {
+            ast.unparse(node.func)
             for node in ast.walk(guarded[0])
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            if isinstance(node, ast.Call)
         }
-        self.assertIn("render_professional_consent_view", calls)
-        self.assertIn("render_professional_recovery_sharing", calls)
+        self.assertIn("render_professional_consent_view", rendered)
+        self.assertIn("render_professional_recovery_sharing", rendered)
 
     def test_assignment_and_reactivation_use_authorized_backend(self):
         calls = [
