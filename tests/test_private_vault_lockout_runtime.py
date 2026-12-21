@@ -186,5 +186,13 @@ class PrivateVaultLockoutRuntimeTests(unittest.TestCase):
         self.assertTrue(any(results))
 
 
+    def test_reset_connection_failure_returns_false_without_raising(self):
+        def unavailable_database():
+            raise sqlite3.OperationalError("database unavailable")
+
+        self.namespace["get_local_db"] = unavailable_database
+        self.assertFalse(self.namespace["reset_private_vault_attempts"]())
+
+
 if __name__ == "__main__":
     unittest.main()
