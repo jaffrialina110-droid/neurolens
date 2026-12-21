@@ -86,6 +86,11 @@ class StaffDeactivationTests(unittest.TestCase):
             for call in calls
         ))
 
+    def test_owner_cannot_deactivate_own_account(self):
+        function, calls = self.build()
+        self.assertFalse(function("owner-1", actor_user_id="owner-1"))
+        self.assertEqual(calls, [])
+
 
 if __name__ == "__main__":
     unittest.main()
