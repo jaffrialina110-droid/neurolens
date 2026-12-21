@@ -2842,6 +2842,17 @@ def rotate_private_vault_credentials(
                 datetime.now().isoformat(),
             ),
         )
+        # Reset lockout in the same transaction as credential rotation.
+        connection.execute(
+            """
+            INSERT INTO journal_vault_attempts
+                (user_id, failed_attempts, lock_until)
+            VALUES (?, 0, NULL)
+            ON CONFLICT(user_id) DO UPDATE SET
+                failed_attempts = 0, lock_until = NULL
+            """,
+            (user_id,),
+        )
         connection.commit()
         return True
     except sqlite3.Error:
@@ -2952,7 +2963,6 @@ def recover_private_vault(recovery_code, new_pin):
         return False, "PIN could not be changed. Please try again.", None
 
     clear_private_session()
-    reset_private_vault_attempts()
 
     return True, "PIN changed. Save your new recovery code securely.", rotated_recovery_code
 
