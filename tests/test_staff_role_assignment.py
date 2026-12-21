@@ -8,7 +8,7 @@ from pathlib import Path
 
 class SessionStub:
     def __init__(self, user):
-        self.session_state = {"user": user}
+        self.session_state = {"authenticated": True, "user": user}
 
 
 class StaffRoleAssignmentTests(unittest.TestCase):
