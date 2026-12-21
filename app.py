@@ -5220,6 +5220,86 @@ def page_owner_control_center():
             "It does not provide access to private journal entries."
         )
 
+        st.divider()
+        st.subheader("Staff Access Management")
+        initialize_staff_tables()
+        owner_user = st.session_state.get("user") or {}
+        owner_user_id = owner_user.get("id")
+        staff_rows = db_fetch_all(
+            """
+            SELECT staff_members.user_id AS user_id,
+                   users.email AS email,
+                   staff_members.role AS role,
+                   staff_members.status AS status
+            FROM staff_members
+            JOIN users ON users.id = staff_members.user_id
+            ORDER BY staff_members.user_id
+            """
+        ) or []
+        if staff_rows:
+            st.dataframe(
+                pd.DataFrame(staff_rows),
+                use_container_width=True,
+                hide_index=True
+            )
+            for staff_row in staff_rows:
+                if staff_row.get("status") == "active":
+                    staff_id = staff_row.get("user_id")
+                    staff_email = staff_row.get("email", "Staff member")
+                    if st.button(
+                        f"Deactivate {staff_email}",
+                        key=f"owner_deactivate_staff_{staff_id}"
+                    ):
+                        if deactivate_staff_member(
+                            staff_id, actor_user_id=owner_user_id
+                        ):
+                            st.success("Staff access deactivated.")
+                            st.rerun()
+                        else:
+                            st.error("Staff access could not be deactivated.")
+        else:
+            st.info("No staff members have been assigned yet.")
+
+        active_users = db_fetch_all(
+            """
+            SELECT id, email
+            FROM users
+            WHERE active = 1
+            ORDER BY email
+            """
+        ) or []
+        if active_users:
+            user_options = {
+                f"{row.get('email', 'User')} ({row.get('id')})": row.get("id")
+                for row in active_users
+                if isinstance(row, dict) and row.get("id") is not None
+            }
+            with st.form("owner_staff_role_assignment_form"):
+                selected_user_label = st.selectbox(
+                    "Account to assign or reactivate",
+                    list(user_options.keys())
+                )
+                selected_staff_role = st.selectbox(
+                    "Staff role",
+                    list(STAFF_ROLES.keys())
+                )
+                assign_staff_submitted = st.form_submit_button(
+                    "Assign / Reactivate Staff Access"
+                )
+            if assign_staff_submitted:
+                selected_user_id = user_options[selected_user_label]
+                if create_staff_member(
+                    selected_user_id,
+                    selected_staff_role,
+                    actor_user_id=owner_user_id
+                ):
+                    st.success("Staff role assigned or reactivated.")
+                    st.rerun()
+                else:
+                    st.error("Staff role could not be assigned.")
+        else:
+            st.info("No active user accounts are available for staff assignment.")
+
     with tab_appointments:
         st.subheader("Appointment Requests")
 
