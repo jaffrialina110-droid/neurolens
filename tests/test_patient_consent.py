@@ -343,5 +343,71 @@ class PatientConsentPrivacyTests(unittest.TestCase):
             conn.close()
 
 
+    def test_failed_grant_audit_rolls_back_consent_creation(self):
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER reject_consent_grant_audit
+                BEFORE INSERT ON patient_consent_audit
+                WHEN NEW.event_type = 'Granted'
+                BEGIN
+                    SELECT RAISE(ABORT, 'audit unavailable');
+                END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.grant("patient-a", "doctor-a")
+
+        conn = self.factory()
+        try:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM patient_professional_consents WHERE patient_user_id = 'patient-a'"
+            ).fetchone()[0]
+            self.assertEqual(count, 0)
+        finally:
+            conn.close()
+
+    def test_failed_expiry_audit_rolls_back_status_change(self):
+        consent_id = self.grant("patient-a", "doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE patient_professional_consents SET expires_on = ? WHERE consent_id = ?",
+                ((date.today() - timedelta(days=1)).isoformat(), consent_id),
+            )
+            conn.execute("""
+                CREATE TRIGGER reject_consent_expiry_audit
+                BEFORE INSERT ON patient_consent_audit
+                WHEN NEW.event_type = 'Expired'
+                BEGIN
+                    SELECT RAISE(ABORT, 'audit unavailable');
+                END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            list_patient_consents("patient-a", self.factory)
+
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT status FROM patient_professional_consents WHERE consent_id = ?",
+                (consent_id,),
+            ).fetchone()["status"]
+            self.assertEqual(status, "Active")
+            expired_events = conn.execute(
+                "SELECT COUNT(*) FROM patient_consent_audit WHERE consent_id = ? AND event_type = 'Expired'",
+                (consent_id,),
+            ).fetchone()[0]
+            self.assertEqual(expired_events, 0)
+        finally:
+            conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()
