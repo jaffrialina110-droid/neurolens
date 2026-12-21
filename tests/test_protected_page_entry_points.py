@@ -89,8 +89,11 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         self.assertIn("recovery_wrapped_key = ?", sql)
         self.assertIn("where user_id = ?", sql)
         calls = [
-            node.func.id for node in ast.walk(definition)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            node.func.id if isinstance(node.func, ast.Name)
+            else node.func.attr
+            for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, (ast.Name, ast.Attribute))
         ]
         self.assertIn("token_urlsafe", calls)
         self.assertIn("hash_secret", calls)
@@ -99,8 +102,11 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_recovery_page_displays_rotated_recovery_code(self):
         definition = self.functions["page_private_journal"][-1]
         calls = [
-            node.func.id for node in ast.walk(definition)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            node.func.id if isinstance(node.func, ast.Name)
+            else node.func.attr
+            for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, (ast.Name, ast.Attribute))
         ]
         self.assertIn("recover_private_vault", calls)
         self.assertIn("code", calls)
