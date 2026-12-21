@@ -5243,7 +5243,10 @@ def page_owner_control_center():
                 hide_index=True
             )
             for staff_row in staff_rows:
-                if staff_row.get("status") == "active":
+                if (
+                    staff_row.get("status") == "active"
+                    and str(staff_row.get("user_id")) != str(owner_user_id)
+                ):
                     staff_id = staff_row.get("user_id")
                     staff_email = staff_row.get("email", "Staff member")
                     if st.button(
@@ -5553,6 +5556,7 @@ def deactivate_staff_member(user_id, actor_user_id=None):
         or not user_id
         or not actor_user_id
         or actor.get("id") != actor_user_id
+        or str(user_id) == str(actor_user_id)
         or not is_neurolens_owner()
     ):
         return False
