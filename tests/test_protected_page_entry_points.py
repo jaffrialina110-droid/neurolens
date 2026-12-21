@@ -105,6 +105,30 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         self.assertIn("recover_private_vault", calls)
         self.assertIn("code", calls)
 
+    def test_private_vault_attempts_are_persisted_per_user(self):
+        schema = self.functions["initialize_private_journal"][-1]
+        schema_text = " ".join(
+            node.value for node in ast.walk(schema)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ).lower()
+        self.assertIn("journal_vault_attempts", schema_text)
+        self.assertIn("user_id text primary key", schema_text)
+        self.assertIn("lock_until real", schema_text)
+        blocked = self.functions["private_vault_attempts_blocked"][-1]
+        recorded = self.functions["record_private_vault_failure"][-1]
+        for definition in (blocked, recorded):
+            names = {
+                node.func.id for node in ast.walk(definition)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            }
+            self.assertIn("get_local_db", names)
+        recorded_sql = " ".join(
+            node.value for node in ast.walk(recorded)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ).lower()
+        self.assertIn("on conflict(user_id)", recorded_sql)
+        self.assertIn("begin immediate", recorded_sql)
+
     def test_private_journal_revalidates_login(self):
         self.assert_page_revalidates_login("page_private_journal")
 
