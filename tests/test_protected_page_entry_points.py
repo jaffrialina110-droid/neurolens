@@ -338,6 +338,21 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         ]
         self.assertIn("users.active = 1", " ".join(sql_literals))
 
+    def test_clear_private_session_removes_master_key(self):
+        definition = self.functions.get("clear_private_session", [])
+        self.assertEqual(len(definition), 1)
+        deletes = [
+            node for node in ast.walk(definition[0])
+            if isinstance(node, ast.Delete)
+            for target in node.targets
+            if isinstance(target, ast.Subscript)
+            and isinstance(target.value, ast.Attribute)
+            and target.value.attr == "session_state"
+            and isinstance(target.slice, ast.Constant)
+            and target.slice.value == "private_master_key"
+        ]
+        self.assertTrue(deletes, "Locking the vault must remove its in-session master key")
+
     def test_require_login_clears_private_session_when_account_is_inactive(self):
         self.assertIn("require_login", self.functions)
         definition = self.functions["require_login"][-1]
