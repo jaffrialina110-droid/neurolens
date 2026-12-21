@@ -104,7 +104,25 @@ class PrivateVaultUnlockRuntimeTests(unittest.TestCase):
         self.assertFalse(self.unlock("correct-pin"))
         self.assertFalse(self.state.private_unlocked)
         self.assertFalse(hasattr(self.state, "private_master_key"))
+        self.assertIn("failure", self.events)
         self.assertNotIn("audit", self.events)
+
+    def test_wrapped_key_failure_uses_lockout_message_at_threshold(self):
+        self.namespace["Fernet"] = FailingFernet
+        self.namespace["record_private_vault_failure"] = lambda: (
+            self.events.append("failure") or True
+        )
+
+        self.assertFalse(self.unlock("correct-pin"))
+        self.assertIn("failure", self.events)
+        self.assertTrue(
+            any(
+                isinstance(event, tuple)
+                and "wait before trying again" in event[1]
+                for event in self.events
+            )
+        )
+        self.assertFalse(hasattr(self.state, "private_master_key"))
 
     def test_successful_unlock_sets_only_decrypted_master_key(self):
         self.assertTrue(self.unlock("correct-pin"))
