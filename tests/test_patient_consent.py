@@ -271,5 +271,41 @@ class PatientConsentPrivacyTests(unittest.TestCase):
             self.grant("patient-a", "doctor-a")
 
 
+    def test_consent_audit_events_are_append_only(self):
+        consent_id = self.grant("patient-a", "doctor-a")
+        conn = self.factory()
+        try:
+            event_id = conn.execute(
+                "SELECT event_id FROM patient_consent_audit WHERE consent_id = ?",
+                (consent_id,),
+            ).fetchone()["event_id"]
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE patient_consent_audit SET event_type = 'Revoked' WHERE event_id = ?",
+                    (event_id,),
+                )
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "DELETE FROM patient_consent_audit WHERE event_id = ?",
+                    (event_id,),
+                )
+        finally:
+            conn.close()
+
+    def test_repeated_revocation_does_not_duplicate_audit_event(self):
+        consent_id = self.grant("patient-a", "doctor-a")
+        self.assertTrue(revoke_patient_consent(consent_id, "patient-a", self.factory))
+        self.assertFalse(revoke_patient_consent(consent_id, "patient-a", self.factory))
+        conn = self.factory()
+        try:
+            events = conn.execute(
+                "SELECT event_type FROM patient_consent_audit WHERE consent_id = ? ORDER BY rowid",
+                (consent_id,),
+            ).fetchall()
+            self.assertEqual([row["event_type"] for row in events], ["Granted", "Revoked"])
+        finally:
+            conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()
