@@ -2719,7 +2719,7 @@ def recover_private_vault(recovery_code, new_pin):
         new_key
     ).encrypt(master_key).decode("utf-8")
 
-    db_execute(
+    updated = db_execute(
         """
         UPDATE journal_vault
         SET pin_salt = ?,
@@ -2734,6 +2734,9 @@ def recover_private_vault(recovery_code, new_pin):
             user_id
         )
     )
+
+    if not updated:
+        return False, "PIN could not be changed. Please try again."
 
     clear_private_session()
 
