@@ -457,16 +457,36 @@ def record_private_vault_failure():
 
 def reset_private_vault_attempts():
     user_id = st.session_state.user_id
-    return db_execute(
-        """
-        INSERT INTO journal_vault_attempts
-            (user_id, failed_attempts, lock_until)
-        VALUES (?, 0, NULL)
-        ON CONFLICT(user_id) DO UPDATE SET
-            failed_attempts = 0, lock_until = NULL
-        """,
-        (user_id,)
-    )
+    connection = None
+    try:
+        # Keep connection acquisition inside the error boundary so a
+        # post-authentication reset failure cannot interrupt the caller.
+        connection = get_local_db()
+        connection.execute(
+            """
+            INSERT INTO journal_vault_attempts
+                (user_id, failed_attempts, lock_until)
+            VALUES (?, 0, NULL)
+            ON CONFLICT(user_id) DO UPDATE SET
+                failed_attempts = 0, lock_until = NULL
+            """,
+            (user_id,)
+        )
+        connection.commit()
+        return True
+    except sqlite3.Error:
+        if connection is not None:
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
+        return False
+    finally:
+        if connection is not None:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
 
 def private_session_active(timeout_minutes=10):
