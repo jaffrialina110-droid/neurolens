@@ -66,6 +66,21 @@ class StaffRoleAssignmentTests(unittest.TestCase):
 
         self.assertFalse(function("staff-2", "Researcher", "owner-1"))
         self.assertEqual([call[0] for call in calls], ["initialize", "target"])
+        self.assertIn("active = 1", calls[-1][1])
+
+    def test_rejects_session_without_authenticated_flag(self):
+        function, calls = self.build()
+        function.__globals__["st"].session_state.pop("authenticated")
+
+        self.assertFalse(function("staff-2", "Researcher", "owner-1"))
+        self.assertEqual(calls, [])
+
+    def test_rejects_session_without_user_identity(self):
+        function, calls = self.build()
+        function.__globals__["st"].session_state["user"] = None
+
+        self.assertFalse(function("staff-2", "Researcher", "owner-1"))
+        self.assertEqual(calls, [])
 
     def test_valid_role_assignment_uses_atomic_audit_helper(self):
         function, calls = self.build()
@@ -76,6 +91,7 @@ class StaffRoleAssignmentTests(unittest.TestCase):
         self.assertEqual(audit_args[2], "owner-1")
         self.assertEqual(audit_args[3], "staff_member_role_assigned")
         self.assertIn("ON CONFLICT(user_id)", audit_args[0])
+        self.assertIn("DO UPDATE SET role = excluded.role, status = 'active'", audit_args[0])
 
 
     def test_returns_failure_when_atomic_audit_write_fails(self):
