@@ -95,7 +95,7 @@ class RecoverySharingTests(unittest.TestCase):
             "patient-b", "doctor-b", "recovery_summary", self.factory
         ), [])
 
-    def test_inactive_or_unverified_professional_is_denied(self):
+    def test_unverified_professional_is_denied(self):
         conn = self.factory()
         try:
             conn.execute("UPDATE professional_applications SET status='Rejected' WHERE user_id='doctor-a'")
@@ -104,6 +104,25 @@ class RecoverySharingTests(unittest.TestCase):
             conn.close()
         self.assertEqual(get_consent_scoped_recovery_data(
             "patient-a", "doctor-a", "recovery_summary", self.factory
+        ), [])
+
+    def test_inactive_professional_account_is_denied(self):
+        conn = self.factory()
+        try:
+            conn.execute("UPDATE users SET active = 0 WHERE id = 'doctor-a'")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(get_consent_scoped_recovery_data(
+            "patient-a", "doctor-a", "recovery_summary", self.factory
+        ), [])
+
+    def test_missing_and_self_professional_identity_are_denied(self):
+        self.assertEqual(get_consent_scoped_recovery_data(
+            "patient-a", "", "recovery_summary", self.factory
+        ), [])
+        self.assertEqual(get_consent_scoped_recovery_data(
+            "patient-a", "patient-a", "recovery_summary", self.factory
         ), [])
 
     def test_expired_consent_is_denied(self):
