@@ -249,5 +249,83 @@ class MainAccountDeletionTests(unittest.TestCase):
         self.assertFalse(is_main_account_active("", self.connection))
 
 
+    def test_request_cancel_reopen_and_review_write_distinct_audit_events(self):
+        self._set_owner_email()
+        owner = {"id": "owner-1", "email": "owner@example.test"}
+
+        ok, _ = request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        self.assertTrue(ok)
+        first = get_main_deletion_request("user-A", self.connection)
+        self.assertTrue(cancel_main_account_deletion("user-A", self.connection))
+        ok, _ = request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        self.assertTrue(ok)
+        second = get_main_deletion_request("user-A", self.connection)
+        self.assertTrue(record_main_deletion_review(
+            second["request_id"], owner, "owner@example.test", self.connection
+        ))
+
+        with self.connection() as conn:
+            events = conn.execute("""
+                SELECT request_id, subject_user_id, actor_user_id, action
+                FROM main_account_deletion_audit
+                ORDER BY rowid
+            """).fetchall()
+        self.assertEqual(
+            [(row["request_id"], row["action"]) for row in events],
+            [
+                (first["request_id"], "request_submitted"),
+                (first["request_id"], "request_cancelled"),
+                (second["request_id"], "request_reopened"),
+                (second["request_id"], "retention_review_acknowledged"),
+            ],
+        )
+        self.assertTrue(all(row["subject_user_id"] == "user-A" for row in events))
+        self.assertEqual(events[-1]["actor_user_id"], "owner-1")
+
+    def test_failed_password_and_idempotent_calls_do_not_add_audit_events(self):
+        ok, _ = request_main_account_deletion(
+            "user-A", "wrong", self.connection, self.verifier
+        )
+        self.assertFalse(ok)
+        with self.connection() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM main_account_deletion_audit"
+            ).fetchone()[0], 0)
+
+        request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        with self.connection() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM main_account_deletion_audit"
+            ).fetchone()[0], 1)
+
+    def test_deletion_audit_events_are_append_only(self):
+        request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        with self.connection() as conn:
+            event_id = conn.execute(
+                "SELECT event_id FROM main_account_deletion_audit"
+            ).fetchone()["event_id"]
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE main_account_deletion_audit SET action = 'request_cancelled' WHERE event_id = ?",
+                    (event_id,),
+                )
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "DELETE FROM main_account_deletion_audit WHERE event_id = ?",
+                    (event_id,),
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
