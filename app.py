@@ -357,6 +357,8 @@ def verify_secret(value, salt_hex, expected_hex):
 def clear_private_session():
     st.session_state.private_unlocked = False
     st.session_state.private_last_activity = None
+    if "private_master_key" in st.session_state:
+        del st.session_state["private_master_key"]
 
 
 def private_session_active(timeout_minutes=10):
