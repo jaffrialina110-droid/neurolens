@@ -5515,7 +5515,8 @@ def create_staff_member(user_id, role, actor_user_id=None):
     # Only the configured owner may grant or change staff roles.
     actor = st.session_state.get("user") or {}
     if (
-        not actor_user_id
+        not st.session_state.get("authenticated")
+        or not actor_user_id
         or actor.get("id") != actor_user_id
         or not is_neurolens_owner()
         or role not in STAFF_ROLES
