@@ -162,6 +162,14 @@ class PrivateVaultLockoutRuntimeTests(unittest.TestCase):
         self.assertFalse(blocked())
         self.assertEqual(self._row("user-a"), (0, None))
 
+    def test_connection_open_failure_fails_closed(self):
+        def unavailable_database():
+            raise sqlite3.OperationalError("database unavailable")
+
+        self.namespace["get_local_db"] = unavailable_database
+        self.assertTrue(self.namespace["private_vault_attempts_blocked"]())
+        self.assertTrue(self.namespace["record_private_vault_failure"]())
+
 
 if __name__ == "__main__":
     unittest.main()
