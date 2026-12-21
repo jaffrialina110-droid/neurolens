@@ -100,6 +100,31 @@ class AccountDeletionRequestTests(unittest.TestCase):
         self.assertTrue(cancel_account_deletion_request(1, self.factory))
         self.assertEqual(get_account_deletion_request(1, self.factory)["status"], "Cancelled")
 
+    def test_invalid_user_ids_are_rejected_without_database_changes(self):
+        for user_id in (0, -1, True, "1", None):
+            ok, _ = request_account_deletion(user_id, "CorrectHorse1!", self.factory)
+            self.assertFalse(ok)
+            self.assertIsNone(get_account_deletion_request(user_id, self.factory))
+            self.assertFalse(cancel_account_deletion_request(user_id, self.factory))
+
+    def test_cancellation_is_idempotent(self):
+        request_account_deletion(1, "CorrectHorse1!", self.factory)
+        self.assertTrue(cancel_account_deletion_request(1, self.factory))
+        self.assertFalse(cancel_account_deletion_request(1, self.factory))
+        self.assertEqual(get_account_deletion_request(1, self.factory)["status"], "Cancelled")
+
+    def test_completed_request_cannot_be_reopened(self):
+        request_account_deletion(1, "CorrectHorse1!", self.factory)
+        with self.connection() as conn:
+            conn.execute(
+                "UPDATE account_deletion_requests SET status = 'Completed' WHERE user_id = ?",
+                (1,),
+            )
+        ok, message = request_account_deletion(1, "CorrectHorse1!", self.factory)
+        self.assertFalse(ok)
+        self.assertIn("already completed", message)
+        self.assertEqual(get_account_deletion_request(1, self.factory)["status"], "Completed")
+
     def test_pending_request_restricts_accidental_account_deletion(self):
         request_account_deletion(1, "CorrectHorse1!", self.factory)
         with self.connection() as conn:
