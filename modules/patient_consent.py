@@ -73,6 +73,24 @@ def init_consent_tables(connection_factory: Callable[[], Any]) -> None:
             ON patient_consent_audit(consent_id, event_at)
             """
         )
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS prevent_patient_consent_audit_update
+            BEFORE UPDATE ON patient_consent_audit
+            BEGIN
+                SELECT RAISE(ABORT, 'Consent audit events are append-only');
+            END
+            """
+        )
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS prevent_patient_consent_audit_delete
+            BEFORE DELETE ON patient_consent_audit
+            BEGIN
+                SELECT RAISE(ABORT, 'Consent audit events are append-only');
+            END
+            """
+        )
         conn.commit()
     finally:
         conn.close()
