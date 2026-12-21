@@ -2675,19 +2675,19 @@ def unlock_private_vault(pin):
 def recover_private_vault(recovery_code, new_pin):
 
     if not require_login():
-        return False, "Please login first."
+        return False, "Please login first.", None
 
     # Recovery also invalidates any previously unlocked in-memory key.
     clear_private_session()
 
     if Fernet is None:
-        return False, "Encryption library is unavailable."
+        return False, "Encryption library is unavailable.", None
 
     if private_vault_attempts_blocked():
-        return False, "Too many attempts. Please wait before trying again."
+        return False, "Too many attempts. Please wait before trying again.", None
 
     if not new_pin.isdigit() or not 6 <= len(new_pin) <= 12:
-        return False, "New PIN must contain 6 to 12 digits."
+        return False, "New PIN must contain 6 to 12 digits.", None
 
     user_id = st.session_state.user_id
 
@@ -2700,7 +2700,7 @@ def recover_private_vault(recovery_code, new_pin):
     )
 
     if not vault:
-        return False, "Private vault does not exist."
+        return False, "Private vault does not exist.", None
 
     if not verify_secret(
         recovery_code,
@@ -2708,8 +2708,8 @@ def recover_private_vault(recovery_code, new_pin):
         vault["recovery_hash"]
     ):
         if record_private_vault_failure():
-            return False, "Too many attempts. Vault locked for 5 minutes."
-        return False, "Incorrect recovery code."
+            return False, "Too many attempts. Vault locked for 5 minutes.", None
+        return False, "Incorrect recovery code.", None
 
     recovery_key = derive_encryption_key(
         recovery_code,
@@ -2722,41 +2722,55 @@ def recover_private_vault(recovery_code, new_pin):
         ).decrypt(
             vault["recovery_wrapped_key"].encode("utf-8")
         )
-
     except Exception:
         if record_private_vault_failure():
-            return False, "Too many attempts. Vault locked for 5 minutes."
-        return False, "Recovery failed."
+            return False, "Too many attempts. Vault locked for 5 minutes.", None
+        return False, "Recovery failed.", None
+
+    # Rotate the recovery credential after every successful recovery.
+    rotated_recovery_code = secrets.token_urlsafe(32)
+    new_recovery_salt, new_recovery_hash = hash_secret(
+        rotated_recovery_code
+    )
+    new_recovery_key = derive_encryption_key(
+        rotated_recovery_code,
+        new_recovery_salt
+    )
+    new_recovery_wrapped_key = Fernet(
+        new_recovery_key
+    ).encrypt(master_key).decode("utf-8")
 
     new_salt, new_hash = hash_secret(new_pin)
-
-    new_key = derive_encryption_key(
-        new_pin,
-        new_salt
-    )
-
+    new_key = derive_encryption_key(new_pin, new_salt)
     wrapped_key = Fernet(
         new_key
     ).encrypt(master_key).decode("utf-8")
 
+    # PIN and recovery credentials rotate together in one scoped DB update.
     updated = db_execute(
         """
         UPDATE journal_vault
         SET pin_salt = ?,
             pin_hash = ?,
-            pin_wrapped_key = ?
+            pin_wrapped_key = ?,
+            recovery_salt = ?,
+            recovery_hash = ?,
+            recovery_wrapped_key = ?
         WHERE user_id = ?
         """,
         (
             new_salt,
             new_hash,
             wrapped_key,
+            new_recovery_salt,
+            new_recovery_hash,
+            new_recovery_wrapped_key,
             user_id
         )
     )
 
     if not updated:
-        return False, "PIN could not be changed. Please try again."
+        return False, "PIN could not be changed. Please try again.", None
 
     clear_private_session()
     st.session_state.private_failed_attempts = 0
@@ -2767,7 +2781,7 @@ def recover_private_vault(recovery_code, new_pin):
         "private_vault_pin_recovered"
     )
 
-    return True, "PIN changed successfully."
+    return True, "PIN changed. Save your new recovery code securely.", rotated_recovery_code
 
 
 # ============================================================
@@ -3023,13 +3037,18 @@ def page_private_journal():
 
             if st.button("Recover and Change PIN"):
 
-                success, message = recover_private_vault(
+                success, message, rotated_recovery_code = recover_private_vault(
                     recovery_code,
                     new_pin
                 )
 
                 if success:
                     st.success(message)
+                    st.warning(
+                        "Your previous recovery code is now invalid. "
+                        "Save this new code; it will not be shown again."
+                    )
+                    st.code(rotated_recovery_code)
                 else:
                     st.error(message)
 
