@@ -5464,6 +5464,45 @@ def create_staff_member(user_id, role, actor_user_id=None):
     )
 
 
+def deactivate_staff_member(user_id, actor_user_id=None):
+    """Deactivate an active staff role; only the authenticated owner may do so."""
+    actor = st.session_state.get("user") or {}
+    if (
+        not st.session_state.get("authenticated")
+        or not user_id
+        or not actor_user_id
+        or actor.get("id") != actor_user_id
+        or not is_neurolens_owner()
+    ):
+        return False
+
+    initialize_staff_tables()
+    target = db_fetch_one(
+        """
+        SELECT staff_members.user_id
+        FROM staff_members
+        JOIN users ON users.id = staff_members.user_id
+        WHERE staff_members.user_id = ?
+          AND staff_members.status = 'active'
+          AND users.active = 1
+        """,
+        (user_id,)
+    )
+    if not target:
+        return False
+
+    return _execute_staff_change_with_audit(
+        """
+        UPDATE staff_members
+        SET status = 'inactive'
+        WHERE user_id = ? AND status = 'active'
+        """,
+        (user_id,),
+        actor_user_id,
+        "staff_member_deactivated"
+    )
+
+
 def create_staff_task(
     title, description, category, assigned_to, created_by,
     actor_user_id=None
@@ -5773,6 +5812,7 @@ def get_staff_audit_history(user_id, limit=50):
         FROM audit_logs
         WHERE action IN (
             'staff_member_role_assigned',
+            'staff_member_deactivated',
             'staff_task_created',
             'staff_task_status_updated',
             'staff_research_project_created',
