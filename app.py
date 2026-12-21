@@ -698,10 +698,11 @@ def current_user():
     if not require_login():
         return None
 
-    return {
-        "id": st.session_state.user_id,
-        **(st.session_state.user or {})
-    }
+    # The authenticated session ID is authoritative. Do not allow a stale or
+    # conflicting ID inside the cached user dictionary to override it.
+    user = dict(st.session_state.user or {})
+    user["id"] = st.session_state.user_id
+    return user
 
 
 def require_login():
