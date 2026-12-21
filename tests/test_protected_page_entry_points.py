@@ -348,17 +348,25 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             call_names,
             "inactive accounts must have private session data cleared",
         )
-        cleared_keys = {
-            target.slice.value
-            for node in ast.walk(definition)
-            if isinstance(node, ast.Assign)
-            for target in node.targets
-            if isinstance(target, ast.Subscript)
-            and isinstance(target.value, ast.Attribute)
-            and target.value.attr == "session_state"
-            and isinstance(target.slice, ast.Constant)
-            and isinstance(target.slice.value, str)
-        }
+        cleared_keys = set()
+        for node in ast.walk(definition):
+            if not isinstance(node, ast.Assign):
+                continue
+            for target in node.targets:
+                if (
+                    isinstance(target, ast.Attribute)
+                    and isinstance(target.value, ast.Attribute)
+                    and target.value.attr == "session_state"
+                ):
+                    cleared_keys.add(target.attr)
+                elif (
+                    isinstance(target, ast.Subscript)
+                    and isinstance(target.value, ast.Attribute)
+                    and target.value.attr == "session_state"
+                    and isinstance(target.slice, ast.Constant)
+                    and isinstance(target.slice.value, str)
+                ):
+                    cleared_keys.add(target.slice.value)
         self.assertTrue(
             {"authenticated", "user", "user_id"}.issubset(cleared_keys),
             "inactive account revalidation must clear authentication identity",
