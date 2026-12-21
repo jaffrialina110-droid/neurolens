@@ -338,6 +338,32 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         ]
         self.assertIn("users.active = 1", " ".join(sql_literals))
 
+    def test_private_vault_recovery_checks_database_update(self):
+        definition = self.functions.get("recover_private_vault", [])
+        self.assertEqual(len(definition), 1)
+        update_assignments = [
+            node for node in ast.walk(definition[0])
+            if isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Name)
+            and node.value.func.id == "db_execute"
+            and any(
+                isinstance(target, ast.Name) and target.id == "updated"
+                for target in node.targets
+            )
+        ]
+        self.assertTrue(update_assignments)
+        failure_guards = [
+            node for node in ast.walk(definition[0])
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.UnaryOp)
+            and isinstance(node.test.op, ast.Not)
+            and isinstance(node.test.operand, ast.Name)
+            and node.test.operand.id == "updated"
+            and any(isinstance(child, ast.Return) for child in ast.walk(node))
+        ]
+        self.assertTrue(failure_guards, "Recovery must not report success when the PIN update fails")
+
     def test_clear_private_session_removes_master_key(self):
         definition = self.functions.get("clear_private_session", [])
         self.assertEqual(len(definition), 1)
