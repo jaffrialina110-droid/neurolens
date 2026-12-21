@@ -51,6 +51,12 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
     def test_personal_healing_revalidates_login(self):
         self.assert_page_revalidates_login("page_personal_healing")
 
+    def test_private_journal_revalidates_login(self):
+        self.assert_page_revalidates_login("page_private_journal")
+
+    def test_personal_ebook_revalidates_login(self):
+        self.assert_page_revalidates_login("page_personal_ebook")
+
     def test_recovery_space_revalidates_login(self):
         self.assert_page_revalidates_login("page_recovery_space")
 
