@@ -67,8 +67,14 @@ class OwnerStaffManagementUISecurityTests(unittest.TestCase):
         ]
         self.assertEqual(len(button_calls), 1)
 
-        guarded_if = next(
+        staff_loop = next(
             node for node in ast.walk(self.page)
+            if isinstance(node, ast.For)
+            and isinstance(node.iter, ast.Name)
+            and node.iter.id == "staff_rows"
+        )
+        guarded_if = next(
+            node for node in ast.walk(staff_loop)
             if isinstance(node, ast.If)
             and any(
                 isinstance(child, ast.Call)
