@@ -716,6 +716,26 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
             list_appointment_history(request_id, "doctor-a", self.factory), []
         )
 
+    def test_professional_cannot_complete_appointment_after_consent_expiry(self):
+        self.add_consent(expiry=date.today() - timedelta(days=1))
+        request_id = create_request(
+            "patient-a", "doctor-a", date.today(), "Afternoon",
+            "No additional note", self.factory
+        )
+        # Create an accepted request before simulating consent expiry.
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE secure_appointment_requests SET status='Accepted' WHERE request_id=?",
+                (request_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(ValueError, "consent"):
+            mark_request_completed(request_id, "doctor-a", self.factory)
+
     def test_professional_cannot_complete_appointment_after_consent_revocation(self):
         self.add_consent()
         request_id = create_request(
