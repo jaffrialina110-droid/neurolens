@@ -2784,6 +2784,73 @@ def unlock_private_vault(pin):
     return True
 
 
+def rotate_private_vault_credentials(
+    user_id,
+    pin_salt,
+    pin_hash,
+    pin_wrapped_key,
+    recovery_salt,
+    recovery_hash,
+    recovery_wrapped_key,
+):
+    """Atomically rotate vault credentials and record the security audit."""
+    connection = None
+    try:
+        connection = get_local_db()
+        cursor = connection.execute(
+            """
+            UPDATE journal_vault
+            SET pin_salt = ?,
+                pin_hash = ?,
+                pin_wrapped_key = ?,
+                recovery_salt = ?,
+                recovery_hash = ?,
+                recovery_wrapped_key = ?
+            WHERE user_id = ?
+            """,
+            (
+                pin_salt,
+                pin_hash,
+                pin_wrapped_key,
+                recovery_salt,
+                recovery_hash,
+                recovery_wrapped_key,
+                user_id,
+            ),
+        )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False
+
+        connection.execute(
+            """
+            INSERT INTO audit_logs (id, user_id, action, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                secrets.token_hex(16),
+                user_id,
+                "private_vault_pin_recovered",
+                datetime.now().isoformat(),
+            ),
+        )
+        connection.commit()
+        return True
+    except sqlite3.Error:
+        if connection is not None:
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
+        return False
+    finally:
+        if connection is not None:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
+
+
 # ============================================================
 # RECOVER VAULT USING RECOVERY CODE
 # ============================================================
@@ -2862,27 +2929,15 @@ def recover_private_vault(recovery_code, new_pin):
         new_key
     ).encrypt(master_key).decode("utf-8")
 
-    # PIN and recovery credentials rotate together in one scoped DB update.
-    updated = db_execute(
-        """
-        UPDATE journal_vault
-        SET pin_salt = ?,
-            pin_hash = ?,
-            pin_wrapped_key = ?,
-            recovery_salt = ?,
-            recovery_hash = ?,
-            recovery_wrapped_key = ?
-        WHERE user_id = ?
-        """,
-        (
-            new_salt,
-            new_hash,
-            wrapped_key,
-            new_recovery_salt,
-            new_recovery_hash,
-            new_recovery_wrapped_key,
-            user_id
-        )
+    # Commit the credential rotation and its audit record atomically.
+    updated = rotate_private_vault_credentials(
+        user_id,
+        new_salt,
+        new_hash,
+        wrapped_key,
+        new_recovery_salt,
+        new_recovery_hash,
+        new_recovery_wrapped_key,
     )
 
     if not updated:
@@ -2890,11 +2945,6 @@ def recover_private_vault(recovery_code, new_pin):
 
     clear_private_session()
     reset_private_vault_attempts()
-
-    create_audit_log(
-        user_id,
-        "private_vault_pin_recovered"
-    )
 
     return True, "PIN changed. Save your new recovery code securely.", rotated_recovery_code
 
