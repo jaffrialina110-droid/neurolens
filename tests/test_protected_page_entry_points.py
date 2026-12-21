@@ -359,6 +359,30 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             for node in ast.walk(definition)
         ))
 
+
+    def test_current_user_session_id_cannot_be_overridden_by_cached_user(self):
+        definition = self.functions["current_user"][-1]
+        assignments = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Subscript)
+                and isinstance(target.value, ast.Name)
+                and target.value.id == "user"
+                and isinstance(target.slice, ast.Constant)
+                and target.slice.value == "id"
+                for target in node.targets
+            )
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "user_id"
+            and isinstance(node.value.value, ast.Attribute)
+            and node.value.value.attr == "session_state"
+        ]
+        self.assertTrue(
+            assignments,
+            "current_user must overwrite cached user ID with authenticated session ID",
+        )
+
     def test_patient_consent_centre_uses_verified_session_identity_for_professional_views(self):
         definition = self.functions["page_patient_consent_centre"][-1]
         calls = [
