@@ -237,6 +237,9 @@ def list_appointment_history(request_id, viewer_user_id, factory):
         is_professional = (
             appointment["professional_user_id"] == viewer_user_id
             and _verified_professional(conn, viewer_user_id)
+            and _active_scope(
+                conn, appointment["patient_user_id"], viewer_user_id
+            )
         )
         if not (is_patient or is_professional):
             return []
@@ -577,8 +580,8 @@ def list_professional_calendar(professional_id, start_date, end_date, factory):
         if not _verified_professional(conn, professional_id):
             return []
         rows = conn.execute("""
-            SELECT r.request_id, r.preferred_date, r.preferred_time,
-                   r.status, u.display_name AS patient_name
+            SELECT r.request_id, r.patient_user_id, r.preferred_date,
+                   r.preferred_time, r.status, u.display_name AS patient_name
             FROM secure_appointment_requests r
             JOIN users u ON u.id = r.patient_user_id
             WHERE r.professional_user_id = ?
@@ -586,7 +589,14 @@ def list_professional_calendar(professional_id, start_date, end_date, factory):
               AND r.preferred_date >= ? AND r.preferred_date <= ?
             ORDER BY r.preferred_date, r.preferred_time
         """, (professional_id, start_date.isoformat(), end_date.isoformat())).fetchall()
-        return [dict(row) for row in rows]
+        visible = []
+        for row in rows:
+            if not _active_scope(conn, row["patient_user_id"], professional_id):
+                continue
+            item = dict(row)
+            item.pop("patient_user_id", None)
+            visible.append(item)
+        return visible
     finally:
         conn.close()
 
@@ -594,15 +604,25 @@ def list_professional_calendar(professional_id, start_date, end_date, factory):
 def _professional_requests(professional_id, factory):
     conn = _db(factory)
     try:
+        if not _verified_professional(conn, professional_id):
+            return []
         rows = conn.execute("""
-            SELECT r.request_id, r.preferred_date, r.preferred_time, r.scheduling_note,
-                   r.status, r.reschedule_date, r.reschedule_time, r.reschedule_status,
+            SELECT r.request_id, r.patient_user_id, r.preferred_date,
+                   r.preferred_time, r.scheduling_note, r.status,
+                   r.reschedule_date, r.reschedule_time, r.reschedule_status,
                    u.display_name AS patient_name
             FROM secure_appointment_requests r
             JOIN users u ON u.id = r.patient_user_id
             WHERE r.professional_user_id = ? ORDER BY r.created_at DESC
         """, (professional_id,)).fetchall()
-        return [dict(row) for row in rows]
+        visible = []
+        for row in rows:
+            if not _active_scope(conn, row["patient_user_id"], professional_id):
+                continue
+            item = dict(row)
+            item.pop("patient_user_id", None)
+            visible.append(item)
+        return visible
     finally:
         conn.close()
 
