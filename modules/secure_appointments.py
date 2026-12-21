@@ -113,9 +113,11 @@ def _active_scope(conn, patient_id, professional_id):
         FROM patient_professional_consents c
         JOIN professional_applications a ON a.user_id = c.professional_user_id
         JOIN users u ON u.id = c.professional_user_id
+        JOIN users patient ON patient.id = c.patient_user_id
         WHERE c.patient_user_id = ? AND c.professional_user_id = ?
           AND c.status = 'Active' AND c.expires_on >= ?
           AND a.status = 'Verified' AND u.active = 1
+          AND patient.active = 1
           AND EXISTS (
               SELECT 1 FROM json_each(c.purposes_json)
               WHERE value = 'appointment_coordination'
