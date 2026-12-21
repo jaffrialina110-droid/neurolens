@@ -329,6 +329,41 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         ]
         self.assertIn("users.active = 1", " ".join(sql_literals))
 
+    def test_require_login_clears_private_session_when_account_is_inactive(self):
+        self.assertIn("require_login", self.functions)
+        definition = self.functions["require_login"][-1]
+        calls = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+        ]
+        call_names = {node.func.id for node in calls}
+        self.assertIn(
+            "is_main_account_active",
+            call_names,
+            "require_login must revalidate the account against the database",
+        )
+        self.assertIn(
+            "clear_private_session",
+            call_names,
+            "inactive accounts must have private session data cleared",
+        )
+        cleared_keys = {
+            target.slice.value
+            for node in ast.walk(definition)
+            if isinstance(node, ast.Assign)
+            for target in node.targets
+            if isinstance(target, ast.Subscript)
+            and isinstance(target.value, ast.Attribute)
+            and target.value.attr == "session_state"
+            and isinstance(target.slice, ast.Constant)
+            and isinstance(target.slice.value, str)
+        }
+        self.assertTrue(
+            {"authenticated", "user", "user_id"}.issubset(cleared_keys),
+            "inactive account revalidation must clear authentication identity",
+        )
+
     def test_current_user_revalidates_active_account(self):
         self.assertIn("current_user", self.functions)
         definition = self.functions["current_user"][-1]
