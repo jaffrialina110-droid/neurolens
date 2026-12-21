@@ -45,7 +45,7 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
                 failed_attempts INTEGER NOT NULL DEFAULT 0,
                 lock_until REAL
             );
-            INSERT INTO journal_vault_attempts VALUES ('user-a', 3, NULL);
+            INSERT INTO journal_vault_attempts VALUES ('user-a', 3, 9999999999);
             CREATE TABLE audit_logs (
                 id TEXT PRIMARY KEY,
                 user_id TEXT,
@@ -133,7 +133,7 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
             ),
         )
         self.assertEqual(audits, [])
-        self.assertEqual(attempts, (3, None))
+        self.assertEqual(attempts, (3, 9999999999))
 
     def test_missing_vault_row_is_not_reported_as_success(self):
         connection = sqlite3.connect(self.path)
