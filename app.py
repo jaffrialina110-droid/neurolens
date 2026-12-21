@@ -492,13 +492,19 @@ def reset_private_vault_attempts():
 def private_session_active(timeout_minutes=10):
     last = st.session_state.private_last_activity
 
-    if not st.session_state.private_unlocked or not last:
+    # A session flag without the decrypted key is never considered unlocked.
+    if (
+        not st.session_state.private_unlocked
+        or not last
+        or not st.session_state.get("private_master_key")
+    ):
+        clear_private_session()
         return False
 
     elapsed = (
         datetime.now() - last
     ).total_seconds()
-    if elapsed > timeout_minutes * 60:
+    if elapsed >= timeout_minutes * 60:
         clear_private_session()
         return False
 
@@ -3002,33 +3008,55 @@ def save_private_journal_entry(content):
 
     now = datetime.now().isoformat()
 
-    success = db_execute(
-        """
-        INSERT INTO journal_entries (
-            id,
-            user_id,
-            encrypted_content,
-            created_at,
-            updated_at
+    connection = None
+    try:
+        connection = get_local_db()
+        connection.execute(
+            """
+            INSERT INTO journal_entries (
+                id,
+                user_id,
+                encrypted_content,
+                created_at,
+                updated_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                entry_id,
+                st.session_state.user_id,
+                encrypted,
+                now,
+                now
+            )
         )
-        VALUES (?, ?, ?, ?, ?)
-        """,
-        (
-            entry_id,
-            st.session_state.user_id,
-            encrypted,
-            now,
-            now
+        connection.execute(
+            """
+            INSERT INTO audit_logs (id, user_id, action, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                secrets.token_hex(16),
+                st.session_state.user_id,
+                "private_journal_entry_saved",
+                now,
+            ),
         )
-    )
-
-    if success:
-        create_audit_log(
-            st.session_state.user_id,
-            "private_journal_entry_saved"
-        )
-
-    return success
+        connection.commit()
+        return True
+    except sqlite3.Error:
+        if connection is not None:
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
+        return False
+    finally:
+        if connection is not None:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
 
 # ============================================================
@@ -3095,24 +3123,50 @@ def delete_private_journal_entry(entry_id):
     if not private_session_active():
         return False
 
-    success = db_execute(
-        """
-        DELETE FROM journal_entries
-        WHERE id = ? AND user_id = ?
-        """,
-        (
-            entry_id,
-            st.session_state.user_id
+    connection = None
+    try:
+        connection = get_local_db()
+        cursor = connection.execute(
+            """
+            DELETE FROM journal_entries
+            WHERE id = ? AND user_id = ?
+            """,
+            (
+                entry_id,
+                st.session_state.user_id
+            )
         )
-    )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False
 
-    if success:
-        create_audit_log(
-            st.session_state.user_id,
-            "private_journal_entry_deleted"
+        connection.execute(
+            """
+            INSERT INTO audit_logs (id, user_id, action, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                secrets.token_hex(16),
+                st.session_state.user_id,
+                "private_journal_entry_deleted",
+                datetime.now().isoformat(),
+            ),
         )
-
-    return success
+        connection.commit()
+        return True
+    except sqlite3.Error:
+        if connection is not None:
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
+        return False
+    finally:
+        if connection is not None:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
 
 # ============================================================
