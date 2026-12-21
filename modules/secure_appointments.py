@@ -820,7 +820,7 @@ def mark_request_completed(request_id, professional_id, factory):
     conn = _db(factory)
     try:
         row = conn.execute("""
-            SELECT preferred_date FROM secure_appointment_requests
+            SELECT patient_user_id, preferred_date FROM secure_appointment_requests
             WHERE request_id = ? AND professional_user_id = ? AND status = 'Accepted'
         """, (request_id, professional_id)).fetchone()
         if not row:
