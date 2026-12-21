@@ -78,7 +78,7 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         self.assertIn("record_private_vault_failure", called_names)
 
     def test_private_vault_recovery_rotates_recovery_credentials(self):
-        definition = self.functions["recover_private_vault"][-1]
+        definition = self.functions["rotate_private_vault_credentials"][-1]
         constants = [
             node.value for node in ast.walk(definition)
             if isinstance(node, ast.Constant) and isinstance(node.value, str)
@@ -430,7 +430,7 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             if isinstance(node, ast.Assign)
             and isinstance(node.value, ast.Call)
             and isinstance(node.value.func, ast.Name)
-            and node.value.func.id == "db_execute"
+            and node.value.func.id == "rotate_private_vault_credentials"
             and any(
                 isinstance(target, ast.Name) and target.id == "updated"
                 for target in node.targets
