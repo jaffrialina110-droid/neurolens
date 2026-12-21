@@ -2800,8 +2800,9 @@ def rotate_private_vault_credentials(
     recovery_salt,
     recovery_hash,
     recovery_wrapped_key,
+    expected_recovery_hash,
 ):
-    """Atomically rotate vault credentials and record the security audit."""
+    """Atomically rotate credentials only if the recovery code is still current."""
     connection = None
     try:
         connection = get_local_db()
@@ -2814,7 +2815,7 @@ def rotate_private_vault_credentials(
                 recovery_salt = ?,
                 recovery_hash = ?,
                 recovery_wrapped_key = ?
-            WHERE user_id = ?
+            WHERE user_id = ? AND recovery_hash = ?
             """,
             (
                 pin_salt,
@@ -2824,6 +2825,7 @@ def rotate_private_vault_credentials(
                 recovery_hash,
                 recovery_wrapped_key,
                 user_id,
+                expected_recovery_hash,
             ),
         )
         if cursor.rowcount != 1:
@@ -2957,6 +2959,7 @@ def recover_private_vault(recovery_code, new_pin):
         new_recovery_salt,
         new_recovery_hash,
         new_recovery_wrapped_key,
+        vault["recovery_hash"],
     )
 
     if not updated:
