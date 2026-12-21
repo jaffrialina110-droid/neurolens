@@ -88,16 +88,18 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         self.assertIn("recovery_hash = ?", sql)
         self.assertIn("recovery_wrapped_key = ?", sql)
         self.assertIn("where user_id = ?", sql)
+        recovery = self.functions["recover_private_vault"][-1]
         calls = [
             node.func.id if isinstance(node.func, ast.Name)
             else node.func.attr
-            for node in ast.walk(definition)
+            for node in ast.walk(recovery)
             if isinstance(node, ast.Call)
             and isinstance(node.func, (ast.Name, ast.Attribute))
         ]
         self.assertIn("token_urlsafe", calls)
         self.assertIn("hash_secret", calls)
         self.assertIn("derive_encryption_key", calls)
+        self.assertIn("rotate_private_vault_credentials", calls)
 
     def test_recovery_page_displays_rotated_recovery_code(self):
         definition = self.functions["page_private_journal"][-1]
