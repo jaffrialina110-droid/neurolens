@@ -348,5 +348,89 @@ class RecoveryShareInviteTests(unittest.TestCase):
             )
 
 
+    def test_recovery_share_audit_events_are_append_only(self):
+        self.make_invite()
+        conn = self.factory()
+        try:
+            event_id = conn.execute(
+                "SELECT event_id FROM recovery_share_audit LIMIT 1"
+            ).fetchone()["event_id"]
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE recovery_share_audit SET event_type = 'Revoked' WHERE event_id = ?",
+                    (event_id,),
+                )
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "DELETE FROM recovery_share_audit WHERE event_id = ?",
+                    (event_id,),
+                )
+        finally:
+            conn.close()
+
+    def test_failed_invite_audit_rolls_back_invite_creation(self):
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER reject_recovery_invite_created_audit
+                BEFORE INSERT ON recovery_share_audit
+                WHEN NEW.event_type = 'Created'
+                BEGIN
+                    SELECT RAISE(ABORT, 'audit unavailable');
+                END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.make_invite()
+
+        conn = self.factory()
+        try:
+            invite_count = conn.execute(
+                "SELECT COUNT(*) FROM recovery_share_invites"
+            ).fetchone()[0]
+            audit_count = conn.execute(
+                "SELECT COUNT(*) FROM recovery_share_audit"
+            ).fetchone()[0]
+            self.assertEqual(invite_count, 0)
+            self.assertEqual(audit_count, 0)
+        finally:
+            conn.close()
+
+    def test_failed_redemption_audit_rolls_back_invite_redemption(self):
+        token = self.make_invite()
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER reject_recovery_invite_redeemed_audit
+                BEFORE INSERT ON recovery_share_audit
+                WHEN NEW.event_type = 'Redeemed'
+                BEGIN
+                    SELECT RAISE(ABORT, 'audit unavailable');
+                END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            redeem_recovery_share_invite(token, "doctor-a", self.factory, now=self.now)
+
+        conn = self.factory()
+        try:
+            invite = conn.execute(
+                "SELECT redeemed_at FROM recovery_share_invites"
+            ).fetchone()
+            grants = conn.execute(
+                "SELECT COUNT(*) FROM recovery_share_grants"
+            ).fetchone()[0]
+            self.assertIsNone(invite["redeemed_at"])
+            self.assertEqual(grants, 0)
+        finally:
+            conn.close()
+
+
 if __name__ == '__main__':
     unittest.main()
