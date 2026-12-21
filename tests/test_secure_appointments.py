@@ -688,6 +688,34 @@ class SecureAppointmentAuthorizationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "verified"):
             respond_request(request_id, "doctor-a", "Accepted", self.factory)
 
+    def test_inactive_patient_account_blocks_professional_appointment_access(self):
+        self.add_consent()
+        appointment_day = date.today() + timedelta(days=2)
+        request_id = create_request(
+            "patient-a", "doctor-a", appointment_day, "Afternoon",
+            "No additional note", self.factory
+        )
+        self.assertTrue(
+            respond_request(request_id, "doctor-a", "Accepted", self.factory)
+        )
+        conn = self.factory()
+        try:
+            conn.execute("UPDATE users SET active=0 WHERE id='patient-a'")
+            conn.commit()
+        finally:
+            conn.close()
+
+        self.assertEqual(_professional_requests("doctor-a", self.factory), [])
+        self.assertEqual(
+            list_professional_calendar(
+                "doctor-a", appointment_day, appointment_day, self.factory
+            ),
+            [],
+        )
+        self.assertEqual(
+            list_appointment_history(request_id, "doctor-a", self.factory), []
+        )
+
     def test_professional_read_paths_are_blocked_after_consent_revocation(self):
         self.add_consent()
         appointment_day = date.today() + timedelta(days=2)
