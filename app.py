@@ -666,7 +666,7 @@ def db_fetch_all(query, values=()):
 
 
 def create_audit_log(user_id, action):
-    db_execute(
+    return db_execute(
         """
         INSERT INTO audit_logs
         (id, user_id, action, created_at)
@@ -2774,18 +2774,20 @@ def unlock_private_vault(pin):
             st.error("Vault could not be unlocked.")
         return False
 
+    # Do not expose the decrypted key unless security bookkeeping succeeds.
+    if not reset_private_vault_attempts():
+        st.error("Vault could not be unlocked safely. Please try again.")
+        return False
+
+    if not create_audit_log(user_id, "private_vault_unlocked"):
+        st.error("Vault could not be unlocked because the security audit failed.")
+        return False
+
     st.session_state.private_master_key = (
         base64.urlsafe_b64encode(master_key).decode("utf-8")
     )
-
     st.session_state.private_unlocked = True
     st.session_state.private_last_activity = datetime.now()
-    reset_private_vault_attempts()
-
-    create_audit_log(
-        user_id,
-        "private_vault_unlocked"
-    )
 
     return True
 
