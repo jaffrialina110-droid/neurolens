@@ -1,6 +1,7 @@
 """Atomic private-journal write and idle-session regression tests."""
 
 import ast
+import base64
 from datetime import datetime, timedelta
 import secrets
 import sqlite3
@@ -80,6 +81,7 @@ class PrivateJournalAtomicityTests(unittest.TestCase):
         self.namespace = {
             "st": type("StreamlitStub", (), {})(),
             "sqlite3": sqlite3,
+            "base64": base64,
             "secrets": secrets,
             "datetime": datetime,
             "get_local_db": connect,
