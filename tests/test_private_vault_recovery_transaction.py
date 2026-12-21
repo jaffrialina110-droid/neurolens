@@ -148,5 +148,35 @@ class PrivateVaultRecoveryTransactionTests(unittest.TestCase):
         self.assertEqual(attempts, (3, 9999999999))
 
 
+    def test_missing_attempts_table_rolls_back_credential_rotation(self):
+        connection = sqlite3.connect(self.path)
+        connection.execute("DROP TABLE journal_vault_attempts")
+        connection.commit()
+        connection.close()
+
+        self.assertFalse(self.invoke())
+        connection = sqlite3.connect(self.path)
+        try:
+            vault = connection.execute(
+                "SELECT pin_salt, pin_hash, pin_wrapped_key, "
+                "recovery_salt, recovery_hash, recovery_wrapped_key "
+                "FROM journal_vault WHERE user_id = 'user-a'"
+            ).fetchone()
+            audits = connection.execute(
+                "SELECT user_id, action FROM audit_logs"
+            ).fetchall()
+            self.assertEqual(
+                vault,
+                (
+                    "old-pin-salt", "old-pin-hash", "old-pin-key",
+                    "old-recovery-salt", "old-recovery-hash", "old-recovery-key",
+                ),
+            )
+            self.assertEqual(audits, [])
+        finally:
+            connection.close()
+
+
+
 if __name__ == "__main__":
     unittest.main()
