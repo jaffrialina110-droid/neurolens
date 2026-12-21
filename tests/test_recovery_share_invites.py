@@ -1,4 +1,5 @@
 """Patient-issued, one-use recovery sharing invitation tests."""
+import hashlib
 import sqlite3
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -78,6 +79,26 @@ class RecoveryShareInviteTests(unittest.TestCase):
         self.assertEqual(len(list_professional_recovery_share_grants(
             'doctor-a', 'recovery_summary', self.factory, now=self.now
         )), 1)
+
+    def test_invite_token_is_stored_only_as_sha256_hash(self):
+        token = self.make_invite()
+        conn = self.factory()
+        try:
+            row = conn.execute(
+                "SELECT token_hash FROM recovery_share_invites WHERE patient_user_id = ?",
+                ("patient-a",),
+            ).fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(row["token_hash"], hashlib.sha256(token.encode("utf-8")).hexdigest())
+            self.assertNotEqual(row["token_hash"], token)
+        finally:
+            conn.close()
+
+    def test_invite_cannot_be_redeemed_at_exact_expiry_time(self):
+        token = self.make_invite()
+        expiry = self.now + timedelta(hours=24)
+        with self.assertRaises(ValueError):
+            redeem_recovery_share_invite(token, "doctor-a", self.factory, now=expiry)
 
     def test_other_professional_cannot_redeem(self):
         token = self.make_invite()
