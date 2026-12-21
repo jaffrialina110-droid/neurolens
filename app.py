@@ -361,6 +361,27 @@ def clear_private_session():
         del st.session_state["private_master_key"]
 
 
+def private_vault_attempts_blocked():
+    lock_until = st.session_state.private_lock_until
+    if not lock_until:
+        return False
+    if datetime.now() < lock_until:
+        return True
+    st.session_state.private_lock_until = None
+    st.session_state.private_failed_attempts = 0
+    return False
+
+
+def record_private_vault_failure():
+    st.session_state.private_failed_attempts += 1
+    if st.session_state.private_failed_attempts >= 5:
+        st.session_state.private_lock_until = (
+            datetime.now() + timedelta(minutes=5)
+        )
+        return True
+    return False
+
+
 def private_session_active(timeout_minutes=10):
     last = st.session_state.private_last_activity
 
@@ -2573,23 +2594,20 @@ def unlock_private_vault(pin):
     if not require_login():
         return False
 
+    # A fresh unlock attempt must never leave a previously loaded key active.
+    clear_private_session()
+
     if Fernet is None:
         st.error("Encryption library is unavailable.")
         return False
 
     user_id = st.session_state.user_id
 
-    lock_until = st.session_state.private_lock_until
-
-    if lock_until:
-        if datetime.now() < lock_until:
-            st.error(
-                "Too many attempts. Please wait before trying again."
-            )
-            return False
-
-        st.session_state.private_lock_until = None
-        st.session_state.private_failed_attempts = 0
+    if private_vault_attempts_blocked():
+        st.error(
+            "Too many attempts. Please wait before trying again."
+        )
+        return False
 
     vault = db_fetch_one(
         """
@@ -2609,18 +2627,10 @@ def unlock_private_vault(pin):
         vault["pin_hash"]
     ):
 
-        st.session_state.private_failed_attempts += 1
-
-        if st.session_state.private_failed_attempts >= 5:
-
-            st.session_state.private_lock_until = (
-                datetime.now() + timedelta(minutes=5)
-            )
-
+        if record_private_vault_failure():
             st.error(
                 "Five incorrect attempts. Vault locked for 5 minutes."
             )
-
         else:
             st.error("Incorrect PIN.")
 
@@ -2667,8 +2677,14 @@ def recover_private_vault(recovery_code, new_pin):
     if not require_login():
         return False, "Please login first."
 
+    # Recovery also invalidates any previously unlocked in-memory key.
+    clear_private_session()
+
     if Fernet is None:
         return False, "Encryption library is unavailable."
+
+    if private_vault_attempts_blocked():
+        return False, "Too many attempts. Please wait before trying again."
 
     if not new_pin.isdigit() or not 6 <= len(new_pin) <= 12:
         return False, "New PIN must contain 6 to 12 digits."
@@ -2691,6 +2707,8 @@ def recover_private_vault(recovery_code, new_pin):
         vault["recovery_salt"],
         vault["recovery_hash"]
     ):
+        if record_private_vault_failure():
+            return False, "Too many attempts. Vault locked for 5 minutes."
         return False, "Incorrect recovery code."
 
     recovery_key = derive_encryption_key(
@@ -2706,6 +2724,8 @@ def recover_private_vault(recovery_code, new_pin):
         )
 
     except Exception:
+        if record_private_vault_failure():
+            return False, "Too many attempts. Vault locked for 5 minutes."
         return False, "Recovery failed."
 
     new_salt, new_hash = hash_secret(new_pin)
@@ -2739,6 +2759,8 @@ def recover_private_vault(recovery_code, new_pin):
         return False, "PIN could not be changed. Please try again."
 
     clear_private_session()
+    st.session_state.private_failed_attempts = 0
+    st.session_state.private_lock_until = None
 
     create_audit_log(
         user_id,
