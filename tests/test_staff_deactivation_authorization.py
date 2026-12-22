@@ -35,12 +35,8 @@ class StaffDeactivationTests(unittest.TestCase):
             }),
             "is_neurolens_owner": lambda: is_owner,
             "initialize_staff_tables": lambda: calls.append("initialized"),
-            "db_fetch_one": lambda query, values: (
-                calls.append(("lookup", query, values))
-                or ({"user_id": values[0]} if target else None)
-            ),
             "_execute_staff_change_with_audit": lambda *args: (
-                calls.append(("transaction", args)) or True
+                calls.append(("transaction", args)) or target
             ),
         }
         module = ast.Module(body=self.functions, type_ignores=[])
@@ -59,8 +55,10 @@ class StaffDeactivationTests(unittest.TestCase):
         self.assertEqual(transaction[1][1], ("staff-1",))
         self.assertEqual(
             transaction[1][2:],
-            ("owner-1", "staff_member_deactivated"),
+            ("owner-1", "staff_member_deactivated",
+             transaction[1][4], ("staff-1",)),
         )
+        self.assertIn("users.active = 1", transaction[1][4])
 
     def test_non_owner_cannot_deactivate_staff(self):
         function, calls = self.build(is_owner=False)
@@ -81,10 +79,12 @@ class StaffDeactivationTests(unittest.TestCase):
         function, calls = self.build(target=False)
         self.assertFalse(function("staff-1", actor_user_id="owner-1"))
         self.assertIn("initialized", calls)
-        self.assertFalse(any(
-            isinstance(call, tuple) and call[0] == "transaction"
-            for call in calls
-        ))
+        transaction = next(
+            call for call in calls
+            if isinstance(call, tuple) and call[0] == "transaction"
+        )
+        self.assertIn("users.active = 1", transaction[1][4])
+        self.assertEqual(transaction[1][5], ("staff-1",))
 
     def test_owner_cannot_deactivate_own_account(self):
         function, calls = self.build()
