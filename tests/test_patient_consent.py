@@ -343,6 +343,80 @@ class PatientConsentPrivacyTests(unittest.TestCase):
             conn.close()
 
 
+    def test_concurrent_expiry_worker_does_not_duplicate_audit_event(self):
+        consent_id = self.grant("patient-a", "doctor-a")
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE patient_professional_consents SET expires_on = ? WHERE consent_id = ?",
+                ((date.today() - timedelta(days=1)).isoformat(), consent_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        original_factory = self.factory
+        raced = {"done": False}
+
+        class RacingConnection:
+            def __init__(self):
+                self.conn = original_factory()
+
+            def execute(self, sql, params=()):
+                if (
+                    not raced["done"]
+                    and "SET status = 'Expired'" in sql
+                ):
+                    raced["done"] = True
+                    competing = original_factory()
+                    try:
+                        competing.execute(
+                            """
+                            UPDATE patient_professional_consents
+                            SET status = 'Expired'
+                            WHERE consent_id = ? AND status = 'Active'
+                            """,
+                            (consent_id,),
+                        )
+                        competing.execute(
+                            """
+                            INSERT INTO patient_consent_audit
+                                (event_id, consent_id, actor_user_id, event_type)
+                            VALUES ('competing-expiry-event', ?, 'patient-a', 'Expired')
+                            """,
+                            (consent_id,),
+                        )
+                        competing.commit()
+                    finally:
+                        competing.close()
+                return self.conn.execute(sql, params)
+
+            def commit(self):
+                return self.conn.commit()
+
+            def rollback(self):
+                return self.conn.rollback()
+
+            def close(self):
+                return self.conn.close()
+
+        self.assertEqual(
+            list_patient_consents("patient-a", lambda: RacingConnection())[0]["status"],
+            "Expired",
+        )
+        conn = self.factory()
+        try:
+            count = conn.execute(
+                """
+                SELECT COUNT(*) FROM patient_consent_audit
+                WHERE consent_id = ? AND event_type = 'Expired'
+                """,
+                (consent_id,),
+            ).fetchone()[0]
+            self.assertEqual(count, 1)
+        finally:
+            conn.close()
+
     def test_failed_grant_audit_rolls_back_consent_creation(self):
         conn = self.factory()
         try:
