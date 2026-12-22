@@ -88,6 +88,8 @@ class StaffProjectMutationTests(unittest.TestCase):
         self.assertEqual(args[2], "admin-1")
         self.assertEqual(args[3], "staff_research_project_created")
         self.assertIn("INSERT INTO research_projects", args[0])
+        self.assertIn("staff_members.role = 'Admin'", args[4])
+        self.assertEqual(args[5], ("admin-1",))
 
     def test_update_rejects_identity_and_permission_failures(self):
         for kwargs in (
@@ -123,6 +125,8 @@ class StaffProjectMutationTests(unittest.TestCase):
         self.assertEqual(args[2], "admin-1")
         self.assertEqual(args[3], "staff_research_project_updated")
         self.assertIn("WHERE id = ?", args[0])
+        self.assertIn("staff_members.role = 'Admin'", args[4])
+        self.assertEqual(args[5], ("admin-1",))
 
     def test_update_returns_atomic_write_failure(self):
         function, calls = self.build(
