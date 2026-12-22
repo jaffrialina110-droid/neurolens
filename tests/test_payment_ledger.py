@@ -885,5 +885,44 @@ class PaymentLedgerTests(unittest.TestCase):
             conn.close()
 
 
+    def test_refund_request_rejects_another_users_consultation_invoice(self):
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE consultation_invoices SET payment_status='Paid' "
+                "WHERE invoice_id='invoice-1'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+            ValueError, "Only your own paid items"
+        ):
+            create_refund_request(
+                "another-user", "consultation_invoice", "invoice-1",
+                "Other billing concern", self.factory
+            )
+
+    def test_refund_request_rejects_another_users_account_fee_intent(self):
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE account_fee_intents SET status='Paid' "
+                "WHERE intent_id='fee-intent-1'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.assertRaisesRegex(
+            ValueError, "Only your own paid items"
+        ):
+            create_refund_request(
+                "another-user", "account_fee_intent", "fee-intent-1",
+                "Other billing concern", self.factory
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
