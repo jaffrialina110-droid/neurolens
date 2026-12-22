@@ -122,6 +122,7 @@ def _create_fee_intent(user_id, account_type, amount, factory):
         raise ValueError("Account fee must be between PKR 1 and PKR 1,000,000.")
     conn = factory()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         active_user = conn.execute(
             "SELECT 1 FROM users WHERE id = ? AND active = 1",
             (user_id,),
