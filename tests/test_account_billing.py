@@ -140,6 +140,54 @@ class AccountBillingTests(unittest.TestCase):
 
 
 
+    def test_sponsorship_audit_failure_rolls_back_review_status(self):
+        request_id = _request_sponsorship("patient-1", "I cannot afford the account fee right now", self.factory)
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER fail_sponsorship_audit BEFORE INSERT ON sponsorship_review_audit
+                BEGIN SELECT RAISE(ABORT, 'simulated sponsorship audit failure'); END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaises(sqlite3.IntegrityError):
+            _owner_review_sponsorship(
+                request_id, "Declined", self.factory,
+                self.owner, "owner@example.com"
+            )
+        conn = self.factory()
+        try:
+            row = conn.execute(
+                "SELECT status FROM recovery_sponsorship_requests WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+            audits = conn.execute(
+                "SELECT COUNT(*) FROM sponsorship_review_audit WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()[0]
+            self.assertEqual(row["status"], "Pending review")
+            self.assertEqual(audits, 0)
+        finally:
+            conn.close()
+
+    def test_sponsorship_review_requires_owner_account_id(self):
+        request_id = _request_sponsorship("patient-1", "I cannot afford the account fee right now", self.factory)
+        with self.assertRaises(PermissionError):
+            _owner_review_sponsorship(
+                request_id, "Declined", self.factory,
+                {"email": "owner@example.com"}, "owner@example.com"
+            )
+        conn = self.factory()
+        try:
+            row = conn.execute(
+                "SELECT status FROM recovery_sponsorship_requests WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+            self.assertEqual(row["status"], "Pending review")
+        finally:
+            conn.close()
+
     def test_owner_fee_changes_record_actor_and_previous_value_atomically(self):
         _owner_set_account_fee("recovery_user", 3000, self.factory, self.owner, "owner@example.com")
         _owner_set_account_fee("recovery_user", 4500, self.factory, self.owner, "owner@example.com")
