@@ -190,8 +190,14 @@ def redeem_recovery_share_invite(
     now: datetime | None = None,
 ) -> str:
     """Redeem a one-use invite only from its specifically named professional."""
-    if not token or not authenticated_professional_user_id:
-        raise ValueError("An invite token and signed-in professional are required.")
+    if (
+        not isinstance(token, str)
+        or not token
+        or len(token) > 256
+        or not isinstance(authenticated_professional_user_id, str)
+        or not authenticated_professional_user_id
+    ):
+        raise ValueError("A valid invite token and signed-in professional are required.")
     current = _now(now)
     conn = connection_factory()
     try:
