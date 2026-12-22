@@ -313,7 +313,11 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         ]
         called_names = {node.func.id for node in calls}
         self.assertIn("staff_has_permission", called_names)
-        self.assertIn("get_staff_record", called_names)
+        self.assertIn("_execute_staff_change_with_audit", called_names)
+        self.assertIn("SELECT 1", " ".join(
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ))
         self.assertIn("_execute_staff_change_with_audit", called_names)
         constants = [
             node.value for node in ast.walk(definition)
@@ -378,7 +382,11 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         ]
         called_names = {node.func.id for node in calls}
         self.assertIn("is_neurolens_owner", called_names)
-        self.assertIn("db_fetch_one", called_names)
+        self.assertIn("_execute_staff_change_with_audit", called_names)
+        self.assertIn("active = 1", " ".join(
+            node.value for node in ast.walk(definition)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ))
         self.assertIn("_execute_staff_change_with_audit", called_names)
         constants = [
             node.value for node in ast.walk(definition)
