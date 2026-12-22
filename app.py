@@ -361,6 +361,19 @@ def clear_private_session():
         del st.session_state["private_master_key"]
 
 
+def clear_account_scoped_session_data():
+    """Remove personal/session data before another account uses this browser session."""
+    clear_private_session()
+    for key in (
+        "ai_messages",
+        "challenge_results",
+        "healing_checkins",
+        "healing_reflections",
+        "healing_prompt_answer",
+    ):
+        st.session_state.pop(key, None)
+
+
 def private_vault_attempts_blocked():
     user_id = st.session_state.user_id
     connection = None
@@ -918,7 +931,7 @@ def page_account():
                 "logout"
             )
 
-            clear_private_session()
+            clear_account_scoped_session_data()
 
             st.session_state.authenticated = False
             st.session_state.user = None
@@ -981,6 +994,7 @@ def page_account():
             )
 
             if user:
+                clear_account_scoped_session_data()
                 st.session_state.authenticated = True
                 st.session_state.user = user
                 st.session_state.user_id = user["id"]
