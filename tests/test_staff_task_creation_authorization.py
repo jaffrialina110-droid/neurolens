@@ -36,12 +36,8 @@ class StaffTaskCreationTests(unittest.TestCase):
                 or permitted
             ),
             "initialize_staff_tables": lambda: calls.append(("initialize",)),
-            "get_staff_record": lambda user_id: (
-                calls.append(("target", user_id))
-                or ({"user_id": user_id} if active_target else None)
-            ),
             "_execute_staff_change_with_audit": lambda *args: (
-                calls.append(("write", args)) or write_result
+                calls.append(("write", args)) or (write_result and active_target)
             ),
             "datetime": datetime,
         }
@@ -91,7 +87,7 @@ class StaffTaskCreationTests(unittest.TestCase):
         self.assertFalse(self.invoke(function))
         self.assertEqual(
             [call[0] for call in calls],
-            ["permission", "initialize", "target"],
+            ["permission", "initialize", "write"],
         )
 
     def test_valid_task_is_assigned_and_audited(self):
@@ -99,10 +95,11 @@ class StaffTaskCreationTests(unittest.TestCase):
         self.assertTrue(self.invoke(function))
         self.assertEqual(
             [call[0] for call in calls],
-            ["permission", "initialize", "target", "write"],
+            ["permission", "initialize", "write"],
         )
         args = calls[-1][1]
         self.assertEqual(args[2], "admin-1")
+        self.assertIn("users.active = 1", args[4])
         self.assertEqual(args[3], "staff_task_created")
         self.assertIn("INSERT INTO staff_tasks", args[0])
         self.assertIn("staff-2", args[1])
