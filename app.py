@@ -5876,13 +5876,6 @@ def create_staff_member(user_id, role, actor_user_id=None):
         return False
 
     initialize_staff_tables()
-    target = db_fetch_one(
-        "SELECT 1 FROM users WHERE id = ? AND active = 1",
-        (user_id,)
-    )
-    if not target:
-        return False
-
     return _execute_staff_change_with_audit(
         """
         INSERT INTO staff_members
@@ -5893,7 +5886,9 @@ def create_staff_member(user_id, role, actor_user_id=None):
         """,
         (user_id, role, datetime.now().isoformat()),
         actor_user_id,
-        "staff_member_role_assigned"
+        "staff_member_role_assigned",
+        "SELECT 1 FROM users WHERE id = ? AND active = 1",
+        (user_id,)
     )
 
 
@@ -5965,9 +5960,6 @@ def create_staff_task(
         return False
 
     initialize_staff_tables()
-    if not get_staff_record(assigned_to):
-        return False
-
     now = datetime.now().isoformat()
     return _execute_staff_change_with_audit(
         """
@@ -5986,7 +5978,16 @@ def create_staff_task(
             now,
         ),
         actor_user_id,
-        "staff_task_created"
+        "staff_task_created",
+        """
+        SELECT 1
+        FROM staff_members
+        JOIN users ON users.id = staff_members.user_id
+        WHERE staff_members.user_id = ?
+          AND staff_members.status = 'active'
+          AND users.active = 1
+        """,
+        (assigned_to,)
     )
 
 
@@ -6076,10 +6077,22 @@ def update_staff_task(task_id, status, user_id, role=None):
 
 
 def _execute_staff_change_with_audit(
-    query, values, actor_user_id, audit_action
+    query, values, actor_user_id, audit_action,
+    precondition_query=None, precondition_values=()
 ):
     connection = get_local_db()
     try:
+        # Serialize staff-state validation with the write so a concurrent
+        # deactivation cannot slip between checking and assigning.
+        connection.execute("BEGIN IMMEDIATE")
+        if precondition_query is not None:
+            precondition = connection.execute(
+                precondition_query, precondition_values
+            ).fetchone()
+            if precondition is None:
+                connection.rollback()
+                return False
+
         cursor = connection.execute(query, values)
         if cursor.rowcount != 1:
             connection.rollback()
