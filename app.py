@@ -5060,44 +5060,109 @@ def page_ayna_ai():
         ):
             if genai is None or not GEMINI_API_KEY:
                 st.error("Gemini API is not configured.")
+            elif len(voice_input.getvalue()) > 10 * 1024 * 1024:
+                st.error("Voice recording is too large. Please keep it under 10 MB.")
             else:
                 try:
                     from google.genai import types
 
                     client = genai.Client(api_key=GEMINI_API_KEY)
-
                     audio_part = types.Part.from_bytes(
                         data=voice_input.getvalue(),
                         mime_type=voice_input.type or "audio/wav"
                     )
 
-                    response = client.models.generate_content(
+                    transcription = client.models.generate_content(
                         model=GEMINI_MODEL,
                         contents=[
-                            ayna_system_prompt()
-                            + "\nTranscribe the user's spoken question "
-                            + "and answer it. If unclear, say so.",
+                            "Transcribe the spoken audio verbatim. "
+                            "Return only the words spoken by the user. "
+                            "Do not answer the question, summarize it, or "
+                            "add commentary. If speech is unclear, return "
+                            "an empty response.",
                             audio_part
                         ]
                     )
+                    spoken_question = (
+                        getattr(transcription, "text", None) or ""
+                    ).strip()
 
-                    answer = getattr(response, "text", None)
-
-                    if answer:
-                        st.session_state.ai_requests = (
-                            st.session_state.get("ai_requests", 0) + 1
+                    if not spoken_question:
+                        st.warning(
+                            "Ayna could not clearly transcribe the recording. "
+                            "Please try again or use text chat."
                         )
+                    elif len(spoken_question) > 4000:
+                        st.warning(
+                            "The transcribed question is too long. "
+                            "Please record a shorter question."
+                        )
+                    else:
+                        conversation_id = (
+                            st.session_state.get("ayna_conversation_id")
+                        )
+                        if not conversation_id:
+                            conversation_id = ayna_create_conversation(
+                                user_id,
+                                spoken_question
+                            )
+                            st.session_state.ayna_conversation_id = (
+                                conversation_id
+                            )
+
+                        prior_history = list(
+                            st.session_state.ayna_chat_messages
+                        )
+                        st.session_state.ayna_chat_messages.append({
+                            "role": "user",
+                            "content": spoken_question
+                        })
+
+                        user_saved = False
+                        if conversation_id:
+                            user_saved = ayna_save_message(
+                                user_id,
+                                conversation_id,
+                                "user",
+                                spoken_question
+                            )
+
+                        with st.chat_message("user"):
+                            st.markdown(spoken_question)
+
+                        with st.chat_message("assistant"):
+                            with st.spinner("Ayna is thinking..."):
+                                answer = ayna_generate_response(
+                                    spoken_question,
+                                    prior_history
+                                )
+                            st.markdown(answer)
+                            ayna_speak_button(answer)
 
                         st.session_state.ayna_chat_messages.append({
                             "role": "assistant",
                             "content": answer
                         })
 
-                        st.success("Ayna has processed your voice question.")
-                        st.markdown(answer)
-                        ayna_speak_button(answer)
-                    else:
-                        st.warning("No answer was returned.")
+                        assistant_saved = False
+                        if conversation_id:
+                            assistant_saved = ayna_save_message(
+                                user_id,
+                                conversation_id,
+                                "assistant",
+                                answer
+                            )
+
+                        if not conversation_id or not user_saved or not assistant_saved:
+                            st.warning(
+                                "Ayna answered, but this voice exchange could "
+                                "not be fully saved to conversation history."
+                            )
+                        else:
+                            st.success(
+                                "Voice question and Ayna's answer saved "
+                                "to your private chat history."
+                            )
 
                 except Exception:
                     st.error(
