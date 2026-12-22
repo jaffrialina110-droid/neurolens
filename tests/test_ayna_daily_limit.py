@@ -102,6 +102,14 @@ class AynaDailyLimitTests(unittest.TestCase):
         self.assertFalse(reserve("user-a", 0))
         self.assertFalse(reserve("user-a", True))
 
+    def test_usage_count_reports_unavailable_when_database_fails(self):
+        count = self.namespace["ayna_daily_request_count"]
+        self.namespace["db_fetch_one"] = lambda *args, **kwargs: (_ for _ in ()).throw(
+            sqlite3.OperationalError("database unavailable")
+        )
+        self.assertIsNone(count("user-a"))
+        self.assertIsNone(count(None))
+
     def test_concurrent_reservations_never_exceed_limit(self):
         reserve = self.namespace["ayna_reserve_daily_request"]
         limit = 5
