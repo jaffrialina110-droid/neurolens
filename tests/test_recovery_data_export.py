@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from modules.recovery_space import list_checkins_for_export
+from modules.recovery_space import list_checkins_for_export, list_recovery_goals
 
 from modules.recovery_data_export import build_recovery_data_export
 
@@ -71,14 +71,42 @@ class RecoveryDataExportTests(unittest.TestCase):
                          "Low", "I would like coping ideas", "created-b", "updated-b"),
                     ],
                 )
+                conn.execute("""
+                    CREATE TABLE recovery_goals (
+                        id INTEGER PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        goal_key TEXT NOT NULL,
+                        target_date TEXT,
+                        status TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    )
+                """)
+                conn.executemany(
+                    "INSERT INTO recovery_goals VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        (11, "user-a", "Build a steady daily routine", None,
+                         "Active", "goal-created-a", "goal-updated-a"),
+                        (12, "user-b", "Improve my sleep routine", None,
+                         "Active", "goal-created-b", "goal-updated-b"),
+                    ],
+                )
 
             rows = list_checkins_for_export("user-a", connection_factory)
+            goals = list_recovery_goals("user-a", connection_factory)
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["mood"], "Okay")
             self.assertEqual(rows[0]["created_at"], "created-a")
             self.assertEqual(rows[0]["updated_at"], "updated-a")
             self.assertNotIn("user_id", rows[0])
             self.assertNotIn("user-b", json.dumps(rows))
+            self.assertEqual(len(goals), 1)
+            self.assertEqual(goals[0]["goal_key"], "Build a steady daily routine")
+            self.assertNotIn("user-b", json.dumps(goals))
+            exported = json.loads(build_recovery_data_export(rows, goals))
+            self.assertEqual(len(exported["checkins"]), 1)
+            self.assertEqual(len(exported["goals"]), 1)
+            self.assertNotIn("user-b", json.dumps(exported))
 
     def test_empty_export_is_valid(self):
         result = json.loads(build_recovery_data_export([], []))
