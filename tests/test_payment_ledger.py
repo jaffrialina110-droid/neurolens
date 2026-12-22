@@ -31,6 +31,7 @@ class PaymentLedgerTests(unittest.TestCase):
         self.anchor.execute("""
             CREATE TABLE consultation_invoices (
                 invoice_id TEXT PRIMARY KEY,
+                patient_user_id TEXT NOT NULL,
                 gross_fee_pkr INTEGER NOT NULL,
                 payment_status TEXT NOT NULL,
                 platform_fee_pkr INTEGER NOT NULL,
@@ -39,7 +40,7 @@ class PaymentLedgerTests(unittest.TestCase):
         """)
         self.anchor.execute("""
             INSERT INTO consultation_invoices
-            VALUES ('invoice-1', 1000, 'Awaiting payment', 250, 750)
+            VALUES ('invoice-1', 'owner-1', 1000, 'Awaiting payment', 250, 750)
         """)
         self.anchor.commit()
         init_payment_ledger(self.factory)
