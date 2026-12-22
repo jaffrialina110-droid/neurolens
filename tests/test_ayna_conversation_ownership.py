@@ -52,10 +52,11 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             function,
         )
         self.assertIn(
-            "(conversation_id, user_id, role, content, created_at)",
+            "(id, conversation_id, user_id, role, content, created_at)",
             source,
         )
-        self.assertIn("SELECT id, user_id, ?, ?, ?", source)
+        self.assertIn("message_id = secrets.token_hex(16)", source)
+        self.assertIn("SELECT ?, id, user_id, ?, ?, ?", source)
 
     def test_chat_page_passes_authenticated_user_id_to_message_helpers(self):
         function = self.functions["page_ayna_ai"]
