@@ -708,6 +708,51 @@ class PaymentLedgerTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_provider_refund_closes_approved_review_request(self):
+        from modules.payment_ledger import _owner_review_refund
+        payment_payload, payment_sig = self.signed_event(
+            self.event("evt-payment-approved-review", "payment.succeeded")
+        )
+        verify_and_process_provider_event(payment_payload, payment_sig, "test-secret", self.factory)
+        request_id = create_refund_request(
+            "owner-1", "consultation_invoice", "invoice-1",
+            "Other billing concern", self.factory
+        )
+        owner = {"id": "owner-1", "email": "owner@example.com"}
+        self.assertTrue(_owner_review_refund(
+            request_id, "Approved for provider processing",
+            self.factory, owner, "owner@example.com"
+        ))
+        refund_payload, refund_sig = self.signed_event(
+            self.event(
+                "evt-refund-approved-review", "refund.succeeded",
+                provider_reference="refund-approved-review",
+                original_payment_reference="provider-ref",
+            )
+        )
+        verify_and_process_provider_event(
+            refund_payload, refund_sig, "test-secret", self.factory
+        )
+        conn = self.factory()
+        try:
+            request = conn.execute(
+                "SELECT status FROM payment_refund_requests WHERE refund_request_id=?",
+                (request_id,),
+            ).fetchone()
+            audits = conn.execute("""
+                SELECT previous_status, new_status
+                FROM payment_refund_review_audit
+                WHERE refund_request_id=? ORDER BY reviewed_at, rowid
+            """, (request_id,)).fetchall()
+            self.assertEqual(request["status"], "Closed - provider refund completed")
+            self.assertEqual(len(audits), 2)
+            self.assertEqual(audits[0]["previous_status"], "Pending review")
+            self.assertEqual(audits[0]["new_status"], "Approved for provider processing")
+            self.assertEqual(audits[1]["previous_status"], "Approved for provider processing")
+            self.assertEqual(audits[1]["new_status"], "Closed - provider refund completed")
+        finally:
+            conn.close()
+
     def test_full_refund_reverses_all_consultation_ledger_entries(self):
         payment_payload, payment_sig = self.signed_event(
             self.event("evt-payment", "payment.succeeded")
