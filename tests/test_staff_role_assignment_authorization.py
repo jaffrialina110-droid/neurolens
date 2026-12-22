@@ -37,7 +37,6 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
             "datetime": datetime,
             "is_neurolens_owner": lambda: True,
             "initialize_staff_tables": lambda: None,
-            "db_fetch_one": lambda query, values: {"1": 1},
             "_execute_staff_change_with_audit": lambda *args: True,
         }
         exec(compile(module, str(app_path), "exec"), cls.namespace)
@@ -52,9 +51,6 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
         self.namespace["is_neurolens_owner"] = lambda: True
         self.namespace["initialize_staff_tables"] = lambda: self.calls.append(
             "initialized"
-        )
-        self.namespace["db_fetch_one"] = lambda query, values: (
-            self.calls.append(("target_lookup", values)) or {"1": 1}
         )
         self.namespace["_execute_staff_change_with_audit"] = (
             lambda *args: self.calls.append(("transaction", args)) or True
@@ -71,8 +67,10 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
             if isinstance(item, tuple) and item[0] == "transaction"
         )
         self.assertEqual(
-            transaction[1][2:],
+            transaction[1][2:4],
             ("owner-1", "staff_member_role_assigned"),
+        )
+        self.assertIn("active = 1", transaction[1][4])
         )
         self.assertEqual(transaction[1][1][:2], ("staff-1", "Researcher"))
 
@@ -99,15 +97,18 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_missing_or_inactive_target_is_rejected(self):
-        self.namespace["db_fetch_one"] = lambda query, values: None
+        self.namespace["_execute_staff_change_with_audit"] = (
+            lambda *args: self.calls.append(("transaction", args)) or False
+        )
         result = self.namespace["create_staff_member"](
             "missing-user", "Moderator", actor_user_id="owner-1"
         )
         self.assertFalse(result)
-        self.assertFalse(
-            any(isinstance(item, tuple) and item[0] == "transaction"
-                for item in self.calls)
+        transaction = next(
+            item for item in self.calls
+            if isinstance(item, tuple) and item[0] == "transaction"
         )
+        self.assertIn("active = 1", transaction[1][4])
 
     def test_unauthenticated_session_cannot_assign_staff_role(self):
         self.namespace["st"].session_state = SessionState(
