@@ -94,6 +94,14 @@ class RecoveryShareInviteTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_redeem_rejects_non_string_and_oversized_tokens(self):
+        for invalid_token in ([], {}, 123, "x" * 257):
+            with self.subTest(token_type=type(invalid_token).__name__):
+                with self.assertRaises(ValueError):
+                    redeem_recovery_share_invite(
+                        invalid_token, "doctor-a", self.factory, now=self.now
+                    )
+
     def test_invite_cannot_be_redeemed_at_exact_expiry_time(self):
         token = self.make_invite()
         expiry = self.now + timedelta(hours=24)
