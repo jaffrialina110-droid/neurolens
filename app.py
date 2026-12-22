@@ -5037,7 +5037,7 @@ def page_ayna_ai():
         "Explore cognition, behavior, neuroscience and research with Ayna."
     )
 
-    user = st.session_state.get("user")
+    user = current_user()
 
     if not user:
         st.warning("Please login to use your personal AI workspace.")
