@@ -42,6 +42,17 @@ class PaymentLedgerTests(unittest.TestCase):
             INSERT INTO consultation_invoices
             VALUES ('invoice-1', 'owner-1', 1000, 'Awaiting payment', 250, 750)
         """)
+        self.anchor.execute("""
+            CREATE TABLE account_fee_intents (
+                intent_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                amount_pkr INTEGER NOT NULL,
+                status TEXT NOT NULL
+            )
+        """)
+        self.anchor.execute(
+            "INSERT INTO account_fee_intents VALUES ('fee-intent-1', 'owner-1', 500, 'Cancelled')"
+        )
         self.anchor.commit()
         init_payment_ledger(self.factory)
 
@@ -343,6 +354,34 @@ class PaymentLedgerTests(unittest.TestCase):
                 "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
             ).fetchone()["payment_status"]
             self.assertEqual(status, "Awaiting payment")
+        finally:
+            conn.close()
+
+    def test_payment_event_rejects_cancelled_account_fee_intent(self):
+        event = {
+            "event_id": "evt-cancelled-fee-intent",
+            "event_type": "payment.succeeded",
+            "object_type": "account_fee_intent",
+            "object_id": "fee-intent-1",
+            "provider_reference": "provider-fee-intent-ref",
+            "amount_pkr": 500,
+            "currency": "PKR",
+        }
+        payload, signature = self.signed_event(event)
+        with self.assertRaisesRegex(ValueError, "not awaiting payment"):
+            verify_and_process_provider_event(
+                payload, signature, "test-secret", self.factory
+            )
+        conn = self.factory()
+        try:
+            self.assertEqual(
+                conn.execute(
+                    "SELECT status FROM account_fee_intents WHERE intent_id='fee-intent-1'"
+                ).fetchone()["status"],
+                "Cancelled",
+            )
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM payment_transactions").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM payment_ledger_entries").fetchone()[0], 0)
         finally:
             conn.close()
 
