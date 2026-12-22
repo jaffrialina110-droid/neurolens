@@ -901,6 +901,8 @@ def page_account():
 
     if st.session_state.authenticated:
         user = current_user()
+        if user is None:
+            return
 
         st.success(
             f"Welcome, {user['display_name']}!"
