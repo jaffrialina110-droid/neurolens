@@ -4843,8 +4843,8 @@ def ayna_save_message(user_id, conversation_id, role, content):
         db_execute(
             """
             INSERT INTO ai_messages
-            (conversation_id, role, content, created_at)
-            SELECT id, ?, ?, ?
+            (conversation_id, user_id, role, content, created_at)
+            SELECT id, user_id, ?, ?, ?
             FROM ai_conversations
             WHERE id = ? AND user_id = ?
             """,
