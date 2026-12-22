@@ -336,34 +336,41 @@ def _owner_set_account_fee(account_type, amount_pkr, factory, user, owner_email)
 
 def _owner_review_sponsorship(request_id, decision, factory, user, owner_email):
     _require_account_billing_owner(user, owner_email)
+    actor_user_id = str(user.get("id", "") or "").strip() if isinstance(user, dict) else ""
+    actor_email = str(user.get("email", "") or "").strip().lower() if isinstance(user, dict) else ""
+    if not actor_user_id:
+        raise PermissionError("A verified owner account ID is required.")
     allowed = {"Approved for sponsored access review", "Declined"}
     if decision not in allowed:
         raise ValueError("Invalid sponsorship review outcome.")
     conn = factory()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
             "SELECT status FROM recovery_sponsorship_requests WHERE request_id = ?",
             (request_id,),
         ).fetchone()
         if not row or row["status"] != "Pending review":
+            conn.rollback()
             return False
         cur = conn.execute("""
             UPDATE recovery_sponsorship_requests
             SET status = ?
             WHERE request_id = ? AND status = 'Pending review'
         """, (decision, request_id))
-        if cur.rowcount == 1:
-            conn.execute("""
-                INSERT INTO sponsorship_review_audit
-                (request_id, actor_user_id, actor_email, previous_status, new_status)
-                VALUES (?, ?, ?, ?, ?)
-            """, (
-                request_id, str(user.get("id", "")),
-                str(user.get("email", "")).strip().lower(),
-                row["status"], decision,
-            ))
+        if cur.rowcount != 1:
+            conn.rollback()
+            return False
+        conn.execute("""
+            INSERT INTO sponsorship_review_audit
+            (request_id, actor_user_id, actor_email, previous_status, new_status)
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            request_id, actor_user_id, actor_email,
+            row["status"], decision,
+        ))
         conn.commit()
-        return cur.rowcount == 1
+        return True
     except Exception:
         conn.rollback()
         raise
