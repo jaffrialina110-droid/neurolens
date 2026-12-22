@@ -837,5 +837,53 @@ class PaymentLedgerTests(unittest.TestCase):
             conn.close()
 
 
+    def test_provider_refund_does_not_overwrite_declined_review_request(self):
+        from modules.payment_ledger import _owner_review_refund
+
+        payment_payload, payment_sig = self.signed_event(
+            self.event("evt-payment-declined-review", "payment.succeeded")
+        )
+        verify_and_process_provider_event(
+            payment_payload, payment_sig, "test-secret", self.factory
+        )
+        request_id = create_refund_request(
+            "owner-1", "consultation_invoice", "invoice-1",
+            "Other billing concern", self.factory
+        )
+        owner = {"id": "owner-1", "email": "owner@example.com"}
+        self.assertTrue(_owner_review_refund(
+            request_id, "Declined", self.factory, owner, "owner@example.com"
+        ))
+
+        refund_payload, refund_sig = self.signed_event(
+            self.event(
+                "evt-refund-after-decline", "refund.succeeded",
+                provider_reference="refund-after-decline",
+                original_payment_reference="provider-ref",
+            )
+        )
+        verify_and_process_provider_event(
+            refund_payload, refund_sig, "test-secret", self.factory
+        )
+
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT status FROM payment_refund_requests WHERE refund_request_id=?",
+                (request_id,),
+            ).fetchone()["status"]
+            audits = conn.execute(
+                "SELECT previous_status, new_status FROM payment_refund_review_audit "
+                "WHERE refund_request_id=? ORDER BY rowid",
+                (request_id,),
+            ).fetchall()
+            self.assertEqual(status, "Declined")
+            self.assertEqual(len(audits), 1)
+            self.assertEqual(audits[0]["previous_status"], "Pending review")
+            self.assertEqual(audits[0]["new_status"], "Declined")
+        finally:
+            conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()
