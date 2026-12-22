@@ -75,6 +75,18 @@ def init_payment_ledger(factory):
                 FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS payment_refund_review_audit (
+                audit_id TEXT PRIMARY KEY,
+                refund_request_id TEXT NOT NULL,
+                actor_user_id TEXT NOT NULL,
+                actor_email TEXT NOT NULL,
+                previous_status TEXT NOT NULL,
+                new_status TEXT NOT NULL,
+                reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(refund_request_id) REFERENCES payment_refund_requests(refund_request_id)
+            )
+        """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_payment_tx_object ON payment_transactions(object_type, object_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_refund_requests_status ON payment_refund_requests(status, created_at)")
         conn.commit()
@@ -395,18 +407,42 @@ def _require_payment_owner(user, owner_email):
 
 def _owner_review_refund(refund_request_id, decision, factory, user, owner_email):
     _require_payment_owner(user, owner_email)
+    actor_user_id = str(user.get("id", "") or "").strip() if isinstance(user, dict) else ""
+    actor_email = str(user.get("email", "") or "").strip().lower() if isinstance(user, dict) else ""
+    if not actor_user_id:
+        raise PermissionError("A verified owner account ID is required.")
     allowed = {"Approved for provider processing", "Declined"}
     if decision not in allowed:
         raise ValueError("Invalid refund review outcome.")
     conn = factory()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("""
+            SELECT status FROM payment_refund_requests
+            WHERE refund_request_id = ?
+        """, (refund_request_id,)).fetchone()
+        if not row or row["status"] != "Pending review":
+            conn.rollback()
+            return False
         cur = conn.execute("""
             UPDATE payment_refund_requests
             SET status = ?, reviewed_at = CURRENT_TIMESTAMP
             WHERE refund_request_id = ? AND status = 'Pending review'
         """, (decision, refund_request_id))
+        if cur.rowcount != 1:
+            conn.rollback()
+            return False
+        conn.execute("""
+            INSERT INTO payment_refund_review_audit(
+                audit_id, refund_request_id, actor_user_id, actor_email,
+                previous_status, new_status
+            ) VALUES (?, ?, ?, ?, ?, ?)
+        """, (
+            secrets.token_urlsafe(18), refund_request_id, actor_user_id,
+            actor_email, row["status"], decision,
+        ))
         conn.commit()
-        return cur.rowcount == 1
+        return True
     except Exception:
         conn.rollback()
         raise
