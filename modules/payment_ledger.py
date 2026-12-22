@@ -261,18 +261,21 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
                 conn.execute("UPDATE consultation_invoices SET payment_status = 'Refunded' WHERE invoice_id = ?", (object_id,))
             else:
                 conn.execute("UPDATE account_fee_intents SET status = 'Refunded' WHERE intent_id = ?", (object_id,))
-            # Close any pending review request atomically with the verified refund.
+            # Close any unresolved refund review request atomically with the verified refund.
+            # Approved requests are resolved by provider confirmation; declined requests stay declined.
             pending_requests = conn.execute("""
                 SELECT refund_request_id, status
                 FROM payment_refund_requests
-                WHERE object_type = ? AND object_id = ? AND status = 'Pending review'
+                WHERE object_type = ? AND object_id = ?
+                  AND status IN ('Pending review', 'Approved for provider processing')
             """, (object_type, object_id)).fetchall()
             for request in pending_requests:
                 cur = conn.execute("""
                     UPDATE payment_refund_requests
                     SET status = 'Closed - provider refund completed',
                         reviewed_at = CURRENT_TIMESTAMP
-                    WHERE refund_request_id = ? AND status = 'Pending review'
+                    WHERE refund_request_id = ?
+                      AND status IN ('Pending review', 'Approved for provider processing')
                 """, (request["refund_request_id"],))
                 if cur.rowcount == 1:
                     conn.execute("""
