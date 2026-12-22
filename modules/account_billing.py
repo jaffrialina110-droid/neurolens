@@ -167,6 +167,7 @@ def _request_sponsorship(user_id, reason, factory):
         raise ValueError("Choose one of the available options.")
     conn = factory()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         active_user = conn.execute(
             "SELECT 1 FROM users WHERE id = ? AND active = 1",
             (user_id,),
