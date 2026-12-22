@@ -95,8 +95,9 @@ class StaffRoleAssignmentTests(unittest.TestCase):
         function, calls = self.build(audit=False)
 
         self.assertFalse(function("staff-2", "Researcher", "owner-1"))
-        self.assertEqual([call[0] for call in calls], ["initialize", "target", "audit"])
+        self.assertEqual([call[0] for call in calls], ["initialize", "audit"])
         self.assertEqual(calls[-1][1][3], "staff_member_role_assigned")
+        self.assertIn("active = 1", calls[-1][1][4])
 
 
 if __name__ == "__main__":
