@@ -30,11 +30,8 @@ class StaffRoleAssignmentTests(unittest.TestCase):
             "is_neurolens_owner": lambda: owner,
             "STAFF_ROLES": roles or {"Admin", "Researcher", "Moderator"},
             "initialize_staff_tables": lambda: calls.append(("initialize",)),
-            "db_fetch_one": lambda query, params: (
-                calls.append(("target", query, params)) or ({"id": params[0]} if target else None)
-            ),
             "_execute_staff_change_with_audit": lambda *args: (
-                calls.append(("audit", args)) or audit
+                calls.append(("audit", args)) or (audit and target)
             ),
             "datetime": datetime,
         }
@@ -65,8 +62,8 @@ class StaffRoleAssignmentTests(unittest.TestCase):
         function, calls = self.build(target=False)
 
         self.assertFalse(function("staff-2", "Researcher", "owner-1"))
-        self.assertEqual([call[0] for call in calls], ["initialize", "target"])
-        self.assertIn("active = 1", calls[-1][1])
+        self.assertEqual([call[0] for call in calls], ["initialize", "audit"])
+        self.assertIn("active = 1", calls[-1][1][4])
 
     def test_rejects_session_without_authenticated_flag(self):
         function, calls = self.build()
@@ -86,7 +83,7 @@ class StaffRoleAssignmentTests(unittest.TestCase):
         function, calls = self.build()
 
         self.assertTrue(function("staff-2", "Researcher", "owner-1"))
-        self.assertEqual([call[0] for call in calls], ["initialize", "target", "audit"])
+        self.assertEqual([call[0] for call in calls], ["initialize", "audit"])
         audit_args = calls[-1][1]
         self.assertEqual(audit_args[2], "owner-1")
         self.assertEqual(audit_args[3], "staff_member_role_assigned")
