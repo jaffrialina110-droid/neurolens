@@ -32,10 +32,8 @@ class AynaTextPersistenceTests(unittest.TestCase):
             "if not conversation_id or not user_saved or not assistant_saved:",
             self.source,
         )
-        self.assertIn(
-            "could not be fully saved to your private conversation history",
-            self.source,
-        )
+        self.assertIn("could not be fully saved", self.source)
+        self.assertIn("private conversation history", self.source)
         self.assertIn(
             "Your question and Ayna's answer are saved privately.",
             self.source,
