@@ -215,7 +215,7 @@ def _expire_due_consents(connection_factory: Callable[[], Any]) -> None:
             (date.today().isoformat(),),
         ).fetchall()
         for item in due:
-            conn.execute(
+            cursor = conn.execute(
                 """
                 UPDATE patient_professional_consents
                 SET status = 'Expired'
@@ -223,9 +223,12 @@ def _expire_due_consents(connection_factory: Callable[[], Any]) -> None:
                 """,
                 (item["consent_id"],),
             )
-            _write_audit_event(
-                conn, item["consent_id"], item["patient_user_id"], "Expired"
-            )
+            # Another expiry worker may have changed the row after our
+            # initial SELECT. Audit only the worker that changed Active.
+            if cursor.rowcount == 1:
+                _write_audit_event(
+                    conn, item["consent_id"], item["patient_user_id"], "Expired"
+                )
         conn.commit()
     except Exception:
         conn.rollback()
