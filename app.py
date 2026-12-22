@@ -713,8 +713,9 @@ def ayna_reserve_daily_request(user_id, limit):
     """Atomically reserve one Ayna request for this account and server-local day."""
     if not isinstance(user_id, str) or not user_id or not isinstance(limit, int) or limit < 1:
         return False
-    connection = get_local_db()
+    connection = None
     try:
+        connection = get_local_db()
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(
             """
@@ -733,18 +734,21 @@ def ayna_reserve_daily_request(user_id, limit):
             connection.rollback()
         return reserved
     except sqlite3.Error:
-        connection.rollback()
+        if connection is not None:
+            connection.rollback()
         return False
     finally:
-        connection.close()
+        if connection is not None:
+            connection.close()
 
 
 def ayna_release_daily_request(user_id):
     """Release a reservation when Gemini fails before returning an answer."""
     if not isinstance(user_id, str) or not user_id:
         return False
-    connection = get_local_db()
+    connection = None
     try:
+        connection = get_local_db()
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(
             """
@@ -758,10 +762,12 @@ def ayna_release_daily_request(user_id):
         connection.commit()
         return released
     except sqlite3.Error:
-        connection.rollback()
+        if connection is not None:
+            connection.rollback()
         return False
     finally:
-        connection.close()
+        if connection is not None:
+            connection.close()
 
 
 def ayna_daily_request_count(user_id):
@@ -4802,11 +4808,6 @@ def ayna_generate_response(user_message, conversation_history=None):
 
     limit = int(globals().get("AI_SESSION_LIMIT", 20))
     user_id = st.session_state.get("user_id")
-    if not ayna_reserve_daily_request(user_id, limit):
-        return (
-            "Your daily Ayna AI request limit has been reached, or usage "
-            "could not be verified. You can continue using other NeuroLens modules."
-        )
 
     # Bound prompt inputs so unusually large pasted context/history cannot
     # create excessive requests. Keep only expected chat roles.
@@ -4864,6 +4865,12 @@ Preferred language:
 Respond to the current message. Use the research context only
 when relevant. Do not pretend that an abstract is a full paper.
 """
+
+    if not ayna_reserve_daily_request(user_id, limit):
+        return (
+            "Your daily Ayna AI request limit has been reached, or usage "
+            "could not be verified. You can continue using other NeuroLens modules."
+        )
 
     try:
         client = genai.Client(api_key=GEMINI_API_KEY)
