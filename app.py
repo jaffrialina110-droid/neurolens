@@ -382,6 +382,7 @@ def clear_account_scoped_session_data():
         "healing_prompt_answer",
         "ayna_conversation_id",
         "ayna_chat_messages",
+        "ayna_voice_question",
         "research_summary_text",
         "research_results",
         "latest_self_reflection",
