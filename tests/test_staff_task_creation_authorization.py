@@ -99,7 +99,10 @@ class StaffTaskCreationTests(unittest.TestCase):
         )
         args = calls[-1][1]
         self.assertEqual(args[2], "admin-1")
-        self.assertIn("users.active = 1", args[4])
+        self.assertIn("actor_staff.role = 'Admin'", args[4])
+        self.assertIn("target_staff.status = 'active'", args[4])
+        self.assertIn("actor_user.active = 1", args[4])
+        self.assertEqual(args[5], ("staff-2", "admin-1"))
         self.assertEqual(args[3], "staff_task_created")
         self.assertIn("INSERT INTO staff_tasks", args[0])
         self.assertIn("staff-2", args[1])
