@@ -370,6 +370,12 @@ def clear_account_scoped_session_data():
         "healing_checkins",
         "healing_reflections",
         "healing_prompt_answer",
+        "ayna_conversation_id",
+        "ayna_chat_messages",
+        "research_summary_text",
+        "research_results",
+        "latest_self_reflection",
+        "ai_requests",
     ):
         st.session_state.pop(key, None)
 
