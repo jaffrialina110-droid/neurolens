@@ -80,6 +80,72 @@ class StaffRoleAssignmentTransactionTests(unittest.TestCase):
             DO UPDATE SET role = excluded.role, status = 'active'
         """
 
+    def test_failed_precondition_prevents_assignment_and_audit(self):
+        self.anchor.execute("""
+            CREATE TABLE users (
+                id TEXT PRIMARY KEY,
+                active INTEGER NOT NULL
+            )
+        """)
+        self.anchor.execute(
+            "INSERT INTO users (id, active) VALUES (?, 0)",
+            ("inactive-user",),
+        )
+        self.anchor.commit()
+
+        result = self.run_transaction(
+            self.assignment_query(),
+            ("inactive-user", "Researcher", "now"),
+            "owner-1",
+            "staff_member_role_assigned",
+            "SELECT 1 FROM users WHERE id = ? AND active = 1",
+            ("inactive-user",),
+        )
+        self.assertFalse(result)
+        self.assertEqual(
+            self.anchor.execute("SELECT * FROM staff_members").fetchall(),
+            [],
+        )
+        self.assertEqual(
+            self.anchor.execute("SELECT * FROM audit_logs").fetchall(),
+            [],
+        )
+
+    def test_satisfied_precondition_allows_atomic_assignment(self):
+        self.anchor.execute("""
+            CREATE TABLE users (
+                id TEXT PRIMARY KEY,
+                active INTEGER NOT NULL
+            )
+        """)
+        self.anchor.execute(
+            "INSERT INTO users (id, active) VALUES (?, 1)",
+            ("active-user",),
+        )
+        self.anchor.commit()
+
+        result = self.run_transaction(
+            self.assignment_query(),
+            ("active-user", "Researcher", "now"),
+            "owner-1",
+            "staff_member_role_assigned",
+            "SELECT 1 FROM users WHERE id = ? AND active = 1",
+            ("active-user",),
+        )
+        self.assertTrue(result)
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT user_id, role FROM staff_members"
+            ).fetchall(),
+            [("active-user", "Researcher")],
+        )
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT action FROM audit_logs"
+            ).fetchall(),
+            [("staff_member_role_assigned",)],
+        )
+
     def test_role_assignment_and_audit_commit_together(self):
         result = self.run_transaction(
             self.assignment_query(),
