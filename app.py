@@ -4970,14 +4970,16 @@ def page_ayna_ai():
     if conversation_id:
         saved_messages = ayna_load_messages(user_id, conversation_id)
 
-        if saved_messages:
-            st.session_state.ayna_chat_messages = [
-                {
-                    "role": row["role"],
-                    "content": row["content"]
-                }
-                for row in saved_messages
-            ]
+        # Always replace in-memory history with the database result.
+        # An empty result must not leave messages from an earlier conversation
+        # visible in this session.
+        st.session_state.ayna_chat_messages = [
+            {
+                "role": row["role"],
+                "content": row["content"]
+            }
+            for row in saved_messages
+        ]
 
     for message in st.session_state.ayna_chat_messages:
         with st.chat_message(message["role"]):
