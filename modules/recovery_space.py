@@ -272,6 +272,28 @@ def list_checkins(user_id: str | int, limit: int = 30, connection_factory: Calla
     return [dict(row) for row in rows]
 
 
+def list_checkins_for_export(
+    user_id: str | int,
+    connection_factory: Callable[[], Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Return export-ready check-ins scoped to one signed-in user."""
+    if user_id is None or not str(user_id).strip():
+        raise ValueError("A valid signed-in user is required.")
+    with _connection(connection_factory) as conn:
+        rows = conn.execute(
+            """
+            SELECT checkin_date, mood, energy, craving_level,
+                   sleep_quality, support_preference, created_at, updated_at
+            FROM recovery_checkins
+            WHERE user_id = ?
+            ORDER BY checkin_date DESC
+            LIMIT 90
+            """,
+            (user_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def delete_checkin(user_id: str | int, checkin_date: str, connection_factory: Callable[[], Any] | None = None) -> bool:
     """Delete one date belonging to the signed-in user only."""
     if user_id is None or not str(user_id).strip():
@@ -823,7 +845,7 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
         "This export contains only your own structured check-ins and goals. "
         "The downloaded JSON is readable and not encrypted; keep it private."
     )
-    export_checkins = list_checkins(user_id, connection_factory=connection_factory)
+    export_checkins = list_checkins_for_export(user_id, connection_factory=connection_factory)
     export_goals = list_recovery_goals(user_id, connection_factory=connection_factory)
     try:
         recovery_export = build_recovery_data_export(export_checkins, export_goals)
