@@ -4807,8 +4807,8 @@ def ayna_generate_response(user_message, conversation_history=None, user_id=None
         )
 
     limit = int(globals().get("AI_SESSION_LIMIT", 20))
-    # Use the authenticated account ID supplied by the page; auth stores
-    # the account in nl_user, not in a separate session_state user_id key.
+    # Use the account ID from the authenticated user record supplied by
+    # page_ayna_ai; do not derive quota identity from untrusted chat input.
 
     # Bound prompt inputs so unusually large pasted context/history cannot
     # create excessive requests. Keep only expected chat roles.
