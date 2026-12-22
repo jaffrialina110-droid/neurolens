@@ -42,7 +42,7 @@ class AynaConversationSQLiteTests(unittest.TestCase):
                 updated_at TEXT NOT NULL
             );
             CREATE TABLE ai_messages (
-                id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+                id TEXT PRIMARY KEY,
                 conversation_id TEXT NOT NULL,
                 user_id TEXT NOT NULL,
                 role TEXT NOT NULL,
