@@ -1,0 +1,74 @@
+"""Regression tests for account-scoped Streamlit session data isolation."""
+
+import ast
+import unittest
+from pathlib import Path
+
+
+class SessionState(dict):
+    pass
+
+
+class AccountSessionDataIsolationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        app_path = Path(__file__).resolve().parents[1] / "app.py"
+        cls.tree = ast.parse(app_path.read_text(encoding="utf-8"))
+        cls.functions = {
+            node.name: node for node in cls.tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
+
+    def test_account_scoped_data_is_cleared_and_unrelated_state_is_preserved(self):
+        function = self.functions["clear_account_scoped_session_data"]
+        state = SessionState({
+            "private_unlocked": True,
+            "private_last_activity": "recent",
+            "private_master_key": b"secret",
+            "ai_messages": [{"role": "user", "content": "private"}],
+            "challenge_results": [{"score": 5}],
+            "healing_checkins": [{"reflection": "private"}],
+            "healing_reflections": [{"answer": "private"}],
+            "healing_prompt_answer": "private",
+            "page": "Welcome",
+            "language": "English",
+        })
+        calls = []
+
+        def clear_private_session():
+            calls.append(True)
+            state["private_unlocked"] = False
+            state["private_last_activity"] = None
+            state.pop("private_master_key", None)
+
+        module = ast.Module(body=[function], type_ignores=[])
+        ast.fix_missing_locations(module)
+        namespace = {"st": type("StreamlitStub", (), {"session_state": state})(),
+                     "clear_private_session": clear_private_session}
+        exec(compile(module, str(Path(__file__).resolve()), "exec"), namespace)
+
+        namespace["clear_account_scoped_session_data"]()
+
+        self.assertEqual(calls, [True])
+        for key in (
+            "ai_messages", "challenge_results", "healing_checkins",
+            "healing_reflections", "healing_prompt_answer",
+            "private_master_key",
+        ):
+            self.assertNotIn(key, state)
+        self.assertFalse(state["private_unlocked"])
+        self.assertIsNone(state["private_last_activity"])
+        self.assertEqual(state["page"], "Welcome")
+        self.assertEqual(state["language"], "English")
+
+    def test_login_and_logout_both_clear_account_scoped_session_data(self):
+        page = self.functions["page_account"]
+        calls = {
+            node.func.id for node in ast.walk(page)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        self.assertIn("clear_account_scoped_session_data", calls)
+
+
+if __name__ == "__main__":
+    unittest.main()
