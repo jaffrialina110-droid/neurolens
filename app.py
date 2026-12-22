@@ -4817,19 +4817,43 @@ def ayna_speak_button(text_value, label="🔊 Listen to Ayna"):
     )
 
 
-def ayna_save_message(conversation_id, role, content):
+def ayna_user_owns_conversation(user_id, conversation_id):
+    if not user_id or not conversation_id:
+        return False
+    try:
+        row = db_fetch_one(
+            """
+            SELECT id
+            FROM ai_conversations
+            WHERE id = ? AND user_id = ?
+            """,
+            (conversation_id, user_id)
+        )
+        return bool(row)
+    except Exception:
+        return False
+
+
+def ayna_save_message(user_id, conversation_id, role, content):
+    if role not in ("user", "assistant"):
+        return False
+    if not ayna_user_owns_conversation(user_id, conversation_id):
+        return False
     try:
         db_execute(
             """
             INSERT INTO ai_messages
             (conversation_id, role, content, created_at)
-            VALUES (?, ?, ?, ?)
+            SELECT id, ?, ?, ?
+            FROM ai_conversations
+            WHERE id = ? AND user_id = ?
             """,
             (
-                conversation_id,
                 role,
                 content,
-                datetime.now().isoformat()
+                datetime.now().isoformat(),
+                conversation_id,
+                user_id
             )
         )
         return True
@@ -4837,16 +4861,20 @@ def ayna_save_message(conversation_id, role, content):
         return False
 
 
-def ayna_load_messages(conversation_id):
+def ayna_load_messages(user_id, conversation_id):
+    if not ayna_user_owns_conversation(user_id, conversation_id):
+        return []
     try:
         return db_fetch_all(
             """
-            SELECT role, content, created_at
-            FROM ai_messages
-            WHERE conversation_id = ?
-            ORDER BY created_at ASC
+            SELECT m.role, m.content, m.created_at
+            FROM ai_messages AS m
+            JOIN ai_conversations AS c
+              ON c.id = m.conversation_id
+            WHERE c.id = ? AND c.user_id = ?
+            ORDER BY m.created_at ASC
             """,
-            (conversation_id,)
+            (conversation_id, user_id)
         )
     except Exception:
         return []
@@ -4933,7 +4961,7 @@ def page_ayna_ai():
     conversation_id = st.session_state.ayna_conversation_id
 
     if conversation_id:
-        saved_messages = ayna_load_messages(conversation_id)
+        saved_messages = ayna_load_messages(user_id, conversation_id)
 
         if saved_messages:
             st.session_state.ayna_chat_messages = [
@@ -4973,6 +5001,7 @@ def page_ayna_ai():
 
         if conversation_id:
             ayna_save_message(
+                user_id,
                 conversation_id,
                 "user",
                 user_message
@@ -4999,6 +5028,7 @@ def page_ayna_ai():
 
         if conversation_id:
             ayna_save_message(
+                user_id,
                 conversation_id,
                 "assistant",
                 answer
