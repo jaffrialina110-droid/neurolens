@@ -5006,8 +5006,9 @@ def page_ayna_ai():
             "content": user_message
         })
 
+        user_saved = False
         if conversation_id:
-            ayna_save_message(
+            user_saved = ayna_save_message(
                 user_id,
                 conversation_id,
                 "user",
@@ -5033,13 +5034,23 @@ def page_ayna_ai():
             "content": answer
         })
 
+        assistant_saved = False
         if conversation_id:
-            ayna_save_message(
+            assistant_saved = ayna_save_message(
                 user_id,
                 conversation_id,
                 "assistant",
                 answer
             )
+
+        if not conversation_id or not user_saved or not assistant_saved:
+            st.warning(
+                "Ayna answered, but this exchange could not be fully saved "
+                "to your private conversation history. Please copy any "
+                "important response before leaving this page."
+            )
+        else:
+            st.success("Your question and Ayna's answer are saved privately.")
 
         st.rerun()
 
