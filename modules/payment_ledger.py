@@ -489,16 +489,22 @@ def render_owner_payment_review(factory, user, owner_email):
                 with left:
                     if st.button("Approve for provider", key="refund_approve_" + row["refund_request_id"]):
                         try:
-                            _owner_review_refund(row["refund_request_id"], "Approved for provider processing", factory, user, owner_email)
-                            st.success("Approved for provider processing. No refund has been issued.")
+                            reviewed = _owner_review_refund(row["refund_request_id"], "Approved for provider processing", factory, user, owner_email)
+                            if reviewed:
+                                st.success("Approved for provider processing. No refund has been issued.")
+                            else:
+                                st.info("This refund request was already reviewed or is no longer available.")
                             st.rerun()
                         except Exception:
                             st.error("Could not update refund review.")
                 with right:
                     if st.button("Decline", key="refund_decline_" + row["refund_request_id"]):
                         try:
-                            _owner_review_refund(row["refund_request_id"], "Declined", factory, user, owner_email)
-                            st.success("Refund request declined.")
+                            reviewed = _owner_review_refund(row["refund_request_id"], "Declined", factory, user, owner_email)
+                            if reviewed:
+                                st.success("Refund request declined.")
+                            else:
+                                st.info("This refund request was already reviewed or is no longer available.")
                             st.rerun()
                         except Exception:
                             st.error("Could not update refund review.")
