@@ -771,16 +771,20 @@ def ayna_release_daily_request(user_id):
 
 
 def ayna_daily_request_count(user_id):
+    """Return today's count, or None when usage cannot be verified."""
     if not isinstance(user_id, str) or not user_id:
-        return 0
-    row = db_fetch_one(
-        """
-        SELECT request_count FROM ai_usage_daily
-        WHERE user_id = ? AND usage_date = ?
-        """,
-        (user_id, date.today().isoformat()),
-    )
-    return int(row["request_count"]) if row else 0
+        return None
+    try:
+        row = db_fetch_one(
+            """
+            SELECT request_count FROM ai_usage_daily
+            WHERE user_id = ? AND usage_date = ?
+            """,
+            (user_id, date.today().isoformat()),
+        )
+        return int(row["request_count"]) if row else 0
+    except (sqlite3.Error, TypeError, ValueError, KeyError):
+        return None
 
 
 def create_audit_log(user_id, action):
@@ -5069,9 +5073,10 @@ def page_ayna_ai():
             st.rerun()
 
     with col2:
+        daily_usage = ayna_daily_request_count(user_id)
         st.metric(
             "AI requests today",
-            ayna_daily_request_count(user_id)
+            daily_usage if daily_usage is not None else "Unavailable"
         )
 
     conversation_id = st.session_state.ayna_conversation_id
