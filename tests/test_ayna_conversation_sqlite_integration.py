@@ -124,6 +124,14 @@ class AynaConversationSQLiteTests(unittest.TestCase):
         messages = load("user-a", conversation_id)
         self.assertEqual([item["role"] for item in messages], ["user", "assistant"])
         self.assertEqual(messages[0]["content"], "Explain the CSTC loop.")
+        message_ids = [
+            row["id"]
+            for row in self.connection.execute(
+                "SELECT id FROM ai_messages ORDER BY created_at ASC"
+            )
+        ]
+        self.assertTrue(all(message_ids))
+        self.assertEqual(len(message_ids), len(set(message_ids)))
 
     def test_non_owner_cannot_read_or_write_another_users_conversation(self):
         create = self.namespace["ayna_create_conversation"]
