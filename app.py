@@ -4850,7 +4850,7 @@ def ayna_save_message(user_id, conversation_id, role, content):
     if not ayna_user_owns_conversation(user_id, conversation_id):
         return False
     try:
-        db_execute(
+        saved = db_execute(
             """
             INSERT INTO ai_messages
             (conversation_id, user_id, role, content, created_at)
@@ -4866,7 +4866,7 @@ def ayna_save_message(user_id, conversation_id, role, content):
                 user_id
             )
         )
-        return True
+        return bool(saved)
     except Exception:
         return False
 
@@ -4891,32 +4891,26 @@ def ayna_load_messages(user_id, conversation_id):
 
 
 def ayna_create_conversation(user_id, title):
+    if not user_id or not isinstance(title, str):
+        return None
+
+    conversation_id = secrets.token_hex(16)
     try:
-        db_execute(
+        created = db_execute(
             """
             INSERT INTO ai_conversations
-            (user_id, title, created_at)
-            VALUES (?, ?, ?)
+            (id, user_id, title, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
+                conversation_id,
                 user_id,
                 title[:100],
+                datetime.now().isoformat(),
                 datetime.now().isoformat()
             )
         )
-
-        row = db_fetch_one(
-            """
-            SELECT id
-            FROM ai_conversations
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            LIMIT 1
-            """,
-            (user_id,)
-        )
-
-        return row["id"] if row else None
+        return conversation_id if created else None
 
     except Exception:
         return None
