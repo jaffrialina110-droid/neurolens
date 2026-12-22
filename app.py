@@ -861,7 +861,7 @@ def require_login():
 
     active_user_id = st.session_state.get("user_id")
     if not is_main_account_active(active_user_id, get_local_db):
-        clear_private_session()
+        clear_account_scoped_session_data()
         st.session_state.authenticated = False
         st.session_state.user = None
         st.session_state.user_id = None
