@@ -13,6 +13,7 @@ from modules.payment_ledger import (
     init_payment_ledger,
     verify_and_process_provider_event,
     _require_payment_owner,
+    create_refund_request,
 )
 
 
@@ -106,6 +107,35 @@ class PaymentLedgerTests(unittest.TestCase):
         return event
 
 
+
+    def test_refund_request_is_reused_for_same_paid_item(self):
+        conn = self.factory()
+        try:
+            conn.execute("""
+                UPDATE consultation_invoices SET payment_status = 'Paid'
+                WHERE invoice_id = 'invoice-1'
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+        first = create_refund_request(
+            "owner-1", "consultation_invoice", "invoice-1",
+            "Other billing concern", self.factory
+        )
+        second = create_refund_request(
+            "owner-1", "consultation_invoice", "invoice-1",
+            "Duplicate payment", self.factory
+        )
+        self.assertEqual(first, second)
+        conn = self.factory()
+        try:
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM payment_refund_requests "
+                "WHERE object_type='consultation_invoice' AND object_id='invoice-1' "
+                "AND user_id='owner-1' AND status='Pending review'"
+            ).fetchone()[0], 1)
+        finally:
+            conn.close()
 
     def test_refund_review_requires_configured_owner_identity(self):
         _require_payment_owner({"email": "owner@example.com"}, "OWNER@example.com")
