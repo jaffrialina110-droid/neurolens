@@ -42,6 +42,7 @@ class AccountSessionDataIsolationTests(unittest.TestCase):
             "healing_prompt_answer": "private",
             "ayna_conversation_id": "conversation-123",
             "ayna_chat_messages": [{"role": "user", "content": "private AI"}],
+            "ayna_voice_question": b"private voice recording",
             "research_summary_text": "private research context",
             "research_results": [{"title": "private result"}],
             "latest_self_reflection": {"attention": 2},
@@ -74,7 +75,7 @@ class AccountSessionDataIsolationTests(unittest.TestCase):
             "healing_checkins",
             "healing_reflections", "healing_prompt_answer",
             "ayna_conversation_id", "ayna_chat_messages",
-            "research_summary_text", "research_results",
+            "ayna_voice_question", "research_summary_text", "research_results",
             "latest_self_reflection", "ai_requests", "private_master_key",
         ):
             self.assertNotIn(key, state)
