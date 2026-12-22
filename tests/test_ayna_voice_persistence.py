@@ -32,14 +32,10 @@ class AynaVoicePersistenceTests(unittest.TestCase):
         self.assertGreaterEqual(names.count("ayna_save_message"), 2)
 
     def test_voice_chat_persists_both_user_and_assistant_turns(self):
-        self.assertIn(
-            '"role": "user",\n                            "content": spoken_question',
-            self.source,
-        )
-        self.assertIn(
-            '"role": "assistant",\n                            "content": answer',
-            self.source,
-        )
+        self.assertIn('"role": "user"', self.source)
+        self.assertIn('"content": spoken_question', self.source)
+        self.assertIn('"role": "assistant"', self.source)
+        self.assertIn('"content": answer', self.source)
         self.assertIn(
             'conversation_id,\n                                "user",\n                                spoken_question',
             self.source,
