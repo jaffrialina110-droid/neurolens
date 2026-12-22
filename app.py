@@ -711,7 +711,7 @@ def db_fetch_all(query, values=()):
 
 def ayna_reserve_daily_request(user_id, limit):
     """Atomically reserve one Ayna request for this account and server-local day."""
-    if not isinstance(user_id, str) or not user_id or not isinstance(limit, int) or limit < 1:
+    if (not isinstance(user_id, str) or not user_id or not isinstance(limit, int) or isinstance(limit, bool) or limit < 1):
         return False
     connection = None
     try:
