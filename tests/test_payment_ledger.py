@@ -753,6 +753,62 @@ class PaymentLedgerTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_provider_refund_closes_account_fee_refund_request(self):
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE account_fee_intents SET status='Awaiting payment' WHERE intent_id='fee-intent-1'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        payment_event = {
+            "event_id": "evt-account-fee-payment",
+            "event_type": "payment.succeeded",
+            "object_type": "account_fee_intent",
+            "object_id": "fee-intent-1",
+            "provider_reference": "account-fee-provider-ref",
+            "amount_pkr": 500,
+            "currency": "PKR",
+        }
+        payload, signature = self.signed_event(payment_event)
+        verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+        request_id = create_refund_request(
+            "owner-1", "account_fee_intent", "fee-intent-1",
+            "Other billing concern", self.factory
+        )
+        refund_event = {
+            "event_id": "evt-account-fee-refund",
+            "event_type": "refund.succeeded",
+            "object_type": "account_fee_intent",
+            "object_id": "fee-intent-1",
+            "provider_reference": "account-fee-refund-ref",
+            "original_payment_reference": "account-fee-provider-ref",
+            "amount_pkr": 500,
+            "currency": "PKR",
+        }
+        payload, signature = self.signed_event(refund_event)
+        verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
+
+        conn = self.factory()
+        try:
+            intent_status = conn.execute(
+                "SELECT status FROM account_fee_intents WHERE intent_id='fee-intent-1'"
+            ).fetchone()["status"]
+            request_status = conn.execute(
+                "SELECT status FROM payment_refund_requests WHERE refund_request_id=?",
+                (request_id,),
+            ).fetchone()["status"]
+            self.assertEqual(intent_status, "Refunded")
+            self.assertEqual(request_status, "Closed - provider refund completed")
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM payment_refund_review_audit WHERE refund_request_id=?",
+                (request_id,),
+            ).fetchone()[0], 1)
+        finally:
+            conn.close()
+
     def test_full_refund_reverses_all_consultation_ledger_entries(self):
         payment_payload, payment_sig = self.signed_event(
             self.event("evt-payment", "payment.succeeded")
