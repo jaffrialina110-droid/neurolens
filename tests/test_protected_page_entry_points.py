@@ -620,5 +620,37 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
                 ), f"{name} must not accept an actor ID from form input")
 
 
+    def test_account_page_stops_when_session_revalidation_returns_none(self):
+        definition = self.functions["page_account"][-1]
+        user_assignments = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "user"
+                for target in node.targets
+            )
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Name)
+            and node.value.func.id == "current_user"
+        ]
+        self.assertTrue(user_assignments, "Account page must use revalidated current_user()")
+        guards = [
+            node for node in ast.walk(definition)
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name)
+            and node.test.left.id == "user"
+            and any(
+                isinstance(value, ast.Constant) and value.value is None
+                for value in node.test.comparators
+            )
+        ]
+        self.assertTrue(guards, "Account page must guard a failed session revalidation")
+        self.assertTrue(any(
+            any(isinstance(child, ast.Return) for child in ast.walk(guard))
+            for guard in guards
+        ), "Account page must return immediately for an invalid session")
+
+
 if __name__ == "__main__":
     unittest.main()
