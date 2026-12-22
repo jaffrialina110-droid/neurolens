@@ -22,6 +22,12 @@ class PaymentLedgerTests(unittest.TestCase):
         self.anchor = sqlite3.connect(self.db_uri, uri=True)
         self.anchor.row_factory = sqlite3.Row
         self.anchor.execute("""
+            CREATE TABLE users (
+                id TEXT PRIMARY KEY
+            )
+        """)
+        self.anchor.execute("INSERT INTO users(id) VALUES ('owner-1')")
+        self.anchor.execute("""
             CREATE TABLE consultation_invoices (
                 invoice_id TEXT PRIMARY KEY,
                 gross_fee_pkr INTEGER NOT NULL,
@@ -111,6 +117,95 @@ class PaymentLedgerTests(unittest.TestCase):
             with self.subTest(user=user, owner_email=owner_email):
                 with self.assertRaises(PermissionError):
                     _require_payment_owner(user, owner_email)
+
+    def _create_pending_refund_request(self, request_id="refund-request-1"):
+        conn = self.factory()
+        try:
+            conn.execute("""
+                INSERT INTO payment_refund_requests(
+                    refund_request_id, object_type, object_id, user_id, reason_category
+                ) VALUES (?, 'consultation_invoice', 'invoice-1', 'owner-1', 'Other billing concern')
+            """, (request_id,))
+            conn.commit()
+        finally:
+            conn.close()
+        return request_id
+
+    def test_owner_refund_review_records_actor_and_decision_atomically(self):
+        from modules.payment_ledger import _owner_review_refund
+        request_id = self._create_pending_refund_request()
+        owner = {"id": "owner-1", "email": "owner@example.com"}
+        self.assertTrue(_owner_review_refund(
+            request_id, "Approved for provider processing",
+            self.factory, owner, "owner@example.com"
+        ))
+        self.assertFalse(_owner_review_refund(
+            request_id, "Declined", self.factory, owner, "owner@example.com"
+        ))
+        conn = self.factory()
+        try:
+            row = conn.execute("""
+                SELECT actor_user_id, actor_email, previous_status, new_status
+                FROM payment_refund_review_audit WHERE refund_request_id = ?
+            """, (request_id,)).fetchone()
+            status = conn.execute("""
+                SELECT status FROM payment_refund_requests WHERE refund_request_id = ?
+            """, (request_id,)).fetchone()["status"]
+            self.assertEqual(row["actor_user_id"], "owner-1")
+            self.assertEqual(row["actor_email"], "owner@example.com")
+            self.assertEqual(row["previous_status"], "Pending review")
+            self.assertEqual(row["new_status"], "Approved for provider processing")
+            self.assertEqual(status, "Approved for provider processing")
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM payment_refund_review_audit WHERE refund_request_id = ?",
+                (request_id,),
+            ).fetchone()[0], 1)
+        finally:
+            conn.close()
+
+    def test_owner_refund_review_rolls_back_if_audit_insert_fails(self):
+        from modules.payment_ledger import _owner_review_refund
+        request_id = self._create_pending_refund_request("refund-request-audit-failure")
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER reject_refund_review_audit
+                BEFORE INSERT ON payment_refund_review_audit
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated refund audit failure');
+                END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+        owner = {"id": "owner-1", "email": "owner@example.com"}
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated refund audit failure"):
+            _owner_review_refund(
+                request_id, "Declined", self.factory, owner, "owner@example.com"
+            )
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT status FROM payment_refund_requests WHERE refund_request_id = ?",
+                (request_id,),
+            ).fetchone()["status"]
+            count = conn.execute(
+                "SELECT COUNT(*) FROM payment_refund_review_audit WHERE refund_request_id = ?",
+                (request_id,),
+            ).fetchone()[0]
+            self.assertEqual(status, "Pending review")
+            self.assertEqual(count, 0)
+        finally:
+            conn.close()
+
+    def test_owner_refund_review_requires_owner_account_id(self):
+        from modules.payment_ledger import _owner_review_refund
+        request_id = self._create_pending_refund_request("refund-request-no-id")
+        with self.assertRaises(PermissionError):
+            _owner_review_refund(
+                request_id, "Declined", self.factory,
+                {"email": "owner@example.com"}, "owner@example.com"
+            )
 
     def test_fractional_and_boolean_payment_amounts_are_rejected(self):
         for amount in (1000.5, True, "1000.5", "01000"):
