@@ -25,6 +25,27 @@ class AynaQuotaIdentityTests(unittest.TestCase):
             ast.get_source_segment(self.source, node)
         )
 
+    def test_ayna_page_uses_validated_current_account(self):
+        node = next(
+            item for item in self.tree.body
+            if isinstance(item, ast.FunctionDef)
+            and item.name == "page_ayna_ai"
+        )
+        assignments = [
+            item for item in ast.walk(node)
+            if isinstance(item, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "user"
+                for target in item.targets
+            )
+        ]
+        self.assertTrue(any(
+            isinstance(item.value, ast.Call)
+            and isinstance(item.value.func, ast.Name)
+            and item.value.func.id == "current_user"
+            for item in assignments
+        ))
+
     def test_text_and_voice_callers_pass_authenticated_account_id(self):
         node = next(
             item for item in self.tree.body
