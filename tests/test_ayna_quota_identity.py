@@ -25,6 +25,21 @@ class AynaQuotaIdentityTests(unittest.TestCase):
             ast.get_source_segment(self.source, node)
         )
 
+    def test_pre_reserved_quota_is_released_when_generator_is_unconfigured(self):
+        node = next(
+            item for item in self.tree.body
+            if isinstance(item, ast.FunctionDef)
+            and item.name == "ayna_generate_response"
+        )
+        guard = next(
+            item for item in node.body
+            if isinstance(item, ast.If)
+            and isinstance(item.test, ast.BoolOp)
+        )
+        guard_source = ast.get_source_segment(self.source, guard)
+        self.assertIn("if quota_reserved:", guard_source)
+        self.assertIn("ayna_release_daily_request(user_id)", guard_source)
+
     def test_ayna_page_uses_validated_current_account(self):
         node = next(
             item for item in self.tree.body
