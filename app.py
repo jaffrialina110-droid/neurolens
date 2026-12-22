@@ -366,7 +366,17 @@ def clear_account_scoped_session_data():
     clear_private_session()
     for key in (
         "ai_messages",
+        "ayna_ai_messages",
+        "ai_requests_today",
+        "ai_request_date",
         "challenge_results",
+        "lab_results",
+        "journal_entries",
+        "ebook_chapters",
+        "research_bookmarks",
+        "photo_original",
+        "photo_edited",
+        "appointment_requests",
         "healing_checkins",
         "healing_reflections",
         "healing_prompt_answer",
