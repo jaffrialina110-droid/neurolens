@@ -646,6 +646,14 @@ def initialize_database():
         action TEXT NOT NULL,
         created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS ai_usage_daily (
+        user_id TEXT NOT NULL,
+        usage_date TEXT NOT NULL,
+        request_count INTEGER NOT NULL DEFAULT 0 CHECK(request_count >= 0),
+        PRIMARY KEY (user_id, usage_date),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
     """)
 
     connection.commit()
@@ -699,6 +707,74 @@ def db_fetch_all(query, values=()):
         return [dict(row) for row in results]
     finally:
         connection.close()
+
+
+def ayna_reserve_daily_request(user_id, limit):
+    """Atomically reserve one Ayna request for this account and server-local day."""
+    if not isinstance(user_id, str) or not user_id or not isinstance(limit, int) or limit < 1:
+        return False
+    connection = get_local_db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            """
+            INSERT INTO ai_usage_daily (user_id, usage_date, request_count)
+            VALUES (?, ?, 1)
+            ON CONFLICT(user_id, usage_date) DO UPDATE
+            SET request_count = request_count + 1
+            WHERE request_count < ?
+            """,
+            (user_id, date.today().isoformat(), limit),
+        )
+        reserved = connection.execute("SELECT changes()").fetchone()[0] == 1
+        if reserved:
+            connection.commit()
+        else:
+            connection.rollback()
+        return reserved
+    except sqlite3.Error:
+        connection.rollback()
+        return False
+    finally:
+        connection.close()
+
+
+def ayna_release_daily_request(user_id):
+    """Release a reservation when Gemini fails before returning an answer."""
+    if not isinstance(user_id, str) or not user_id:
+        return False
+    connection = get_local_db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            """
+            UPDATE ai_usage_daily
+            SET request_count = request_count - 1
+            WHERE user_id = ? AND usage_date = ? AND request_count > 0
+            """,
+            (user_id, date.today().isoformat()),
+        )
+        released = connection.execute("SELECT changes()").fetchone()[0] == 1
+        connection.commit()
+        return released
+    except sqlite3.Error:
+        connection.rollback()
+        return False
+    finally:
+        connection.close()
+
+
+def ayna_daily_request_count(user_id):
+    if not isinstance(user_id, str) or not user_id:
+        return 0
+    row = db_fetch_one(
+        """
+        SELECT request_count FROM ai_usage_daily
+        WHERE user_id = ? AND usage_date = ?
+        """,
+        (user_id, date.today().isoformat()),
+    )
+    return int(row["request_count"]) if row else 0
 
 
 def create_audit_log(user_id, action):
@@ -4725,11 +4801,11 @@ def ayna_generate_response(user_message, conversation_history=None):
         )
 
     limit = int(globals().get("AI_SESSION_LIMIT", 20))
-
-    if st.session_state.get("ai_requests", 0) >= limit:
+    user_id = st.session_state.get("user_id")
+    if not ayna_reserve_daily_request(user_id, limit):
         return (
-            "Your current AI request limit has been reached. "
-            "You can continue using the other NeuroLens learning modules."
+            "Your daily Ayna AI request limit has been reached, or usage "
+            "could not be verified. You can continue using other NeuroLens modules."
         )
 
     # Bound prompt inputs so unusually large pasted context/history cannot
@@ -4800,15 +4876,13 @@ when relevant. Do not pretend that an abstract is a full paper.
         answer = getattr(response, "text", None)
 
         if not answer:
+            ayna_release_daily_request(user_id)
             return "Ayna could not generate a response right now."
-
-        st.session_state.ai_requests = (
-            st.session_state.get("ai_requests", 0) + 1
-        )
 
         return answer
 
     except Exception:
+        ayna_release_daily_request(user_id)
         return (
             "Ayna is temporarily unavailable. Please check your "
             "Gemini API key, model settings and internet connection."
@@ -4988,8 +5062,8 @@ def page_ayna_ai():
 
     with col2:
         st.metric(
-            "AI requests this session",
-            st.session_state.get("ai_requests", 0)
+            "AI requests today",
+            ayna_daily_request_count(user_id)
         )
 
     conversation_id = st.session_state.ayna_conversation_id
