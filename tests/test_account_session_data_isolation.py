@@ -69,6 +69,14 @@ class AccountSessionDataIsolationTests(unittest.TestCase):
         }
         self.assertIn("clear_account_scoped_session_data", calls)
 
+    def test_inactive_account_path_clears_account_scoped_session_data(self):
+        function = self.functions["require_login"]
+        calls = {
+            node.func.id for node in ast.walk(function)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        self.assertIn("clear_account_scoped_session_data", calls)
+
 
 if __name__ == "__main__":
     unittest.main()
