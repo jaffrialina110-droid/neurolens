@@ -76,7 +76,7 @@ class PrivateJournalAtomicityTests(unittest.TestCase):
             user_id="user-a",
             private_unlocked=True,
             private_last_activity=datetime.now(),
-            private_master_key="encoded-master-key",
+            private_master_key=base64.urlsafe_b64encode(b"j" * 32).decode("ascii"),
         )
         self.namespace = {
             "st": type("StreamlitStub", (), {})(),
