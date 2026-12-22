@@ -346,6 +346,38 @@ class PaymentLedgerTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_payment_event_rejects_invoice_not_awaiting_payment(self):
+        conn = self.factory()
+        try:
+            conn.execute(
+                "UPDATE consultation_invoices SET payment_status = 'Cancelled' "
+                "WHERE invoice_id = 'invoice-1'"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        payload, signature = self.signed_event(
+            self.event("evt-cancelled-invoice", "payment.succeeded")
+        )
+        with self.assertRaisesRegex(ValueError, "not awaiting payment"):
+            verify_and_process_provider_event(
+                payload, signature, "test-secret", self.factory
+            )
+        conn = self.factory()
+        try:
+            status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            self.assertEqual(status, "Cancelled")
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM payment_transactions").fetchone()[0], 0
+            )
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM payment_ledger_entries").fetchone()[0], 0
+            )
+        finally:
+            conn.close()
+
     def test_signed_payment_is_idempotent_and_records_split(self):
         payload, signature = self.signed_event(self.event("evt-3", "payment.succeeded"))
         first = verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
