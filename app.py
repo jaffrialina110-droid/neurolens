@@ -5081,6 +5081,15 @@ def page_ayna_ai():
 
     conversation_id = st.session_state.ayna_conversation_id
 
+    # Session state can outlive authentication changes or become stale.
+    # Re-check ownership before displaying or appending to a conversation.
+    if conversation_id and not ayna_user_owns_conversation(
+        user_id, conversation_id
+    ):
+        conversation_id = None
+        st.session_state.ayna_conversation_id = None
+        st.session_state.ayna_chat_messages = []
+
     if conversation_id:
         saved_messages = ayna_load_messages(user_id, conversation_id)
 
