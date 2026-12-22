@@ -140,6 +140,30 @@ class AccountBillingTests(unittest.TestCase):
 
 
 
+    def test_both_owner_fee_settings_roll_back_if_second_audit_fails(self):
+        from modules.account_billing import _owner_set_account_fees
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER fail_professional_fee_audit
+                BEFORE INSERT ON account_fee_settings_audit
+                WHEN NEW.setting_key = 'PROFESSIONAL_ACCOUNT_FEE_PKR'
+                BEGIN SELECT RAISE(ABORT, 'simulated second fee audit failure'); END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaises(sqlite3.IntegrityError):
+            _owner_set_account_fees(3000, 5000, self.factory, self.owner, "owner@example.com")
+        conn = self.factory()
+        try:
+            rows = conn.execute("SELECT setting_key, amount_pkr FROM platform_fee_settings").fetchall()
+            audits = conn.execute("SELECT COUNT(*) FROM account_fee_settings_audit").fetchone()[0]
+            self.assertEqual(rows, [])
+            self.assertEqual(audits, 0)
+        finally:
+            conn.close()
+
     def test_sponsorship_audit_failure_rolls_back_review_status(self):
         request_id = _request_sponsorship("patient-1", "I cannot afford the account fee right now", self.factory)
         conn = self.factory()
