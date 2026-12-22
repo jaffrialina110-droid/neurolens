@@ -4799,7 +4799,7 @@ Rules:
 """
 
 
-def ayna_generate_response(user_message, conversation_history=None, user_id=None):
+def ayna_generate_response(user_message, conversation_history=None, user_id=None, quota_reserved=False):
     if genai is None or not GEMINI_API_KEY:
         return (
             "Ayna AI is not connected yet. Please add GEMINI_API_KEY "
@@ -4867,7 +4867,7 @@ Respond to the current message. Use the research context only
 when relevant. Do not pretend that an abstract is a full paper.
 """
 
-    if not ayna_reserve_daily_request(user_id, limit):
+    if not quota_reserved and not ayna_reserve_daily_request(user_id, limit):
         return (
             "Your daily Ayna AI request limit has been reached, or usage "
             "could not be verified. You can continue using other NeuroLens modules."
@@ -5187,8 +5187,19 @@ def page_ayna_ai():
             elif len(voice_input.getvalue()) > 10 * 1024 * 1024:
                 st.error("Voice recording is too large. Please keep it under 10 MB.")
             else:
+                voice_quota_reserved = False
                 try:
-                    from google.genai import types
+                    voice_quota_reserved = ayna_reserve_daily_request(
+                        user_id,
+                        int(globals().get("AI_SESSION_LIMIT", 20))
+                    )
+                    if not voice_quota_reserved:
+                        st.warning(
+                            "Your daily Ayna AI request limit has been reached, "
+                            "or usage could not be verified."
+                        )
+                    else:
+                        from google.genai import types
 
                     client = genai.Client(api_key=GEMINI_API_KEY)
                     audio_part = types.Part.from_bytes(
@@ -5212,11 +5223,17 @@ def page_ayna_ai():
                     ).strip()
 
                     if not spoken_question:
+                        if voice_quota_reserved:
+                            ayna_release_daily_request(user_id)
+                            voice_quota_reserved = False
                         st.warning(
                             "Ayna could not clearly transcribe the recording. "
                             "Please try again or use text chat."
                         )
                     elif len(spoken_question) > 4000:
+                        if voice_quota_reserved:
+                            ayna_release_daily_request(user_id)
+                            voice_quota_reserved = False
                         st.warning(
                             "The transcribed question is too long. "
                             "Please record a shorter question."
@@ -5256,10 +5273,14 @@ def page_ayna_ai():
 
                         with st.chat_message("assistant"):
                             with st.spinner("Ayna is thinking..."):
+                                # Transfer the reservation to the response generator,
+                                # which releases it if answer generation fails.
+                                voice_quota_reserved = False
                                 answer = ayna_generate_response(
                                     spoken_question,
                                     prior_history,
-                                    user_id=user_id
+                                    user_id=user_id,
+                                    quota_reserved=True
                                 )
                             st.markdown(answer)
                             ayna_speak_button(answer)
@@ -5290,6 +5311,8 @@ def page_ayna_ai():
                             )
 
                 except Exception:
+                    if voice_quota_reserved:
+                        ayna_release_daily_request(user_id)
                     st.error(
                         "Voice processing failed. Try a shorter recording "
                         "or check your Gemini configuration."
