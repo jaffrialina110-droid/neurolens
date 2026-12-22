@@ -139,5 +139,57 @@ class AccountBillingTests(unittest.TestCase):
             conn.close()
 
 
+
+    def test_owner_fee_changes_record_actor_and_previous_value_atomically(self):
+        _owner_set_account_fee("recovery_user", 3000, self.factory, self.owner, "owner@example.com")
+        _owner_set_account_fee("recovery_user", 4500, self.factory, self.owner, "owner@example.com")
+        conn = self.factory()
+        try:
+            rows = conn.execute("""
+                SELECT actor_user_id, actor_email, previous_amount_pkr, new_amount_pkr
+                FROM account_fee_settings_audit
+                WHERE setting_key = 'RECOVERY_ACCOUNT_FEE_PKR'
+                ORDER BY audit_id
+            """).fetchall()
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]["actor_user_id"], "owner-1")
+            self.assertEqual(rows[0]["actor_email"], "owner@example.com")
+            self.assertIsNone(rows[0]["previous_amount_pkr"])
+            self.assertEqual(rows[0]["new_amount_pkr"], 3000)
+            self.assertEqual(rows[1]["previous_amount_pkr"], 3000)
+            self.assertEqual(rows[1]["new_amount_pkr"], 4500)
+        finally:
+            conn.close()
+
+    def test_fee_audit_failure_rolls_back_owner_fee_change(self):
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER fail_fee_audit BEFORE INSERT ON account_fee_settings_audit
+                BEGIN SELECT RAISE(ABORT, 'simulated audit failure'); END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaises(sqlite3.IntegrityError):
+            _owner_set_account_fee("recovery_user", 3500, self.factory, self.owner, "owner@example.com")
+        conn = self.factory()
+        try:
+            setting = conn.execute(
+                "SELECT amount_pkr FROM platform_fee_settings WHERE setting_key = 'RECOVERY_ACCOUNT_FEE_PKR'"
+            ).fetchone()
+            audits = conn.execute("SELECT COUNT(*) FROM account_fee_settings_audit").fetchone()[0]
+            self.assertIsNone(setting)
+            self.assertEqual(audits, 0)
+        finally:
+            conn.close()
+
+    def test_owner_fee_change_requires_owner_account_id(self):
+        with self.assertRaises(PermissionError):
+            _owner_set_account_fee(
+                "recovery_user", 3000, self.factory,
+                {"email": "owner@example.com"}, "owner@example.com"
+            )
+
 if __name__ == "__main__":
     unittest.main()
