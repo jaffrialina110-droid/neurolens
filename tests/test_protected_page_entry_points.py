@@ -480,9 +480,9 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
             "require_login must revalidate the account against the database",
         )
         self.assertIn(
-            "clear_private_session",
+            "clear_account_scoped_session_data",
             call_names,
-            "inactive accounts must have private session data cleared",
+            "inactive accounts must have all account-scoped session data cleared",
         )
         cleared_keys = set()
         for node in ast.walk(definition):
