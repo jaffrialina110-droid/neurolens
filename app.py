@@ -4799,7 +4799,7 @@ Rules:
 """
 
 
-def ayna_generate_response(user_message, conversation_history=None):
+def ayna_generate_response(user_message, conversation_history=None, user_id=None):
     if genai is None or not GEMINI_API_KEY:
         return (
             "Ayna AI is not connected yet. Please add GEMINI_API_KEY "
@@ -4807,7 +4807,8 @@ def ayna_generate_response(user_message, conversation_history=None):
         )
 
     limit = int(globals().get("AI_SESSION_LIMIT", 20))
-    user_id = st.session_state.get("user_id")
+    # Use the authenticated account ID supplied by the page; auth stores
+    # the account in nl_user, not in a separate session_state user_id key.
 
     # Bound prompt inputs so unusually large pasted context/history cannot
     # create excessive requests. Keep only expected chat roles.
@@ -5132,7 +5133,8 @@ def page_ayna_ai():
             with st.spinner("Ayna is thinking..."):
                 answer = ayna_generate_response(
                     user_message,
-                    st.session_state.ayna_chat_messages[:-1]
+                    st.session_state.ayna_chat_messages[:-1],
+                    user_id=user_id
                 )
 
             st.markdown(answer)
@@ -5256,7 +5258,8 @@ def page_ayna_ai():
                             with st.spinner("Ayna is thinking..."):
                                 answer = ayna_generate_response(
                                     spoken_question,
-                                    prior_history
+                                    prior_history,
+                                    user_id=user_id
                                 )
                             st.markdown(answer)
                             ayna_speak_button(answer)
