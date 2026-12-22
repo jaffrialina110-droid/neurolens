@@ -66,6 +66,17 @@ def init_account_billing(factory):
                 FOREIGN KEY(request_id) REFERENCES recovery_sponsorship_requests(request_id) ON DELETE CASCADE
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS account_fee_settings_audit (
+                audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                setting_key TEXT NOT NULL,
+                actor_user_id TEXT NOT NULL,
+                actor_email TEXT NOT NULL,
+                previous_amount_pkr INTEGER,
+                new_amount_pkr INTEGER NOT NULL,
+                reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sponsorship_audit_request ON sponsorship_review_audit(request_id, reviewed_at)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_account_fee_intents_user ON account_fee_intents(user_id, created_at)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sponsorship_user ON recovery_sponsorship_requests(user_id, created_at)")
@@ -275,6 +286,10 @@ def _require_account_billing_owner(user, owner_email):
 
 def _owner_set_account_fee(account_type, amount_pkr, factory, user, owner_email):
     _require_account_billing_owner(user, owner_email)
+    actor_user_id = str(user.get("id", "") or "").strip() if isinstance(user, dict) else ""
+    actor_email = str(user.get("email", "") or "").strip().lower() if isinstance(user, dict) else ""
+    if not actor_user_id:
+        raise PermissionError("A verified owner account ID is required.")
     if account_type not in ("recovery_user", "professional"):
         raise ValueError("Invalid account category.")
     if isinstance(amount_pkr, bool):
@@ -292,6 +307,12 @@ def _owner_set_account_fee(account_type, amount_pkr, factory, user, owner_email)
     key = "RECOVERY_ACCOUNT_FEE_PKR" if account_type == "recovery_user" else "PROFESSIONAL_ACCOUNT_FEE_PKR"
     conn = factory()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        previous = conn.execute(
+            "SELECT amount_pkr FROM platform_fee_settings WHERE setting_key = ?",
+            (key,),
+        ).fetchone()
+        previous_amount = int(previous["amount_pkr"]) if previous else None
         conn.execute("""
             INSERT INTO platform_fee_settings(setting_key, amount_pkr, updated_at)
             VALUES (?, ?, CURRENT_TIMESTAMP)
@@ -299,6 +320,12 @@ def _owner_set_account_fee(account_type, amount_pkr, factory, user, owner_email)
                 amount_pkr = excluded.amount_pkr,
                 updated_at = CURRENT_TIMESTAMP
         """, (key, amount))
+        conn.execute("""
+            INSERT INTO account_fee_settings_audit(
+                setting_key, actor_user_id, actor_email,
+                previous_amount_pkr, new_amount_pkr
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (key, actor_user_id, actor_email, previous_amount, amount))
         conn.commit()
     except Exception:
         conn.rollback()
@@ -436,6 +463,23 @@ def render_owner_account_billing(factory, user, owner_email):
         st.dataframe([dict(row) for row in audit_rows], use_container_width=True, hide_index=True)
     else:
         st.caption("No sponsorship review decisions recorded yet.")
+
+    st.divider()
+    st.subheader("Account fee settings audit")
+    fee_audit_conn = factory()
+    try:
+        fee_audit_rows = fee_audit_conn.execute("""
+            SELECT setting_key, actor_email, previous_amount_pkr,
+                   new_amount_pkr, reviewed_at
+            FROM account_fee_settings_audit
+            ORDER BY reviewed_at DESC LIMIT 50
+        """).fetchall()
+    finally:
+        fee_audit_conn.close()
+    if fee_audit_rows:
+        st.dataframe([dict(row) for row in fee_audit_rows], use_container_width=True, hide_index=True)
+    else:
+        st.caption("No account fee changes recorded yet.")
 
     st.divider()
     st.subheader("Account fee requests (read-only)")
