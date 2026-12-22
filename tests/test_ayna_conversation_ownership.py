@@ -42,6 +42,21 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
         self.assertIn("WHERE id = ? AND user_id = ?", source)
 
+
+    def test_saved_messages_store_verified_conversation_owner(self):
+        function = self.functions["ayna_save_message"]
+        source = ast.get_source_segment(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            ),
+            function,
+        )
+        self.assertIn(
+            "(conversation_id, user_id, role, content, created_at)",
+            source,
+        )
+        self.assertIn("SELECT id, user_id, ?, ?, ?", source)
+
     def test_chat_page_passes_authenticated_user_id_to_message_helpers(self):
         function = self.functions["page_ayna_ai"]
         calls = [
