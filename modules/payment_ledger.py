@@ -188,8 +188,8 @@ def verify_and_process_provider_event(payload: bytes, signature: str, secret: st
         if event["event_type"] == "payment.succeeded":
             if amount != target_amount:
                 raise ValueError("Provider amount does not match the expected invoice amount.")
-            if target_status in ("Paid", "Refunded"):
-                raise ValueError("This invoice is already paid or refunded.")
+            if target_status != "Awaiting payment":
+                raise ValueError("Payment target is not awaiting payment.")
             transaction_id = secrets.token_urlsafe(18)
             conn.execute("""
                 INSERT INTO payment_transactions(
