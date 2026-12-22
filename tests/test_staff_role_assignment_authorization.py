@@ -71,7 +71,6 @@ class StaffRoleAssignmentAuthorizationTests(unittest.TestCase):
             ("owner-1", "staff_member_role_assigned"),
         )
         self.assertIn("active = 1", transaction[1][4])
-        )
         self.assertEqual(transaction[1][1][:2], ("staff-1", "Researcher"))
 
     def test_non_owner_cannot_assign_staff_role(self):
