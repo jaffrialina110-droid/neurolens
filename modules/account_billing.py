@@ -441,16 +441,22 @@ def render_owner_account_billing(factory, user, owner_email):
                 with left:
                     if st.button("Approve review", key="sponsor_approve_" + request["request_id"]):
                         try:
-                            _owner_review_sponsorship(request["request_id"], "Approved for sponsored access review", factory, user, owner_email)
-                            st.success("Sponsorship request approved for follow-up.")
+                            reviewed = _owner_review_sponsorship(request["request_id"], "Approved for sponsored access review", factory, user, owner_email)
+                            if reviewed:
+                                st.success("Sponsorship request approved for follow-up.")
+                            else:
+                                st.info("This sponsorship request was already reviewed or is no longer available.")
                             st.rerun()
                         except Exception:
                             st.error("Could not update request.")
                 with right:
                     if st.button("Decline", key="sponsor_decline_" + request["request_id"]):
                         try:
-                            _owner_review_sponsorship(request["request_id"], "Declined", factory, user, owner_email)
-                            st.success("Request declined.")
+                            reviewed = _owner_review_sponsorship(request["request_id"], "Declined", factory, user, owner_email)
+                            if reviewed:
+                                st.success("Request declined.")
+                            else:
+                                st.info("This sponsorship request was already reviewed or is no longer available.")
                             st.rerun()
                         except Exception:
                             st.error("Could not update request.")
