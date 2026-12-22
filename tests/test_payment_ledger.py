@@ -608,6 +608,43 @@ class PaymentLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "original_payment_reference"):
             verify_and_process_provider_event(payload, signature, "test-secret", self.factory)
 
+    def test_provider_refund_closes_pending_review_request_and_audits_it(self):
+        payment_payload, payment_sig = self.signed_event(
+            self.event("evt-payment-pending-review", "payment.succeeded")
+        )
+        verify_and_process_provider_event(payment_payload, payment_sig, "test-secret", self.factory)
+        request_id = create_refund_request(
+            "owner-1", "consultation_invoice", "invoice-1",
+            "Other billing concern", self.factory
+        )
+        refund_payload, refund_sig = self.signed_event(
+            self.event(
+                "evt-refund-closes-request", "refund.succeeded",
+                provider_reference="refund-closes-request",
+                original_payment_reference="provider-ref",
+            )
+        )
+        verify_and_process_provider_event(
+            refund_payload, refund_sig, "test-secret", self.factory
+        )
+        conn = self.factory()
+        try:
+            request = conn.execute(
+                "SELECT status FROM payment_refund_requests WHERE refund_request_id = ?",
+                (request_id,),
+            ).fetchone()
+            audit = conn.execute("""
+                SELECT actor_user_id, actor_email, previous_status, new_status
+                FROM payment_refund_review_audit WHERE refund_request_id = ?
+            """, (request_id,)).fetchone()
+            self.assertEqual(request["status"], "Closed - provider refund completed")
+            self.assertEqual(audit["actor_user_id"], "system:payment-provider")
+            self.assertEqual(audit["actor_email"], "verified-provider-event")
+            self.assertEqual(audit["previous_status"], "Pending review")
+            self.assertEqual(audit["new_status"], "Closed - provider refund completed")
+        finally:
+            conn.close()
+
     def test_full_refund_reverses_all_consultation_ledger_entries(self):
         payment_payload, payment_sig = self.signed_event(
             self.event("evt-payment", "payment.succeeded")
