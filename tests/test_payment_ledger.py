@@ -645,6 +645,69 @@ class PaymentLedgerTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_provider_refund_rolls_back_if_refund_audit_insert_fails(self):
+        payment_payload, payment_sig = self.signed_event(
+            self.event("evt-payment-audit-rollback", "payment.succeeded")
+        )
+        verify_and_process_provider_event(payment_payload, payment_sig, "test-secret", self.factory)
+        request_id = create_refund_request(
+            "owner-1", "consultation_invoice", "invoice-1",
+            "Other billing concern", self.factory
+        )
+        conn = self.factory()
+        try:
+            conn.execute("""
+                CREATE TRIGGER reject_provider_refund_audit
+                BEFORE INSERT ON payment_refund_review_audit
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated provider refund audit failure');
+                END
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+
+        refund_payload, refund_sig = self.signed_event(
+            self.event(
+                "evt-refund-audit-rollback", "refund.succeeded",
+                provider_reference="refund-audit-rollback",
+                original_payment_reference="provider-ref",
+            )
+        )
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "simulated provider refund audit failure"
+        ):
+            verify_and_process_provider_event(
+                refund_payload, refund_sig, "test-secret", self.factory
+            )
+
+        conn = self.factory()
+        try:
+            invoice_status = conn.execute(
+                "SELECT payment_status FROM consultation_invoices WHERE invoice_id='invoice-1'"
+            ).fetchone()["payment_status"]
+            transaction_status = conn.execute(
+                "SELECT status FROM payment_transactions WHERE provider_reference='provider-ref'"
+            ).fetchone()["status"]
+            request_status = conn.execute(
+                "SELECT status FROM payment_refund_requests WHERE refund_request_id=?",
+                (request_id,),
+            ).fetchone()["status"]
+            self.assertEqual(invoice_status, "Paid")
+            self.assertEqual(transaction_status, "Paid")
+            self.assertEqual(request_status, "Pending review")
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM payment_ledger_entries WHERE entry_type LIKE 'refund%'"
+            ).fetchone()[0], 0)
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM processed_provider_refunds"
+            ).fetchone()[0], 0)
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM payment_provider_events WHERE event_id='evt-refund-audit-rollback'"
+            ).fetchone()[0], 0)
+        finally:
+            conn.close()
+
     def test_full_refund_reverses_all_consultation_ledger_entries(self):
         payment_payload, payment_sig = self.signed_event(
             self.event("evt-payment", "payment.succeeded")
