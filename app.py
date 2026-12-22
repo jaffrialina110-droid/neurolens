@@ -4805,6 +4805,10 @@ Rules:
 
 def ayna_generate_response(user_message, conversation_history=None, user_id=None, quota_reserved=False):
     if genai is None or not GEMINI_API_KEY:
+        # A voice request may already have reserved quota before transcription.
+        # Release that reservation if generation cannot even be configured.
+        if quota_reserved:
+            ayna_release_daily_request(user_id)
         return (
             "Ayna AI is not connected yet. Please add GEMINI_API_KEY "
             "to your Streamlit Secrets."
