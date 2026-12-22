@@ -288,6 +288,8 @@ def record_main_deletion_review(
     owner_id = str((owner_user or {}).get("id", "") or "")
     conn = connection_factory()
     try:
+        # Serialize the pending-request check and review insert against concurrent cancellation.
+        conn.execute("BEGIN IMMEDIATE")
         # Revalidate owner and write the acknowledgement in the same DB transaction.
         if not _owner_identity_matches_database(owner_user, configured_owner_email, conn):
             return False
