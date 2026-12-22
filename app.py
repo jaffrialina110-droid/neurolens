@@ -5906,7 +5906,15 @@ def deactivate_staff_member(user_id, actor_user_id=None):
         return False
 
     initialize_staff_tables()
-    target = db_fetch_one(
+    return _execute_staff_change_with_audit(
+        """
+        UPDATE staff_members
+        SET status = 'inactive'
+        WHERE user_id = ? AND status = 'active'
+        """,
+        (user_id,),
+        actor_user_id,
+        "staff_member_deactivated",
         """
         SELECT staff_members.user_id
         FROM staff_members
@@ -5916,19 +5924,6 @@ def deactivate_staff_member(user_id, actor_user_id=None):
           AND users.active = 1
         """,
         (user_id,)
-    )
-    if not target:
-        return False
-
-    return _execute_staff_change_with_audit(
-        """
-        UPDATE staff_members
-        SET status = 'inactive'
-        WHERE user_id = ? AND status = 'active'
-        """,
-        (user_id,),
-        actor_user_id,
-        "staff_member_deactivated"
     )
 
 
