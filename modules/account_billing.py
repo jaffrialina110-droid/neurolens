@@ -334,6 +334,63 @@ def _owner_set_account_fee(account_type, amount_pkr, factory, user, owner_email)
         conn.close()
 
 
+
+def _owner_set_account_fees(recovery_amount_pkr, professional_amount_pkr, factory, user, owner_email):
+    """Save both owner-configured account fees and audit rows atomically."""
+    _require_account_billing_owner(user, owner_email)
+    actor_user_id = str(user.get("id", "") or "").strip() if isinstance(user, dict) else ""
+    actor_email = str(user.get("email", "") or "").strip().lower() if isinstance(user, dict) else ""
+    if not actor_user_id:
+        raise PermissionError("A verified owner account ID is required.")
+
+    values = (
+        ("RECOVERY_ACCOUNT_FEE_PKR", recovery_amount_pkr),
+        ("PROFESSIONAL_ACCOUNT_FEE_PKR", professional_amount_pkr),
+    )
+    validated = []
+    for key, raw in values:
+        if isinstance(raw, bool):
+            raise ValueError("Fee must be a valid whole-PKR amount.")
+        try:
+            amount = int(raw)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Fee must be a valid whole-PKR amount.") from exc
+        if isinstance(raw, str) and raw.strip() != str(amount):
+            raise ValueError("Fee must be a canonical whole-PKR amount.")
+        if raw != amount or amount < 0 or amount > 1000000:
+            raise ValueError("Fee must be a whole-PKR amount between PKR 0 and PKR 1,000,000.")
+        validated.append((key, amount))
+
+    conn = factory()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        for key, amount in validated:
+            previous = conn.execute(
+                "SELECT amount_pkr FROM platform_fee_settings WHERE setting_key = ?",
+                (key,),
+            ).fetchone()
+            previous_amount = int(previous["amount_pkr"]) if previous else None
+            conn.execute("""
+                INSERT INTO platform_fee_settings(setting_key, amount_pkr, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(setting_key) DO UPDATE SET
+                    amount_pkr = excluded.amount_pkr,
+                    updated_at = CURRENT_TIMESTAMP
+            """, (key, amount))
+            conn.execute("""
+                INSERT INTO account_fee_settings_audit(
+                    setting_key, actor_user_id, actor_email,
+                    previous_amount_pkr, new_amount_pkr
+                ) VALUES (?, ?, ?, ?, ?)
+            """, (key, actor_user_id, actor_email, previous_amount, amount))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def _owner_review_sponsorship(request_id, decision, factory, user, owner_email):
     _require_account_billing_owner(user, owner_email)
     actor_user_id = str(user.get("id", "") or "").strip() if isinstance(user, dict) else ""
@@ -399,8 +456,7 @@ def render_owner_account_billing(factory, user, owner_email):
         save_fees = st.form_submit_button("Save account fee settings")
     if save_fees:
         try:
-            _owner_set_account_fee("recovery_user", recovery_fee, factory, user, owner_email)
-            _owner_set_account_fee("professional", professional_fee, factory, user, owner_email)
+            _owner_set_account_fees(recovery_fee, professional_fee, factory, user, owner_email)
             st.success("Account fee settings saved.")
             st.rerun()
         except Exception:
