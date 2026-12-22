@@ -666,6 +666,11 @@ def render_professional_recovery_sharing(user, connection_factory):
     init_recovery_share_tables(connection_factory)
     st.subheader("Patient-authorized Recovery Space shares")
     st.caption("Only redeem a code a patient has intentionally sent to you. Codes are bound to your verified account, can be used once, and expire within 24 hours.")
+    st.warning(
+        "Access is checked again whenever records are loaded. If a patient revokes consent, "
+        "stop viewing the information and refresh or close this page; information already "
+        "rendered in an open browser cannot be remotely erased."
+    )
     with st.form("redeem_recovery_share_invite"):
         token = st.text_input("One-use patient sharing code", type="password")
         submitted = st.form_submit_button("Redeem sharing code")
