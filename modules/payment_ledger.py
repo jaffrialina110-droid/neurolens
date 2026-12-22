@@ -303,6 +303,7 @@ def create_refund_request(user_id, object_type, object_id, reason_category, fact
         raise ValueError("Choose an available refund reason.")
     conn = factory()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         if object_type == "consultation_invoice":
             owned = conn.execute("""
                 SELECT 1 FROM consultation_invoices
