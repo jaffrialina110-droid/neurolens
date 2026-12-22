@@ -54,6 +54,26 @@ class AccountBillingTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_pending_sponsorship_request_is_reused(self):
+        first = _request_sponsorship(
+            "patient-1", "I cannot afford the account fee right now", self.factory
+        )
+        second = _request_sponsorship(
+            "patient-1", "I need temporary financial support", self.factory
+        )
+        self.assertEqual(first, second)
+        conn = self.factory()
+        try:
+            rows = conn.execute(
+                "SELECT request_id, reason_category FROM recovery_sponsorship_requests WHERE user_id = ?",
+                ("patient-1",),
+            ).fetchall()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["request_id"], first)
+            self.assertEqual(rows[0]["reason_category"], "I cannot afford the account fee right now")
+        finally:
+            conn.close()
+
     def test_fee_intent_rejects_amount_outside_configured_bounds(self):
         for amount in (0, -1, 1000001, 2500.5, True):
             with self.subTest(amount=amount):
