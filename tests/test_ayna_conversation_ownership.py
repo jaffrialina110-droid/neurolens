@@ -72,6 +72,19 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             self.assertEqual(call.args[0].id, "user_id")
 
 
+    def test_chat_page_revalidates_session_conversation_ownership(self):
+        function = self.functions["page_ayna_ai"]
+        calls = [
+            node for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "ayna_user_owns_conversation"
+        ]
+        self.assertTrue(calls)
+        self.assertEqual(len(calls[0].args), 2)
+        self.assertEqual(calls[0].args[0].id, "user_id")
+        self.assertEqual(calls[0].args[1].id, "conversation_id")
+
     def test_message_save_returns_database_write_result(self):
         function = self.functions["ayna_save_message"]
         source = ast.get_source_segment(
