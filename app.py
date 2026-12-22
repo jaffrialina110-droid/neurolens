@@ -4849,16 +4849,18 @@ def ayna_save_message(user_id, conversation_id, role, content):
         return False
     if not ayna_user_owns_conversation(user_id, conversation_id):
         return False
+    message_id = secrets.token_hex(16)
     try:
         saved = db_execute(
             """
             INSERT INTO ai_messages
-            (conversation_id, user_id, role, content, created_at)
-            SELECT id, user_id, ?, ?, ?
+            (id, conversation_id, user_id, role, content, created_at)
+            SELECT ?, id, user_id, ?, ?, ?
             FROM ai_conversations
             WHERE id = ? AND user_id = ?
             """,
             (
+                message_id,
                 role,
                 content,
                 datetime.now().isoformat(),
