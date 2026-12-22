@@ -5976,13 +5976,21 @@ def create_staff_task(
         "staff_task_created",
         """
         SELECT 1
-        FROM staff_members
-        JOIN users ON users.id = staff_members.user_id
-        WHERE staff_members.user_id = ?
-          AND staff_members.status = 'active'
-          AND users.active = 1
+        FROM staff_members AS actor_staff
+        JOIN users AS actor_user
+          ON actor_user.id = actor_staff.user_id
+        JOIN staff_members AS target_staff
+          ON target_staff.user_id = ?
+        JOIN users AS target_user
+          ON target_user.id = target_staff.user_id
+        WHERE actor_staff.user_id = ?
+          AND actor_staff.role = 'Admin'
+          AND actor_staff.status = 'active'
+          AND actor_user.active = 1
+          AND target_staff.status = 'active'
+          AND target_user.active = 1
         """,
-        (assigned_to,)
+        (assigned_to, actor_user_id)
     )
 
 
@@ -6067,7 +6075,20 @@ def update_staff_task(task_id, status, user_id, role=None):
         values = (status, now, task_id, user_id)
 
     return _execute_staff_change_with_audit(
-        query, values, user_id, "staff_task_status_updated"
+        query,
+        values,
+        user_id,
+        "staff_task_status_updated",
+        """
+        SELECT 1
+        FROM staff_members
+        JOIN users ON users.id = staff_members.user_id
+        WHERE staff_members.user_id = ?
+          AND staff_members.role = ?
+          AND staff_members.status = 'active'
+          AND users.active = 1
+        """,
+        (user_id, role)
     )
 
 
@@ -6146,7 +6167,17 @@ def create_staff_research_project(
         """,
         (title, description, status, actor_user_id, now),
         actor_user_id,
-        "staff_research_project_created"
+        "staff_research_project_created",
+        """
+        SELECT 1
+        FROM staff_members
+        JOIN users ON users.id = staff_members.user_id
+        WHERE staff_members.user_id = ?
+          AND staff_members.role = 'Admin'
+          AND staff_members.status = 'active'
+          AND users.active = 1
+        """,
+        (actor_user_id,)
     )
 
 
@@ -6179,7 +6210,17 @@ def update_staff_research_project(
         """,
         (title, description, status, project_id),
         actor_user_id,
-        "staff_research_project_updated"
+        "staff_research_project_updated",
+        """
+        SELECT 1
+        FROM staff_members
+        JOIN users ON users.id = staff_members.user_id
+        WHERE staff_members.user_id = ?
+          AND staff_members.role = 'Admin'
+          AND staff_members.status = 'active'
+          AND users.active = 1
+        """,
+        (actor_user_id,)
     )
 
 
