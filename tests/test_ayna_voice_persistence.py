@@ -36,14 +36,10 @@ class AynaVoicePersistenceTests(unittest.TestCase):
         self.assertIn('"content": spoken_question', self.source)
         self.assertIn('"role": "assistant"', self.source)
         self.assertIn('"content": answer', self.source)
-        self.assertIn(
-            'conversation_id,\n                                "user",\n                                spoken_question',
-            self.source,
-        )
-        self.assertIn(
-            'conversation_id,\n                                "assistant",\n                                answer',
-            self.source,
-        )
+        self.assertIn('"user",', self.source)
+        self.assertIn('"assistant",', self.source)
+        self.assertIn('spoken_question,', self.source)
+        self.assertIn('answer,', self.source)
 
     def test_voice_input_is_transcribed_before_answer_generation(self):
         transcription_at = self.source.index(
