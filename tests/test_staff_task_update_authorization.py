@@ -87,6 +87,8 @@ class StaffTaskUpdateTests(unittest.TestCase):
         self.assertEqual(args[2], "staff-1")
         self.assertEqual(args[3], "staff_task_status_updated")
         self.assertIn("assigned_to = ?", args[0])
+        self.assertIn("staff_members.role = ?", args[4])
+        self.assertEqual(args[5], ("staff-1", "Researcher"))
 
     def test_admin_update_uses_admin_scoped_query(self):
         function, calls = self.build(role="Admin")
@@ -94,6 +96,8 @@ class StaffTaskUpdateTests(unittest.TestCase):
         self.assertTrue(function(10, "Completed", "staff-1"))
         args = calls[-1][1]
         self.assertNotIn("assigned_to = ?", args[0])
+        self.assertIn("staff_members.role = ?", args[4])
+        self.assertEqual(args[5], ("staff-1", "Admin"))
 
     def test_reports_atomic_write_failure(self):
         function, calls = self.build(write_result=False)
