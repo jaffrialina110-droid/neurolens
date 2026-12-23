@@ -92,6 +92,40 @@ class AccountSessionDataIsolationTests(unittest.TestCase):
         }
         self.assertIn("clear_account_scoped_session_data", calls)
 
+    def test_logout_cleanup_is_not_blocked_by_audit_log_failure(self):
+        page = self.functions["page_account"]
+        logout_branch = next(
+            node for node in ast.walk(page)
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.Call)
+            and isinstance(node.test.func, ast.Attribute)
+            and node.test.func.attr == "button"
+            and node.test.args
+            and isinstance(node.test.args[0], ast.Constant)
+            and node.test.args[0].value == "Logout"
+        )
+        audit_try = next(
+            node for node in logout_branch.body
+            if isinstance(node, ast.Try)
+        )
+        self.assertTrue(any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "create_audit_log"
+            for node in ast.walk(audit_try)
+        ))
+        cleanup_index = next(
+            index for index, node in enumerate(logout_branch.body)
+            if isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Name)
+            and node.value.func.id == "clear_account_scoped_session_data"
+        )
+        self.assertGreater(
+            cleanup_index,
+            logout_branch.body.index(audit_try)
+        )
+
     def test_inactive_account_path_clears_account_scoped_session_data(self):
         function = self.functions["require_login"]
         calls = {
