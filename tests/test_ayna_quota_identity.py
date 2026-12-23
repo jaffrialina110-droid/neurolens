@@ -37,8 +37,8 @@ class AynaQuotaIdentityTests(unittest.TestCase):
             and isinstance(item.test, ast.BoolOp)
         )
         guard_source = ast.get_source_segment(self.source, guard)
-        self.assertIn("if quota_reserved:", guard_source)
-        self.assertIn("ayna_release_daily_request(user_id)", guard_source)
+        self.assertIn("if quota_reservation_id:", guard_source)
+        self.assertIn("ayna_release_daily_request(quota_reservation_id)", guard_source)
 
     def test_ayna_page_uses_validated_current_account(self):
         node = next(
