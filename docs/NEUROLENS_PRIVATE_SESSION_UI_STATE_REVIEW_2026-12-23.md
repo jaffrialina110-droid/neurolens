@@ -43,3 +43,16 @@ Existing vault runtime and atomicity tests cover key/session gating and database
 ## Status
 
 Documentation-only security finding. No application code changed by this review. The draft PR remains unmerged and undeployed.
+
+### 4. eBook Studio has no page-level lock control
+
+- The inspected `page_personal_ebook()` page provides an unlock control and save/delete/export actions, but no explicit "Lock" button.
+- The Private Journal page does provide a lock button. A user currently has to navigate there to use that control, or wait for the configured inactivity timeout.
+- This is a consistency and user-control gap. It does not bypass the timeout check on protected eBook data operations, but the user has no direct lock action on the eBook page.
+- Consider adding a matching explicit lock control after designing the same safe widget cleanup lifecycle described above. The action should clear the master key, mark sensitive widget cleanup for the next run, and rerun without attempting to mutate already-instantiated widget keys.
+
+### 5. Account-switch cleanup does not explicitly name private widget keys
+
+- `clear_account_scoped_session_data()` removes application-level account data and clears the private master key, but its explicit key list does not include `journal_unlock_pin`, `journal_recovery_code`, `journal_recovery_new_pin`, `journal_new_pin`, `journal_confirm_pin`, or `ebook_unlock_pin`.
+- The journal and eBook content text areas are currently unkeyed, so there is no stable key in the inspected source for targeted cleanup.
+- This reinforces the need for a tested, staged cleanup routine. It is not evidence that another account can decrypt or read the prior account's encrypted journal; the vault key is cleared and database queries remain account-scoped.
