@@ -14,6 +14,8 @@ _TABLE_COLUMNS = {
     "user_settings": ("user_id", "language", "created_at"),
     "ai_conversations": ("id", "user_id", "title", "created_at", "updated_at"),
     "ai_messages": ("id", "conversation_id", "user_id", "role", "content", "created_at"),
+    "ai_usage_daily": ("user_id", "usage_date", "request_count"),
+    "ai_usage_reservations": ("user_id", "usage_date", "status", "created_at"),
     "challenge_results": ("id", "user_id", "challenge_type", "score", "details", "created_at"),
     "journal_entries": ("id", "user_id", "encrypted_content", "created_at", "updated_at"),
     "research_bookmarks": ("id", "user_id", "title", "article_url", "created_at"),
