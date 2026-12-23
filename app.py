@@ -988,42 +988,62 @@ def register_user(username, email, password, display_name):
     user_id = secrets.token_hex(16)
     salt, password_hash = hash_secret(password)
     now = datetime.now().isoformat()
+    connection = None
 
-    success = db_execute(
-        """
-        INSERT INTO users (
-            id, username, email,
-            password_hash, password_salt,
-            display_name, role, created_at
+    try:
+        # The unique constraints remain authoritative if another registration
+        # races with the pre-check above.
+        connection = get_local_db()
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            """
+            INSERT INTO users (
+                id, username, email,
+                password_hash, password_salt,
+                display_name, role, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, 'user', ?)
+            """,
+            (
+                user_id,
+                username,
+                email,
+                password_hash,
+                salt,
+                display_name,
+                now
+            )
         )
-        VALUES (?, ?, ?, ?, ?, ?, 'user', ?)
-        """,
-        (
-            user_id,
-            username,
-            email,
-            password_hash,
-            salt,
-            display_name,
-            now
+        connection.execute(
+            """
+            INSERT INTO user_settings
+            (user_id, language, created_at)
+            VALUES (?, 'English', ?)
+            """,
+            (user_id, now)
         )
-    )
-
-    if not success:
+        connection.execute(
+            """
+            INSERT INTO audit_logs
+            (id, user_id, action, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                secrets.token_hex(16),
+                user_id,
+                "account_created",
+                now
+            )
+        )
+        connection.commit()
+        return True, "Account created successfully."
+    except sqlite3.Error:
+        if connection is not None:
+            connection.rollback()
         return False, "Account could not be created."
-
-    db_execute(
-        """
-        INSERT INTO user_settings
-        (user_id, language, created_at)
-        VALUES (?, 'English', ?)
-        """,
-        (user_id, now)
-    )
-
-    create_audit_log(user_id, "account_created")
-
-    return True, "Account created successfully."
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 # ============================================================
