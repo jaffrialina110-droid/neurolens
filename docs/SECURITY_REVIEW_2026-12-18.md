@@ -158,3 +158,31 @@ A repository-source review checked the current tracked file tree, `.gitignore`, 
 ### Verification boundary
 This review checked the current development-branch source and tracked tree, not every historical blob or external artifact. No actual secret values were reproduced. No provider credential was changed, revoked, or rotated, and no deployment configuration was accessed.
 
+## Dependency and CI supply-chain follow-up — 23 December 2026
+
+### Dependency inventory
+- `requirements.txt` contains nine direct dependencies with lower bounds only; there is no committed lock/constraints file. Transitive dependencies are therefore resolved at install time and can change between deployments.
+- No Dependabot configuration existed before this review.
+- The existing GitHub Actions workflow installs dependencies and runs unit tests, but did not audit resolved packages for known vulnerabilities.
+- Workflow permissions are explicitly `contents: read`, and the test job has a 15-minute timeout. Third-party actions are referenced by major tags (`actions/checkout@v4`, `actions/setup-python@v5`), not immutable commit SHAs.
+- GitHub's Dependabot/code-scanning/secret-scanning alert API endpoints were not accessible through the repository fetch integration in this review. Alert status is therefore unknown, not clean.
+
+### Material dependency risk
+- The app imports Pillow and opens a user-uploaded image in the photo workflow (`Image.open(uploaded)` in `app.py`). This makes image parser security directly relevant.
+- Pillow's published 13.0.0 security release fixes multiple serious image parsing issues affecting versions through 12.3.0. However, a separate Pillow advisory published 21 December 2026 reports an additional issue affecting versions through 13.0.0 and currently lists no patched version. Therefore, blindly pinning Pillow to 13.0.0 is not a complete security solution; the actual deployed version and the precise vulnerable code path must be established through a resolved dependency audit and usage review.
+- A Streamlit advisory affects versions before 1.54.0 only when running on Windows. The repository's CI uses Ubuntu, and deployment OS was not verified; do not infer that the deployed service is affected or unaffected.
+
+### Changes made
+1. Added `pip-audit -r requirements.txt` to the CI workflow after dependency installation. This checks the resolved requirements against known vulnerability data. A finding should be triaged and fixed or narrowly documented; do not suppress advisories broadly.
+2. Added weekly Dependabot updates for Python dependencies and GitHub Actions.
+
+### Remaining risks / recommendations
+- No lockfile means reproducibility and dependency review are limited. Introduce a tested lock/constraints workflow once the actual deployment platform and supported Python runtime are confirmed.
+- Pin GitHub Actions to verified full commit SHAs, with update automation, before treating the workflow as hardened against tag movement.
+- Confirm deployed Python package versions and operating system; CI's fresh resolution is not proof of the deployed environment.
+- Review upload size, allowed formats, image frame handling, and resource limits around the photo workflow. Keep Pillow patched when a fixed version is available; avoid processing untrusted formats or paths not required by the feature.
+- Review Dependabot and secret/code-scanning alerts in GitHub repository settings directly; this audit could not read those alert feeds.
+
+### Verification boundary
+The new dependency-audit step and Dependabot schedule were committed, but the new CI run was queued at the time of this note. No package versions were upgraded or pinned in this change. No deployment was modified.
+
