@@ -90,6 +90,7 @@ class PrivateJournalAtomicityTests(unittest.TestCase):
             "encrypt_private_data": lambda content, key: "encrypted:" + content,
         }
         self.namespace["st"].session_state = self.state
+        self.namespace["st"].rerun = lambda: None
         self.namespace["st"].warning = lambda message: None
         self.namespace["st"].error = lambda message: None
         exec(self.code, self.namespace)
