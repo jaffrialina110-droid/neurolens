@@ -981,8 +981,8 @@ def register_user(username, email, password, display_name):
     connection = None
 
     try:
-        # The unique constraints remain authoritative if another registration
-        # races with the pre-check above.
+        # Acquire the write reservation before checking identities so two
+        # concurrent registrations cannot both pass the collision check.
         connection = get_local_db()
         connection.execute("BEGIN IMMEDIATE")
 
