@@ -186,3 +186,35 @@ This review checked the current development-branch source and tracked tree, not 
 ### Verification boundary
 The new dependency-audit step and Dependabot schedule were committed, but the new CI run was queued at the time of this note. No package versions were upgraded or pinned in this change. No deployment was modified.
 
+## Untrusted image upload follow-up — 23 December 2026
+
+### Findings before the fix
+- Cute Studio accepted JPEG/JPG/PNG/WebP by extension and passed the uploaded object directly to `Image.open(uploaded).convert("RGB")`.
+- No application-level byte-size or pixel-count check existed before decoding.
+- The uploader relied on Streamlit's default upload limit (200 MB per file) and Pillow's default decompression-bomb threshold. The app did not treat Pillow's decompression-bomb warning as an error.
+- The UI did not validate actual decoded format independently of the extension. The decoder's supported formats were broader than the UI's intended list.
+- The image is used for synchronous filters, rendering, and PNG export; a large image can consume substantial memory/CPU even without persistence.
+
+### Changes made
+1. Added `modules/image_upload_security.py` with:
+   - a 10 MB byte limit, checked before image decoding;
+   - an explicit JPEG/PNG/WebP decoder allowlist;
+   - a 20-megapixel ceiling checked before full pixel load;
+   - decompression-bomb warnings converted to errors during decode;
+   - format verification followed by a fresh decode;
+   - EXIF orientation normalization and creation of a clean RGB pixel-only image, dropping user-supplied metadata.
+2. Updated Cute Studio to use the safe loader and display validation errors without exposing parser exception details.
+3. Set Streamlit's project upload ceiling to 10 MB in `.streamlit/config.toml` and clarified the limit in the uploader label.
+4. Added regression tests for supported formats, malformed/empty files, disallowed GIF content, over-limit bytes, over-limit pixel dimensions, and metadata stripping.
+
+### Evidence and remaining risks
+- Pillow's official security guidance identifies untrusted image parsing as a primary attack surface and recommends byte/dimension limits, warning-as-error handling, format allowlists, metadata stripping, and isolation/resource limits. See Pillow security documentation: https://pillow.readthedocs.io/en/stable/handbook/security.html
+- The upload path now has application-level checks, but Pillow parsing still occurs in the main Streamlit process. A separate sandboxed worker, OS/container memory and CPU limits, and request throttling are not established by this repository.
+- Streamlit's extension/type filter is only a best-effort UI filter; the new decoder allowlist is the content-level control.
+- This change covers Cute Studio's upload path. Any future upload feature must use the same safe loader or implement equivalent controls.
+- A 20-megapixel image can still be expensive to filter/render. Consider a smaller ceiling or resize-to-working-resolution after measuring real use and visual quality.
+- No files are persisted to an application-controlled upload directory by this workflow; output is generated in memory for download.
+
+### Verification boundary
+The new regression tests and CI dependency audit are running in GitHub Actions. Results must be checked against the latest commit before declaring success. No production deployment or live user file was accessed.
+
