@@ -68,6 +68,9 @@ class AccountSessionDataIsolationTests(unittest.TestCase):
 
         self.assertEqual(calls, [True])
         for key in (
+            "account_login_identifier", "account_login_password",
+            "signup_display_name", "signup_username", "signup_email",
+            "signup_password", "signup_confirm_password",
             "ai_messages", "ayna_ai_messages", "ai_requests_today",
             "ai_request_date", "challenge_results", "lab_results",
             "journal_entries", "ebook_chapters", "research_bookmarks",
