@@ -955,7 +955,8 @@ def valid_password(password):
 # ============================================================
 
 def register_user(username, email, password, display_name):
-    username = username.strip()
+    # Store usernames in one canonical case so authentication is unambiguous.
+    username = username.strip().lower()
     email = email.strip().lower()
     display_name = display_name.strip()
 
@@ -977,7 +978,7 @@ def register_user(username, email, password, display_name):
     existing = db_fetch_one(
         """
         SELECT id FROM users
-        WHERE username = ? OR email = ?
+        WHERE lower(username) = ? OR lower(email) = ?
         """,
         (username, email)
     )
@@ -1053,17 +1054,22 @@ def register_user(username, email, password, display_name):
 def authenticate_user(identifier, password):
     identifier = identifier.strip().lower()
 
-    user = db_fetch_one(
+    # Legacy databases may contain case-variant duplicates because older
+    # SQLite UNIQUE constraints were case-sensitive. Refuse ambiguous matches.
+    matches = db_fetch_all(
         """
         SELECT * FROM users
         WHERE lower(username) = ?
            OR lower(email) = ?
+        LIMIT 2
         """,
         (identifier, identifier)
     )
 
-    if not user:
+    if len(matches) != 1:
         return None
+
+    user = matches[0]
 
     if not user["active"]:
         return None
