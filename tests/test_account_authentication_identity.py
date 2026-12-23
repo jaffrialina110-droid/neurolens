@@ -68,6 +68,19 @@ class AuthenticationIdentityTests(unittest.TestCase):
             ),
         )
 
+    def test_unknown_identifier_runs_dummy_password_verification(self):
+        function, _, calls = self.build([])
+
+        self.assertIsNone(function("unknown-user", "WrongPass123"))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(
+            calls[0][1:],
+            (
+                "6f2a9c1d4b7e8053a1c6d9f20e4b7a8c",
+                "39294eb5cb0111c1810d18073cd27cc1ef6d268fad12da8f7a13710e2e1ab08e",
+            ),
+        )
+
     def test_single_matching_identity_authenticates_normally(self):
         function, _, _calls = self.build([{
             "id": "user-a",
