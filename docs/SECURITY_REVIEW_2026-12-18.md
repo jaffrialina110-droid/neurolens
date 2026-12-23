@@ -83,3 +83,24 @@ A focused static review examined the main `audit_logs` schema, the shared audit 
 ### Verification boundary
 This is a source-code review of the development branch, not an inspection of the live SQLite database, backup snapshots, deployment permissions, or external log infrastructure. No production migration or deployment was performed.
 
+## Database and error-log follow-up — 23 December 2026
+
+### Confirmed configuration
+- The main application stores its SQLite database at the application directory's `neurolens_data.db` path.
+- The shared SQLite connection helper sets `row_factory` and enables/verifies declared foreign-key enforcement for connections that use it.
+- `.gitignore` excludes the main database and its SQLite WAL, SHM, and journal sidecar files. This reduces accidental Git commits; it does not encrypt the database or secure deployment backups.
+
+### Changes made
+- Removed raw exception text from optional-extension and module-initialization console messages. These messages now report that details were suppressed.
+- Added regression tests that inject exception strings containing a mock private database path and verify that the strings do not appear in captured output.
+
+### Remaining risks / verification limits
+1. **Backup security is unverified.** No backup job, backup destination, encryption-at-rest configuration, access policy, retention schedule, or restore drill was established by this source review.
+2. **SQLite durability and concurrency settings need deployment-specific review.** The shared helper currently enables foreign keys; it does not explicitly configure or verify a WAL/checkpoint policy, synchronous level, busy timeout, or secure-delete behavior. These should be chosen based on the actual hosting filesystem and backup procedure, not applied blindly.
+3. **Database file protection is outside the repository evidence.** File permissions, host/container isolation, volume encryption, snapshots, and provider-level backup access were not inspectable here.
+4. **The app's database path is local to the application directory.** Production suitability depends on whether the hosting platform provides durable, private writable storage and how that storage is backed up. This was not verified.
+5. **Other third-party libraries or platform logs may have independent logging behavior.** The change only covers the two raw exception print sites reviewed in the main application.
+
+### Verification boundary
+The source review does not establish the security or recoverability of any live database or backup. No live data, hosting configuration, backup, or restore operation was accessed or changed.
+
