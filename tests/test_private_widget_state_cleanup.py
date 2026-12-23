@@ -87,6 +87,9 @@ class PrivateWidgetStateCleanupTests(unittest.TestCase):
 
     def test_pending_cleanup_removes_private_fields_and_preserves_unrelated_state(self):
         private_keys = (
+            "account_login_password",
+            "signup_password",
+            "signup_confirm_password",
             "journal_new_pin",
             "journal_confirm_pin",
             "journal_unlock_pin",
