@@ -87,6 +87,26 @@ class AccountSessionDataIsolationTests(unittest.TestCase):
         self.assertEqual(state["page"], "Welcome")
         self.assertEqual(state["language"], "English")
 
+    def test_failed_login_password_is_cleared_before_next_widget_render(self):
+        function = self.functions["clear_private_widget_state_if_pending"]
+        state = SessionState({
+            "login_password_cleanup_pending": True,
+            "account_login_password": "incorrect-secret",
+            "account_login_identifier": "person@example.com",
+        })
+        module = ast.Module(body=[function], type_ignores=[])
+        ast.fix_missing_locations(module)
+        namespace = {
+            "st": type("StreamlitStub", (), {"session_state": state})()
+        }
+        exec(compile(module, str(Path(__file__).resolve()), "exec"), namespace)
+
+        namespace["clear_private_widget_state_if_pending"]()
+
+        self.assertNotIn("account_login_password", state)
+        self.assertEqual(state["account_login_identifier"], "person@example.com")
+        self.assertFalse(state["login_password_cleanup_pending"])
+
     def test_login_and_logout_both_clear_account_scoped_session_data(self):
         page = self.functions["page_account"]
         calls = {
