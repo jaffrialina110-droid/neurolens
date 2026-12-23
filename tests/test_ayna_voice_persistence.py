@@ -59,8 +59,8 @@ class AynaVoicePersistenceTests(unittest.TestCase):
             "transcription = client.models.generate_content("
         )
         self.assertLess(reserve_at, transcription_at)
-        self.assertIn("quota_reserved=True", page_source)
-        self.assertIn("ayna_release_daily_request(user_id)", page_source)
+        self.assertIn("quota_reservation_id=voice_quota_reservation_id", page_source)
+        self.assertIn("ayna_release_daily_request(voice_quota_reservation_id)", page_source)
 
 
     def test_voice_quota_ownership_transfers_only_after_generator_returns(self):
@@ -83,11 +83,11 @@ class AynaVoicePersistenceTests(unittest.TestCase):
             if isinstance(node, ast.Assign)
             and any(
                 isinstance(target, ast.Name)
-                and target.id == "voice_quota_reserved"
+                and target.id == "voice_quota_reservation_id"
                 for target in node.targets
             )
             and isinstance(node.value, ast.Constant)
-            and node.value.value is False
+            and node.value.value is None
             and node.lineno > call.end_lineno
         )
         self.assertGreater(assignment.lineno, call.end_lineno)
