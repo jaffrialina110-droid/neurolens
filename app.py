@@ -1072,21 +1072,29 @@ def authenticate_user(identifier, password):
         (identifier, identifier)
     )
 
+    # Perform the same PBKDF2 work for unknown or ambiguous identifiers
+    # so those cases do not return immediately while real accounts incur a
+    # password-hash calculation. This reduces (but cannot eliminate) timing
+    # differences; database and runtime timing remain variable.
     if len(matches) != 1:
+        verify_secret(
+            password,
+            "6f2a9c1d4b7e8053a1c6d9f20e4b7a8c",
+            "39294eb5cb0111c1810d18073cd27cc1ef6d268fad12da8f7a13710e2e1ab08e"
+        )
         return None
 
     user = matches[0]
 
-    if not user["active"]:
-        return None
-
+    # Verify even inactive accounts before rejecting them, avoiding a
+    # distinct fast path based only on account status.
     valid = verify_secret(
         password,
         user["password_salt"],
         user["password_hash"]
     )
 
-    if not valid:
+    if not valid or not user["active"]:
         return None
 
     return {
