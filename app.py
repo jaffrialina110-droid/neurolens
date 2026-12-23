@@ -5295,15 +5295,19 @@ def page_ayna_ai():
     
                             with st.chat_message("assistant"):
                                 with st.spinner("Ayna is thinking..."):
-                                    # Transfer the reservation to the response generator,
-                                    # which releases it if answer generation fails.
-                                    voice_quota_reserved = False
+                                    # The response generator owns the reservation once it
+                                    # returns. Keep the caller's release guard active while it
+                                    # builds the prompt, so an unexpected pre-API exception
+                                    # cannot leak the reserved daily quota.
                                     answer = ayna_generate_response(
                                         spoken_question,
                                         prior_history,
                                         user_id=user_id,
                                         quota_reserved=True
                                     )
+                                    # The generator releases the reservation on handled
+                                    # generation failures; transfer ownership after return.
+                                    voice_quota_reserved = False
                                 st.markdown(answer)
                                 ayna_speak_button(answer)
     
