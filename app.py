@@ -1087,6 +1087,8 @@ def require_login():
         st.session_state.user_id = None
         st.session_state.ai_messages = []
         st.warning("Your account is no longer active. Please log in again.")
+        # Re-render only after deferred widget cleanup has run at app startup.
+        st.rerun()
         return False
 
     return True
