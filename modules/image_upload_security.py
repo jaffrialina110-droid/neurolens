@@ -42,7 +42,9 @@ def load_safe_photo(uploaded):
                     raise ValueError("Image dimensions exceed the 20 megapixel limit.")
                 source.load()
                 oriented = ImageOps.exif_transpose(source)
-                return oriented.convert("RGB").copy()
+                clean = Image.new("RGB", oriented.size)
+                clean.paste(oriented.convert("RGB"))
+                return clean
     except ValueError:
         raise
     except Exception as exc:
