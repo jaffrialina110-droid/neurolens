@@ -122,7 +122,7 @@ class PrivateWidgetStateCleanupTests(unittest.TestCase):
     def test_cleanup_runs_before_page_widgets_are_rendered(self):
         run_function = self.functions["run_neurolens"]
         calls = [
-            node.func.id for node in run_function.body
+            node.value.func.id for node in run_function.body
             if isinstance(node, ast.Expr)
             and isinstance(node.value, ast.Call)
             and isinstance(node.value.func, ast.Name)
