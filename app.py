@@ -7343,12 +7343,12 @@ def safe_extension_call(extension_function, *args, **kwargs):
 
         return extension_function(*args, **kwargs)
 
-    except Exception as error:
+    except Exception:
         try:
             st.warning(
                 "An optional NeuroLens extension is temporarily unavailable."
             )
-            print("NeuroLens extension error:", error)
+            print("NeuroLens extension error: details suppressed.")
         except Exception:
             pass
 
@@ -7788,10 +7788,12 @@ def neurolens_initialize_modules():
         if callable(initializer):
             try:
                 initializer()
-            except Exception as error:
+            except Exception:
+                # Keep exception details out of platform logs; they may
+                # contain local paths, SQL details, or other internals.
                 print(
                     f"NeuroLens initialization warning "
-                    f"({initializer_name}): {error}"
+                    f"({initializer_name}): details suppressed."
                 )
 
 
