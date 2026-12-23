@@ -89,7 +89,7 @@ class RegistrationIdentityCollisionTests(unittest.TestCase):
     def test_email_matching_existing_username_is_rejected(self):
         self.assert_collision_rejected(
             "new-user",
-            "legacy-login",
+            "legacy-login@example.com",
         )
 
 
