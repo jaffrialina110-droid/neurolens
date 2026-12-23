@@ -2858,9 +2858,10 @@ def create_private_vault(pin):
         recovery_key
     ).encrypt(master_key).decode("utf-8")
 
-    connection = get_local_db()
+    connection = None
 
     try:
+        connection = get_local_db()
         connection.execute(
             """
             INSERT INTO journal_vault (
@@ -2886,19 +2887,34 @@ def create_private_vault(pin):
                 datetime.now().isoformat()
             )
         )
-
+        connection.execute(
+            """
+            INSERT INTO audit_logs (id, user_id, action, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                secrets.token_hex(16),
+                user_id,
+                "private_vault_created",
+                datetime.now().isoformat(),
+            ),
+        )
         connection.commit()
 
-    except sqlite3.Error as exc:
-        return False, str(exc), None
+    except sqlite3.Error:
+        if connection is not None:
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
+        return False, "Private journal could not be created safely.", None
 
     finally:
-        connection.close()
-
-    create_audit_log(
-        user_id,
-        "private_vault_created"
-    )
+        if connection is not None:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
     return (
         True,
