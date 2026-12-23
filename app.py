@@ -368,7 +368,7 @@ def clear_private_widget_state_if_pending():
     """Clear sensitive widget values before widgets are instantiated on a rerun."""
     if st.session_state.get("login_password_cleanup_pending", False):
         st.session_state.pop("account_login_password", None)
-        st.session_state.login_password_cleanup_pending = False
+        st.session_state["login_password_cleanup_pending"] = False
 
     if not st.session_state.get("private_widget_cleanup_pending", False):
         return False
