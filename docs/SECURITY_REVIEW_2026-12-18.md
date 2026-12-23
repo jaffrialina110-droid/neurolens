@@ -231,3 +231,37 @@ The new regression tests and CI dependency audit are running in GitHub Actions. 
 - This closes the same unbounded decode path in the second implementation; both known Photo Studio upload handlers now use the shared 10 MB / 20 MP / JPEG-PNG-WebP validation.
 - A repository-wide GitHub code-search request did not return usable results, so this review cannot certify that no further dynamically loaded or unindexed upload handlers exist. Continue manual module-by-module inspection before release.
 
+
+
+## Image, voice, and session resource follow-up — 23 December 2026
+
+A further static review examined both known image upload implementations, the active Ayna AI page, voice recording, chat history loading, and the secondary nested Ayna module.
+
+### Confirmed safeguards
+- Both known Photo Studio upload handlers now call the shared `load_safe_photo()` validator. The shared loader enforces a 10 MB byte ceiling, JPEG/PNG/WebP content allowlist, a 20-megapixel ceiling before pixel loading, decompression-bomb warning handling, EXIF orientation normalization, and metadata stripping.
+- The Streamlit project upload ceiling is configured to 10 MB.
+- The active Ayna text input sets `max_chars=4000`; response generation independently truncates the current prompt and each of the last eight history items to 4,000 characters and limits attached research context to 12,000 characters.
+- The active voice flow checks the recording byte length against 10 MB before sending it to Gemini, reserves daily quota before transcription, and rejects transcripts longer than 4,000 characters.
+- The Brain Puzzle currently receives a repository-controlled local image path from the app router; no user-controlled path input was identified in that call path.
+
+### Findings and limitations
+1. **Voice MIME type is forwarded without an explicit application allowlist.** The active voice flow passes `voice_input.type` (falling back to `audio/wav`) directly to the Gemini audio part. The 10 MB byte limit is present, but this source review did not verify a strict accepted MIME set or an independent media-container/signature check. Validate actual supported browser recording MIME values before adding a narrow allowlist; do not assume the filename or client-provided MIME alone proves file content.
+2. **Persisted chat display history is unbounded.** The active Ayna page reloads and renders all messages in the selected conversation. Prompt construction is bounded to the most recent eight history items, but that does not bound database retrieval, Streamlit rendering, or session memory for a very long-lived conversation. Add pagination or a bounded recent-history view while retaining an explicit way to access older messages.
+3. **A secondary nested Ayna module is not equivalently bounded.** `modules/modules/modules/modules/ayna_ai.py` uses `st.chat_input` without `max_chars`, appends every message in session state, and builds a prompt from the last 12 messages without per-message truncation. No import/reference to this nested module was identified in the inspected active app path. Treat it as inactive legacy code; do not wire it into navigation until input, history, response, and quota bounds are added and tested.
+4. **No shared cross-session burst limiter was verified.** The active Ayna path has a daily account quota, but source review did not establish an infrastructure-backed per-account/per-client burst limiter shared across workers. Any future limiter must use authenticated identity and a trusted deployment boundary; do not trust arbitrary forwarded-IP headers or rely only on per-session counters.
+5. **The 10 MB global upload ceiling is not a substitute for isolation.** Image decoding and audio handling occur in the main Streamlit process. This review does not establish OS/container memory limits, CPU quotas, process isolation, or infrastructure-level request throttling.
+
+### CI verification
+- Latest workflow run #531 on commit `46e1bdd4d9e0c91d4d1541b671d3aa44a2e58e6f`: Python unit-test job passed; dependency-audit job failed.
+- The dependency audit resolved Pillow 13.0.0 and reported `CVE-2026-137940`, with no fix version listed in the audit output. This remains an open package-level finding. Do not suppress the audit or infer that the image allowlist eliminates the package advisory.
+- The unit-test job result does not establish runtime upload safety, browser recording compatibility, or production resource isolation.
+
+### Recommended next work
+- Confirm the actual MIME types emitted by supported browsers for Streamlit audio input, then validate an explicit set and add regression tests for unsupported MIME values and malformed recordings.
+- Bound Ayna conversation retrieval/rendering with pagination or a recent-message window, and test long histories without deleting the user's stored conversation.
+- Remove the unused nested Ayna implementation or bring it under the same input/history/quota protections before activation.
+- Establish deployment-level CPU/memory limits and a shared rate-limiting design before public high-volume use.
+- Re-check the official Pillow advisory and fixed-release status before changing the dependency constraint.
+
+### Verification boundary
+This was a static repository review plus inspection of GitHub Actions results. No production runtime, browser/device recording, deployment resource limits, database contents, or external rate-limiting service was tested or changed. PR #5 remains open and draft; no merge or deployment was performed.
