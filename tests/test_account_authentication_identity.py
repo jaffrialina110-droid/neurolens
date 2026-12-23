@@ -24,17 +24,23 @@ class AuthenticationIdentityTests(unittest.TestCase):
             queries.append((query, values))
             return matches
 
+        verification_calls = []
+
+        def verify_secret(supplied, salt, expected):
+            verification_calls.append((supplied, salt, expected))
+            return supplied == "CorrectPass123"
+
         namespace = {
             "db_fetch_all": db_fetch_all,
-            "verify_secret": lambda supplied, salt, expected: supplied == "CorrectPass123",
+            "verify_secret": verify_secret,
         }
         module = ast.Module(body=[self.function], type_ignores=[])
         ast.fix_missing_locations(module)
         exec(compile(module, str(self.app_path), "exec"), namespace)
-        return namespace["authenticate_user"], queries
+        return namespace["authenticate_user"], queries, verification_calls
 
     def test_ambiguous_case_insensitive_identity_is_rejected(self):
-        function, queries = self.build([
+        function, queries, verification_calls = self.build([
             {
                 "id": "user-a",
                 "active": 1,
@@ -53,9 +59,17 @@ class AuthenticationIdentityTests(unittest.TestCase):
         self.assertEqual(len(queries), 1)
         self.assertIn("LIMIT 2", queries[0][0])
         self.assertEqual(queries[0][1], ("ayna", "ayna"))
+        self.assertEqual(len(verification_calls), 1)
+        self.assertEqual(
+            verification_calls[0][1:],
+            (
+                "6f2a9c1d4b7e8053a1c6d9f20e4b7a8c",
+                "39294eb5cb0111c1810d18073cd27cc1ef6d268fad12da8f7a13710e2e1ab08e",
+            ),
+        )
 
     def test_single_matching_identity_authenticates_normally(self):
-        function, _ = self.build([{
+        function, _, _calls = self.build([{
             "id": "user-a",
             "username": "ayna",
             "email": "ayna@example.com",
@@ -78,7 +92,7 @@ class AuthenticationIdentityTests(unittest.TestCase):
         )
 
     def test_inactive_single_match_remains_rejected(self):
-        function, _ = self.build([{
+        function, _, calls = self.build([{
             "id": "user-a",
             "active": 0,
             "password_salt": "salt-a",
@@ -86,6 +100,8 @@ class AuthenticationIdentityTests(unittest.TestCase):
         }])
 
         self.assertIsNone(function("ayna", "CorrectPass123"))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1:], ("salt-a", "hash-a"))
 
 
 if __name__ == "__main__":
