@@ -19,6 +19,7 @@ The app initializes a Supabase client when credentials are configured. No direct
 | `users` | Exact `users.id` | Identity/account | Included allowlisted profile fields only | Keep password hash/salt excluded. |
 | `user_settings` | `user_id` | Preferences | Included | Existing user filter is appropriate. |
 | `ai_conversations`, `ai_messages` | `user_id` | Private AI content | Included | Preserve exact account scoping; review message retention separately. |
+| `ai_usage_daily`, `ai_usage_reservations` | `user_id` | AI usage and quota metadata | Added to account export on 2026-12-23; user-scoped fields only | Export usage date, request count, reservation status and creation time; omit internal reservation IDs. Define a retention period before adding cleanup. |
 | `challenge_results` | `user_id` | Personal activity/self-report | Included | Keep clear that scores are not clinical measurements. |
 | `journal_entries` | `user_id` | Private journal | Included as stored ciphertext | Do not describe ciphertext as readable journal content. |
 | `research_bookmarks` | `user_id` | Personal research activity | Included | Existing user filter is appropriate. |
@@ -74,3 +75,10 @@ The app initializes a Supabase client when credentials are configured. No direct
 ## Verification limitations
 
 This is a static source review of the named branch files and page wiring. It does not inspect a deployed database, production secrets, provider dashboards, hosting backups, or runtime traffic. No test suite or CI run is claimed by this document.
+
+
+## Export coverage update — 2026-12-23
+
+The main account export allowlist now includes the user's own `ai_usage_daily` and `ai_usage_reservations` records. Exported fields are limited to usage date, daily request count, reservation status, and creation timestamp; internal reservation IDs are intentionally omitted. Tests seed two accounts and verify that the requesting account's usage is included while the other account's usage is excluded.
+
+This improves account export coverage for AI usage metadata. It does not define a retention period or authorize automatic cleanup of reservation history. Existing reservation rows remain subject to a future approved retention policy.
