@@ -370,7 +370,11 @@ def clear_private_widget_state_if_pending():
         return False
 
     for key in (
+        "account_login_identifier",
         "account_login_password",
+        "signup_display_name",
+        "signup_username",
+        "signup_email",
         "signup_password",
         "signup_confirm_password",
         "journal_new_pin",
