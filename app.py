@@ -554,7 +554,14 @@ def private_session_active(timeout_minutes=10):
         or not last
         or not st.session_state.get("private_master_key")
     ):
-        clear_private_session()
+        # Avoid repeatedly scheduling widget cleanup on an ordinary locked-page
+        # render; otherwise the PIN typed on that page would be cleared on submit.
+        if (
+            st.session_state.private_unlocked
+            or last
+            or st.session_state.get("private_master_key")
+        ):
+            clear_private_session()
         return False
 
     elapsed = (
