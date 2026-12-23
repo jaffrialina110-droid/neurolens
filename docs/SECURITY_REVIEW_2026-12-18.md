@@ -33,3 +33,26 @@ The development branch includes a GitHub Actions workflow running `python -m uni
 
 ## Release decision
 **Not production-ready for real payments, professional payouts, clinical care, or sensitive recovery-data sharing.** Keep payment-provider integration, paid account activation, record sharing, and production rollout disabled until the findings above are addressed and tested.
+
+## Authentication follow-up — 23 December 2026
+
+A follow-up static review covered account registration, password verification, and the Streamlit login path.
+
+### Confirmed safeguards and changes
+- Registration normalizes username and email to lowercase and checks both identity fields inside a SQLite `BEGIN IMMEDIATE` write transaction before inserting the account and related rows.
+- Authentication rejects zero or multiple case-insensitive identity matches and rejects inactive accounts.
+- Password verification uses PBKDF2-HMAC-SHA256 with 310,000 iterations and constant-time digest comparison.
+- Failed login schedules removal of the password widget value on the next rerun.
+- Unknown and ambiguous identifiers now perform a dummy PBKDF2 verification; inactive accounts perform their normal password verification before rejection. This reduces obvious early-return timing differences but does not make authentication timing constant.
+- Regression tests cover ambiguous identities, unknown identifiers, inactive accounts, and registration identity collisions.
+
+### Remaining authentication risks
+1. **No account-login rate limiter was found in the reviewed application path.** Do not add an account-wide lockout without a design that avoids allowing an attacker to deny service to the account owner.
+2. **No trusted client-IP integration was found in the application code.** A future IP/device limiter must use a deployment-verified proxy boundary and shared persistent storage. Do not trust arbitrary `X-Forwarded-For` input or rely solely on per-session counters.
+3. **Login audit logging is best-effort in the current path.** A failed audit insert does not prevent a successful login; operational monitoring must account for possible missing login events. Logout cleanup is intentionally not blocked by audit failure.
+4. **Timing mitigation is partial.** Database lookup, multiple-match handling, runtime scheduling, and infrastructure behavior can still produce measurable timing differences.
+
+### Verification and release status
+GitHub Actions runs #503 through #507 passed on the development branch at the time of this review. These are automated unit-test results, not a penetration test or production deployment verification. Draft PR #5 remains open and unmerged.
+
+The authentication work does not close the payment, retention, encryption, consent, or production-readiness findings above. Keep production-sensitive integrations disabled until their separate release gates are met.
