@@ -562,6 +562,7 @@ def private_session_active(timeout_minutes=10):
             or st.session_state.get("private_master_key")
         ):
             clear_private_session()
+            st.rerun()
         return False
 
     elapsed = (
@@ -569,6 +570,9 @@ def private_session_active(timeout_minutes=10):
     ).total_seconds()
     if elapsed >= timeout_minutes * 60:
         clear_private_session()
+        # Restart before rendering the locked-page PIN field so deferred cleanup
+        # cannot erase a PIN entered on that same page.
+        st.rerun()
         return False
 
     st.session_state.private_last_activity = datetime.now()
