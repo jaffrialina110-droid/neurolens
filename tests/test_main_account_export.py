@@ -27,6 +27,13 @@ class MainAccountExportTests(unittest.TestCase):
                     id TEXT PRIMARY KEY, conversation_id TEXT, user_id TEXT,
                     role TEXT, content TEXT, created_at TEXT
                 );
+                CREATE TABLE ai_usage_daily (
+                    user_id TEXT, usage_date TEXT, request_count INTEGER
+                );
+                CREATE TABLE ai_usage_reservations (
+                    id TEXT PRIMARY KEY, user_id TEXT, usage_date TEXT,
+                    status TEXT, created_at TEXT
+                );
                 CREATE TABLE audit_logs (
                     id TEXT PRIMARY KEY, user_id TEXT, action TEXT, created_at TEXT
                 );
@@ -69,6 +76,22 @@ class MainAccountExportTests(unittest.TestCase):
                 ("mB", "cB", "B", "user", "private-B", "2026-01-03"),
             )
             conn.execute(
+                "INSERT INTO ai_usage_daily VALUES (?,?,?)",
+                ("A", "2026-01-03", 4),
+            )
+            conn.execute(
+                "INSERT INTO ai_usage_daily VALUES (?,?,?)",
+                ("B", "2026-01-03", 7),
+            )
+            conn.execute(
+                "INSERT INTO ai_usage_reservations VALUES (?,?,?,?,?)",
+                ("rA", "A", "2026-01-03", "consumed", "2026-01-03T10:00:00"),
+            )
+            conn.execute(
+                "INSERT INTO ai_usage_reservations VALUES (?,?,?,?,?)",
+                ("rB", "B", "2026-01-03", "consumed", "2026-01-03T10:00:00"),
+            )
+            conn.execute(
                 "INSERT INTO audit_logs VALUES (?,?,?,?)",
                 ("lA", "A", "login", "2026-01-03"),
             )
@@ -103,9 +126,13 @@ class MainAccountExportTests(unittest.TestCase):
         self.assertEqual(data["account"]["email"], "a@example.test")
         self.assertEqual([r["id"] for r in data["records"]["journal_entries"]], ["jA"])
         self.assertEqual([r["id"] for r in data["records"]["ai_messages"]], ["mA"])
+        self.assertEqual(data["records"]["ai_usage_daily"][0]["request_count"], 4)
+        self.assertEqual(data["records"]["ai_usage_reservations"][0]["status"], "consumed")
         self.assertEqual([r["id"] for r in data["records"]["audit_logs"]], ["lA"])
         serialized = json.dumps(data)
         self.assertNotIn("private-B", serialized)
+        self.assertNotIn('"request_count": 7', serialized)
+        self.assertNotIn('"id": "rB"', serialized)
         self.assertNotIn("ciphertext-B", serialized)
 
     def test_export_never_includes_password_hash_or_salt(self):
