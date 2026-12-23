@@ -20,6 +20,7 @@ import pandas as pd
 
 from modules.sqlite_config import configure_sqlite_connection
 from modules.image_upload_security import load_safe_photo
+from modules.audio_upload_security import is_valid_voice_recording
 from modules.recovery_space import render_recovery_space
 from modules.professional_portal import render_professional_portal
 from modules.patient_consent import render_patient_consent, render_professional_consent_view, is_verified_professional
@@ -5430,8 +5431,11 @@ def page_ayna_ai():
         ):
             if genai is None or not GEMINI_API_KEY:
                 st.error("Gemini API is not configured.")
-            elif len(voice_input.getvalue()) > 10 * 1024 * 1024:
-                st.error("Voice recording is too large. Please keep it under 10 MB.")
+            elif not is_valid_voice_recording(voice_input):
+                st.error(
+                    "Unsupported or invalid voice recording. "
+                    "Please record again using the in-app recorder (WAV, under 10 MB)."
+                )
             else:
                 voice_quota_reservation_id = None
                 try:
