@@ -5132,6 +5132,11 @@ def page_ayna_ai():
     st.caption(
         "Explore cognition, behavior, neuroscience and research with Ayna."
     )
+    st.warning(
+        "Ask Ayna chat history is stored in your account database as readable "
+        "text and is not encrypted at rest. Do not enter sensitive personal, "
+        "health, or recovery information here."
+    )
 
     user = current_user()
 
@@ -5265,11 +5270,11 @@ def page_ayna_ai():
         if not conversation_id or not user_saved or not assistant_saved:
             st.warning(
                 "Ayna answered, but this exchange could not be fully saved "
-                "to your private conversation history. Please copy any "
-                "important response before leaving this page."
+                "to your account chat history. Please copy any important "
+                "response before leaving this page."
             )
         else:
-            st.success("Your question and Ayna's answer are saved privately.")
+            st.success("Your question and Ayna's answer are saved to your account chat history.")
 
         st.rerun()
 
