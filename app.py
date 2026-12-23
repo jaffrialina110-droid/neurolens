@@ -654,6 +654,18 @@ def initialize_database():
         PRIMARY KEY (user_id, usage_date),
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
+
+    CREATE TABLE IF NOT EXISTS ai_usage_reservations (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        usage_date TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('active', 'released', 'consumed')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ai_usage_reservations_user_date
+    ON ai_usage_reservations(user_id, usage_date, status);
     """)
 
     connection.commit()
@@ -710,10 +722,15 @@ def db_fetch_all(query, values=()):
 
 
 def ayna_reserve_daily_request(user_id, limit):
-    """Atomically reserve one Ayna request for this account and server-local day."""
-    if (not isinstance(user_id, str) or not user_id or not isinstance(limit, int) or isinstance(limit, bool) or limit < 1):
-        return False
+    """Atomically reserve one daily slot and return its unique reservation ID."""
+    if (
+        not isinstance(user_id, str) or not user_id
+        or not isinstance(limit, int) or isinstance(limit, bool) or limit < 1
+    ):
+        return None
     connection = None
+    reservation_id = secrets.token_hex(16)
+    usage_date = date.today().isoformat()
     try:
         connection = get_local_db()
         connection.execute("BEGIN IMMEDIATE")
@@ -725,14 +742,74 @@ def ayna_reserve_daily_request(user_id, limit):
             SET request_count = request_count + 1
             WHERE request_count < ?
             """,
-            (user_id, date.today().isoformat(), limit),
+            (user_id, usage_date, limit),
         )
         reserved = connection.execute("SELECT changes()").fetchone()[0] == 1
-        if reserved:
-            connection.commit()
-        else:
+        if not reserved:
             connection.rollback()
-        return reserved
+            return None
+        connection.execute(
+            """
+            INSERT INTO ai_usage_reservations
+                (id, user_id, usage_date, status, created_at)
+            VALUES (?, ?, ?, 'active', ?)
+            """,
+            (reservation_id, user_id, usage_date, datetime.now().isoformat()),
+        )
+        connection.commit()
+        return reservation_id
+    except sqlite3.Error:
+        if connection is not None:
+            connection.rollback()
+        return None
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+def ayna_release_daily_request(reservation_id):
+    """Release exactly one active reservation, idempotently."""
+    if not isinstance(reservation_id, str) or not reservation_id:
+        return False
+    connection = None
+    try:
+        connection = get_local_db()
+        connection.execute("BEGIN IMMEDIATE")
+        reservation = connection.execute(
+            """
+            SELECT user_id, usage_date
+            FROM ai_usage_reservations
+            WHERE id = ? AND status = 'active'
+            """,
+            (reservation_id,),
+        ).fetchone()
+        if reservation is None:
+            connection.rollback()
+            return False
+        connection.execute(
+            """
+            UPDATE ai_usage_reservations
+            SET status = 'released'
+            WHERE id = ? AND status = 'active'
+            """,
+            (reservation_id,),
+        )
+        if connection.execute("SELECT changes()").fetchone()[0] != 1:
+            connection.rollback()
+            return False
+        connection.execute(
+            """
+            UPDATE ai_usage_daily
+            SET request_count = request_count - 1
+            WHERE user_id = ? AND usage_date = ? AND request_count > 0
+            """,
+            (reservation["user_id"], reservation["usage_date"]),
+        )
+        if connection.execute("SELECT changes()").fetchone()[0] != 1:
+            connection.rollback()
+            return False
+        connection.commit()
+        return True
     except sqlite3.Error:
         if connection is not None:
             connection.rollback()
@@ -742,9 +819,9 @@ def ayna_reserve_daily_request(user_id, limit):
             connection.close()
 
 
-def ayna_release_daily_request(user_id):
-    """Release a reservation when Gemini fails before returning an answer."""
-    if not isinstance(user_id, str) or not user_id:
+def ayna_finalize_daily_request(reservation_id):
+    """Mark a successful request as consumed so it cannot be released later."""
+    if not isinstance(reservation_id, str) or not reservation_id:
         return False
     connection = None
     try:
@@ -752,15 +829,15 @@ def ayna_release_daily_request(user_id):
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(
             """
-            UPDATE ai_usage_daily
-            SET request_count = request_count - 1
-            WHERE user_id = ? AND usage_date = ? AND request_count > 0
+            UPDATE ai_usage_reservations
+            SET status = 'consumed'
+            WHERE id = ? AND status = 'active'
             """,
-            (user_id, date.today().isoformat()),
+            (reservation_id,),
         )
-        released = connection.execute("SELECT changes()").fetchone()[0] == 1
+        finalized = connection.execute("SELECT changes()").fetchone()[0] == 1
         connection.commit()
-        return released
+        return finalized
     except sqlite3.Error:
         if connection is not None:
             connection.rollback()
@@ -4807,12 +4884,12 @@ Rules:
 """
 
 
-def ayna_generate_response(user_message, conversation_history=None, user_id=None, quota_reserved=False):
+def ayna_generate_response(user_message, conversation_history=None, user_id=None, quota_reservation_id=None):
     if genai is None or not GEMINI_API_KEY:
         # A voice request may already have reserved quota before transcription.
         # Release that reservation if generation cannot even be configured.
-        if quota_reserved:
-            ayna_release_daily_request(user_id)
+        if quota_reservation_id:
+            ayna_release_daily_request(quota_reservation_id)
         return (
             "Ayna AI is not connected yet. Please add GEMINI_API_KEY "
             "to your Streamlit Secrets."
@@ -4879,7 +4956,10 @@ Respond to the current message. Use the research context only
 when relevant. Do not pretend that an abstract is a full paper.
 """
 
-    if not quota_reserved and not ayna_reserve_daily_request(user_id, limit):
+    reservation_id = quota_reservation_id
+    if not reservation_id:
+        reservation_id = ayna_reserve_daily_request(user_id, limit)
+        if not reservation_id:
         return (
             "Your daily Ayna AI request limit has been reached, or usage "
             "could not be verified. You can continue using other NeuroLens modules."
@@ -4896,13 +4976,14 @@ when relevant. Do not pretend that an abstract is a full paper.
         answer = getattr(response, "text", None)
 
         if not answer:
-            ayna_release_daily_request(user_id)
+            ayna_release_daily_request(reservation_id)
             return "Ayna could not generate a response right now."
 
+        ayna_finalize_daily_request(reservation_id)
         return answer
 
     except Exception:
-        ayna_release_daily_request(user_id)
+        ayna_release_daily_request(reservation_id)
         return (
             "Ayna is temporarily unavailable. Please check your "
             "Gemini API key, model settings and internet connection."
@@ -5209,13 +5290,13 @@ def page_ayna_ai():
             elif len(voice_input.getvalue()) > 10 * 1024 * 1024:
                 st.error("Voice recording is too large. Please keep it under 10 MB.")
             else:
-                voice_quota_reserved = False
+                voice_quota_reservation_id = None
                 try:
-                    voice_quota_reserved = ayna_reserve_daily_request(
+                    voice_quota_reservation_id = ayna_reserve_daily_request(
                         user_id,
                         int(globals().get("AI_SESSION_LIMIT", 20))
                     )
-                    if not voice_quota_reserved:
+                    if not voice_quota_reservation_id:
                         st.warning(
                             "Your daily Ayna AI request limit has been reached, "
                             "or usage could not be verified."
@@ -5245,17 +5326,17 @@ def page_ayna_ai():
                         ).strip()
     
                         if not spoken_question:
-                            if voice_quota_reserved:
-                                ayna_release_daily_request(user_id)
-                                voice_quota_reserved = False
+                            if voice_quota_reservation_id:
+                                ayna_release_daily_request(reservation_id)
+                                voice_quota_reservation_id = None
                             st.warning(
                                 "Ayna could not clearly transcribe the recording. "
                                 "Please try again or use text chat."
                             )
                         elif len(spoken_question) > 4000:
-                            if voice_quota_reserved:
-                                ayna_release_daily_request(user_id)
-                                voice_quota_reserved = False
+                            if voice_quota_reservation_id:
+                                ayna_release_daily_request(reservation_id)
+                                voice_quota_reservation_id = None
                             st.warning(
                                 "The transcribed question is too long. "
                                 "Please record a shorter question."
@@ -5303,11 +5384,11 @@ def page_ayna_ai():
                                         spoken_question,
                                         prior_history,
                                         user_id=user_id,
-                                        quota_reserved=True
+                                        quota_reservation_id=voice_quota_reservation_id
                                     )
                                     # The generator releases the reservation on handled
                                     # generation failures; transfer ownership after return.
-                                    voice_quota_reserved = False
+                                    voice_quota_reservation_id = None
                                 st.markdown(answer)
                                 ayna_speak_button(answer)
     
@@ -5337,8 +5418,8 @@ def page_ayna_ai():
                                 )
     
                 except Exception:
-                    if voice_quota_reserved:
-                        ayna_release_daily_request(user_id)
+                    if voice_quota_reservation_id:
+                        ayna_release_daily_request(reservation_id)
                     st.error(
                         "Voice processing failed. Try a shorter recording "
                         "or check your Gemini configuration."
