@@ -5,6 +5,7 @@ import io
 import random
 
 import streamlit as st
+from modules.image_upload_security import load_safe_photo
 from PIL import (
     Image,
     ImageEnhance,
@@ -299,8 +300,7 @@ def render(st):
         st.info("Upload a photo to start your studio.")
     else:
         try:
-            original = Image.open(uploaded)
-            original = ImageOps.exif_transpose(original).convert("RGB")
+            original = load_safe_photo(uploaded)
 
             max_dimension = 1800
             original.thumbnail(
