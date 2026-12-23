@@ -92,7 +92,7 @@ The Recovery Space page has a separate, user-triggered JSON download. It calls `
 
 ### Secure appointments
 
-Secure appointment requests are intentionally not included in the generic account export. A request contains both patient and professional identifiers and scheduling notes; history and notifications are stored in separate tables. Existing request-list queries are role-specific and omit the other party's raw account ID from the returned presentation rows, while history access is limited to the patient or the assigned verified professional. A future export must define separate patient/professional views, redact counterparty identifiers and notification content where appropriate, and preserve only the requester's own permitted history. Do not export the full request or history tables by a broad `user_id` query.
+Secure appointment requests are intentionally not included in the generic account export. A request contains both patient and professional identifiers and scheduling notes; history and notifications are stored in separate tables. The professional-side request and calendar projections remove the patient's raw account ID before returning rows, but the patient-side `_patient_requests` query currently retains `professional_user_id` because the UI uses it for availability and replacement-professional workflows. That identifier is an internal application field and should not be described as absent from the returned patient-side data. Appointment history access is limited to the patient or the assigned verified professional. A future export must define separate patient/professional views, redact counterparty identifiers and notification content where appropriate, and preserve only the requester's own permitted history. Do not export the full request or history tables by a broad `user_id` query.
 
 ### Billing and payment ledger
 
@@ -101,3 +101,8 @@ Consultation invoices identify both patient and professional. Payment transactio
 ### Retention and deletion
 
 These findings are static source observations, not a production database or legal-retention determination. No retention durations are approved. In particular, consent evidence, appointment/dispute history, invoices, provider events, ledger entries and refund records must not be automatically purged or cascade-deleted based only on an account-closure request.
+
+
+### Appointment projection clarification — 2026-12-23
+
+A follow-up code inspection corrected the earlier statement about counterparty IDs: `_patient_requests` includes `professional_user_id` in its returned row objects for internal UI workflows; `_professional_requests` and `list_professional_calendar` remove `patient_user_id` before returning their row objects. This is not an account-export inclusion and does not establish that the patient-facing UI visibly displays the professional's raw ID. The account export allowlist continues to omit secure appointment, history, and notification tables.
