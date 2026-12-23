@@ -218,3 +218,10 @@ The new dependency-audit step and Dependabot schedule were committed, but the ne
 ### Verification boundary
 The new regression tests and CI dependency audit are running in GitHub Actions. Results must be checked against the latest commit before declaring success. No production deployment or live user file was accessed.
 
+### Dependency audit result — Pillow advisory triage
+- The first enforced `pip-audit` run (#519) failed and reported the resolved package `Pillow 13.0.0` against `CVE-2026-137940`; the unit-test step was skipped because the audit and tests were in one job.
+- The advisory describes a crash in Pillow's `ImageMath` integer division/modulo path when processing a specially crafted mode-I image. It is not a generic crash for every call to `Image.open()`. The current Cute Studio path allowlists JPEG/PNG/WebP and does not call `ImageMath`; however, this does not remove the package-level advisory or establish that every code path in every dependency is unaffected.
+- Upstream advisory and package indexes were inconsistent on whether a fixed release is available. The CI resolver still installed 13.0.0, and `pip-audit` reported no fix version. No unverified version pin was added.
+- The workflow was adjusted so the dependency audit runs as a separate job. A failing audit will remain visible without preventing the unit-test job from running.
+- Treat this as an open dependency advisory requiring re-check against the official Pillow release/advisory before production release. Do not suppress the finding merely to make CI green.
+
