@@ -74,8 +74,9 @@ class RegistrationIdentityCollisionTests(unittest.TestCase):
             (False, "Username or email is already registered.")
         )
         self.assertTrue(connection.rolled_back)
-        self.assertEqual(len(connection.queries), 1)
-        query, values = connection.queries[0]
+        self.assertEqual(len(connection.queries), 2)
+        self.assertEqual(connection.queries[0][0], "BEGIN IMMEDIATE")
+        query, values = connection.queries[1]
         self.assertIn("lower(username) IN", query)
         self.assertIn("lower(email) IN", query)
         self.assertEqual(values, (username, email, username, email))
