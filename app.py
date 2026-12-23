@@ -370,6 +370,9 @@ def clear_private_widget_state_if_pending():
         return False
 
     for key in (
+        "account_login_password",
+        "signup_password",
+        "signup_confirm_password",
         "journal_new_pin",
         "journal_confirm_pin",
         "journal_unlock_pin",
@@ -1284,11 +1287,15 @@ def page_account():
                 )
 
                 if success:
+                    # Password widgets have already been instantiated in this
+                    # run; clear them safely before the next render.
+                    st.session_state.private_widget_cleanup_pending = True
                     st.success(message)
                     st.info(
                         "You can now login using your username "
                         "or email."
                     )
+                    st.rerun()
                 else:
                     st.error(message)
 
