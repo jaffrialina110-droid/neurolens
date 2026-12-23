@@ -225,3 +225,9 @@ The new regression tests and CI dependency audit are running in GitHub Actions. 
 - The workflow was adjusted so the dependency audit runs as a separate job. A failing audit will remain visible without preventing the unit-test job from running.
 - Treat this as an open dependency advisory requiring re-check against the official Pillow release/advisory before production release. Do not suppress the finding merely to make CI green.
 
+### Secondary Photo Studio upload path — 23 December 2026
+- A second implementation exists at `modules/modules/modules/modules/modules/modules/modules/modules/photo_studio.py`. It independently exposed a file uploader and previously decoded the upload with `Image.open(uploaded)`, then normalized orientation and resized to a maximum dimension of 1800.
+- Updated this implementation to call the shared `load_safe_photo()` validator before thumbnailing/filtering. Its existing generic processing error message remains in place.
+- This closes the same unbounded decode path in the second implementation; both known Photo Studio upload handlers now use the shared 10 MB / 20 MP / JPEG-PNG-WebP validation.
+- A repository-wide GitHub code-search request did not return usable results, so this review cannot certify that no further dynamically loaded or unindexed upload handlers exist. Continue manual module-by-module inspection before release.
+
