@@ -1029,10 +1029,14 @@ def page_account():
         st.write(f"Account role: {user['role']}")
 
         if st.button("Logout", use_container_width=True):
-            create_audit_log(
-                st.session_state.user_id,
-                "logout"
-            )
+            # Audit logging must never prevent local logout/session cleanup.
+            try:
+                create_audit_log(
+                    st.session_state.user_id,
+                    "logout"
+                )
+            except Exception:
+                pass
 
             clear_account_scoped_session_data()
 
