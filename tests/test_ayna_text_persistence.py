@@ -33,11 +33,12 @@ class AynaTextPersistenceTests(unittest.TestCase):
             self.source,
         )
         self.assertIn("could not be fully saved", self.source)
-        self.assertIn("private conversation history", self.source)
+        self.assertIn("account chat history", self.source)
         self.assertIn(
-            "Your question and Ayna's answer are saved privately.",
+            "Your question and Ayna's answer are saved to your account chat history.",
             self.source,
         )
+        self.assertNotIn("saved privately", self.source)
 
 
 if __name__ == "__main__":
