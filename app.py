@@ -19,6 +19,7 @@ import streamlit.components.v1 as components
 import pandas as pd
 
 from modules.sqlite_config import configure_sqlite_connection
+from modules.image_upload_security import load_safe_photo
 from modules.recovery_space import render_recovery_space
 from modules.professional_portal import render_professional_portal
 from modules.patient_consent import render_patient_consent, render_professional_consent_view, is_verified_professional
@@ -4660,9 +4661,9 @@ def page_photo_studio():
         return
 
     try:
-        original = Image.open(uploaded).convert("RGB")
-    except Exception:
-        st.error("Image open nahi ho saki. Please another image try karein.")
+        original = load_safe_photo(uploaded)
+    except ValueError as exc:
+        st.error(str(exc))
         return
 
     st.markdown("### 1. Choose your style")
