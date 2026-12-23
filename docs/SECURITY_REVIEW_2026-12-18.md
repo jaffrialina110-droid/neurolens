@@ -265,3 +265,23 @@ A further static review examined both known image upload implementations, the ac
 
 ### Verification boundary
 This was a static repository review plus inspection of GitHub Actions results. No production runtime, browser/device recording, deployment resource limits, database contents, or external rate-limiting service was tested or changed. PR #5 remains open and draft; no merge or deployment was performed.
+
+
+## Voice upload validation and bounded Ayna history — 23 December 2026
+
+### Changes made
+- Added `modules/audio_upload_security.py` to accept only WAV MIME declarations (`audio/wav` or `audio/x-wav`), verify the RIFF/WAVE file signature, reject empty/short data, and enforce the 10 MB recording limit before the recording is sent to Gemini.
+- Updated the active Ayna voice flow to reject unsupported or malformed recordings before reserving daily quota or making an external AI request. The in-app recorder remains the intended recording source.
+- Added regression tests for valid WAV signatures, MIME mismatch, spoofed MIME, empty/short recordings, and over-limit recordings.
+- Bounded persisted Ayna conversation rendering to 50 messages per page. Added owner-scoped message counts, parameterized SQL `LIMIT`/`OFFSET`, and Older/Newer navigation. Older records remain in the database and can be reached through pagination; no conversation history is deleted.
+- Added static regression tests for the page-size cap, parameterized pagination, owner scoping, and navigation controls.
+
+### Verification and limitations
+- GitHub Actions runs #533–#538 were triggered by the successive commits. The latest run #538 was queued at the time this note was written; do not treat the changes as CI-verified until the latest commit's unit-test job completes successfully.
+- WAV validation checks declared MIME plus RIFF/WAVE header, not a full media decode. It reduces accidental/mismatched format handling but is not a sandbox against malformed WAV parser inputs at the AI provider.
+- The 10 MB cap and 50-message page bound reduce application-level input/rendering pressure; they do not replace deployment CPU/memory isolation, shared rate limiting, or database query/index performance review.
+- The secondary nested legacy Ayna module remains unmodified and should not be activated. The primary active route now has explicit input and history bounds.
+- The Pillow `CVE-2026-137940` dependency audit finding remains unresolved; no dependency version was guessed or pinned to an unverified fix.
+
+### Release boundary
+PR #5 remains open and draft. No merge, deployment, credential rotation, or production database operation was performed.
