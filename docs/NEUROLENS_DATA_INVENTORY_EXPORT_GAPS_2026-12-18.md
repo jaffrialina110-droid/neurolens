@@ -82,3 +82,22 @@ This is a static source review of the named branch files and page wiring. It doe
 The main account export allowlist now includes the user's own `ai_usage_daily` and `ai_usage_reservations` records. Exported fields are limited to usage date, daily request count, reservation status, and creation timestamp; internal reservation IDs are intentionally omitted. Tests seed two accounts and verify that the requesting account's usage is included while the other account's usage is excluded.
 
 This improves account export coverage for AI usage metadata. It does not define a retention period or authorize automatic cleanup of reservation history. Existing reservation rows remain subject to a future approved retention policy.
+
+
+## Feature-specific export and counterparty review — 2026-12-23
+
+### Recovery Space
+
+The Recovery Space page has a separate, user-triggered JSON download. It calls `list_checkins_for_export(user_id, ...)` and `list_recovery_goals(user_id, ...)`, then passes those rows through `build_recovery_data_export`. The query functions filter by the requested `user_id`; the serializer applies explicit field allowlists and omits database IDs and account identifiers. The UI and payload both disclose that the downloaded JSON is readable and not encrypted. This is a feature-specific export, not part of the generic main-account export.
+
+### Secure appointments
+
+Secure appointment requests are intentionally not included in the generic account export. A request contains both patient and professional identifiers and scheduling notes; history and notifications are stored in separate tables. Existing request-list queries are role-specific and omit the other party's raw account ID from the returned presentation rows, while history access is limited to the patient or the assigned verified professional. A future export must define separate patient/professional views, redact counterparty identifiers and notification content where appropriate, and preserve only the requester's own permitted history. Do not export the full request or history tables by a broad `user_id` query.
+
+### Billing and payment ledger
+
+Consultation invoices identify both patient and professional. Payment transactions, provider events, ledger entries, and processed refunds are linked through object/provider/transaction references and do not all carry a direct account owner. Refund requests do carry a user ID but also reference a shared invoice/payment object. No generic export of these ledger tables is implemented or recommended without a reviewed per-role projection. Any future invoice/refund export should verify the requesting party's relationship to the invoice, expose only their allowed fields, and avoid provider secrets, counterparty personal details, and internal reconciliation identifiers.
+
+### Retention and deletion
+
+These findings are static source observations, not a production database or legal-retention determination. No retention durations are approved. In particular, consent evidence, appointment/dispute history, invoices, provider events, ledger entries and refund records must not be automatically purged or cascade-deleted based only on an account-closure request.
