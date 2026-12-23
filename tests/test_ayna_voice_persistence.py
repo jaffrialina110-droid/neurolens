@@ -62,6 +62,36 @@ class AynaVoicePersistenceTests(unittest.TestCase):
         self.assertIn("quota_reserved=True", page_source)
         self.assertIn("ayna_release_daily_request(user_id)", page_source)
 
+
+    def test_voice_quota_ownership_transfers_only_after_generator_returns(self):
+        calls = [
+            node for node in ast.walk(self.page)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "ayna_generate_response"
+            and any(
+                keyword.arg == "quota_reserved"
+                and isinstance(keyword.value, ast.Constant)
+                and keyword.value.value is True
+                for keyword in node.keywords
+            )
+        ]
+        self.assertEqual(len(calls), 1)
+        call = calls[0]
+        assignment = next(
+            node for node in ast.walk(self.page)
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name)
+                and target.id == "voice_quota_reserved"
+                for target in node.targets
+            )
+            and isinstance(node.value, ast.Constant)
+            and node.value.value is False
+            and node.lineno > call.end_lineno
+        )
+        self.assertGreater(assignment.lineno, call.end_lineno)
+
     def test_voice_upload_and_transcript_lengths_are_bounded(self):
         self.assertIn("10 * 1024 * 1024", self.source)
         self.assertIn("len(spoken_question) > 4000", self.source)
