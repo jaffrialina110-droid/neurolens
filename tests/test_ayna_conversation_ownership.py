@@ -1,0 +1,114 @@
+"""Regression tests for per-account Ayna conversation ownership."""
+
+import ast
+import unittest
+from pathlib import Path
+
+
+class AynaConversationOwnershipTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tree = ast.parse(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            )
+        )
+        cls.functions = {
+            node.name: node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
+
+    def test_message_helpers_require_owner_scoped_conversation(self):
+        for name in ("ayna_save_message", "ayna_load_messages"):
+            function = self.functions[name]
+            args = [arg.arg for arg in function.args.args]
+            self.assertEqual(args[:2], ["user_id", "conversation_id"])
+            source = ast.get_source_segment(
+                (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                    encoding="utf-8"
+                ),
+                function,
+            )
+            self.assertIn("ayna_user_owns_conversation", source)
+            self.assertIn("user_id", source)
+
+    def test_conversation_ownership_query_binds_user_and_conversation(self):
+        function = self.functions["ayna_user_owns_conversation"]
+        source = ast.get_source_segment(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            ),
+            function,
+        )
+        self.assertIn("WHERE id = ? AND user_id = ?", source)
+
+
+    def test_saved_messages_store_verified_conversation_owner(self):
+        function = self.functions["ayna_save_message"]
+        source = ast.get_source_segment(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            ),
+            function,
+        )
+        self.assertIn(
+            "(id, conversation_id, user_id, role, content, created_at)",
+            source,
+        )
+        self.assertIn("message_id = secrets.token_hex(16)", source)
+        self.assertIn("SELECT ?, id, user_id, ?, ?, ?", source)
+
+    def test_chat_page_passes_authenticated_user_id_to_message_helpers(self):
+        function = self.functions["page_ayna_ai"]
+        calls = [
+            node for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in ("ayna_save_message", "ayna_load_messages")
+        ]
+        self.assertGreaterEqual(len(calls), 3)
+        for call in calls:
+            self.assertIsInstance(call.args[0], ast.Name)
+            self.assertEqual(call.args[0].id, "user_id")
+
+
+    def test_chat_page_revalidates_session_conversation_ownership(self):
+        function = self.functions["page_ayna_ai"]
+        calls = [
+            node for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "ayna_user_owns_conversation"
+        ]
+        self.assertTrue(calls)
+        self.assertEqual(len(calls[0].args), 2)
+        self.assertEqual(calls[0].args[0].id, "user_id")
+        self.assertEqual(calls[0].args[1].id, "conversation_id")
+
+    def test_message_save_returns_database_write_result(self):
+        function = self.functions["ayna_save_message"]
+        source = ast.get_source_segment(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            ),
+            function,
+        )
+        self.assertIn("saved = db_execute(", source)
+        self.assertIn("return bool(saved)", source)
+
+    def test_conversation_creation_uses_generated_exact_id(self):
+        function = self.functions["ayna_create_conversation"]
+        source = ast.get_source_segment(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            ),
+            function,
+        )
+        self.assertIn("conversation_id = secrets.token_hex(16)", source)
+        self.assertIn("(id, user_id, title, created_at, updated_at)", source)
+        self.assertIn("return conversation_id if created else None", source)
+        self.assertNotIn("ORDER BY created_at DESC", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

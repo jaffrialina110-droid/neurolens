@@ -5,15 +5,16 @@ import os
 import sqlite3
 from contextlib import contextmanager
 
+from modules.sqlite_config import configure_sqlite_connection
+
 DB_PATH = os.environ.get("NEUROLENS_DB", "neurolens.sqlite3")
 
 
 @contextmanager
 def get_connection():
     connection = sqlite3.connect(DB_PATH, timeout=30)
-    connection.row_factory = sqlite3.Row
+    configure_sqlite_connection(connection)
     try:
-        connection.execute("PRAGMA foreign_keys = ON")
         yield connection
         connection.commit()
     except Exception:

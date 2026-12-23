@@ -2,6 +2,10 @@
 # NEUROLENS — Brain Puzzle
 # PC mouse + mobile/tablet touch drag-and-drop puzzle
 
+import base64
+import mimetypes
+from pathlib import Path
+
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -77,8 +81,13 @@ def puzzle_screen(image_path="assets/brain.png"):
 
 def _puzzle_html(image_path, size):
 
-    # Escape the image path for JS/HTML usage
-    safe_path = image_path.replace("\\", "/").replace("'", "\\'")
+    # Embed the local image so it loads inside the isolated HTML iframe.
+    image_file = Path(image_path)
+    if not image_file.is_file():
+        raise FileNotFoundError(f"Brain Puzzle image not found: {image_file}")
+    mime_type = mimetypes.guess_type(image_file.name)[0] or "image/png"
+    encoded_image = base64.b64encode(image_file.read_bytes()).decode("ascii")
+    safe_path = f"data:{mime_type};base64,{encoded_image}"
 
     return f"""
 <!DOCTYPE html>

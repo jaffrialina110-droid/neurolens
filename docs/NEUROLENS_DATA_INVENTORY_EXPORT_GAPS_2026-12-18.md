@@ -1,0 +1,76 @@
+# NeuroLens Data Inventory and Account Export Gaps
+
+**Date:** 2026-12-18  
+**Status:** Engineering inventory draft; not a legal retention policy or authorization to export every listed field.  
+**Branch:** `recovery-platform-development`
+
+## Scope and method
+
+Reviewed the current `app.py` database setup, account export allowlist, and the feature-module schemas and page wiring on this branch. The main app's `get_local_db()` opens `neurolens_data.db`. The Recovery Space, Professional Portal, Consent Centre, Secure Appointments, Consultation Billing, Account Billing, and Payment History pages pass that same factory into their modules. Therefore, these feature tables are created in the main app database when their initialization paths run; they are not automatically separate databases in the current page wiring.
+
+`modules/storage.py` separately defines a legacy `NEUROLENS_DB` / `neurolens.sqlite3` store. Recovery Space can use that fallback only when no connection factory is supplied. The current main-app route supplies `get_local_db`, so that fallback is not the route used by the reviewed page. Other older modules may still use the legacy store; it needs a separate runtime/deployment check before any complete-export claim.
+
+The app initializes a Supabase client when credentials are configured. No direct `supabase.` data operations were found in the reviewed `app.py`; this does not establish that no external provider or hosting service stores user data.
+
+## Inventory and export coverage
+
+| Store / table | Account relationship | Sensitivity | Current JSON export | Safe next step |
+|---|---|---|---|---|
+| `users` | Exact `users.id` | Identity/account | Included allowlisted profile fields only | Keep password hash/salt excluded. |
+| `user_settings` | `user_id` | Preferences | Included | Existing user filter is appropriate. |
+| `ai_conversations`, `ai_messages` | `user_id` | Private AI content | Included | Preserve exact account scoping; review message retention separately. |
+| `challenge_results` | `user_id` | Personal activity/self-report | Included | Keep clear that scores are not clinical measurements. |
+| `journal_entries` | `user_id` | Private journal | Included as stored ciphertext | Do not describe ciphertext as readable journal content. |
+| `research_bookmarks` | `user_id` | Personal research activity | Included | Existing user filter is appropriate. |
+| `appointment_requests` (legacy/main app) | `user_id` | Contact/appointment intent | Included | Keep distinct from secure professional appointment workflow. |
+| `audit_logs` | `user_id` (nullable) | Security/activity metadata | Included for exact user ID | Do not export global/null-user logs. |
+| `main_account_deletion_requests` | `user_id` | Account lifecycle | Included | Existing request status is not proof of deletion. |
+| `main_account_deletion_reviews` | Linked through request ID; reviewer is owner | Administrative review evidence | Not included | Do not expose reviewer email in account export. If needed, include only the user's request outcome/timestamp through a controlled join. |
+| `recovery_checkins` | `user_id` | Highly sensitive recovery self-report | Not included | Candidate for user-only export after explicit product/privacy review; include only the requesting user's own rows. |
+| `recovery_goals` | `user_id` | Sensitive recovery goals | Not included | Candidate for user-only export after review. |
+| `professional_applications` | `user_id` | Professional identity/qualifications | Not included | Export only to the applicant; review notes may contain administrative content and need field-level policy. |
+| `professional_review_audit` | `application_id`; owner reviewer identity | Administrative/credential review | Not included | Do not export owner identity/email or internal review evidence by default. Decide whether a limited applicant-visible status history is appropriate. |
+| `patient_professional_consents` | Patient and professional IDs | Sensitive permission/relationship metadata | Not included | Design separate patient-side and professional-side views; redact the other party's personal data. |
+| `patient_consent_audit` | Linked by `consent_id`; actor ID | Sensitive consent history | Not included | Export only the requesting user's own consent events with role-aware redaction. |
+| `secure_appointment_requests` | Patient and professional IDs | Sensitive appointment coordination and notes | Not included | Include only records where requester is a participant; redact the counterparty's identifying fields and assess scheduling-note content. |
+| `professional_weekly_availability` | `professional_user_id` | Professional schedule | Not included | Applicant/professional-only export; not relevant to patient export. |
+| `appointment_status_history` | Linked by `request_id`; actor ID | Appointment audit trail | Not included | Join through an appointment where requester is a participant; redact counterparty identifiers. |
+| `appointment_notifications` | `recipient_user_id` | Private notifications | Not included | Candidate for recipient-only export; verify no message text discloses third-party data. |
+| `professional_consultation_pricing` | `professional_user_id` | Professional commercial settings | Not included | Export only to that professional. |
+| `consultation_invoices` | Patient and professional IDs | Financial/appointment records | Not included | Role-specific export; redact counterparty identity and retain amounts/status needed by that account. |
+| `platform_fee_settings` | Global configuration | Platform operations | Not included | Never include in an individual account export. |
+| `account_fee_intents` | `user_id` | Account billing | Not included | Candidate for user-only export; avoid exposing platform configuration. |
+| `recovery_sponsorship_requests` | `user_id` | Sensitive financial/access request | Not included | Candidate for user-only export; review reason category and status. |
+| `sponsorship_review_audit` | Linked by request; owner actor | Administrative/financial review | Not included | Do not expose owner email or internal review details by default. |
+| `payment_refund_requests` | `user_id` | Financial/refund request | Not included | Candidate for user-only export; keep refund reason/status scoped to requester. |
+| `payment_provider_events` | Global event; object reference | Payment-provider metadata | Not included | Do not export globally. If user-visible payment history is required, join via that user's own invoice/fee intent and select minimal fields. |
+| `payment_transactions` | Global object reference | Financial transaction metadata | Not included | Same: resolve ownership through invoice/fee intent; never dump the global table. |
+| `payment_ledger_entries` | Linked by transaction ID | Financial ledger | Not included | Include only entries for a transaction proven to belong to the requesting account; review accounting obligations. |
+| `processed_provider_refunds` | Linked to transaction | Provider reconciliation | Not included | Internal reconciliation record; exclude from user export unless a reviewed user-facing subset is defined. |
+| `journal_vault` | `user_id` | PIN/recovery hashes and wrapped encryption keys | Not included | Correctly exclude secrets and key-wrapping material. Never export these fields as ordinary account data. |
+| `ebook_chapters` | `user_id` | Private encrypted personal writing | Not included | A clear export gap. Design a secure user-decrypted export while the private session is unlocked; do not expose vault keys or PIN/recovery hashes. Ciphertext-only export is possible but may be unusable without the key lifecycle. |
+| Legacy `modules/storage.py` tables | Integer IDs in separate `NEUROLENS_DB` store | Mixed personal/social data | Not included | Verify whether any live feature still writes there. Do not merge integer-ID records into text-ID main account export without an explicit identity mapping and isolation tests. |
+| Supabase / external providers / hosting backups | Deployment-dependent | Potentially sensitive | Not covered | Inventory actual configured services, objects, logs, backups and provider retention/deletion controls before claiming complete export or deletion. |
+
+## Key findings
+
+1. **The export is not a complete NeuroLens account export.** Its own notice correctly limits scope, but it omits recovery, professional, consent, secure appointment, billing, refund, and encrypted ebook data.
+2. **Several feature modules share the main app database in current page wiring.** Their omission is an allowlist/coverage gap, not evidence that they live in a separate database.
+3. **Some tables are intentionally global or contain another person's information.** They must not be added with a broad table dump. Ownership must be proven by a user-scoped relationship, and counterparties' personal information must be minimized or redacted.
+4. **Private vault secrets must remain excluded.** `journal_vault` contains PIN/recovery hashes and wrapped-key material. Those are authentication/key-management secrets, not exportable profile data.
+5. **Encrypted ebook chapters are user-owned content but need a safe export design.** The app decrypts them only during an active private session using the in-session master key. A future export should use that existing unlock boundary and must not include key material.
+6. **The legacy storage module is a deployment uncertainty.** The current Recovery Space route passes the main database factory, but the legacy fallback exists. Verify actual production configuration and any remaining callers before describing the data inventory as exhaustive.
+7. **No complete retention/deletion promise follows from this inventory.** Payment records, consent evidence, appointment history, audit events, backups, and external services need approved purpose-specific retention rules.
+
+## Recommended implementation order
+
+1. Keep the current export boundary and its explicit scope notice; do not broaden it with unrestricted table iteration.
+2. Add tests proving that recovery check-ins and goals are not currently included, and that user A cannot receive user B's data.
+3. Design role-aware export sections for recovery records, professional application status, consent metadata, appointments/notifications, and invoices/refunds. For every section, define requester ownership, allowed columns, counterparty redaction, and empty/missing-table behavior first.
+4. Design a private-session-gated readable ebook export. Keep `journal_vault` secrets excluded.
+5. Resolve whether the legacy database or any external service contains live user records; record the evidence and its limits.
+6. Update the retention matrix only after the complete store inventory and legal/accounting review. Do not implement a deletion executor from this draft alone.
+
+## Verification limitations
+
+This is a static source review of the named branch files and page wiring. It does not inspect a deployed database, production secrets, provider dashboards, hosting backups, or runtime traffic. No test suite or CI run is claimed by this document.
