@@ -4647,7 +4647,7 @@ def page_photo_studio():
     )
 
     uploaded = st.file_uploader(
-        "Upload a photo from your device",
+        "Upload a photo from your device (maximum 10 MB)",
         type=["jpg", "jpeg", "png", "webp"],
         key="studio_photo_upload"
     )
