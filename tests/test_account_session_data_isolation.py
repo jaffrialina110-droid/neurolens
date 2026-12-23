@@ -126,6 +126,33 @@ class AccountSessionDataIsolationTests(unittest.TestCase):
             logout_branch.body.index(audit_try)
         )
 
+    def test_inactive_account_path_reruns_after_scheduling_widget_cleanup(self):
+        function = self.functions["require_login"]
+        inactive_branch = next(
+            node for node in ast.walk(function)
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.UnaryOp)
+            and isinstance(node.test.op, ast.Not)
+            and isinstance(node.test.operand, ast.Call)
+            and isinstance(node.test.operand.func, ast.Name)
+            and node.test.operand.func.id == "is_main_account_active"
+        )
+        cleanup_index = next(
+            index for index, node in enumerate(inactive_branch.body)
+            if isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Name)
+            and node.value.func.id == "clear_account_scoped_session_data"
+        )
+        rerun_index = next(
+            index for index, node in enumerate(inactive_branch.body)
+            if isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Attribute)
+            and node.value.func.attr == "rerun"
+        )
+        self.assertGreater(rerun_index, cleanup_index)
+
     def test_inactive_account_path_clears_account_scoped_session_data(self):
         function = self.functions["require_login"]
         calls = {
