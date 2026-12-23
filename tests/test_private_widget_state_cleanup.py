@@ -167,6 +167,24 @@ class PrivateWidgetStateCleanupTests(unittest.TestCase):
         self.assertTrue(state.private_widget_cleanup_pending)
         self.assertTrue(state.rerun_requested)
 
+    def test_idle_timeout_clears_key_and_requests_rerun(self):
+        state = SessionState(
+            private_unlocked=True,
+            private_last_activity=datetime.now() - timedelta(minutes=11),
+            private_master_key="test-master-key",
+            private_widget_cleanup_pending=False,
+        )
+        helpers = self.execute_helpers(state)
+
+        self.assertFalse(
+            helpers["private_session_active"](timeout_minutes=10)
+        )
+        self.assertFalse(state.private_unlocked)
+        self.assertIsNone(state.private_last_activity)
+        self.assertNotIn("private_master_key", state)
+        self.assertTrue(state.private_widget_cleanup_pending)
+        self.assertTrue(state.rerun_requested)
+
     def test_private_editors_have_stable_keys(self):
         for page_name, expected_keys in (
             ("page_private_journal", {"journal_entry_draft"}),
