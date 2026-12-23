@@ -56,3 +56,30 @@ A follow-up static review covered account registration, password verification, a
 GitHub Actions runs #503 through #507 passed on the development branch at the time of this review. These are automated unit-test results, not a penetration test or production deployment verification. Draft PR #5 remains open and unmerged.
 
 The authentication work does not close the payment, retention, encryption, consent, or production-readiness findings above. Keep production-sensitive integrations disabled until their separate release gates are met.
+
+## Audit-log follow-up — 23 December 2026
+
+A focused static review examined the main `audit_logs` schema, the shared audit helper, account login/logout, private-vault actions, and staff-management mutations.
+
+### Confirmed safeguards
+- Account creation inserts the account, default settings, and `account_created` audit event in one transaction; audit failure rolls the registration back.
+- Private-vault creation, recovery credential rotation, journal-entry creation/deletion, and staff-management writes insert their corresponding audit event in the same transaction as the state change.
+- Private-vault unlock requires a successful audit insert before placing the decrypted master key in Streamlit session state.
+- The owner security overview reads recent audit records; the reviewed owner view does not expose an audit-edit control.
+
+### Findings and limitations
+1. **Audit rows are not database-enforced append-only.** The reviewed schema defines `audit_logs` without UPDATE/DELETE prevention triggers. The reviewed application paths did not reveal a user-facing audit-edit operation, but that is not tamper resistance against another SQL path or a privileged database operator.
+2. **Login audit insertion is best-effort.** The login path establishes the authenticated session before calling `create_audit_log` and does not check its Boolean result. A database failure can therefore leave a successful login without a corresponding event. This is an observability gap, not evidence that login authorization is bypassed.
+3. **Logout deliberately prioritizes local cleanup.** Audit failure does not block logout or account-scoped session cleanup. This is appropriate for session safety, but logout events may be absent during database failure.
+4. **Audit events are not a complete activity ledger.** The reviewed shared helper and direct inserts cover selected security-sensitive actions; the existence of an audit table does not establish comprehensive coverage of every administrative, account, or data-access event.
+5. **No tamper-evident external sink was verified.** The reviewed design does not establish off-host log forwarding, cryptographic chaining, immutable storage, or independent retention/monitoring.
+
+### Recommended release work
+- Define which events are mandatory for security, privacy, payment, and administrative accountability, including expected behavior when logging fails.
+- Add monitoring for audit-write failures without exposing raw database errors or sensitive record content.
+- Design append-only protection together with a documented correction/reversal procedure, migration and backup/restore tests. Do not apply blanket triggers before confirming all legitimate maintenance and migration paths.
+- Consider off-host, access-controlled log forwarding and a retention policy; verify deployment configuration before claiming tamper resistance.
+
+### Verification boundary
+This is a source-code review of the development branch, not an inspection of the live SQLite database, backup snapshots, deployment permissions, or external log infrastructure. No production migration or deployment was performed.
+
