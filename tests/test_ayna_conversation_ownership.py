@@ -96,6 +96,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("saved = db_execute(", source)
         self.assertIn("return bool(saved)", source)
 
+
+    def test_message_persistence_enforces_role_specific_size_limits(self):
+        function = self.functions["ayna_save_message"]
+        source = ast.get_source_segment(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            ),
+            function,
+        )
+        self.assertIn('content_limit = 4000 if role == "user" else 12000', source)
+        self.assertIn("len(content) > content_limit", source)
+        page_source = ast.get_source_segment(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            ),
+            self.functions["page_ayna_ai"],
+        )
+        self.assertIn("max_chars=4000", page_source)
+
     def test_conversation_creation_uses_generated_exact_id(self):
         function = self.functions["ayna_create_conversation"]
         source = ast.get_source_segment(
