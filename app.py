@@ -359,6 +359,32 @@ def clear_private_session():
     st.session_state.private_last_activity = None
     if "private_master_key" in st.session_state:
         del st.session_state["private_master_key"]
+    # Widget values are removed at the start of the next app run, before
+    # Streamlit instantiates those widgets again.
+    st.session_state.private_widget_cleanup_pending = True
+
+
+def clear_private_widget_state_if_pending():
+    """Clear private widget values before widgets are instantiated on a rerun."""
+    if not st.session_state.get("private_widget_cleanup_pending", False):
+        return False
+
+    for key in (
+        "journal_new_pin",
+        "journal_confirm_pin",
+        "journal_unlock_pin",
+        "journal_recovery_code",
+        "journal_recovery_new_pin",
+        "journal_entry_draft",
+        "ebook_unlock_pin",
+        "ebook_chapter_title",
+        "ebook_chapter_content",
+        "ebook_export_title",
+    ):
+        st.session_state.pop(key, None)
+
+    st.session_state.private_widget_cleanup_pending = False
+    return True
 
 
 def clear_account_scoped_session_data():
@@ -3517,7 +3543,8 @@ def page_private_journal():
     content = st.text_area(
         "Your thoughts",
         height=180,
-        placeholder="Write your private reflection here..."
+        placeholder="Write your private reflection here...",
+        key="journal_entry_draft",
     )
 
     if st.button("Save Private Entry"):
@@ -4301,11 +4328,21 @@ def page_personal_ebook():
 
         return
 
+    if st.button("Lock My Private eBook"):
+        clear_private_session()
+        st.rerun()
+
+    st.caption(
+        "Locking the vault or reaching the inactivity timeout clears private "
+        "editor fields on the next app run. Unsaved drafts will be discarded."
+    )
+
     st.subheader("Create a new chapter")
 
     title = st.text_input(
         "Chapter title",
-        placeholder="My First Chapter"
+        placeholder="My First Chapter",
+        key="ebook_chapter_title",
     )
 
     category = st.selectbox(
@@ -4323,7 +4360,8 @@ def page_personal_ebook():
     content = st.text_area(
         "Chapter content",
         height=260,
-        placeholder="Start writing your chapter..."
+        placeholder="Start writing your chapter...",
+        key="ebook_chapter_content",
     )
 
     if st.button("Save Chapter"):
@@ -4377,7 +4415,8 @@ def page_personal_ebook():
 
         ebook_title = st.text_input(
             "Your book title",
-            value="My NeuroLens eBook"
+            value="My NeuroLens eBook",
+            key="ebook_export_title",
         )
 
         if st.button("Prepare PDF eBook"):
@@ -7777,6 +7816,9 @@ def neurolens_render_current_page():
 
 
 def run_neurolens():
+    # Process deferred private-widget cleanup before any page widgets are created.
+    clear_private_widget_state_if_pending()
+
     if "page" not in st.session_state:
         st.session_state.page = "Welcome"
 
