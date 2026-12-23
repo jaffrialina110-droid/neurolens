@@ -5214,21 +5214,47 @@ def ayna_save_message(user_id, conversation_id, role, content):
         return False
 
 
-def ayna_load_messages(user_id, conversation_id):
+AYNA_HISTORY_PAGE_SIZE = 50
+
+
+def ayna_count_messages(user_id, conversation_id):
+    if not ayna_user_owns_conversation(user_id, conversation_id):
+        return 0
+    try:
+        result = db_fetch_one(
+            """
+            SELECT COUNT(*) AS total
+            FROM ai_messages AS m
+            JOIN ai_conversations AS c
+              ON c.id = m.conversation_id
+            WHERE c.id = ? AND c.user_id = ?
+            """,
+            (conversation_id, user_id)
+        )
+        return max(0, int(result.get("total", 0))) if result else 0
+    except Exception:
+        return 0
+
+
+def ayna_load_messages(user_id, conversation_id, limit=AYNA_HISTORY_PAGE_SIZE, offset=0):
     if not ayna_user_owns_conversation(user_id, conversation_id):
         return []
     try:
-        return db_fetch_all(
+        safe_limit = max(1, min(int(limit), AYNA_HISTORY_PAGE_SIZE))
+        safe_offset = max(0, int(offset))
+        rows = db_fetch_all(
             """
             SELECT m.role, m.content, m.created_at
             FROM ai_messages AS m
             JOIN ai_conversations AS c
               ON c.id = m.conversation_id
             WHERE c.id = ? AND c.user_id = ?
-            ORDER BY m.created_at ASC
+            ORDER BY m.created_at DESC, m.rowid DESC
+            LIMIT ? OFFSET ?
             """,
-            (conversation_id, user_id)
+            (conversation_id, user_id, safe_limit, safe_offset)
         )
+        return list(reversed(rows))
     except Exception:
         return []
 
@@ -5322,12 +5348,54 @@ def page_ayna_ai():
         st.session_state.ayna_conversation_id = None
         st.session_state.ayna_chat_messages = []
 
-    if conversation_id:
-        saved_messages = ayna_load_messages(user_id, conversation_id)
+    if st.session_state.get("ayna_history_page_conversation") != conversation_id:
+        st.session_state.ayna_history_page_conversation = conversation_id
+        st.session_state.ayna_history_page = 0
 
-        # Always replace in-memory history with the database result.
-        # An empty result must not leave messages from an earlier conversation
-        # visible in this session.
+    if conversation_id:
+        total_messages = ayna_count_messages(user_id, conversation_id)
+        total_pages = max(
+            1,
+            (total_messages + AYNA_HISTORY_PAGE_SIZE - 1)
+            // AYNA_HISTORY_PAGE_SIZE
+        )
+        history_page = min(
+            max(0, int(st.session_state.get("ayna_history_page", 0))),
+            total_pages - 1
+        )
+        st.session_state.ayna_history_page = history_page
+
+        if total_pages > 1:
+            older_col, page_col, newer_col = st.columns([1, 2, 1])
+            with older_col:
+                if st.button(
+                    "← Older",
+                    disabled=history_page >= total_pages - 1,
+                    use_container_width=True
+                ):
+                    st.session_state.ayna_history_page = history_page + 1
+                    st.rerun()
+            with page_col:
+                st.caption(
+                    f"Showing saved messages page {history_page + 1} of {total_pages}"
+                )
+            with newer_col:
+                if st.button(
+                    "Newer →",
+                    disabled=history_page <= 0,
+                    use_container_width=True
+                ):
+                    st.session_state.ayna_history_page = history_page - 1
+                    st.rerun()
+
+        saved_messages = ayna_load_messages(
+            user_id,
+            conversation_id,
+            limit=AYNA_HISTORY_PAGE_SIZE,
+            offset=history_page * AYNA_HISTORY_PAGE_SIZE
+        )
+
+        # Replace session history with only the selected, bounded page.
         st.session_state.ayna_chat_messages = [
             {
                 "role": row["role"],
