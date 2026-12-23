@@ -975,12 +975,16 @@ def register_user(username, email, password, display_name):
     if len(display_name) < 2:
         return False, "Enter your display name."
 
+    # A login identifier can match either column, so reserve both values
+    # across both columns to prevent cross-field identity collisions.
     existing = db_fetch_one(
         """
         SELECT id FROM users
-        WHERE lower(username) = ? OR lower(email) = ?
+        WHERE lower(username) IN (?, ?)
+           OR lower(email) IN (?, ?)
+        LIMIT 1
         """,
-        (username, email)
+        (username, email, username, email)
     )
 
     if existing:
