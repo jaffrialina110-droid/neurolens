@@ -5048,7 +5048,10 @@ def ayna_user_owns_conversation(user_id, conversation_id):
 
 
 def ayna_save_message(user_id, conversation_id, role, content):
-    if role not in ("user", "assistant"):
+    if role not in ("user", "assistant") or not isinstance(content, str):
+        return False
+    content_limit = 4000 if role == "user" else 12000
+    if not content or len(content) > content_limit:
         return False
     if not ayna_user_owns_conversation(user_id, conversation_id):
         return False
@@ -5204,7 +5207,8 @@ def page_ayna_ai():
                 )
 
     user_message = st.chat_input(
-        "Ask Ayna about the brain, cognition or research..."
+        "Ask Ayna about the brain, cognition or research...",
+        max_chars=4000
     )
 
     if user_message:
