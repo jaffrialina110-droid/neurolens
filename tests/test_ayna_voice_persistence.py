@@ -54,7 +54,7 @@ class AynaVoicePersistenceTests(unittest.TestCase):
 
     def test_voice_transcription_reserves_daily_quota_before_gemini_call(self):
         page_source = ast.get_source_segment(self.source, self.page)
-        reserve_at = page_source.index("voice_quota_reserved = ayna_reserve_daily_request(")
+        reserve_at = page_source.index("voice_quota_reservation_id = ayna_reserve_daily_request(")
         transcription_at = page_source.index(
             "transcription = client.models.generate_content("
         )
@@ -70,9 +70,9 @@ class AynaVoicePersistenceTests(unittest.TestCase):
             and isinstance(node.func, ast.Name)
             and node.func.id == "ayna_generate_response"
             and any(
-                keyword.arg == "quota_reserved"
-                and isinstance(keyword.value, ast.Constant)
-                and keyword.value.value is True
+                keyword.arg == "quota_reservation_id"
+                and isinstance(keyword.value, ast.Name)
+                and keyword.value.id == "voice_quota_reservation_id"
                 for keyword in node.keywords
             )
         ]
