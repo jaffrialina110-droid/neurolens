@@ -4960,10 +4960,10 @@ when relevant. Do not pretend that an abstract is a full paper.
     if not reservation_id:
         reservation_id = ayna_reserve_daily_request(user_id, limit)
         if not reservation_id:
-        return (
-            "Your daily Ayna AI request limit has been reached, or usage "
-            "could not be verified. You can continue using other NeuroLens modules."
-        )
+            return (
+                "Your daily Ayna AI request limit has been reached, or usage "
+                "could not be verified. You can continue using other NeuroLens modules."
+            )
 
     try:
         client = genai.Client(api_key=GEMINI_API_KEY)
@@ -5327,7 +5327,7 @@ def page_ayna_ai():
     
                         if not spoken_question:
                             if voice_quota_reservation_id:
-                                ayna_release_daily_request(reservation_id)
+                                ayna_release_daily_request(voice_quota_reservation_id)
                                 voice_quota_reservation_id = None
                             st.warning(
                                 "Ayna could not clearly transcribe the recording. "
@@ -5335,7 +5335,7 @@ def page_ayna_ai():
                             )
                         elif len(spoken_question) > 4000:
                             if voice_quota_reservation_id:
-                                ayna_release_daily_request(reservation_id)
+                                ayna_release_daily_request(voice_quota_reservation_id)
                                 voice_quota_reservation_id = None
                             st.warning(
                                 "The transcribed question is too long. "
@@ -5419,7 +5419,7 @@ def page_ayna_ai():
     
                 except Exception:
                     if voice_quota_reservation_id:
-                        ayna_release_daily_request(reservation_id)
+                        ayna_release_daily_request(voice_quota_reservation_id)
                     st.error(
                         "Voice processing failed. Try a shorter recording "
                         "or check your Gemini configuration."
