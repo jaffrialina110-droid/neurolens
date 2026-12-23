@@ -1,6 +1,7 @@
 """Regression tests for deferred private widget-state cleanup."""
 
 import ast
+from datetime import datetime, timedelta
 from pathlib import Path
 import unittest
 
@@ -24,6 +25,7 @@ class PrivateWidgetStateCleanupTests(unittest.TestCase):
         wanted = {
             "clear_private_session",
             "clear_private_widget_state_if_pending",
+            "private_session_active",
             "run_neurolens",
             "page_private_journal",
             "page_personal_ebook",
@@ -40,6 +42,7 @@ class PrivateWidgetStateCleanupTests(unittest.TestCase):
         helper_names = (
             "clear_private_session",
             "clear_private_widget_state_if_pending",
+            "private_session_active",
         )
         module = ast.Module(
             body=[self.functions[name] for name in helper_names],
@@ -47,7 +50,8 @@ class PrivateWidgetStateCleanupTests(unittest.TestCase):
         )
         ast.fix_missing_locations(module)
         namespace = {
-            "st": type("StreamlitStub", (), {"session_state": state})()
+            "st": type("StreamlitStub", (), {"session_state": state})(),
+            "datetime": datetime,
         }
         exec(compile(module, "app.py", "exec"), namespace)
         return namespace
@@ -125,6 +129,29 @@ class PrivateWidgetStateCleanupTests(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(calls), 1)
         self.assertEqual(calls[0], "clear_private_widget_state_if_pending")
+
+    def test_ordinary_locked_page_does_not_schedule_cleanup(self):
+        state = SessionState(
+            private_unlocked=False,
+            private_last_activity=None,
+            private_widget_cleanup_pending=False,
+        )
+        helpers = self.execute_helpers(state)
+
+        self.assertFalse(helpers["private_session_active"]())
+        self.assertFalse(state.private_widget_cleanup_pending)
+
+    def test_stale_unlock_state_schedules_cleanup(self):
+        state = SessionState(
+            private_unlocked=True,
+            private_last_activity=datetime.now() - timedelta(minutes=1),
+            private_widget_cleanup_pending=False,
+        )
+        helpers = self.execute_helpers(state)
+
+        self.assertFalse(helpers["private_session_active"]())
+        self.assertFalse(state.private_unlocked)
+        self.assertTrue(state.private_widget_cleanup_pending)
 
     def test_private_editors_have_stable_keys(self):
         for page_name, expected_keys in (
