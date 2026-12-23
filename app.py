@@ -975,21 +975,6 @@ def register_user(username, email, password, display_name):
     if len(display_name) < 2:
         return False, "Enter your display name."
 
-    # A login identifier can match either column, so reserve both values
-    # across both columns to prevent cross-field identity collisions.
-    existing = db_fetch_one(
-        """
-        SELECT id FROM users
-        WHERE lower(username) IN (?, ?)
-           OR lower(email) IN (?, ?)
-        LIMIT 1
-        """,
-        (username, email, username, email)
-    )
-
-    if existing:
-        return False, "Username or email is already registered."
-
     user_id = secrets.token_hex(16)
     salt, password_hash = hash_secret(password)
     now = datetime.now().isoformat()
@@ -1000,6 +985,23 @@ def register_user(username, email, password, display_name):
         # races with the pre-check above.
         connection = get_local_db()
         connection.execute("BEGIN IMMEDIATE")
+
+        # Check both identity fields while holding the write reservation.
+        # This closes the race between a separate pre-check and INSERT.
+        existing = connection.execute(
+            """
+            SELECT id FROM users
+            WHERE lower(username) IN (?, ?)
+               OR lower(email) IN (?, ?)
+            LIMIT 1
+            """,
+            (username, email, username, email)
+        ).fetchone()
+
+        if existing:
+            connection.rollback()
+            return False, "Username or email is already registered."
+
         connection.execute(
             """
             INSERT INTO users (
