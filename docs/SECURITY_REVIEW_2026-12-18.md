@@ -131,3 +131,30 @@ A static review checked the shared SQLite connection setup, the main database pa
 ### Verification boundary
 This was a source/repository review only. No live database, hosting-platform snapshot, filesystem permission, backup store, or production PRAGMA state was inspected. No database setting or production data was changed.
 
+## API-key and credential exposure follow-up — 23 December 2026
+
+A repository-source review checked the current tracked file tree, `.gitignore`, the main application's secret loader, Gemini/Supabase initialization, and the legacy private-session security module.
+
+### Confirmed safeguards
+- The main application reads `GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_KEY`, and owner/payment configuration through Streamlit secrets with environment-variable fallback; no literal provider API key was identified in the inspected main configuration.
+- `.gitignore` excludes `.env`, `.envrc`, `.streamlit/secrets.toml`, and the main/legacy SQLite database files.
+- The current tracked repository tree did not contain an obvious `.env` or `secrets.toml` file.
+- The inspected main Gemini client receives the configured key explicitly rather than embedding it in source.
+
+### Findings and limitations
+1. **Legacy private-session module is unsafe if activated.** `modules/security.py` contains a hard-coded default PIN of `1234`, stores its SHA-256 hash in Streamlit session state, and uses a fast unsalted SHA-256 hash for PIN checks. It is not the same as the main encrypted private-vault implementation. No import/use of this module was identified in the reviewed main application path, but it must not be exposed or treated as a secure authentication boundary. Remove it or replace it with the main vault design before any future integration.
+2. **Raw Supabase initialization exception is retained in a module global.** The main app assigns `str(exc)` to `supabase_error`. No display/use of that variable was found in the reviewed app source, so no current user-facing leak was confirmed; retaining provider exception details creates avoidable exposure risk if later logged or rendered.
+3. **Secret hygiene is not proven by ignore rules.** A file may have been committed before being ignored, and this review did not exhaustively inspect every historical Git blob, forks, release artifacts, deployment logs, or hosting secrets. No claim is made that credentials have never been exposed.
+4. **Environment configuration remains a deployment responsibility.** The repository does not establish who can read platform secrets, whether keys are scoped to least privilege, or whether any previously exposed key has been rotated.
+5. **A secondary Gemini path reads secrets independently.** `modules/core.py` accesses `GEMINI_API_KEY` from Streamlit secrets/environment at call time. Ensure future configuration changes keep all AI paths on the same managed secret policy and do not introduce hard-coded fallback credentials.
+
+### Recommended release work
+- Remove or rewrite the legacy `modules/security.py` before it can be used; do not rely on its default PIN or SHA-256 check for privacy or access control.
+- Replace stored raw provider exception text with a generic internal status and send only redacted diagnostics to controlled monitoring.
+- If any credential is ever suspected to have entered Git history, logs, screenshots, or a public artifact, revoke/rotate it at the provider, then assess downstream access; deleting the current file alone is insufficient.
+- Review provider keys for minimum permissions, separate development/production credentials, usage restrictions, and rotation ownership.
+- Add automated secret scanning to pull-request CI and periodically scan the full Git history. Review findings privately and never paste secret values into issues or chat.
+
+### Verification boundary
+This review checked the current development-branch source and tracked tree, not every historical blob or external artifact. No actual secret values were reproduced. No provider credential was changed, revoked, or rotated, and no deployment configuration was accessed.
+
