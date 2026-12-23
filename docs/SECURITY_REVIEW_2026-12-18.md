@@ -104,3 +104,30 @@ This is a source-code review of the development branch, not an inspection of the
 ### Verification boundary
 The source review does not establish the security or recoverability of any live database or backup. No live data, hosting configuration, backup, or restore operation was accessed or changed.
 
+## SQLite, backup, and error-surface follow-up — 23 December 2026
+
+A static review checked the shared SQLite connection setup, the main database path, repository ignore rules, database helper functions, and the application's explicit exception/logging sites.
+
+### Confirmed safeguards
+- The shared SQLite connection helper sets `row_factory` and enables `PRAGMA foreign_keys = ON`, then verifies that enforcement is enabled for that connection.
+- The main application database filename and its SQLite sidecar files (`-wal`, `-shm`, and journal) are included in `.gitignore`.
+- The reviewed optional-extension and initialization exception handlers suppress exception details rather than printing raw exception objects or tracebacks.
+- The generic `db_execute` helper returns a generic user-facing error for SQLite failures, including connection-opening failures.
+
+### Findings and limitations
+1. **No backup/restore implementation or policy was verified in the reviewed application source.** The code review cannot establish whether the hosting platform takes snapshots, where backups are stored, who can access them, how long they are retained, or whether restoration is tested. Git ignore rules prevent ordinary Git tracking; they are not a backup or confidentiality control.
+2. **SQLite durability settings are not explicitly configured by the shared helper.** No explicit journal-mode, synchronous, or secure-delete policy was found there. SQLite defaults and host filesystem behavior may apply; this review does not establish the actual runtime values or storage durability.
+3. **Read-helper failures can propagate.** `db_fetch_one` and `db_fetch_all` do not wrap connection creation/query execution in a generic error boundary. Some callers handle selected exceptions, but not every call site was proven to convert every failure into a safe user message. This is a robustness/error-handling review item; the inspected helpers do not themselves display raw SQL or exception text.
+4. **Foreign-key enforcement is per connection.** The helper enables and verifies it for connections created through that function. This does not prove that every separately created connection, external maintenance script, or production database client enables it.
+5. **No production database access controls were verified.** Source code and repository ignore rules cannot establish host filesystem permissions, encryption at rest, secret isolation, or access by deployment operators.
+
+### Recommended release work
+- Document the hosting platform's database persistence and backup behavior; define encrypted backup storage, least-privilege access, retention, deletion, and restore-point objectives.
+- Perform a controlled restore test against a non-production copy and verify foreign-key integrity and application startup before relying on backups.
+- Record and test intended SQLite PRAGMA values in the actual deployment environment before changing journal or durability settings. Avoid enabling `secure_delete` or changing journal mode without evaluating performance, WAL handling, backup behavior, and data-remanence expectations.
+- Review all read-helper call sites and standardize safe handling of connection/query failures without swallowing errors needed for fail-closed security decisions.
+- Verify deployment filesystem permissions, platform encryption, secrets handling, and backup access independently of this repository review.
+
+### Verification boundary
+This was a source/repository review only. No live database, hosting-platform snapshot, filesystem permission, backup store, or production PRAGMA state was inspected. No database setting or production data was changed.
+
