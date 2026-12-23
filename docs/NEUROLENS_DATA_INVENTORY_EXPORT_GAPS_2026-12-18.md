@@ -102,6 +102,10 @@ Consultation invoices identify both patient and professional. Payment transactio
 
 These findings are static source observations, not a production database or legal-retention determination. No retention durations are approved. In particular, consent evidence, appointment/dispute history, invoices, provider events, ledger entries and refund records must not be automatically purged or cascade-deleted based only on an account-closure request.
 
+### Account deletion and foreign-key cascade review — 2026-12-23
+
+The main account deletion module is request intake and review acknowledgement only; it does not execute deletion. The request tables reference `users(id)` with `ON DELETE CASCADE`, while a trigger blocks deleting a user who still has a pending request. Recovery Space check-ins and goals also declare `ON DELETE CASCADE` to the user row. The payment ledger's `payment_refund_requests.user_id` likewise declares `ON DELETE CASCADE`, while provider events, payment transactions and ledger entries are linked through other references. Therefore a future direct user-row deletion could erase recovery check-ins/goals and refund-request evidence while leaving related financial ledger records behind, depending on foreign-key enforcement and other schema constraints. This is a source-level risk, not evidence that production deletion currently occurs. Do not implement a user-row deletion executor or rely on cascades until a reviewed retention/legal policy defines per-table disposition, accounting evidence preservation, anonymization, backup handling and external-provider actions. Verify live database foreign-key settings and row relationships before any migration or deletion operation.
+
 
 ### Appointment projection clarification — 2026-12-23
 
