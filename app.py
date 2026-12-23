@@ -728,17 +728,24 @@ initialize_database()
 # ============================================================
 
 def db_execute(query, values=()):
-    connection = get_local_db()
+    connection = None
 
     try:
+        # Include connection creation in the error boundary so SQLite details
+        # are not exposed to the Streamlit user if opening the DB fails.
+        connection = get_local_db()
         connection.execute(query, values)
         connection.commit()
         return True
-    except sqlite3.Error as exc:
-        st.error(f"Database operation failed: {exc}")
+    except sqlite3.Error:
+        st.error("Database operation failed. Please try again.")
         return False
     finally:
-        connection.close()
+        if connection is not None:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
 
 def db_fetch_one(query, values=()):
