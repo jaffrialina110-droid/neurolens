@@ -365,7 +365,11 @@ def clear_private_session():
 
 
 def clear_private_widget_state_if_pending():
-    """Clear private widget values before widgets are instantiated on a rerun."""
+    """Clear sensitive widget values before widgets are instantiated on a rerun."""
+    if st.session_state.get("login_password_cleanup_pending", False):
+        st.session_state.pop("account_login_password", None)
+        st.session_state.login_password_cleanup_pending = False
+
     if not st.session_state.get("private_widget_cleanup_pending", False):
         return False
 
@@ -1237,9 +1241,12 @@ def page_account():
                 st.success("Login successful.")
                 st.rerun()
             else:
-                st.error(
-                    "Login failed. Check your details."
-                )
+                # Do not retain a failed password in the Streamlit session.
+                # Defer removal until the next run, before the password widget
+                # is instantiated again.
+                st.session_state.login_password_cleanup_pending = True
+                st.error("Login failed. Check your details.")
+                st.rerun()
 
     with signup_tab:
         st.subheader("Create your account")
