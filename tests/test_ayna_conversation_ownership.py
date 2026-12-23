@@ -129,5 +129,19 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertNotIn("ORDER BY created_at DESC", source)
 
 
+    def test_chat_page_discloses_plaintext_storage_and_avoids_private_claim(self):
+        page_source = ast.get_source_segment(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            ),
+            self.functions["page_ayna_ai"],
+        )
+        self.assertIn("not encrypted at rest", page_source)
+        self.assertIn("account chat history", page_source)
+        self.assertNotIn("saved privately", page_source)
+        self.assertNotIn("private conversation history", page_source)
+
+
+
 if __name__ == "__main__":
     unittest.main()
