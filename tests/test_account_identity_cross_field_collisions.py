@@ -5,6 +5,36 @@ import unittest
 from pathlib import Path
 
 
+class QueryResult:
+    def __init__(self, row):
+        self.row = row
+
+    def fetchone(self):
+        return self.row
+
+
+class FakeConnection:
+    def __init__(self, existing):
+        self.existing = existing
+        self.queries = []
+        self.rolled_back = False
+
+    def execute(self, query, values=()):
+        self.queries.append((query, values))
+        if "SELECT id FROM users" in query:
+            return QueryResult(self.existing)
+        return QueryResult(None)
+
+    def rollback(self):
+        self.rolled_back = True
+
+    def commit(self):
+        pass
+
+    def close(self):
+        pass
+
+
 class RegistrationIdentityCollisionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -18,65 +48,49 @@ class RegistrationIdentityCollisionTests(unittest.TestCase):
         cls.app_path = app_path
 
     def build(self, existing):
-        calls = []
-
-        def db_fetch_one(query, values):
-            calls.append((query, values))
-            return existing
-
+        connection = FakeConnection(existing)
         namespace = {
             "valid_email": lambda value: "@" in value and "." in value,
             "valid_password": lambda value: len(value) >= 10,
-            "db_fetch_one": db_fetch_one,
+            "get_local_db": lambda: connection,
+            "secrets": type("Secrets", (), {
+                "token_hex": staticmethod(lambda n: "new-user-id")
+            }),
+            "hash_secret": lambda password: ("salt", "hashed"),
+            "datetime": __import__("datetime").datetime,
+            "sqlite3": __import__("sqlite3"),
         }
         module = ast.Module(body=[self.function], type_ignores=[])
         ast.fix_missing_locations(module)
         exec(compile(module, str(self.app_path), "exec"), namespace)
-        return namespace["register_user"], calls
+        return namespace["register_user"], connection
+
+    def assert_collision_rejected(self, username, email):
+        function, connection = self.build({"id": "existing-user"})
+        result = function(username, email, "SecurePass123", "New User")
+
+        self.assertEqual(
+            result,
+            (False, "Username or email is already registered.")
+        )
+        self.assertTrue(connection.rolled_back)
+        self.assertEqual(len(connection.queries), 1)
+        query, values = connection.queries[0]
+        self.assertIn("lower(username) IN", query)
+        self.assertIn("lower(email) IN", query)
+        self.assertEqual(values, (username, email, username, email))
 
     def test_username_matching_existing_email_is_rejected(self):
-        function, calls = self.build({"id": "existing-user"})
-
-        result = function(
+        self.assert_collision_rejected(
             "someone@example.com",
             "new@example.com",
-            "SecurePass123",
-            "New User",
         )
-
-        self.assertEqual(
-            result,
-            (False, "Username or email is already registered.")
-        )
-        self.assertEqual(calls[0][1], (
-            "someone@example.com",
-            "new@example.com",
-            "someone@example.com",
-            "new@example.com",
-        ))
-        self.assertIn("lower(username) IN", calls[0][0])
-        self.assertIn("lower(email) IN", calls[0][0])
 
     def test_email_matching_existing_username_is_rejected(self):
-        function, calls = self.build({"id": "existing-user"})
-
-        result = function(
+        self.assert_collision_rejected(
             "new-user",
             "legacy-login",
-            "SecurePass123",
-            "New User",
         )
-
-        self.assertEqual(
-            result,
-            (False, "Username or email is already registered.")
-        )
-        self.assertEqual(calls[0][1], (
-            "new-user",
-            "legacy-login",
-            "new-user",
-            "legacy-login",
-        ))
 
 
 if __name__ == "__main__":
