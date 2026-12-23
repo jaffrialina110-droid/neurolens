@@ -49,8 +49,18 @@ class PrivateWidgetStateCleanupTests(unittest.TestCase):
             type_ignores=[],
         )
         ast.fix_missing_locations(module)
+        streamlit_stub = type(
+            "StreamlitStub",
+            (),
+            {
+                "session_state": state,
+                "rerun": lambda self: state.__setitem__(
+                    "rerun_requested", True
+                ),
+            },
+        )()
         namespace = {
-            "st": type("StreamlitStub", (), {"session_state": state})(),
+            "st": streamlit_stub,
             "datetime": datetime,
         }
         exec(compile(module, "app.py", "exec"), namespace)
@@ -152,6 +162,7 @@ class PrivateWidgetStateCleanupTests(unittest.TestCase):
         self.assertFalse(helpers["private_session_active"]())
         self.assertFalse(state.private_unlocked)
         self.assertTrue(state.private_widget_cleanup_pending)
+        self.assertTrue(state.rerun_requested)
 
     def test_private_editors_have_stable_keys(self):
         for page_name, expected_keys in (
