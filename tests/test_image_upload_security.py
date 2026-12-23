@@ -3,7 +3,7 @@
 import io
 import unittest
 
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 from modules.image_upload_security import (
     MAX_IMAGE_UPLOAD_BYTES,
@@ -37,6 +37,16 @@ class SafePhotoUploadTests(unittest.TestCase):
             with self.subTest(image_format=image_format):
                 result = load_safe_photo(Upload(image_bytes(image_format)))
                 self.assertEqual(result.mode, "RGB")
+
+    def test_strips_untrusted_png_text_metadata(self):
+        output = io.BytesIO()
+        metadata = PngImagePlugin.PngInfo()
+        metadata.add_text("Comment", "untrusted metadata")
+        Image.new("RGB", (16, 16), "green").save(
+            output, format="PNG", pnginfo=metadata
+        )
+        result = load_safe_photo(Upload(output.getvalue()))
+        self.assertEqual(result.info, {})
 
     def test_rejects_empty_and_invalid_bytes(self):
         for data in (b"", b"not an image"):
