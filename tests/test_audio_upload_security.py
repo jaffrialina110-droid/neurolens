@@ -20,7 +20,7 @@ class FakeUpload:
 class AudioUploadSecurityTests(unittest.TestCase):
     def test_accepts_wav_with_matching_signature(self):
         self.assertTrue(is_valid_voice_recording(
-            FakeUpload(b"RIFF" + b"\\x00\\x00\\x00\\x00" + b"WAVE" + b"audio")
+            FakeUpload(b"RIFF" + bytes([0, 0, 0, 0]) + b"WAVE" + b"audio")
         ))
 
     def test_rejects_wrong_mime_type(self):
