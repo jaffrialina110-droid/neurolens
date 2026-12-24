@@ -36,18 +36,30 @@ def rebuild_ayna_relationship_tables_for_test(connection):
         if any(connection.execute(sql).fetchone()[0] for sql in preflight.values()):
             raise ValueError("Ayna relationship preflight failed")
 
-        preserved_sql = connection.execute("""
+        preserved_indexes = connection.execute("""
             SELECT sql FROM sqlite_master
-            WHERE type IN ('index', 'trigger')
+            WHERE type = 'index'
               AND tbl_name IN ('ai_conversations', 'ai_messages')
               AND sql IS NOT NULL
-            ORDER BY type, name
+            ORDER BY name
+        """).fetchall()
+        preserved_triggers = connection.execute("""
+            SELECT name, sql FROM sqlite_master
+            WHERE type = 'trigger' AND sql IS NOT NULL
+            ORDER BY name
         """).fetchall()
         preserved_views = connection.execute("""
             SELECT name, sql FROM sqlite_master
             WHERE type = 'view' AND sql IS NOT NULL
             ORDER BY name
         """).fetchall()
+
+        # Triggers attached to other tables may still read or write the tables
+        # being rebuilt. Drop all triggers transactionally, then restore them
+        # after the replacement tables and dependent views are back in place.
+        for trigger_name, _ in preserved_triggers:
+            quoted_name = '"' + trigger_name.replace('"', '""') + '"'
+            connection.execute(f"DROP TRIGGER {quoted_name}")
 
         # SQLite may reject DROP TABLE while a view references the table.
         # Temporarily drop views inside the same transaction and restore them
@@ -86,10 +98,12 @@ def rebuild_ayna_relationship_tables_for_test(connection):
         ]
         for statement in statements:
             connection.execute(statement)
-        for (statement,) in preserved_sql:
+        for (statement,) in preserved_indexes:
             connection.execute(statement)
         for _, view_sql in preserved_views:
             connection.execute(view_sql)
+        for _, trigger_sql in preserved_triggers:
+            connection.execute(trigger_sql)
 
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
