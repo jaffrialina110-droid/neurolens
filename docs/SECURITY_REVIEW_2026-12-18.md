@@ -381,3 +381,12 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - SQLite rejected the first expanded rebuild because the dependent view temporarily referenced a dropped table. The prototype now captures and drops views inside the transaction, rebuilds the tables, then restores the view SQL before running `PRAGMA foreign_key_check` and committing.
 - CI run #566 on commit `371ffca876c943e33e65523a93672d29902dc329`: Python unit tests **PASS — 502 tests**. Dependency audit **FAIL** due to the existing Pillow 13.0.0 / CVE-2026-137940 advisory.
 - This test-only prototype demonstrates handling for the tested view and child-table dependency; it does not prove coverage of every possible SQLite schema object or production database. Inventory all production views, triggers, indexes, and inbound foreign keys before any real migration.
+
+
+## External trigger and nested-view coverage — 24 December 2026
+
+- Added a nested view and a trigger attached to a separate child table; the external trigger queries `ai_messages`.
+- The first external-trigger test exposed another SQLite rebuild edge case: dropping a referenced table can make an otherwise surviving trigger unusable. The disposable prototype now snapshots all trigger definitions, drops them within the transaction, and restores them after the rebuilt tables and views.
+- Corrected the test sequence to independently verify the restored trigger on both the rebuilt message table and the separate child table.
+- CI run #570 on commit `1033a00ad60cde9389b84fe806b1f57b9b59185b`: Python unit tests **PASS — 502 tests**. Dependency audit **FAIL** due to the previously documented Pillow advisory.
+- This remains a test-only proof against a synthetic schema. It is not a production migration and does not establish that every live schema dependency has been discovered.
