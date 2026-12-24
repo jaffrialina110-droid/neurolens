@@ -96,7 +96,7 @@ def rebuild_ayna_relationship_tables_for_test(connection):
                 user_id TEXT NOT NULL, role TEXT NOT NULL,
                 content TEXT NOT NULL, created_at TEXT NOT NULL,
                 FOREIGN KEY (conversation_id, user_id)
-                    REFERENCES ai_conversations_new(id, user_id),
+                    REFERENCES ai_conversations(id, user_id),
                 FOREIGN KEY (user_id) REFERENCES users(id)
             )""",
             """INSERT INTO ai_messages_new
