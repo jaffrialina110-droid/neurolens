@@ -16,6 +16,27 @@ def rebuild_ayna_relationship_tables_for_test(connection):
     ).fetchone()[0]
     if foreign_keys_enabled != 1:
         raise RuntimeError("Migration requires SQLite foreign-key enforcement")
+    # This disposable prototype snapshots only main-schema objects. Refuse
+    # connections whose TEMP schema or attached databases could carry
+    # dependencies that the rebuild does not preserve.
+    attached_databases = [
+        row[1] for row in connection.execute("PRAGMA database_list")
+        if row[1] not in ("main", "temp")
+    ]
+    if attached_databases:
+        raise RuntimeError(
+            "Migration prototype refuses attached databases: "
+            + ", ".join(attached_databases)
+        )
+    temp_dependencies = connection.execute("""
+        SELECT type, name FROM sqlite_temp_master
+        WHERE type IN ('trigger', 'view')
+        ORDER BY type, name
+    """).fetchall()
+    if temp_dependencies:
+        raise RuntimeError(
+            "Migration prototype refuses TEMP triggers or views"
+        )
     legacy_alter_table = connection.execute(
         "PRAGMA legacy_alter_table"
     ).fetchone()[0]
@@ -339,6 +360,37 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
             if locker is not None:
                 locker.close()
             os.unlink(path)
+
+    def test_rebuild_refuses_temp_triggers_and_views_before_mutation(self):
+        self.db.execute("""
+            CREATE TEMP TRIGGER temp_message_audit
+            AFTER INSERT ON main.ai_messages
+            BEGIN SELECT 1; END
+        """)
+        with self.assertRaisesRegex(RuntimeError, "TEMP triggers or views"):
+            rebuild_ayna_relationship_tables_for_test(self.db)
+        self.assertIsNotNone(self.db.execute(
+            "SELECT 1 FROM sqlite_temp_master "
+            "WHERE type='trigger' AND name='temp_message_audit'"
+        ).fetchone())
+        self.assertEqual(
+            self.db.execute("SELECT id FROM ai_messages").fetchall(),
+            [('m1',)],
+        )
+        self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+
+    def test_rebuild_refuses_attached_database_before_mutation(self):
+        self.db.execute("ATTACH DATABASE ':memory:' AS auxiliary")
+        try:
+            with self.assertRaisesRegex(RuntimeError, "attached databases"):
+                rebuild_ayna_relationship_tables_for_test(self.db)
+            self.assertEqual(
+                self.db.execute("SELECT id FROM ai_conversations").fetchall(),
+                [('c1',)],
+            )
+            self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+        finally:
+            self.db.execute("DETACH DATABASE auxiliary")
 
     def test_rebuild_requires_foreign_keys_enabled(self):
         self.db.commit()
