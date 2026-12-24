@@ -432,3 +432,10 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - The disposable rebuild prototype now refuses to run when the connection has any attached database other than `main`, or any TEMP-schema trigger/view. The prototype snapshots and restores main-schema triggers and views only; silently proceeding with other schemas would leave dependencies outside its preservation model.
 - Added tests asserting both refusal paths occur before schema/data mutation and preserve the connection's foreign-key setting.
 - CI for commit `99d1a10` is pending. This is a test-only prototype guard, not a production migration or a claim that TEMP/attached-schema migration is supported.
+
+
+## CI follow-up — 24 December 2026
+
+- Run #586 on `99d1a10`: **508 Python tests passed**. This verifies the TEMP-trigger and attached-database refusal checks.
+- Added a separate TEMP-view refusal test in commit `351f5a8`, so both TEMP object types are explicitly exercised. CI for this latest commit is pending.
+- Dependency audit remains blocked by Pillow 13.0.0 / CVE-2026-137940.
