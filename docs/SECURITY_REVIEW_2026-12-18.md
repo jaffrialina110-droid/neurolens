@@ -311,3 +311,11 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Pillow's upstream release tracking lists 13.1.0 as scheduled for 2 January 2027; as of this review date that release is in the future. Third-party CVE summaries that suggest a 13.1.0 fix are not sufficient evidence to pin a not-yet-released package.
 - Keep the dependency audit finding open. Do not set a speculative `Pillow>=13.1.0` constraint before the release is available and the official advisory confirms the fix. Re-check the official advisory and upstream release after 2 January 2027.
 - The advisory describes a local availability crash in ImageMath integer division/modulo on a crafted mode-I image. Reviewed active Photo Studio paths allowlist JPEG/PNG/WebP and do not invoke ImageMath, which narrows exposure in those paths but does not resolve the dependency finding.
+
+
+## Legacy Ayna module and remaining request controls — 24 December 2026
+
+- The nested legacy module `modules/modules/modules/modules/ayna_ai.py` is not part of the reviewed active app route. It has now also been hardened against accidental future activation: chat input is capped at 4,000 characters, session history at 50 messages, prompt history at the latest 8 messages with 4,000 characters each, and generated responses at 12,000 characters.
+- Added static regression tests for those limits. This does not establish that the legacy module is safe to activate on its own: it still does not share the active Ayna account quota/reservation flow, and must remain out of navigation until its authentication, quota, and deployment controls are integrated.
+- Active Ayna has an atomic per-account daily quota reservation, but no infrastructure-backed shared burst limiter was verified. Do not add a client-IP limiter based on untrusted forwarded headers or a per-Streamlit-session counter and call it a security boundary.
+- The Ayna history query now has a matching composite SQLite index, but production-scale query plans and performance remain unmeasured.
