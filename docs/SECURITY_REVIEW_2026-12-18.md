@@ -336,3 +336,12 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - ai_messages does declare foreign keys to both ai_conversations(id) and users(id). The missing parent relationship on ai_conversations is therefore a schema-integrity gap, not evidence that the existing owner-scoped Ayna read query is bypassable.
 - audit_logs.user_id is nullable and also has no declared foreign key. This may be intentional for system-level audit events, but the retention and user-deletion policy should explicitly decide whether account-linked audit rows are retained, anonymized, or deleted.
 - No automatic table rebuild or deletion was performed. Existing installations may contain orphaned rows, and a safe migration requires an orphan audit, an explicit retention decision for audit logs, and a tested migration/rollback plan before adding constraints or cascades.
+
+## CI verification — run #552, 24 December 2026
+
+- Commit under test: `b52b23a3fa4db3022f5a2f6a4a157c72cae071ef`.
+- Python unit tests: **PASS — 490 tests** (`Ran 490 tests`; GitHub Actions job conclusion: success).
+- Dependency vulnerability audit: **FAIL** — Pillow 13.0.0 / `CVE-2026-137940`; pip-audit reports no fix version.
+- The test count includes the SQLite query-plan regression coverage added immediately before this run.
+- The SQLite schema review remains source-level only. No deployed database file or production rows were available to run orphan checks, verify backups, or validate migration readiness.
+- PR #5 remains open and draft. No migration, merge, or deployment was performed.
