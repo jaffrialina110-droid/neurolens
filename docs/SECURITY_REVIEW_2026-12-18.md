@@ -401,3 +401,12 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Uses `BEGIN IMMEDIATE` so the write transaction is acquired before preflight and schema changes.
 - CI run #572 on commit `b27fdf6182e90480dd5b10cc833da9851a89a207`: Python unit tests **PASS — 504 tests**. Dependency audit **FAIL** (Pillow advisory remains unresolved).
 - Still a disposable test prototype only; no production database was opened or modified.
+
+
+## Inbound foreign-key and legacy rename-mode checks — 24 December 2026
+
+- Added an assertion that the existing `message_notes.message_id` foreign key still targets the final `ai_messages` table after the rebuild and rename sequence.
+- CI run #574 (test commit `a20a555`) and run #575 (documentation commit `830b39e`): Python unit tests **PASS — 504 tests** in both runs.
+- Both dependency-audit jobs **FAIL** on Pillow 13.0.0 / CVE-2026-137940.
+- Added a further test that repeats the rebuild with `PRAGMA legacy_alter_table = ON`, checks the inbound foreign-key target, verifies the pragma is preserved, and runs `PRAGMA foreign_key_check`. CI verification for this additional test is pending.
+- Tests use the CI-provided SQLite runtime only; compatibility with older SQLite releases and the deployed application's actual SQLite runtime remains unverified.
