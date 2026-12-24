@@ -489,3 +489,11 @@ Reviewed `modules/security.py` after the main upload and account-security checks
 - Dependency vulnerability audit **FAILS**: `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940. The overall workflow remains failed.
 - The current GitHub-reviewed advisory still lists affected versions `<=13.0.0` and no patched version. Do not select a speculative version based on conflicting secondary tracker metadata.
 - No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
+
+## CI verification — Run #595 — 24 December 2026
+
+- Run #595 on commit `752a89cb02c1477b607db65360c1dc377ee09e09`: Python unit-test job **PASS — 509 tests**.
+- Dependency vulnerability audit **FAILS**: `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940. Overall workflow remains failed.
+- Rechecked the GitHub-reviewed advisory and OSV record on 24 December. GitHub/OSV identify Pillow versions `<=13.0.0` as affected; GitHub's patched-version field remains empty. A separate CVE mirror suggests 13.1.0, but this conflicts with the reviewed advisory and is not sufficient evidence of an available patched release. Do not pin 13.1.0 without verifying the official package release and a clean audit.
+- The issue is specifically ImageMath integer divide/modulo on a mode-`I` image; reviewed app upload code currently accepts JPEG/PNG/WebP and normalizes decoded images. This narrows the reviewed upload-path exposure but does not remove the dependency advisory.
+- No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
