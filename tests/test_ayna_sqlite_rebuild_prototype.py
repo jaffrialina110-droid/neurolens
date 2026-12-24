@@ -309,7 +309,11 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         locker = None
         contender = None
         try:
-            self.db.backup(sqlite3.connect(path))
+            destination = sqlite3.connect(path)
+            try:
+                self.db.backup(destination)
+            finally:
+                destination.close()
             locker = sqlite3.connect(path, timeout=0.05)
             contender = sqlite3.connect(path, timeout=0.05)
             locker.execute("BEGIN IMMEDIATE")
