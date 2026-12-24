@@ -9,10 +9,16 @@ import unittest
 
 def rebuild_ayna_relationship_tables_for_test(connection):
     """Rebuild legacy Ayna tables with database-enforced owner integrity."""
-    connection.commit()
+    if connection.in_transaction:
+        raise RuntimeError("Migration requires a connection with no active transaction")
+    foreign_keys_enabled = connection.execute(
+        "PRAGMA foreign_keys"
+    ).fetchone()[0]
+    if foreign_keys_enabled != 1:
+        raise RuntimeError("Migration requires SQLite foreign-key enforcement")
     connection.execute("PRAGMA foreign_keys = OFF")
     try:
-        connection.execute("BEGIN")
+        connection.execute("BEGIN IMMEDIATE")
         preflight = {
             "orphan_conversation_users": """
                 SELECT COUNT(*) FROM ai_conversations c
@@ -115,9 +121,11 @@ def rebuild_ayna_relationship_tables_for_test(connection):
         connection.rollback()
         raise
     finally:
-        connection.execute("PRAGMA foreign_keys = ON")
-        if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
-            raise RuntimeError("SQLite foreign-key enforcement was not restored")
+        connection.execute(
+            "PRAGMA foreign_keys = " + ("ON" if foreign_keys_enabled else "OFF")
+        )
+        if connection.execute("PRAGMA foreign_keys").fetchone()[0] != foreign_keys_enabled:
+            raise RuntimeError("SQLite foreign-key enforcement state was not restored")
 
 
 class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
@@ -235,11 +243,35 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
+    def test_rebuild_refuses_active_transaction_without_committing_it(self):
+        self.db.execute(
+            "INSERT INTO unrelated_settings VALUES ('pending', 'uncommitted')"
+        )
+        with self.assertRaisesRegex(RuntimeError, "no active transaction"):
+            rebuild_ayna_relationship_tables_for_test(self.db)
+        self.assertTrue(self.db.in_transaction)
+        self.db.rollback()
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM unrelated_settings WHERE setting_key='pending'"
+            ).fetchone()[0],
+            0,
+        )
+        self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+
+    def test_rebuild_requires_foreign_keys_enabled(self):
+        self.db.commit()
+        self.db.execute("PRAGMA foreign_keys = OFF")
+        with self.assertRaisesRegex(RuntimeError, "foreign-key enforcement"):
+            rebuild_ayna_relationship_tables_for_test(self.db)
+        self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 0)
+
     def test_owner_mismatch_aborts_without_changing_original_tables(self):
         self.db.execute(
             "INSERT INTO ai_messages VALUES "
             "('m-bad', 'c1', 'u2', 'user', 'bad', 'later')"
         )
+        self.db.commit()
         with self.assertRaisesRegex(ValueError, "preflight failed"):
             rebuild_ayna_relationship_tables_for_test(self.db)
         self.assertEqual(
