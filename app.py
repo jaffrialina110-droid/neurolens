@@ -3935,7 +3935,7 @@ def search_europe_pmc(query, page_size=10):
         return data.get("resultList", {}).get("result", [])
 
     except Exception as exc:
-        st.error(f"Research search failed: {exc}")
+        st.error("Research search is temporarily unavailable. Please try again later.")
         return []
 
 
