@@ -425,3 +425,10 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - The file-backed contention test now explicitly enables foreign-key enforcement on the contender connection (new SQLite connections default to it being OFF). With a second connection holding `BEGIN IMMEDIATE`, the rebuild raises the expected lock error, leaves the existing conversation row intact, and restores the contender's pragma values.
 - Dependency audit remains **FAIL** on Pillow 13.0.0 / CVE-2026-137940. No patched version is reported by the current audit output.
 - Run #584 validates only the CI runner's SQLite build. TEMP-schema and attached-database dependencies, older SQLite runtimes, and the deployed database remain unverified.
+
+
+## SQLite unsupported dependency fail-closed checks — 24 December 2026
+
+- The disposable rebuild prototype now refuses to run when the connection has any attached database other than `main`, or any TEMP-schema trigger/view. The prototype snapshots and restores main-schema triggers and views only; silently proceeding with other schemas would leave dependencies outside its preservation model.
+- Added tests asserting both refusal paths occur before schema/data mutation and preserve the connection's foreign-key setting.
+- CI for commit `99d1a10` is pending. This is a test-only prototype guard, not a production migration or a claim that TEMP/attached-schema migration is supported.
