@@ -1,0 +1,194 @@
+"""Disposable-only SQLite table-rebuild migration prototype tests.
+
+No production migration entry point is provided by this module.
+"""
+
+import sqlite3
+import unittest
+
+
+def rebuild_ayna_relationship_tables_for_test(connection):
+    """Rebuild legacy Ayna tables with database-enforced owner integrity."""
+    connection.commit()
+    connection.execute("PRAGMA foreign_keys = OFF")
+    try:
+        connection.execute("BEGIN")
+        preflight = {
+            "orphan_conversation_users": """
+                SELECT COUNT(*) FROM ai_conversations c
+                LEFT JOIN users u ON u.id = c.user_id WHERE u.id IS NULL
+            """,
+            "orphan_message_conversations": """
+                SELECT COUNT(*) FROM ai_messages m
+                LEFT JOIN ai_conversations c ON c.id = m.conversation_id
+                WHERE c.id IS NULL
+            """,
+            "orphan_message_users": """
+                SELECT COUNT(*) FROM ai_messages m
+                LEFT JOIN users u ON u.id = m.user_id WHERE u.id IS NULL
+            """,
+            "message_owner_mismatches": """
+                SELECT COUNT(*) FROM ai_messages m
+                JOIN ai_conversations c ON c.id = m.conversation_id
+                WHERE m.user_id <> c.user_id
+            """,
+        }
+        if any(connection.execute(sql).fetchone()[0] for sql in preflight.values()):
+            raise ValueError("Ayna relationship preflight failed")
+
+        preserved_sql = connection.execute("""
+            SELECT sql FROM sqlite_master
+            WHERE type IN ('index', 'trigger')
+              AND tbl_name IN ('ai_conversations', 'ai_messages')
+              AND sql IS NOT NULL
+            ORDER BY type, name
+        """).fetchall()
+
+        connection.executescript("""
+            CREATE TABLE ai_conversations_new (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                title TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (id, user_id),
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            );
+            INSERT INTO ai_conversations_new
+                (id, user_id, title, created_at, updated_at)
+            SELECT id, user_id, title, created_at, updated_at
+            FROM ai_conversations;
+
+            CREATE TABLE ai_messages_new (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (conversation_id, user_id)
+                    REFERENCES ai_conversations_new(id, user_id),
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            );
+            INSERT INTO ai_messages_new
+                (id, conversation_id, user_id, role, content, created_at)
+            SELECT id, conversation_id, user_id, role, content, created_at
+            FROM ai_messages;
+
+            DROP TABLE ai_messages;
+            DROP TABLE ai_conversations;
+            ALTER TABLE ai_conversations_new RENAME TO ai_conversations;
+            ALTER TABLE ai_messages_new RENAME TO ai_messages;
+        """)
+        for (statement,) in preserved_sql:
+            connection.execute(statement)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.execute("PRAGMA foreign_keys = ON")
+
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise sqlite3.IntegrityError(f"Foreign-key violations after rebuild: {violations}")
+
+
+class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.executescript("""
+            CREATE TABLE users (id TEXT PRIMARY KEY);
+            CREATE TABLE ai_conversations (
+                id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+                title TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE ai_messages (
+                id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL,
+                user_id TEXT NOT NULL, role TEXT NOT NULL,
+                content TEXT NOT NULL, created_at TEXT NOT NULL,
+                FOREIGN KEY(conversation_id) REFERENCES ai_conversations(id),
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            );
+            CREATE INDEX idx_ai_messages_conversation_created_id
+              ON ai_messages(conversation_id, created_at DESC, id DESC);
+            CREATE INDEX idx_ayna_test_conversation_owner
+              ON ai_conversations(user_id);
+            CREATE TRIGGER ayna_message_insert_audit
+            AFTER INSERT ON ai_messages
+            BEGIN
+              INSERT INTO migration_test_log(message_id) VALUES (NEW.id);
+            END;
+            CREATE TABLE migration_test_log (message_id TEXT);
+            INSERT INTO users VALUES ('u1'), ('u2');
+            INSERT INTO ai_conversations
+              VALUES ('c1', 'u1', 'Title', 'created', 'updated');
+            INSERT INTO ai_messages
+              VALUES ('m1', 'c1', 'u1', 'user', 'hello', 'created');
+        """)
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_rebuild_preserves_rows_indexes_and_triggers(self):
+        rebuild_ayna_relationship_tables_for_test(self.db)
+        self.assertEqual(
+            self.db.execute("SELECT id, user_id FROM ai_conversations").fetchall(),
+            [('c1', 'u1')],
+        )
+        self.assertEqual(
+            self.db.execute("SELECT id, content FROM ai_messages").fetchall(),
+            [('m1', 'hello')],
+        )
+        indexes = {
+            row[0] for row in self.db.execute(
+                "SELECT name FROM sqlite_master WHERE type='index'"
+            )
+        }
+        self.assertIn("idx_ai_messages_conversation_created_id", indexes)
+        self.assertIn("idx_ayna_test_conversation_owner", indexes)
+        triggers = {
+            row[0] for row in self.db.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger'"
+            )
+        }
+        self.assertIn("ayna_message_insert_audit", triggers)
+        self.db.execute(
+            "INSERT INTO ai_messages VALUES "
+            "('m2', 'c1', 'u1', 'assistant', 'reply', 'later')"
+        )
+        self.assertEqual(
+            self.db.execute("SELECT message_id FROM migration_test_log").fetchall(),
+            [('m2',)],
+        )
+        self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+        self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_owner_mismatch_aborts_without_changing_original_tables(self):
+        self.db.execute(
+            "INSERT INTO ai_messages VALUES "
+            "('m-bad', 'c1', 'u2', 'user', 'bad', 'later')"
+        )
+        with self.assertRaisesRegex(ValueError, "preflight failed"):
+            rebuild_ayna_relationship_tables_for_test(self.db)
+        self.assertEqual(
+            self.db.execute("SELECT COUNT(*) FROM ai_messages").fetchone()[0],
+            2,
+        )
+        self.assertIsNotNone(self.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_conversations'"
+        ).fetchone())
+        self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+
+    def test_rebuilt_database_rejects_cross_owner_message(self):
+        rebuild_ayna_relationship_tables_for_test(self.db)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO ai_messages VALUES "
+                "('m-cross', 'c1', 'u2', 'user', 'no', 'later')"
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
