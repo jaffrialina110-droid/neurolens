@@ -119,11 +119,24 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
               INSERT INTO migration_test_log(message_id) VALUES (NEW.id);
             END;
             CREATE TABLE migration_test_log (message_id TEXT);
+            CREATE TABLE message_notes (
+                id TEXT PRIMARY KEY,
+                message_id TEXT NOT NULL REFERENCES ai_messages(id),
+                note TEXT NOT NULL
+            );
+            CREATE TABLE unrelated_settings (
+                setting_key TEXT PRIMARY KEY,
+                setting_value TEXT NOT NULL
+            );
+            CREATE VIEW v_ayna_message_summary AS
+                SELECT id, conversation_id, user_id FROM ai_messages;
             INSERT INTO users VALUES ('u1'), ('u2');
             INSERT INTO ai_conversations
               VALUES ('c1', 'u1', 'Title', 'created', 'updated');
             INSERT INTO ai_messages
               VALUES ('m1', 'c1', 'u1', 'user', 'hello', 'created');
+            INSERT INTO message_notes VALUES ('n1', 'm1', 'keep this note');
+            INSERT INTO unrelated_settings VALUES ('theme', 'dark');
         """)
 
     def tearDown(self):
@@ -138,6 +151,18 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         self.assertEqual(
             self.db.execute("SELECT id, content FROM ai_messages").fetchall(),
             [('m1', 'hello')],
+        )
+        self.assertEqual(
+            self.db.execute("SELECT message_id, note FROM message_notes").fetchall(),
+            [('m1', 'keep this note')],
+        )
+        self.assertEqual(
+            self.db.execute("SELECT setting_key, setting_value FROM unrelated_settings").fetchall(),
+            [('theme', 'dark')],
+        )
+        self.assertEqual(
+            self.db.execute("SELECT id, conversation_id, user_id FROM v_ayna_message_summary").fetchall(),
+            [('m1', 'c1', 'u1')],
         )
         indexes = {
             row[0] for row in self.db.execute(
