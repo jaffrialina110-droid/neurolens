@@ -363,3 +363,13 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Rechecked the official Pillow advisory and upstream PR #10641 on 24 December 2026. The upstream code fix was merged into Pillow's main branch on 27 November 2026, but the GitHub Advisory Database still lists no patched PyPI version. Do not assume a merged upstream commit is an installable release; keep the dependency audit finding open until a published fixed release is confirmed.
 - Reviewed the active Photo Studio upload path: it accepts JPEG, PNG, and WebP and uses the shared safe loader. No ImageMath use was found in the two inspected active Photo Studio modules. This narrows the reviewed path's exposure but does not clear the package-level advisory.
 - The repository-wide dependency audit continues to fail on Pillow 13.0.0 / CVE-2026-137940. Do not suppress or ignore the finding merely to turn CI green.
+
+
+## CI verification — run #563, 24 December 2026
+
+- Commit under test: `79bbb0bf88f46def4952b1f8b77d9d028f8082bc`.
+- Python unit tests: **PASS — 502 tests** (`Ran 502 tests`; job conclusion: success).
+- Dependency vulnerability audit: **FAIL** — Pillow 13.0.0 / CVE-2026-137940 remains listed by pip-audit with no published fixed version in the advisory.
+- The new SQLite rebuild fault-injection test denies restoration of the preserved index, then verifies that the original conversation/message tables and rows survive rollback and foreign-key enforcement is restored.
+- The earlier failed test run #561 exposed a test-harness setup mistake; it was corrected and the new fault-injection test passes in run #563.
+- This verifies code through commit `79bbb0b`. Documentation-only updates after that commit require their own CI run; no production migration, merge, or deployment occurred.
