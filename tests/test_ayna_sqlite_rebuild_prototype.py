@@ -379,6 +379,23 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         )
         self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
 
+    def test_rebuild_refuses_temp_views_before_mutation(self):
+        self.db.execute("""
+            CREATE TEMP VIEW temp_message_summary AS
+            SELECT id, user_id FROM main.ai_messages
+        """)
+        with self.assertRaisesRegex(RuntimeError, "TEMP triggers or views"):
+            rebuild_ayna_relationship_tables_for_test(self.db)
+        self.assertIsNotNone(self.db.execute(
+            "SELECT 1 FROM sqlite_temp_master "
+            "WHERE type='view' AND name='temp_message_summary'"
+        ).fetchone())
+        self.assertEqual(
+            self.db.execute("SELECT id FROM ai_messages").fetchall(),
+            [('m1',)],
+        )
+        self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+
     def test_rebuild_refuses_attached_database_before_mutation(self):
         self.db.execute("ATTACH DATABASE ':memory:' AS auxiliary")
         try:
