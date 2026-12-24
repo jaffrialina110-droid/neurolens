@@ -459,3 +459,10 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - The separate dependency vulnerability audit **FAILS**: `pip-audit -r requirements.txt` reports Pillow 13.0.0 / CVE-2026-137940, with no fix version listed in the audit output.
 - The overall workflow therefore remains failed. This run confirms the unit-test suite after the preceding documentation and scoped Pillow-exposure review; it does not resolve the dependency finding.
 - No speculative dependency pin, audit suppression, merge, deployment, or production database change was made.
+
+## CI verification — Run #592 — 24 December 2026
+
+- Run #592 on commit `ef8ea87d4d9a0532d4ef5cea12ee4b2f9f6d9dd2`: Python unit-test job **PASS — 509 tests**.
+- Dependency vulnerability audit **FAILS** on Pillow 13.0.0 / CVE-2026-137940; `pip-audit` reports no fix version.
+- Rechecked the GitHub-reviewed advisory on 24 December: affected versions are `<=13.0.0` and its **Patched versions** field is `None`. Some secondary trackers describe a pre-13.1.0 affected range, but that does not establish an available patched PyPI release; do not pin 13.1.0 without confirmation from the package advisory/release and a clean audit.
+- Workflow overall remains failed because the audit job is separate. No speculative version pin, audit suppression, merge, deployment, or production database change was made.
