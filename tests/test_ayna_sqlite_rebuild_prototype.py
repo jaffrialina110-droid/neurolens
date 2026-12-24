@@ -316,6 +316,7 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
                 destination.close()
             locker = sqlite3.connect(path, timeout=0.05)
             contender = sqlite3.connect(path, timeout=0.05)
+            contender.execute("PRAGMA foreign_keys = ON")
             locker.execute("BEGIN IMMEDIATE")
             with self.assertRaises(sqlite3.OperationalError):
                 rebuild_ayna_relationship_tables_for_test(contender)
