@@ -328,3 +328,11 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Dependency vulnerability audit: **FAIL** — one known vulnerability remains: Pillow 13.0.0, `CVE-2026-137940`; the audit output lists no fix version.
 - The 4 additional tests cover the Ayna history index/query alignment and legacy Ayna input/history/response bounds.
 - This run verifies the changes through the documentation update commit. Later changes, if any, require their own CI verification.
+
+## SQLite relationship integrity review — 24 December 2026
+
+- Reviewed the initialized local SQLite schema and shared connection setup. configure_sqlite_connection enables and verifies PRAGMA foreign_keys = ON for connections that use the shared helper.
+- The ai_conversations.user_id column is currently declared NOT NULL but has no declared foreign key to users(id). Consequently, SQLite does not enforce that each conversation owner exists, and deleting a user does not automatically cascade or reject deletion based on this relationship.
+- ai_messages does declare foreign keys to both ai_conversations(id) and users(id). The missing parent relationship on ai_conversations is therefore a schema-integrity gap, not evidence that the existing owner-scoped Ayna read query is bypassable.
+- audit_logs.user_id is nullable and also has no declared foreign key. This may be intentional for system-level audit events, but the retention and user-deletion policy should explicitly decide whether account-linked audit rows are retained, anonymized, or deleted.
+- No automatic table rebuild or deletion was performed. Existing installations may contain orphaned rows, and a safe migration requires an orphan audit, an explicit retention decision for audit logs, and a tested migration/rollback plan before adding constraints or cascades.
