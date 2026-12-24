@@ -650,6 +650,9 @@ def initialize_database():
             REFERENCES users(id)
     );
 
+    CREATE INDEX IF NOT EXISTS idx_ai_messages_conversation_created_id
+    ON ai_messages(conversation_id, created_at DESC, id DESC);
+
     CREATE TABLE IF NOT EXISTS challenge_results (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -5249,7 +5252,7 @@ def ayna_load_messages(user_id, conversation_id, limit=50, offset=0):
             JOIN ai_conversations AS c
               ON c.id = m.conversation_id
             WHERE c.id = ? AND c.user_id = ?
-            ORDER BY m.created_at DESC, m.rowid DESC
+            ORDER BY m.created_at DESC, m.id DESC
             LIMIT ? OFFSET ?
             """,
             (conversation_id, user_id, safe_limit, safe_offset)
