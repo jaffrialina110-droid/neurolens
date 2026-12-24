@@ -76,16 +76,20 @@ def rebuild_ayna_relationship_tables_for_test(connection):
             connection.execute(statement)
         for (statement,) in preserved_sql:
             connection.execute(statement)
+
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise sqlite3.IntegrityError(
+                f"Foreign-key violations during rebuild: {violations}"
+            )
         connection.commit()
     except Exception:
         connection.rollback()
         raise
     finally:
         connection.execute("PRAGMA foreign_keys = ON")
-
-    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    if violations:
-        raise sqlite3.IntegrityError(f"Foreign-key violations after rebuild: {violations}")
+        if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+            raise RuntimeError("SQLite foreign-key enforcement was not restored")
 
 
 class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
@@ -174,6 +178,32 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         self.assertIsNotNone(self.db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_conversations'"
         ).fetchone())
+        self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+
+    def test_rebuild_failure_during_index_restore_rolls_back_all_ddl(self):
+        self.db.execute(
+            "CREATE TABLE unrelated (value TEXT)"
+        )
+        self.db.execute(
+            "CREATE INDEX idx_ayna_test_conversation_owner "
+            "ON unrelated(value)"
+        )
+        with self.assertRaises(sqlite3.OperationalError):
+            rebuild_ayna_relationship_tables_for_test(self.db)
+
+        tables = {
+            row[0] for row in self.db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        self.assertIn("ai_conversations", tables)
+        self.assertIn("ai_messages", tables)
+        self.assertNotIn("ai_conversations_new", tables)
+        self.assertNotIn("ai_messages_new", tables)
+        self.assertEqual(
+            self.db.execute("SELECT id FROM ai_messages").fetchall(),
+            [('m1',)],
+        )
         self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
 
     def test_rebuilt_database_rejects_cross_owner_message(self):
