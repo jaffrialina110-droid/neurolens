@@ -238,7 +238,7 @@ class ProtectedPageEntryPointTests(unittest.TestCase):
         ]
         sql = " ".join(constants).lower()
         self.assertIn("insert into audit_logs", sql)
-        self.assertIn("research project operation failed", sql)
+        self.assertIn("the staff operation could not be completed", sql)
 
     def test_project_audit_history_is_authenticated_and_admin_only(self):
         self.assertIn("get_staff_research_project_audit_history", self.functions)
