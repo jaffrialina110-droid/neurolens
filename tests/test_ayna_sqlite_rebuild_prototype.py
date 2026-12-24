@@ -148,6 +148,7 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
             )
         }
         self.assertIn("ayna_message_insert_audit", triggers)
+        self.db.execute("DELETE FROM migration_test_log")
         self.db.execute(
             "INSERT INTO ai_messages VALUES "
             "('m2', 'c1', 'u1', 'assistant', 'reply', 'later')"
