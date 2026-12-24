@@ -6665,7 +6665,7 @@ def _execute_staff_change_with_audit(
         return True
     except sqlite3.Error as exc:
         connection.rollback()
-        st.error(f"Research project operation failed: {exc}")
+        st.error("The staff operation could not be completed. Please try again or contact support.")
         return False
     finally:
         connection.close()
