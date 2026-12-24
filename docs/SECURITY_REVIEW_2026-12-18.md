@@ -532,3 +532,10 @@ Reviewed the active staff helpers in `app.py`, the nested legacy `staff_workspac
 - Run #597 on commit `9b5b6f551911d2a7d9aeb70173af50566a152a50`: Python unit-test job **PASS — 509 tests**.
 - Dependency vulnerability audit **FAILS**: `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940. Overall workflow remains failed.
 - No Pillow version pin, audit suppression, merge, deployment, or production database change was made.
+
+## Staff error-message remediation — 24 December 2026
+
+- Updated `_execute_staff_change_with_audit()` so database exceptions are no longer interpolated into the Streamlit user-facing error. The UI now displays a generic support message.
+- Updated both SQLite transaction regression suites to assert the exact generic message on audit-write failure, preventing raw SQLite trigger/table details from leaking into the UI.
+- The original exception remains caught and is not rendered to the user. A protected server-side diagnostic logging design has not yet been added; do not assume detailed diagnostics are retained.
+- CI for this remediation is pending on the latest branch commit. No merge, deployment, or production database change was made.
