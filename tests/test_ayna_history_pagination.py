@@ -38,6 +38,26 @@ class AynaHistoryPaginationTests(unittest.TestCase):
         self.assertIn("safe_offset", source)
         self.assertIn("list(reversed(rows))", source)
 
+    def test_message_query_has_matching_conversation_order_index(self):
+        schema = self.source[
+            self.source.index("CREATE TABLE IF NOT EXISTS ai_messages"):
+            self.source.index("CREATE TABLE IF NOT EXISTS challenge_results")
+        ]
+        self.assertIn(
+            "idx_ai_messages_conversation_created_id", schema
+        )
+        self.assertIn(
+            "ON ai_messages(conversation_id, created_at DESC, id DESC)",
+            schema,
+        )
+        loader = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "ayna_load_messages"
+        )
+        source = ast.get_source_segment(self.source, loader)
+        self.assertIn("ORDER BY m.created_at DESC, m.id DESC", source)
+
     def test_message_count_is_conversation_owner_scoped(self):
         counter = next(
             node for node in self.tree.body
