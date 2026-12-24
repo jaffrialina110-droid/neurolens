@@ -353,3 +353,13 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - The active Ayna persistence helpers perform owner-scoped checks before saving and loading messages. This is an application-layer safeguard; a direct database write from another code path could still create a mismatched owner/conversation pair.
 - A future schema-hardening migration could add a composite parent key on `ai_conversations(id, user_id)` and a composite foreign key from `ai_messages(conversation_id, user_id)` to that pair. This requires a table rebuild in SQLite, preflight checks for existing mismatches, preservation of indexes/triggers, a verified backup, and a tested rollback.
 - No migration was applied. Existing production data was not available for mismatch counts. The current PR remains draft pending the dependency audit and remaining release checks.
+
+
+## SQLite rebuild prototype and Pillow upstream fix status — 24 December 2026
+
+- Added a disposable in-memory SQLite table-rebuild prototype test. It checks valid-row preservation, restoration of named indexes and triggers, rejection of cross-owner message inserts, and preservation of original tables when preflight fails.
+- The prototype now checks `PRAGMA foreign_key_check` before committing the rebuild and restores/verifies `PRAGMA foreign_keys = ON` afterward. A separate test forces an index-restoration collision to verify transactional rollback of the DDL.
+- This remains test-only code. It is not imported by the application and is not a production migration tool. Production migration still requires a verified backup, real-database preflight, explicit account/audit-log deletion policy, and an independently reviewed rollback plan.
+- Rechecked the official Pillow advisory and upstream PR #10641 on 24 December 2026. The upstream code fix was merged into Pillow's main branch on 27 November 2026, but the GitHub Advisory Database still lists no patched PyPI version. Do not assume a merged upstream commit is an installable release; keep the dependency audit finding open until a published fixed release is confirmed.
+- Reviewed the active Photo Studio upload path: it accepts JPEG, PNG, and WebP and uses the shared safe loader. No ImageMath use was found in the two inspected active Photo Studio modules. This narrows the reviewed path's exposure but does not clear the package-level advisory.
+- The repository-wide dependency audit continues to fail on Pillow 13.0.0 / CVE-2026-137940. Do not suppress or ignore the finding merely to turn CI green.
