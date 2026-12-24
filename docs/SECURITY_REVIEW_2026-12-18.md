@@ -558,3 +558,12 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 - A follow-up scan found no other raw exception interpolation in active `app.py` error/warning/exception/code/write calls. The remaining `st.error(str(exc))` in Photo Studio is a controlled `ValueError` from `load_safe_photo()`, whose messages are fixed validation text rather than raw decoder exceptions.
 - Run #606, which includes the research-search redaction and its tests, passed **511 Python tests**. The page-level redaction and its new tests are on later commits; their CI verification is pending.
 - No detailed exception logging was added. Raw diagnostics are therefore not retained by these two paths; a protected server-side logging design remains separate follow-up work. No merge, deployment, or production data change was made.
+
+
+## CI verification — Run #608 — 24 December 2026
+
+- Run #608 on commit `a5528c81b261c636fd41ee34ad2f911ac3b1e12c`: Python unit-test job **PASS — 513 tests**.
+- This run includes the Research Library API exception-redaction tests and the page-level exception-redaction tests.
+- Dependency vulnerability audit **FAILS** on Pillow 13.0.0 / CVE-2026-137940; no fix version is listed. Overall workflow remains failed.
+- The later documentation-only commit records this result; the current branch head will receive its own CI run.
+- No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
