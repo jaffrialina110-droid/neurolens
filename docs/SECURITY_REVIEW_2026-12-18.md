@@ -539,3 +539,11 @@ Reviewed the active staff helpers in `app.py`, the nested legacy `staff_workspac
 - Updated both SQLite transaction regression suites to assert the exact generic message on audit-write failure, preventing raw SQLite trigger/table details from leaking into the UI.
 - The original exception remains caught and is not rendered to the user. A protected server-side diagnostic logging design has not yet been added; do not assume detailed diagnostics are retained.
 - CI for this remediation is pending on the latest branch commit. No merge, deployment, or production database change was made.
+
+
+## CI verification — Run #603 — 24 December 2026
+
+- Run #603 on latest commit `334dd0928304a6b300f97c6c7da5212bd6154c2f`: Python unit-test job **PASS — 509 tests**.
+- The staff database-error redaction change and its updated regression assertion are included in this tested commit.
+- Dependency vulnerability audit **FAILS**: `pip-audit` still reports Pillow 13.0.0 / CVE-2026-137940 with no fix version listed.
+- The overall workflow remains failed. No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
