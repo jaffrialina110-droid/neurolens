@@ -380,6 +380,7 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Expanded the disposable rebuild test to include a view over `ai_messages`, a separate child table with a foreign key to `ai_messages`, and unrelated settings data.
 - SQLite rejected the first expanded rebuild because the dependent view temporarily referenced a dropped table. The prototype now captures and drops views inside the transaction, rebuilds the tables, then restores the view SQL before running `PRAGMA foreign_key_check` and committing.
 - CI run #566 on commit `371ffca876c943e33e65523a93672d29902dc329`: Python unit tests **PASS — 502 tests**. Dependency audit **FAIL** due to the existing Pillow 13.0.0 / CVE-2026-137940 advisory.
+- Added an explicit assertion that the child table's inbound foreign key still targets the final `ai_messages` table (not a temporary rebuild name) after the rename sequence. CI run #574 is pending for this regression check.
 - This test-only prototype demonstrates handling for the tested view and child-table dependency; it does not prove coverage of every possible SQLite schema object or production database. Inventory all production views, triggers, indexes, and inbound foreign keys before any real migration.
 
 
