@@ -181,15 +181,19 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
 
     def test_rebuild_failure_during_index_restore_rolls_back_all_ddl(self):
-        self.db.execute(
-            "CREATE TABLE unrelated (value TEXT)"
-        )
-        self.db.execute(
-            "CREATE INDEX idx_ayna_test_conversation_owner "
-            "ON unrelated(value)"
-        )
-        with self.assertRaises(sqlite3.OperationalError):
-            rebuild_ayna_relationship_tables_for_test(self.db)
+        target_index = "idx_ayna_test_conversation_owner"
+
+        def deny_index_restore(action, arg1, arg2, database, trigger):
+            if action == sqlite3.SQLITE_CREATE_INDEX and arg1 == target_index:
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        self.db.set_authorizer(deny_index_restore)
+        try:
+            with self.assertRaises(sqlite3.DatabaseError):
+                rebuild_ayna_relationship_tables_for_test(self.db)
+        finally:
+            self.db.set_authorizer(None)
 
         tables = {
             row[0] for row in self.db.execute(
