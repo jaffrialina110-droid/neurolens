@@ -200,6 +200,16 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
             self.db.execute("SELECT message_id, note FROM message_notes").fetchall(),
             [('m1', 'keep this note')],
         )
+        # Rebuilding the parent table must not redirect inbound foreign keys
+        # to a temporary table name or silently detach the child relationship.
+        note_foreign_keys = self.db.execute(
+            "PRAGMA foreign_key_list(message_notes)"
+        ).fetchall()
+        self.assertTrue(any(
+            row[2] == "ai_messages" and row[3] == "message_id"
+            and row[4] == "id"
+            for row in note_foreign_keys
+        ), note_foreign_keys)
         self.assertEqual(
             self.db.execute("SELECT setting_key, setting_value FROM unrelated_settings").fetchall(),
             [('theme', 'dark')],
