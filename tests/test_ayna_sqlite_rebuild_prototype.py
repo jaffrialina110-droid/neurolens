@@ -204,12 +204,6 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
             self.db.execute("SELECT id, user_id FROM v_ayna_message_owner").fetchall(),
             [('m1', 'u1')],
         )
-        # An external trigger on a child table must remain usable after rebuild.
-        self.db.execute("INSERT INTO message_notes VALUES ('n2', 'm1', 'trigger check')")
-        self.assertEqual(
-            self.db.execute("SELECT message_id FROM migration_test_log ORDER BY rowid").fetchall(),
-            [('m2',), ('m1',)],
-        )
         indexes = {
             row[0] for row in self.db.execute(
                 "SELECT name FROM sqlite_master WHERE type='index'"
@@ -231,6 +225,12 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         self.assertEqual(
             self.db.execute("SELECT message_id FROM migration_test_log").fetchall(),
             [('m2',)],
+        )
+        # An external trigger on a child table must remain usable after rebuild.
+        self.db.execute("INSERT INTO message_notes VALUES ('n2', 'm1', 'trigger check')")
+        self.assertEqual(
+            self.db.execute("SELECT message_id FROM migration_test_log ORDER BY rowid").fetchall(),
+            [('m2',), ('m1',)],
         )
         self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
