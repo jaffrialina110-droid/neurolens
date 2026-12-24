@@ -345,3 +345,11 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - The test count includes the SQLite query-plan regression coverage added immediately before this run.
 - The SQLite schema review remains source-level only. No deployed database file or production rows were available to run orphan checks, verify backups, or validate migration readiness.
 - PR #5 remains open and draft. No migration, merge, or deployment was performed.
+
+## Ayna message-to-owner relational integrity — 24 December 2026
+
+- The initialized schema declares independent foreign keys from `ai_messages.conversation_id` to `ai_conversations.id` and from `ai_messages.user_id` to `users.id`.
+- Those two constraints establish that both referenced rows exist, but do not establish that the message's `user_id` equals the owner in the referenced conversation's `user_id`.
+- The active Ayna persistence helpers perform owner-scoped checks before saving and loading messages. This is an application-layer safeguard; a direct database write from another code path could still create a mismatched owner/conversation pair.
+- A future schema-hardening migration could add a composite parent key on `ai_conversations(id, user_id)` and a composite foreign key from `ai_messages(conversation_id, user_id)` to that pair. This requires a table rebuild in SQLite, preflight checks for existing mismatches, preservation of indexes/triggers, a verified backup, and a tested rollback.
+- No migration was applied. Existing production data was not available for mismatch counts. The current PR remains draft pending the dependency audit and remaining release checks.
