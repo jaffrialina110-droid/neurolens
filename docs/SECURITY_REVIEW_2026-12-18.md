@@ -413,3 +413,7 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 
 
 - Follow-up CI exposed that toggling `legacy_alter_table` alone was insufficient on the runner: the composite child FK still referenced `ai_conversations_new`. The disposable prototype now declares the replacement child FK against the intended final parent name `ai_conversations` from the outset, rather than the temporary parent name. This avoids relying on SQLite's rename-rewrite behavior. The new commit's CI is pending; no production migration is authorized or implemented.
+
+
+- Added a disposable file-backed SQLite lock-contention test. A second connection holds `BEGIN IMMEDIATE`; the rebuild must fail without altering the original tables and must restore the contender connection's foreign-key and legacy-alter-table pragma values. CI verification pending.
+- The prototype currently captures schema objects from the main `sqlite_master` catalog. TEMP-schema views/triggers and attached-database dependencies are not covered; this remains a documented limitation and must be checked before any production migration design.
