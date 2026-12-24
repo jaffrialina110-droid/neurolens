@@ -473,3 +473,19 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Dependency vulnerability audit **FAILS** on Pillow 13.0.0 / CVE-2026-137940. The overall workflow remains failed.
 - Rechecked the current GitHub-reviewed advisory (GHSA-rr9w-vmjp-9cg9): affected versions are `<=13.0.0`; the advisory's patched-version field is **None**. The older duplicate advisory is withdrawn. A secondary CVE tracker carries a conflicting historical affected-range statement, so it is not used to select a PyPI version.
 - No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made. The next safe action is to wait for an authoritative PyPI/Pillow release and confirm the installed version with a clean `pip-audit`.
+
+## Legacy Private Ask Ayna module — static review — 24 December 2026
+
+Reviewed `modules/security.py` after the main upload and account-security checks.
+
+- The module defines a built-in default PIN of `1234`, stores a plain SHA-256 digest without a salt, and permits a new PIN as short as four characters.
+- The inspected unlock flow has no persistent or shared failed-attempt limiter. Chat history is held in Streamlit session state rather than a durable, owner-bound store.
+- The inspected `app.py` contains no import or call to `modules.security`, `security_screen`, or `security.render`. This suggests the module is a legacy/unwired path in the main app, but does not prove it is unused by every deployment or external entry point.
+- **Disposition:** do not connect this module to the active app as-is. If it is retained, replace the default credential with an explicit user-configured secret, use a suitable password/PIN KDF and server-side attempt throttling, and define the privacy/session lifecycle before integration. Add dedicated tests first. No behavior was changed in this pass.
+
+## CI verification — Run #594 — 24 December 2026
+
+- Run #594 on commit `e3f24a38a7f061199db238838cddb2c27466d17c`: Python unit-test job **PASS — 509 tests**.
+- Dependency vulnerability audit **FAILS**: `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940. The overall workflow remains failed.
+- The current GitHub-reviewed advisory still lists affected versions `<=13.0.0` and no patched version. Do not select a speculative version based on conflicting secondary tracker metadata.
+- No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
