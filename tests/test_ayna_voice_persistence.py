@@ -93,7 +93,10 @@ class AynaVoicePersistenceTests(unittest.TestCase):
         self.assertGreater(assignment.lineno, call.end_lineno)
 
     def test_voice_upload_and_transcript_lengths_are_bounded(self):
-        self.assertIn("10 * 1024 * 1024", self.source)
+        audio_security = Path(__file__).resolve().parents[1] / "modules" / "audio_upload_security.py"
+        audio_source = audio_security.read_text(encoding="utf-8")
+        self.assertIn("10 * 1024 * 1024", audio_source)
+        self.assertIn("is_valid_voice_recording", self.source)
         self.assertIn("len(spoken_question) > 4000", self.source)
 
 
