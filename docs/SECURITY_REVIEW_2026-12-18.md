@@ -296,3 +296,18 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - The official GitHub Advisory Database entry reviewed on 24 December 2026 identifies the issue as a moderate local-availability flaw in Pillow ImageMath integer division/modulo. The advisory still does not list a patched PyPI release. Do not infer a fixed version from third-party summaries or suppress the audit.
 - The known active Photo Studio image paths use a JPEG/PNG/WebP allowlist and do not call Pillow ImageMath; this narrows exposure in those reviewed paths but does not clear the package-level finding.
 - PR #5 remains open and draft. No merge or deployment was performed.
+
+
+## Ayna history query performance — 24 December 2026
+
+- Added SQLite index `idx_ai_messages_conversation_created_id` on `ai_messages(conversation_id, created_at DESC, id DESC)`.
+- Aligned the paginated history ordering to `created_at DESC, id DESC` so the composite index matches the conversation filter and sort keys. The query continues to use parameterized `LIMIT ? OFFSET ?` and owner-scoped conversation access.
+- Added a static regression test to keep the index definition and query ordering aligned.
+- This is a schema initialization migration via `CREATE INDEX IF NOT EXISTS`; it does not delete or rewrite conversation records. Runtime query-plan/performance measurements against a production-sized database have not been performed.
+
+## Pillow advisory re-check — 24 December 2026
+
+- Re-checked the official GitHub Advisory Database entry `GHSA-rr9w-vmjp-9cg9`: affected versions are Pillow <= 13.0.0 and the advisory currently lists **no patched versions**.
+- Pillow's upstream release tracking lists 13.1.0 as scheduled for 2 January 2027; as of this review date that release is in the future. Third-party CVE summaries that suggest a 13.1.0 fix are not sufficient evidence to pin a not-yet-released package.
+- Keep the dependency audit finding open. Do not set a speculative `Pillow>=13.1.0` constraint before the release is available and the official advisory confirms the fix. Re-check the official advisory and upstream release after 2 January 2027.
+- The advisory describes a local availability crash in ImageMath integer division/modulo on a crafted mode-I image. Reviewed active Photo Studio paths allowlist JPEG/PNG/WebP and do not invoke ImageMath, which narrows exposure in those paths but does not resolve the dependency finding.
