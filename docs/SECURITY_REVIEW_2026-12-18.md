@@ -547,3 +547,14 @@ Reviewed the active staff helpers in `app.py`, the nested legacy `staff_workspac
 - The staff database-error redaction change and its updated regression assertion are included in this tested commit.
 - Dependency vulnerability audit **FAILS**: `pip-audit` still reports Pillow 13.0.0 / CVE-2026-137940 with no fix version listed.
 - The overall workflow remains failed. No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
+
+
+## Active app exception-message review — 24 December 2026
+
+A follow-up scan of active `app.py` exception handlers found two additional user-facing disclosure paths:
+
+- `search_europe_pmc()` displayed the raw external API exception. Replaced it with a generic temporary-unavailability message and added regression tests in `tests/test_research_search_error_redaction.py`.
+- `neurolens_render_current_page()` displayed raw exception details in a technical-details expander and retained truncated raw exception text in session state / the session health log. Removed the user-facing technical details and raw session copies; the page now shows generic support guidance. Added regression tests in `tests/test_page_error_redaction.py`.
+- A follow-up scan found no other raw exception interpolation in active `app.py` error/warning/exception/code/write calls. The remaining `st.error(str(exc))` in Photo Studio is a controlled `ValueError` from `load_safe_photo()`, whose messages are fixed validation text rather than raw decoder exceptions.
+- Run #606, which includes the research-search redaction and its tests, passed **511 Python tests**. The page-level redaction and its new tests are on later commits; their CI verification is pending.
+- No detailed exception logging was added. Raw diagnostics are therefore not retained by these two paths; a protected server-side logging design remains separate follow-up work. No merge, deployment, or production data change was made.
