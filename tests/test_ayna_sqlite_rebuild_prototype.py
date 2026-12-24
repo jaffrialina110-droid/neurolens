@@ -16,6 +16,12 @@ def rebuild_ayna_relationship_tables_for_test(connection):
     ).fetchone()[0]
     if foreign_keys_enabled != 1:
         raise RuntimeError("Migration requires SQLite foreign-key enforcement")
+    legacy_alter_table = connection.execute(
+        "PRAGMA legacy_alter_table"
+    ).fetchone()[0]
+    # SQLite can rewrite inbound FK targets to the temporary parent name when
+    # legacy_alter_table is enabled. Disable it for the rebuild, then restore it.
+    connection.execute("PRAGMA legacy_alter_table = OFF")
     connection.execute("PRAGMA foreign_keys = OFF")
     try:
         connection.execute("BEGIN IMMEDIATE")
@@ -124,8 +130,14 @@ def rebuild_ayna_relationship_tables_for_test(connection):
         connection.execute(
             "PRAGMA foreign_keys = " + ("ON" if foreign_keys_enabled else "OFF")
         )
+        connection.execute(
+            "PRAGMA legacy_alter_table = "
+            + ("ON" if legacy_alter_table else "OFF")
+        )
         if connection.execute("PRAGMA foreign_keys").fetchone()[0] != foreign_keys_enabled:
             raise RuntimeError("SQLite foreign-key enforcement state was not restored")
+        if connection.execute("PRAGMA legacy_alter_table").fetchone()[0] != legacy_alter_table:
+            raise RuntimeError("SQLite legacy-alter-table state was not restored")
 
 
 class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
