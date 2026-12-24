@@ -446,3 +446,9 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Runs #588 (`351f5a8`) and #589 (`d78b177`): **509 Python tests passed** in each Python unit-test job. Run #588 includes the separate TEMP-view refusal test; #589 records the updated coverage in the review documentation.
 - Both workflow runs are marked failed overall because the separate dependency-audit job reports Pillow 13.0.0 / CVE-2026-137940. The unit-test jobs themselves succeeded.
 - No dependency exception was added, and no unverified Pillow version was selected. The audit finding remains open.
+
+## Pillow advisory and latest CI — 24 December 2026
+
+- Run #590 for commit `820fdf6`: Python unit-test job **passed**; dependency vulnerability audit **failed** on Pillow 13.0.0 / CVE-2026-137940. The workflow's overall conclusion is failure because the audit is a separate required job.
+- Focused source inspection of `modules/image_upload_security.py`, the main `app.py` import/upload path, and `requirements.txt` found no `ImageMath` use in those inspected paths. The shared upload validator accepts only JPEG, PNG, and WebP, applies a 10 MB/20 MP limit, verifies and decodes the image, and emits a fresh RGB image. TIFF is not in that upload allowlist.
+- This narrows the apparent exposure of the reviewed upload path but does **not** remediate the package advisory or establish that no other code/dependency path can invoke the affected Pillow functionality. Pillow remains an open dependency-audit finding. No speculative version pin, audit suppression, or production change was made.
