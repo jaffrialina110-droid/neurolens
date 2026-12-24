@@ -43,6 +43,18 @@ def rebuild_ayna_relationship_tables_for_test(connection):
               AND sql IS NOT NULL
             ORDER BY type, name
         """).fetchall()
+        preserved_views = connection.execute("""
+            SELECT name, sql FROM sqlite_master
+            WHERE type = 'view' AND sql IS NOT NULL
+            ORDER BY name
+        """).fetchall()
+
+        # SQLite may reject DROP TABLE while a view references the table.
+        # Temporarily drop views inside the same transaction and restore them
+        # only after the replacement tables have their final names.
+        for view_name, _ in preserved_views:
+            quoted_name = '"' + view_name.replace('"', '""') + '"'
+            connection.execute(f"DROP VIEW {quoted_name}")
 
         statements = [
             """CREATE TABLE ai_conversations_new (
@@ -76,6 +88,8 @@ def rebuild_ayna_relationship_tables_for_test(connection):
             connection.execute(statement)
         for (statement,) in preserved_sql:
             connection.execute(statement)
+        for _, view_sql in preserved_views:
+            connection.execute(view_sql)
 
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
