@@ -410,3 +410,6 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Both dependency-audit jobs **FAIL** on Pillow 13.0.0 / CVE-2026-137940.
 - Added a further test that repeats the rebuild with `PRAGMA legacy_alter_table = ON`, checks the inbound foreign-key target, verifies the pragma is preserved, and runs `PRAGMA foreign_key_check`. CI verification for this additional test is pending.
 - Tests use the CI-provided SQLite runtime only; compatibility with older SQLite releases and the deployed application's actual SQLite runtime remains unverified.
+
+
+- Follow-up CI exposed that toggling `legacy_alter_table` alone was insufficient on the runner: the composite child FK still referenced `ai_conversations_new`. The disposable prototype now declares the replacement child FK against the intended final parent name `ai_conversations` from the outset, rather than the temporary parent name. This avoids relying on SQLite's rename-rewrite behavior. The new commit's CI is pending; no production migration is authorized or implemented.
