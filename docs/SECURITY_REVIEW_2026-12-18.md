@@ -285,3 +285,14 @@ This was a static repository review plus inspection of GitHub Actions results. N
 
 ### Release boundary
 PR #5 remains open and draft. No merge, deployment, credential rotation, or production database operation was performed.
+
+
+## CI verification update — 24 December 2026
+
+- GitHub Actions run #542 on commit `481f3f89509f032935ac54f21f25f24f4d0c4322` completed.
+- Python unit tests: **485 tests passed** (`OK`).
+- Dependency vulnerability audit: **failed**. It still reports Pillow 13.0.0 / `CVE-2026-137940`; the audit output lists no fix version.
+- The unit-test pass confirms the repository test suite on this commit only. It does not override the failing dependency audit or substitute for runtime/browser/deployment verification.
+- The official GitHub Advisory Database entry reviewed on 24 December 2026 identifies the issue as a moderate local-availability flaw in Pillow ImageMath integer division/modulo. The advisory still does not list a patched PyPI release. Do not infer a fixed version from third-party summaries or suppress the audit.
+- The known active Photo Studio image paths use a JPEG/PNG/WebP allowlist and do not call Pillow ImageMath; this narrows exposure in those reviewed paths but does not clear the package-level finding.
+- PR #5 remains open and draft. No merge or deployment was performed.
