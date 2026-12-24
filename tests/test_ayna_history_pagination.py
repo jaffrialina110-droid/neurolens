@@ -1,6 +1,7 @@
 """Static regression checks for bounded Ayna history pagination."""
 
 import ast
+import sqlite3
 import unittest
 from pathlib import Path
 
@@ -57,6 +58,56 @@ class AynaHistoryPaginationTests(unittest.TestCase):
         )
         source = ast.get_source_segment(self.source, loader)
         self.assertIn("ORDER BY m.created_at DESC, m.id DESC", source)
+
+    def test_sqlite_query_plan_uses_history_index(self):
+        connection = sqlite3.connect(":memory:")
+        try:
+            connection.executescript(
+                """
+                CREATE TABLE ai_conversations (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL
+                );
+                CREATE TABLE ai_messages (
+                    id TEXT PRIMARY KEY,
+                    conversation_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX idx_ai_messages_conversation_created_id
+                ON ai_messages(conversation_id, created_at DESC, id DESC);
+                INSERT INTO ai_conversations (id, user_id)
+                VALUES ('conversation-1', 'user-1');
+                INSERT INTO ai_messages
+                    (id, conversation_id, user_id, role, content, created_at)
+                VALUES
+                    ('message-1', 'conversation-1', 'user-1', 'user', 'hello', '2026-12-24T00:00:00'),
+                    ('message-2', 'conversation-1', 'user-1', 'assistant', 'hi', '2026-12-24T00:00:01');
+                """
+            )
+            plan = connection.execute(
+                """
+                EXPLAIN QUERY PLAN
+                SELECT m.role, m.content, m.created_at
+                FROM ai_messages AS m
+                JOIN ai_conversations AS c
+                  ON c.id = m.conversation_id
+                WHERE c.id = ? AND c.user_id = ?
+                ORDER BY m.created_at DESC, m.id DESC
+                LIMIT ? OFFSET ?
+                """,
+                ("conversation-1", "user-1", 50, 0),
+            ).fetchall()
+            plan_text = " ".join(str(row[3]) for row in plan)
+            self.assertIn(
+                "idx_ai_messages_conversation_created_id",
+                plan_text,
+            )
+            self.assertNotIn("TEMP B-TREE", plan_text)
+        finally:
+            connection.close()
 
     def test_message_count_is_conversation_owner_scoped(self):
         counter = next(
