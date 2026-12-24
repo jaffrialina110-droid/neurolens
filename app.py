@@ -5236,11 +5236,11 @@ def ayna_count_messages(user_id, conversation_id):
         return 0
 
 
-def ayna_load_messages(user_id, conversation_id, limit=AYNA_HISTORY_PAGE_SIZE, offset=0):
+def ayna_load_messages(user_id, conversation_id, limit=50, offset=0):
     if not ayna_user_owns_conversation(user_id, conversation_id):
         return []
     try:
-        safe_limit = max(1, min(int(limit), AYNA_HISTORY_PAGE_SIZE))
+        safe_limit = max(1, min(int(limit), 50))
         safe_offset = max(0, int(offset))
         rows = db_fetch_all(
             """
