@@ -390,3 +390,13 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Corrected the test sequence to independently verify the restored trigger on both the rebuilt message table and the separate child table.
 - CI run #570 on commit `1033a00ad60cde9389b84fe806b1f57b9b59185b`: Python unit tests **PASS — 502 tests**. Dependency audit **FAIL** due to the previously documented Pillow advisory.
 - This remains a test-only proof against a synthetic schema. It is not a production migration and does not establish that every live schema dependency has been discovered.
+
+
+## Transaction-boundary hardening — 24 December 2026
+
+- Removed the prototype's unconditional `connection.commit()`. It could commit unrelated caller work before the migration began.
+- The prototype now refuses to run when the connection already has an active transaction, and tests that the caller's pending write remains uncommitted and can be rolled back by the caller.
+- It requires SQLite foreign-key enforcement to be enabled before migration; it no longer silently changes a caller's disabled setting to enabled.
+- Uses `BEGIN IMMEDIATE` so the write transaction is acquired before preflight and schema changes.
+- CI run #572 on commit `b27fdf6182e90480dd5b10cc833da9851a89a207`: Python unit tests **PASS — 504 tests**. Dependency audit **FAIL** (Pillow advisory remains unresolved).
+- Still a disposable test prototype only; no production database was opened or modified.
