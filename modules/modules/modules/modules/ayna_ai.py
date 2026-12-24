@@ -5,6 +5,13 @@ import streamlit as st
 from google import genai
 
 
+MAX_INPUT_CHARS = 4000
+MAX_SESSION_MESSAGES = 50
+MAX_HISTORY_MESSAGES = 8
+MAX_HISTORY_MESSAGE_CHARS = 4000
+MAX_RESPONSE_CHARS = 12000
+
+
 SYSTEM_PROMPT = """
 You are Ayna, the AI learning assistant inside NeuroLens.
 
@@ -63,13 +70,17 @@ def render(st):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    prompt = st.chat_input("Ask Ayna anything...")
+    prompt = st.chat_input("Ask Ayna anything...", max_chars=MAX_INPUT_CHARS)
 
     if prompt:
+        prompt = prompt[:MAX_INPUT_CHARS]
         st.session_state.ayna_ai_messages.append({
             "role": "user",
             "content": prompt,
         })
+        st.session_state.ayna_ai_messages = (
+            st.session_state.ayna_ai_messages[-MAX_SESSION_MESSAGES:]
+        )
 
         with st.chat_message("user"):
             st.markdown(prompt)
@@ -83,11 +94,14 @@ def render(st):
             )
             return
 
-        history = st.session_state.ayna_ai_messages[-12:]
+        history = st.session_state.ayna_ai_messages[-MAX_HISTORY_MESSAGES:]
 
         conversation = "\n".join(
-            f"{item['role'].upper()}: {item['content']}"
+            f"{item['role'].upper()}: "
+            f"{str(item.get('content', ''))[:MAX_HISTORY_MESSAGE_CHARS]}"
             for item in history
+            if isinstance(item, dict)
+            and item.get("role") in ("user", "assistant")
         )
 
         full_prompt = (
@@ -105,10 +119,10 @@ def render(st):
                         contents=full_prompt,
                     )
 
-                    answer = response.text or (
+                    answer = str(response.text or (
                         "I couldn't generate a response. "
                         "Please try again."
-                    )
+                    ))[:MAX_RESPONSE_CHARS]
 
                 st.markdown(answer)
 
@@ -116,6 +130,9 @@ def render(st):
                     "role": "assistant",
                     "content": answer,
                 })
+                st.session_state.ayna_ai_messages = (
+                    st.session_state.ayna_ai_messages[-MAX_SESSION_MESSAGES:]
+                )
 
             except Exception:
                 st.error(
