@@ -515,3 +515,20 @@ Reviewed `authenticate_user()`, the login UI path in `page_account()`, and `test
 - Dependency vulnerability audit **FAILS**: `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940. Overall workflow remains failed.
 - Rechecked GitHub's reviewed advisory and OSV on 24 December. GitHub's advisory describes the ImageMath crash condition and currently does not publish a patched version; Debian's source tracker still marks its available Pillow packages vulnerable/unfixed. A Debian page describes the upstream affected range as pre-13.1.0, but that is not confirmation that a fixed PyPI release is available or that this repository's audit will pass. Keep the dependency finding open until a release and clean audit are verified.
 - No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
+
+## Staff Workspace authorization — static review — 24 December 2026
+
+Reviewed the active staff helpers in `app.py`, the nested legacy `staff_workspace.py` draft, and the staff permission/read/mutation tests.
+
+- Active `get_staff_record()` derives staff status from joined database records and requires both an active staff assignment and an active user account. `staff_has_permission()` derives role permissions from that database-backed record; unknown roles fail closed.
+- Staff task reads bind the requested identity to the authenticated session. Admin task reads are broader by design; non-admin reads are scoped to `assigned_to = user_id`. Task updates re-check the active database role and constrain non-admin updates to tasks assigned to the actor.
+- Staff role changes are owner-gated. Staff mutations use `BEGIN IMMEDIATE`, re-check active actor preconditions inside the transaction, and write audit events transactionally.
+- The deeply nested `staff_workspace.py` remains a clearly labelled draft with session-only task/project data and explicitly warns that real authentication and server-side role permissions are not connected. Do not wire it into the active route as-is.
+- **Information-disclosure issue:** `_execute_staff_change_with_audit()` renders the raw SQLite exception text to the Streamlit user via `st.error(f"Research project operation failed: {exc}")`. Database exceptions can reveal internal table/query details. Replace the user-facing message with a generic failure and send diagnostic detail only to a protected server-side log with appropriate redaction. This is a code-level finding; no exploit or production access was performed.
+- No staff authorization behavior was changed in this review.
+
+## CI verification — Run #597 — 24 December 2026
+
+- Run #597 on commit `9b5b6f551911d2a7d9aeb70173af50566a152a50`: Python unit-test job **PASS — 509 tests**.
+- Dependency vulnerability audit **FAILS**: `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940. Overall workflow remains failed.
+- No Pillow version pin, audit suppression, merge, deployment, or production database change was made.
