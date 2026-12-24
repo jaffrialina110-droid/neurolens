@@ -144,6 +144,14 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
             );
             CREATE VIEW v_ayna_message_summary AS
                 SELECT id, conversation_id, user_id FROM ai_messages;
+            CREATE VIEW v_ayna_message_owner AS
+                SELECT id, user_id FROM v_ayna_message_summary;
+            CREATE TRIGGER note_lookup_message
+            AFTER INSERT ON message_notes
+            BEGIN
+              INSERT INTO migration_test_log(message_id)
+              SELECT id FROM ai_messages WHERE id = NEW.message_id;
+            END;
             INSERT INTO users VALUES ('u1'), ('u2');
             INSERT INTO ai_conversations
               VALUES ('c1', 'u1', 'Title', 'created', 'updated');
@@ -177,6 +185,16 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         self.assertEqual(
             self.db.execute("SELECT id, conversation_id, user_id FROM v_ayna_message_summary").fetchall(),
             [('m1', 'c1', 'u1')],
+        )
+        self.assertEqual(
+            self.db.execute("SELECT id, user_id FROM v_ayna_message_owner").fetchall(),
+            [('m1', 'u1')],
+        )
+        # An external trigger on a child table must remain usable after rebuild.
+        self.db.execute("INSERT INTO message_notes VALUES ('n2', 'm1', 'trigger check')")
+        self.assertEqual(
+            self.db.execute("SELECT message_id FROM migration_test_log ORDER BY rowid").fetchall(),
+            [('m2',), ('m1',)],
         )
         indexes = {
             row[0] for row in self.db.execute(
