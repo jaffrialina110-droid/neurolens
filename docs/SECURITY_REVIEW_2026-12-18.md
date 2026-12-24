@@ -417,3 +417,11 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 
 - Added a disposable file-backed SQLite lock-contention test. A second connection holds `BEGIN IMMEDIATE`; the rebuild must fail without altering the original tables and must restore the contender connection's foreign-key and legacy-alter-table pragma values. CI verification pending.
 - The prototype currently captures schema objects from the main `sqlite_master` catalog. TEMP-schema views/triggers and attached-database dependencies are not covered; this remains a documented limitation and must be checked before any production migration design.
+
+
+## SQLite lock-contention test result — 24 December 2026
+
+- CI run #584 on commit `a0016db`: Python unit tests **PASS — 506 tests**.
+- The file-backed contention test now explicitly enables foreign-key enforcement on the contender connection (new SQLite connections default to it being OFF). With a second connection holding `BEGIN IMMEDIATE`, the rebuild raises the expected lock error, leaves the existing conversation row intact, and restores the contender's pragma values.
+- Dependency audit remains **FAIL** on Pillow 13.0.0 / CVE-2026-137940. No patched version is reported by the current audit output.
+- Run #584 validates only the CI runner's SQLite build. TEMP-schema and attached-database dependencies, older SQLite runtimes, and the deployed database remain unverified.
