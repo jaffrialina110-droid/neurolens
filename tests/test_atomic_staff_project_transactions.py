@@ -129,7 +129,13 @@ class AtomicStaffProjectTransactionTests(unittest.TestCase):
             self.anchor.execute("SELECT * FROM audit_logs").fetchall(),
             [],
         )
-        self.assertTrue(self.streamlit.errors)
+        self.assertEqual(
+            self.streamlit.errors,
+            [
+                "The staff operation could not be completed. "
+                "Please try again or contact support."
+            ],
+        )
 
     def test_task_creation_and_audit_commit_together(self):
         result = self.run_transaction(
