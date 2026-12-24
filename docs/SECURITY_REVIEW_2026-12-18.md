@@ -319,3 +319,12 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Added static regression tests for those limits. This does not establish that the legacy module is safe to activate on its own: it still does not share the active Ayna account quota/reservation flow, and must remain out of navigation until its authentication, quota, and deployment controls are integrated.
 - Active Ayna has an atomic per-account daily quota reservation, but no infrastructure-backed shared burst limiter was verified. Do not add a client-IP limiter based on untrusted forwarded headers or a per-Streamlit-session counter and call it a security boundary.
 - The Ayna history query now has a matching composite SQLite index, but production-scale query plans and performance remain unmeasured.
+
+
+## CI verification — run #549, 24 December 2026
+
+- Commit under test: `0fbd2be349811ffb2767ba6a1f532f67ec74b7b9`.
+- Python unit tests: **PASS — 489 tests** (`Ran 489 tests`, `OK`).
+- Dependency vulnerability audit: **FAIL** — one known vulnerability remains: Pillow 13.0.0, `CVE-2026-137940`; the audit output lists no fix version.
+- The 4 additional tests cover the Ayna history index/query alignment and legacy Ayna input/history/response bounds.
+- This run verifies the changes through the documentation update commit. Later changes, if any, require their own CI verification.
