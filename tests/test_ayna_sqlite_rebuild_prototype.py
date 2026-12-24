@@ -269,6 +269,25 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         )
         self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
 
+    def test_rebuild_preserves_inbound_foreign_keys_with_legacy_alter_table(self):
+        self.db.execute("PRAGMA legacy_alter_table = ON")
+        self.assertEqual(
+            self.db.execute("PRAGMA legacy_alter_table").fetchone()[0], 1
+        )
+        rebuild_ayna_relationship_tables_for_test(self.db)
+        foreign_keys = self.db.execute(
+            "PRAGMA foreign_key_list(message_notes)"
+        ).fetchall()
+        self.assertTrue(any(
+            row[2] == "ai_messages" and row[3] == "message_id"
+            and row[4] == "id"
+            for row in foreign_keys
+        ), foreign_keys)
+        self.assertEqual(
+            self.db.execute("PRAGMA legacy_alter_table").fetchone()[0], 1
+        )
+        self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_rebuild_requires_foreign_keys_enabled(self):
         self.db.commit()
         self.db.execute("PRAGMA foreign_keys = OFF")
