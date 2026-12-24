@@ -44,42 +44,36 @@ def rebuild_ayna_relationship_tables_for_test(connection):
             ORDER BY type, name
         """).fetchall()
 
-        connection.executescript("""
-            CREATE TABLE ai_conversations_new (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                title TEXT,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
+        statements = [
+            """CREATE TABLE ai_conversations_new (
+                id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
                 UNIQUE (id, user_id),
                 FOREIGN KEY (user_id) REFERENCES users(id)
-            );
-            INSERT INTO ai_conversations_new
+            )""",
+            """INSERT INTO ai_conversations_new
                 (id, user_id, title, created_at, updated_at)
-            SELECT id, user_id, title, created_at, updated_at
-            FROM ai_conversations;
-
-            CREATE TABLE ai_messages_new (
-                id TEXT PRIMARY KEY,
-                conversation_id TEXT NOT NULL,
-                user_id TEXT NOT NULL,
-                role TEXT NOT NULL,
-                content TEXT NOT NULL,
-                created_at TEXT NOT NULL,
+                SELECT id, user_id, title, created_at, updated_at
+                FROM ai_conversations""",
+            """CREATE TABLE ai_messages_new (
+                id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL,
+                user_id TEXT NOT NULL, role TEXT NOT NULL,
+                content TEXT NOT NULL, created_at TEXT NOT NULL,
                 FOREIGN KEY (conversation_id, user_id)
                     REFERENCES ai_conversations_new(id, user_id),
                 FOREIGN KEY (user_id) REFERENCES users(id)
-            );
-            INSERT INTO ai_messages_new
+            )""",
+            """INSERT INTO ai_messages_new
                 (id, conversation_id, user_id, role, content, created_at)
-            SELECT id, conversation_id, user_id, role, content, created_at
-            FROM ai_messages;
-
-            DROP TABLE ai_messages;
-            DROP TABLE ai_conversations;
-            ALTER TABLE ai_conversations_new RENAME TO ai_conversations;
-            ALTER TABLE ai_messages_new RENAME TO ai_messages;
-        """)
+                SELECT id, conversation_id, user_id, role, content, created_at
+                FROM ai_messages""",
+            "DROP TABLE ai_messages",
+            "DROP TABLE ai_conversations",
+            "ALTER TABLE ai_conversations_new RENAME TO ai_conversations",
+            "ALTER TABLE ai_messages_new RENAME TO ai_messages",
+        ]
+        for statement in statements:
+            connection.execute(statement)
         for (statement,) in preserved_sql:
             connection.execute(statement)
         connection.commit()
