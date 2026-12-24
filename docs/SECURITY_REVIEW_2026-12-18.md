@@ -439,3 +439,10 @@ PR #5 remains open and draft. No merge, deployment, credential rotation, or prod
 - Run #586 on `99d1a10`: **508 Python tests passed**. This verifies the TEMP-trigger and attached-database refusal checks.
 - Added a separate TEMP-view refusal test in commit `351f5a8`, so both TEMP object types are explicitly exercised. CI for this latest commit is pending.
 - Dependency audit remains blocked by Pillow 13.0.0 / CVE-2026-137940.
+
+## CI verification correction — 24 December 2026
+
+- Run #586 on `99d1a10`: **508 Python tests passed**; the TEMP-trigger and attached-database refusal tests were included.
+- Runs #588 (`351f5a8`) and #589 (`d78b177`): **509 Python tests passed** in each Python unit-test job. Run #588 includes the separate TEMP-view refusal test; #589 records the updated coverage in the review documentation.
+- Both workflow runs are marked failed overall because the separate dependency-audit job reports Pillow 13.0.0 / CVE-2026-137940. The unit-test jobs themselves succeeded.
+- No dependency exception was added, and no unverified Pillow version was selected. The audit finding remains open.
