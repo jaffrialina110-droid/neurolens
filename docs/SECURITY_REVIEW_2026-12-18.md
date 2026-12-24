@@ -497,3 +497,21 @@ Reviewed `modules/security.py` after the main upload and account-security checks
 - Rechecked the GitHub-reviewed advisory and OSV record on 24 December. GitHub/OSV identify Pillow versions `<=13.0.0` as affected; GitHub's patched-version field remains empty. A separate CVE mirror suggests 13.1.0, but this conflicts with the reviewed advisory and is not sufficient evidence of an available patched release. Do not pin 13.1.0 without verifying the official package release and a clean audit.
 - The issue is specifically ImageMath integer divide/modulo on a mode-`I` image; reviewed app upload code currently accepts JPEG/PNG/WebP and normalizes decoded images. This narrows the reviewed upload-path exposure but does not remove the dependency advisory.
 - No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
+
+## Main account login — static review — 24 December 2026
+
+Reviewed `authenticate_user()`, the login UI path in `page_account()`, and `tests/test_account_authentication_identity.py`.
+
+- Password storage uses PBKDF2-HMAC-SHA256 with 310,000 iterations and a random 32-byte salt; verification uses `hmac.compare_digest`. Unknown or ambiguous identifiers also incur a dummy PBKDF2 verification, and inactive accounts are password-verified before rejection.
+- Identity matching is case-normalized and ambiguous matches are rejected. Existing tests cover these identity/timing safeguards.
+- No persistent login-failure counter, per-account lockout, or request-rate limiter was found in the inspected authentication path or its account-authentication tests. The existing `journal_vault_attempts` lockout protects a separate private-vault PIN flow and is not wired into account login.
+- **Risk:** repeated password guesses may be attempted against an account without an application-level throttling control. PBKDF2 increases the cost per guess but is not a rate limiter.
+- **Recommended remediation:** add a durable, atomic login-attempt throttle with bounded exponential cooldown and a separate IP/request-level control at the hosting edge; use generic failure responses, avoid permanent account lockout as a denial-of-service vector, and test concurrency, cooldown expiry, unknown identifiers, and database failure behavior. Do not reuse the journal-vault table without a separate design.
+- No login behavior was changed in this review.
+
+## CI verification — Run #596 — 24 December 2026
+
+- Run #596 on commit `994306bf4ebf877b8525872098c2d5a5b2f821c1`: Python unit-test job **PASS — 509 tests**.
+- Dependency vulnerability audit **FAILS**: `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940. Overall workflow remains failed.
+- Rechecked GitHub's reviewed advisory and OSV on 24 December. GitHub's advisory describes the ImageMath crash condition and currently does not publish a patched version; Debian's source tracker still marks its available Pillow packages vulnerable/unfixed. A Debian page describes the upstream affected range as pre-13.1.0, but that is not confirmation that a fixed PyPI release is available or that this repository's audit will pass. Keep the dependency finding open until a release and clean audit are verified.
+- No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
