@@ -300,6 +300,41 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         )
         self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
+    def test_rebuild_fails_cleanly_when_another_connection_holds_write_lock(self):
+        import os
+        import tempfile
+
+        handle, path = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(handle)
+        locker = None
+        contender = None
+        try:
+            self.db.backup(sqlite3.connect(path))
+            locker = sqlite3.connect(path, timeout=0.05)
+            contender = sqlite3.connect(path, timeout=0.05)
+            locker.execute("BEGIN IMMEDIATE")
+            with self.assertRaises(sqlite3.OperationalError):
+                rebuild_ayna_relationship_tables_for_test(contender)
+            self.assertEqual(
+                contender.execute("PRAGMA foreign_keys").fetchone()[0], 1
+            )
+            self.assertEqual(
+                contender.execute("PRAGMA legacy_alter_table").fetchone()[0], 0
+            )
+            self.assertEqual(
+                contender.execute(
+                    "SELECT id FROM ai_conversations WHERE id='c1'"
+                ).fetchone(),
+                ("c1",),
+            )
+            locker.rollback()
+        finally:
+            if contender is not None:
+                contender.close()
+            if locker is not None:
+                locker.close()
+            os.unlink(path)
+
     def test_rebuild_requires_foreign_keys_enabled(self):
         self.db.commit()
         self.db.execute("PRAGMA foreign_keys = OFF")
