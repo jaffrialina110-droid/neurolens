@@ -33,20 +33,25 @@ class MainAccountDeletionErrorRedactionTests(unittest.TestCase):
             and node.func.id in protected_calls
         ]
         self.assertEqual(len(protected_nodes), len(protected_calls))
-        handlers = [
-            handler
-            for node in ast.walk(self.function)
+        try_nodes = [
+            node for node in ast.walk(self.function)
             if isinstance(node, ast.Try)
-            for handler in node.handlers
-            if isinstance(handler.type, ast.Name)
-            and handler.type.id == "Exception"
+            and any(
+                isinstance(handler.type, ast.Name)
+                and handler.type.id == "Exception"
+                for handler in node.handlers
+            )
         ]
-        self.assertGreaterEqual(len(handlers), 3)
+        self.assertGreaterEqual(len(try_nodes), 3)
         for call in protected_nodes:
             self.assertTrue(
                 any(
-                    handler.lineno <= call.lineno <= handler.end_lineno
-                    for handler in handlers
+                    call in list(ast.walk(try_node))
+                    and any(
+                        call in list(ast.walk(statement))
+                        for statement in try_node.body
+                    )
+                    for try_node in try_nodes
                 ),
                 f"{call.func.id} is not protected by a generic exception handler",
             )
