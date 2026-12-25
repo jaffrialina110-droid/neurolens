@@ -1256,7 +1256,9 @@ def page_account():
         st.subheader("Download your NeuroLens data")
         st.caption(
             "This export covers the main app database only. Journal content remains "
-            "in its stored encrypted form; separate modules and external providers may hold additional data."
+            "in its stored encrypted form. Recovery Space check-ins and goals are not "
+            "included here; download them separately from the Recovery Space page. "
+            "Separate modules and external providers may hold additional data."
         )
         try:
             account_export = build_main_account_export(str(user["id"]), get_local_db)
