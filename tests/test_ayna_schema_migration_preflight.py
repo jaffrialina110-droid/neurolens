@@ -66,6 +66,31 @@ class AynaSchemaMigrationPreflightTests(unittest.TestCase):
         self.assertEqual(result["orphan_message_users"], 1)
         self.assertFalse(result["ready_for_relationship_migration"])
 
+    def test_detects_null_message_owner_mismatch(self):
+        connection = sqlite3.connect(":memory:")
+        try:
+            connection.executescript("""
+                CREATE TABLE users (id TEXT PRIMARY KEY);
+                CREATE TABLE ai_conversations (
+                    id TEXT PRIMARY KEY, user_id TEXT
+                );
+                CREATE TABLE ai_messages (
+                    id TEXT PRIMARY KEY,
+                    conversation_id TEXT,
+                    user_id TEXT
+                );
+                INSERT INTO users VALUES ('u1');
+                INSERT INTO ai_conversations VALUES ('c1', 'u1');
+                INSERT INTO ai_messages VALUES ('m-null-owner', 'c1', NULL);
+            """)
+            result = audit_ayna_relationships(connection)
+            self.assertEqual(
+                result["message_conversation_owner_mismatches"], 1
+            )
+            self.assertFalse(result["ready_for_relationship_migration"])
+        finally:
+            connection.close()
+
     def test_preflight_does_not_modify_database(self):
         before = self.connection.execute(
             "SELECT id, user_id FROM ai_conversations ORDER BY id"
