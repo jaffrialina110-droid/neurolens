@@ -24,6 +24,15 @@ class AccountDeletionPreflightTests(unittest.TestCase):
                 event_id TEXT PRIMARY KEY,
                 actor_user_id TEXT NOT NULL
             );
+            CREATE TABLE payment_transactions (
+                transaction_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL
+            );
+            CREATE TABLE payment_ledger_entries (
+                entry_id TEXT PRIMARY KEY,
+                transaction_id TEXT NOT NULL,
+                FOREIGN KEY(transaction_id) REFERENCES payment_transactions(transaction_id)
+            );
             CREATE TABLE unrelated_rows (
                 id TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -34,6 +43,8 @@ class AccountDeletionPreflightTests(unittest.TestCase):
             INSERT INTO appointment_notifications
                 VALUES ('n1', 'u1', 'private message');
             INSERT INTO audit_events VALUES ('e1', 'u1');
+            INSERT INTO payment_transactions VALUES ('p1', 'u1');
+            INSERT INTO payment_ledger_entries VALUES ('l1', 'p1');
             INSERT INTO unrelated_rows VALUES ('x1', 'not user scoped');
         """)
 
@@ -48,12 +59,20 @@ class AccountDeletionPreflightTests(unittest.TestCase):
         }
         self.assertEqual(counts, {
             ("appointment_notifications", "recipient_user_id"): 1,
+            ("payment_transactions", "user_id"): 1,
             ("audit_events", "actor_user_id"): 1,
             ("secure_appointment_requests", "patient_user_id"): 1,
             ("secure_appointment_requests", "professional_user_id"): 1,
         })
         self.assertNotIn("private message", repr(result))
         self.assertTrue(result["read_only"])
+        self.assertIn({
+            "child_table": "payment_ledger_entries",
+            "child_column": "transaction_id",
+            "parent_table": "payment_transactions",
+            "parent_column": "transaction_id",
+            "on_delete": "NO ACTION",
+        }, result["foreign_key_edges"])
         self.assertFalse(result["complete_erasure_assessment"])
         self.assertTrue(all(
             item["classification"] == "manual_review_required"
