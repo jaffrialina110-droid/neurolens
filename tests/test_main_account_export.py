@@ -14,6 +14,9 @@ class MainAccountExportTests(unittest.TestCase):
         self.path = os.path.join(self.tmp.name, "export.sqlite3")
         with self.connection() as conn:
             conn.executescript("""
+                CREATE TABLE user_settings (
+                    user_id TEXT PRIMARY KEY, language TEXT, created_at TEXT
+                ) WITHOUT ROWID;
                 CREATE TABLE users (
                     id TEXT PRIMARY KEY, username TEXT, email TEXT,
                     password_hash TEXT, password_salt TEXT,
@@ -58,6 +61,10 @@ class MainAccountExportTests(unittest.TestCase):
                     ("A", "a-user", "a@example.test", "HASH_A", "SALT_A", "A", "user", "2026-01-01", 1),
                     ("B", "b-user", "b@example.test", "HASH_B", "SALT_B", "B", "user", "2026-01-01", 1),
                 ],
+            )
+            conn.execute(
+                "INSERT INTO user_settings VALUES (?,?,?)",
+                ("A", "English", "2026-01-01"),
             )
             conn.execute(
                 "INSERT INTO journal_entries VALUES (?,?,?,?,?)",
@@ -124,6 +131,7 @@ class MainAccountExportTests(unittest.TestCase):
     def test_export_contains_only_requesting_users_records(self):
         data = json.loads(build_main_account_export("A", self.connection))
         self.assertEqual(data["account"]["email"], "a@example.test")
+        self.assertEqual(data["records"]["user_settings"][0]["language"], "English")
         self.assertEqual([r["id"] for r in data["records"]["journal_entries"]], ["jA"])
         self.assertEqual([r["id"] for r in data["records"]["ai_messages"]], ["mA"])
         self.assertEqual(data["records"]["ai_usage_daily"][0]["request_count"], 4)
