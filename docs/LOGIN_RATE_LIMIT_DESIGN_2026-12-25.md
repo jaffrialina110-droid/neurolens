@@ -87,3 +87,32 @@ This review is based on source inspection, not the live host, deployed SQLite fi
 The active schema has a **database-level ownership-integrity gap**, although current runtime write/read helpers enforce owner scoping. A future migration would need a verified backup, read-only preflight against a copy of the actual database, review of every dependent schema object, an approved maintenance/rollback plan, and post-migration `PRAGMA foreign_key_check`. Do not run the test prototype against production or automatically repair mismatched rows: any legacy mismatch requires an explicit data-retention/ownership decision.
 
 No production schema or data was changed during this review.
+
+
+## Account deletion and Ayna retention interaction — 25 December 2026
+
+### Main-app deletion request path
+
+- The active main-app request module is `modules/main_account_deletion.py`, imported by `app.py`. It records/cancels requests and records an administrative retention-review acknowledgement only; it contains no deletion executor.
+- `main_account_deletion_requests.user_id` references `users(id)` with `ON DELETE CASCADE`. A trigger blocks deleting a user while that user's request is Pending. A Cancelled request can cascade away if a separate, authorized deletion process later deletes the user.
+- `main_account_deletion_audit` deliberately has no user foreign key and has triggers preventing update/delete. This allows minimal request/audit history to remain if the subject account is eventually deleted.
+- `main_account_deletion_reviews` is also intentionally not user-FK-cascaded in the current code. It records the review outcome as exactly "Retention review required; deletion not approved"; it does not authorize deletion.
+- The request UI explicitly tells users that request submission does not immediately erase account, recovery, appointment, financial, backup, or provider data.
+
+### Ayna conversation retention implications
+
+- `ai_conversations.user_id` currently has no declared foreign key to `users(id)`.
+- `ai_messages.user_id` and `ai_messages.conversation_id` each have foreign keys, but neither uses `ON DELETE CASCADE`. With foreign-key enforcement enabled, remaining message rows can prevent deletion of the corresponding user and/or conversation.
+- Therefore, simply deleting a user row is not a complete Ayna history-erasure workflow. It may be rejected by SQLite while messages remain; if messages were removed independently, conversation rows could remain orphaned because their user owner is not constrained.
+- No active `DELETE FROM users` executor was found in the inspected repository search. The active request/review module does not perform deletion. This is a source review, not proof about external operators, backups, exports, or provider copies.
+- The legacy `modules/account_deletion.py` uses a separate integer user-ID contract and a different `account_deletion_requests` table. It must not be treated as the active main-app deletion path without confirming its call sites and database compatibility.
+
+### Safe deletion design prerequisites
+
+Before any account-deletion executor is introduced, define a retention matrix for each account-linked dataset, including Ayna conversations/messages, private journal, recovery data, appointments, payment/financial records, audit events, exports, backups, and third-party/provider data. For each dataset, specify whether it is deleted, retained, anonymized, or held under a documented legal/operational requirement, who authorizes that outcome, and how it is verified.
+
+For Ayna history specifically, decide whether account deletion must erase chat content, retain a minimal legal/security record, or support a user export before deletion. Then implement a single transactional workflow with explicit ordering, idempotency, backup/rollback strategy, and tests against a copy of a representative database. Do not delete chat rows or change cascade behavior based only on the existence of a deletion request.
+
+### Review outcome
+
+Current controls are **request intake and retention-review acknowledgement**, not account erasure. Ayna data deletion behavior is not yet defined as an approved policy. No user data, schema, or production database was changed during this review.
