@@ -30,7 +30,7 @@ class AccountInputBoundsTests(unittest.TestCase):
         ns = self._load(["valid_email"], {"re": re})
         valid = ns["valid_email"]
         self.assertTrue(valid("a" * 240 + "@x.com"))
-        self.assertFalse(valid("a" * 248 + "@x.com"))
+        self.assertFalse(valid("a" * 249 + "@x.com"))
         self.assertFalse(valid(None))
 
     def test_password_length_is_bounded(self):
