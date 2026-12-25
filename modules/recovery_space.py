@@ -845,9 +845,13 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
         "This export contains only your own structured check-ins and goals. "
         "The downloaded JSON is readable and not encrypted; keep it private."
     )
-    export_checkins = list_checkins_for_export(user_id, connection_factory=connection_factory)
-    export_goals = list_recovery_goals(user_id, connection_factory=connection_factory)
     try:
+        export_checkins = list_checkins_for_export(
+            user_id, connection_factory=connection_factory
+        )
+        export_goals = list_recovery_goals(
+            user_id, connection_factory=connection_factory
+        )
         recovery_export = build_recovery_data_export(export_checkins, export_goals)
         st.download_button(
             "Download my Recovery Space data (JSON)",
@@ -856,8 +860,8 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
             mime="application/json",
             key="download_recovery_space_json",
         )
-    except ValueError:
-        st.error("Your Recovery Space export could not be prepared.")
+    except (ValueError, sqlite3.Error):
+        st.error("Your Recovery Space export could not be prepared. Please try again later.")
 
     st.divider()
     st.subheader("Your recent check-ins")
