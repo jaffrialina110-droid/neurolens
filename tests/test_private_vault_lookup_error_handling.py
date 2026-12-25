@@ -16,13 +16,13 @@ class PrivateVaultLookupErrorHandlingTests(unittest.TestCase):
             node.name: node
             for node in tree.body
             if isinstance(node, ast.FunctionDef)
-            and node.name in {"unlock_private_vault", "recover_private_vault"}
+            and node.name in {"create_private_vault", "unlock_private_vault", "recover_private_vault"}
         }
 
     def test_both_lookup_paths_have_exception_boundaries(self):
         self.assertEqual(
             set(self.functions),
-            {"unlock_private_vault", "recover_private_vault"},
+            {"create_private_vault", "unlock_private_vault", "recover_private_vault"},
         )
         for name, function in self.functions.items():
             calls = [
@@ -58,9 +58,15 @@ class PrivateVaultLookupErrorHandlingTests(unittest.TestCase):
             self.functions["recover_private_vault"],
         )
         self.assertIn("Private journal is temporarily unavailable.", unlock)
+        creation = ast.get_source_segment(
+            Path(__file__).resolve().parents[1].joinpath("app.py").read_text(encoding="utf-8"),
+            self.functions["create_private_vault"],
+        )
+        self.assertIn("Private journal is temporarily unavailable.", creation)
         self.assertIn("Private journal is temporarily unavailable.", recovery)
         self.assertNotIn("except Exception as", unlock)
         self.assertNotIn("except Exception as", recovery)
+        self.assertNotIn("except Exception as", creation)
 
 
 if __name__ == "__main__":
