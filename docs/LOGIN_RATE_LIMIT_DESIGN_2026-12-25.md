@@ -180,3 +180,27 @@ Do not assume that deleting a main-app `users` row will cascade-delete Recovery 
 5. Test cascade behavior only on disposable copies with foreign keys enabled, and confirm the actual deployment connection configuration.
 
 This finding adds a separate-store verification dependency to the deletion-readiness checklist. It does not prove that the deployed app currently has two active user stores, and no database, code behavior, or user data was changed.
+
+
+## Recovery Space active wiring traced — 25 December 2026
+
+The active Streamlit route is now traced in source:
+
+- `app.py` imports `render_recovery_space` from `modules.recovery_space`.
+- `page_recovery_space()` first calls `require_login()`, then calls `render_recovery_space(current_user(), connection_factory=get_local_db)`.
+- `get_local_db()` opens `APP_DIR / "neurolens_data.db"` and applies `configure_sqlite_connection`.
+- The main-app `users` table in that same database declares `id TEXT PRIMARY KEY`.
+- `modules.recovery_space._connection()` uses the supplied factory when present, enables `PRAGMA foreign_keys = ON`, and closes the connection. Therefore the active Recovery Space route uses the main-app database and main-app string user IDs; the legacy `modules.storage.get_connection()` / `NEUROLENS_DB` path is only the fallback when no factory is supplied.
+- Active Recovery Space initialization creates `recovery_checkins` and `recovery_goals` with `FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE`.
+
+### Updated conclusion
+
+For the traced active Streamlit route, Recovery Space data is in the main-app database and its declared foreign keys are configured to cascade when a user row is deleted. This resolves the earlier uncertainty about the active route's database selection. It does **not** prove that a deployed database has those exact constraints: `CREATE TABLE IF NOT EXISTS` does not retrofit an existing table, and the live schema has not been inspected. Also, the account export still omits Recovery Space tables, while the Recovery Space screen provides its own separate unencrypted JSON export.
+
+### Remaining verification
+
+- On a read-only copy of the deployed database, inspect `PRAGMA foreign_key_list(recovery_checkins)`, `PRAGMA foreign_key_list(recovery_goals)`, and `PRAGMA foreign_keys` on the actual connection.
+- On a disposable database only, test that deleting a user cascades to both Recovery Space tables and that pending deletion-request triggers/foreign keys behave as intended.
+- Confirm whether users are told clearly that Recovery Space requires its separate export download; do not describe the main account export as a complete archive.
+
+No live database was accessed or modified. No deletion was executed.
