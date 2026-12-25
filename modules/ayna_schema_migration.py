@@ -30,7 +30,7 @@ def audit_ayna_relationships(connection):
             SELECT COUNT(*)
             FROM ai_messages AS m
             JOIN ai_conversations AS c ON c.id = m.conversation_id
-            WHERE m.user_id <> c.user_id
+            WHERE m.user_id IS NOT c.user_id
         """,
     }
     results = {}
