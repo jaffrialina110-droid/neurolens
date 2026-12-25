@@ -158,6 +158,35 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
 
 
+    def test_account_cleanup_removes_ayna_voice_and_history_widget_state(self):
+        function = next(
+            node for node in ast.walk(ast.parse(
+                (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                    encoding="utf-8"
+                )
+            ))
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "clear_account_scoped_session_data"
+        )
+        keys = {
+            element.value
+            for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "pop"
+            for element in node.args[:1]
+            if isinstance(element, ast.Constant)
+            and isinstance(element.value, str)
+        }
+        self.assertTrue({
+            "ayna_conversation_id",
+            "ayna_chat_messages",
+            "ayna_history_page",
+            "ayna_history_page_conversation",
+            "ayna_voice_question",
+        }.issubset(keys))
+
+
 
 if __name__ == "__main__":
     unittest.main()
