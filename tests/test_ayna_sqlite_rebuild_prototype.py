@@ -63,7 +63,7 @@ def rebuild_ayna_relationship_tables_for_test(connection):
             "message_owner_mismatches": """
                 SELECT COUNT(*) FROM ai_messages m
                 JOIN ai_conversations c ON c.id = m.conversation_id
-                WHERE m.user_id <> c.user_id
+                WHERE m.user_id IS NOT c.user_id
             """,
         }
         if any(connection.execute(sql).fetchone()[0] for sql in preflight.values()):
@@ -285,6 +285,31 @@ class AynaSQLiteRebuildPrototypeTests(unittest.TestCase):
         )
         self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_rebuild_rejects_null_message_owner_mismatch(self):
+        self.db.execute("PRAGMA foreign_keys = OFF")
+        self.db.execute("DROP TABLE ai_messages")
+        self.db.execute("""
+            CREATE TABLE ai_messages (
+                id TEXT PRIMARY KEY, conversation_id TEXT,
+                user_id TEXT, role TEXT, content TEXT, created_at TEXT
+            )
+        """)
+        self.db.execute(
+            "INSERT INTO ai_messages VALUES (?, ?, ?, ?, ?, ?)",
+            ("m-null-owner", "c1", None, "user", "legacy", "created"),
+        )
+        self.db.commit()
+        self.db.execute("PRAGMA foreign_keys = ON")
+        with self.assertRaisesRegex(ValueError, "preflight failed"):
+            rebuild_ayna_relationship_tables_for_test(self.db)
+        self.assertEqual(
+            self.db.execute(
+                "SELECT user_id FROM ai_messages WHERE id='m-null-owner'"
+            ).fetchone(),
+            (None,),
+        )
+        self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
 
     def test_rebuild_refuses_active_transaction_without_committing_it(self):
         self.db.execute(
