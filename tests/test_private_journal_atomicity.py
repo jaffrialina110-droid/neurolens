@@ -79,6 +79,16 @@ class PrivateJournalAtomicityTests(unittest.TestCase):
             private_last_activity=datetime.now(),
             private_master_key=base64.urlsafe_b64encode(b"j" * 32).decode("ascii"),
         )
+        def fetch_all(query, values):
+            connection = connect()
+            try:
+                return [
+                    dict(zip(("id", "encrypted_content", "created_at"), row))
+                    for row in connection.execute(query, values).fetchall()
+                ]
+            finally:
+                connection.close()
+
         self.namespace = {
             "st": type("StreamlitStub", (), {})(),
             "sqlite3": sqlite3,
@@ -89,10 +99,7 @@ class PrivateJournalAtomicityTests(unittest.TestCase):
             "require_login": lambda: True,
             "private_session_active": lambda: True,
             "encrypt_private_data": lambda content, key: "encrypted:" + content,
-            "db_fetch_all": lambda query, values: [
-                dict(zip(("id", "encrypted_content", "created_at"), row))
-                for row in sqlite3.connect(self.path).execute(query, values).fetchall()
-            ],
+            "db_fetch_all": fetch_all,
             "decrypt_private_data": lambda content, key: content.replace("encrypted:", ""),
         }
         self.namespace["st"].session_state = self.state
