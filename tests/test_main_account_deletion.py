@@ -3,12 +3,13 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from modules.main_account_deletion import (
     cancel_main_account_deletion, get_main_deletion_request,
     is_main_account_active,
     init_main_account_deletion, request_main_account_deletion,
-    record_main_deletion_review,
+    record_main_deletion_review, render_owner_deletion_review,
 )
 
 
@@ -161,6 +162,25 @@ class MainAccountDeletionTests(unittest.TestCase):
         self.assertTrue(record_main_deletion_review(
             request["request_id"], owner, "owner@example.test", self.connection
         ))
+
+    def test_owner_review_screen_redacts_database_unavailability(self):
+        errors = []
+
+        def unavailable_database():
+            raise sqlite3.OperationalError("sensitive database detail")
+
+        with patch("modules.main_account_deletion.st.error", side_effect=errors.append):
+            render_owner_deletion_review(
+                {"id": "owner-1", "email": "owner@example.test"},
+                "owner@example.test",
+                unavailable_database,
+            )
+
+        self.assertEqual(
+            errors,
+            ["The deletion review is temporarily unavailable. Please try again later."],
+        )
+        self.assertNotIn("sensitive database detail", errors[0])
 
     def test_invalid_ids_rejected(self):
         ok, _ = request_main_account_deletion("", "CorrectPass1!", self.connection, self.verifier)
