@@ -223,3 +223,42 @@ No live database was accessed or modified. No deletion was executed.
 - This protects against ordinary SQL-level mutation through the configured SQLite connection. It is not tamper-proof against an administrator who can alter/drop the database triggers or replace the database file; operational access controls and backup retention remain separate requirements.
 - Corrections should be represented by a separate, authorized append-only correction event rather than rewriting the acknowledgement. No such correction workflow is implemented.
 - No deletion executor, account data erasure, production database change, merge, or deployment was performed.
+
+
+## Appointment and billing retention dependencies — 25 December 2026
+
+This is a source-level schema review only. It does not establish the deployed database's actual schema or data. No deletion workflow was executed.
+
+### Confirmed schema relationships
+
+| Dataset | Current relationship / deletion implication |
+|---|---|
+| `secure_appointment_requests` | Patient and professional each reference `users(id) ON DELETE CASCADE`. Deleting either party can delete the appointment row. |
+| `professional_weekly_availability` | Professional FK cascades on account deletion. |
+| `appointment_status_history` | Stores request ID and actor ID as plain text; no FK to appointment or user. Rows may remain after appointment/account deletion. |
+| `appointment_notifications` | Recipient/request IDs and message are plain text; no FK. Notifications may remain and become orphaned after account/appointment deletion. |
+| `consultation_invoices` | Patient and professional FKs cascade; appointment FK also cascades. Invoice rows may disappear when a related account or appointment is deleted. |
+| `payment_transactions` | Stores object type/ID without an FK to invoice or account-fee intent. Transactions can remain after the referenced business object disappears. |
+| `payment_ledger_entries` | FK to payment transaction, no cascade clause; retained entries can prevent deleting a referenced transaction. |
+| `processed_provider_refunds` | FK to payment transaction, no cascade clause; refund records can also prevent deleting a referenced transaction. |
+| `payment_refund_requests` | User FK cascades on account deletion. |
+| `payment_refund_review_audit` | FK to refund request has no cascade clause. Existing review-audit rows can block deletion of a refund request, and therefore block deletion of the user through the refund-request cascade. |
+| `account_fee_intents` | User FK cascades; a corresponding payment transaction has no declared FK to the intent. |
+| `recovery_sponsorship_requests` | User FK cascades. |
+| `sponsorship_review_audit` | Request FK cascades, so review history is deleted along with its sponsorship request. |
+| `account_fee_settings_audit` | Actor ID/email are plain text, no user FK; audit rows can remain after the actor account is deleted. |
+
+### Deletion implications and policy decisions
+
+1. **Do not interpret a successful user-row deletion as complete erasure.** Appointment notifications/history and account-fee audit records may remain because they are not connected by foreign keys. Payment transactions/provider events may also remain with object IDs that no longer resolve.
+2. **Do not delete billing rows by cascading them blindly.** Payment transactions, ledger entries, refund processing references, and provider event records may be required for reconciliation, chargeback handling, financial records, or legal retention. The appropriate retention period and permitted minimization must be approved by the product owner and relevant finance/legal advisers.
+3. **Refund audit creates a hard dependency.** The refund-request row is configured to cascade from the user, but its review-audit child has a restrictive FK. A user deletion with an audited refund request can fail under SQLite foreign-key enforcement. This is a concrete reason a deletion executor needs a preflight dependency report and an explicit retention strategy.
+4. **Appointment history and notifications need a documented outcome.** Decide whether to erase, anonymize, or retain them for the other appointment participant, and whether message text contains personal information that needs minimization.
+5. **Sponsorship audit currently follows the request's deletion.** If audit retention is required, the current cascade may be too aggressive; if privacy erasure takes priority, document that behavior and verify backups/provider copies separately.
+6. **Payment event tables need reconciliation rules.** Their lack of user FKs means they will not automatically disappear with a user. Map each event to the underlying invoice/intent and decide whether to retain financial evidence while removing direct identifiers.
+
+### Safe next step
+
+Before designing an executor, create a copy of the deployed database and run a read-only dependency inventory for the target user across all of these tables, including FK checks and orphan detection. The resulting per-user manifest should classify each row as delete, retain, anonymize, or manual/legal review, with a named authorization and verification method. Do not change the current FK actions or delete audit/financial rows until that policy is approved.
+
+No runtime behavior, schema, account data, payment records, or appointment records were changed during this review.
