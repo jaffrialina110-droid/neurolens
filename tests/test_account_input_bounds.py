@@ -42,6 +42,23 @@ class AccountInputBoundsTests(unittest.TestCase):
         self.assertFalse(valid("short"))
         self.assertFalse(valid(None))
 
+    def test_registration_rejects_non_string_fields_before_hashing_or_database_access(self):
+        calls = []
+        namespace = {
+            "valid_email": lambda value: calls.append(("email", value)) or True,
+            "valid_password": lambda value: calls.append(("password", value)) or True,
+            "secrets": type("Secrets", (), {"token_hex": staticmethod(lambda n: "unused")}),
+            "hash_secret": lambda value: calls.append(("hash", value)),
+            "get_local_db": lambda: calls.append(("db", None)),
+        }
+        ns = self._load(["register_user"], namespace)
+        register = ns["register_user"]
+
+        self.assertFalse(register(None, "a@example.com", "SecurePass123", "Ayna Jaffri")[0])
+        self.assertFalse(register("valid_user", None, "SecurePass123", "Ayna Jaffri")[0])
+        self.assertFalse(register("valid_user", "a@example.com", "SecurePass123", None)[0])
+        self.assertEqual(calls, [])
+
     def test_registration_rejects_oversized_fields_before_hashing_or_database_access(self):
         calls = []
         namespace = {
