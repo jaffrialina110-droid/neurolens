@@ -363,36 +363,40 @@ def render_owner_deletion_review(
     connection_factory: Callable[[], Any],
 ) -> None:
     """Owner-only review acknowledgement; never approves or executes deletion."""
-    if not _is_configured_active_owner(owner_user, configured_owner_email, connection_factory):
-        st.error("Access denied. Active configured NeuroLens owner account required.")
-        return
-
-    conn = connection_factory()
     try:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS main_account_deletion_reviews (
-                review_id TEXT PRIMARY KEY,
-                request_id TEXT NOT NULL UNIQUE,
-                reviewer_user_id TEXT NOT NULL,
-                reviewer_email TEXT NOT NULL,
-                review_outcome TEXT NOT NULL,
-                reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                CHECK(review_outcome = 'Retention review required; deletion not approved')
-            )
-        """)
-        conn.commit()
-        rows = conn.execute("""
-            SELECT r.request_id, r.user_id, u.email, u.display_name,
-                   r.requested_at, r.status,
-                   v.reviewer_email, v.reviewed_at, v.review_outcome
-            FROM main_account_deletion_requests r
-            LEFT JOIN users u ON u.id = r.user_id
-            LEFT JOIN main_account_deletion_reviews v ON v.request_id = r.request_id
-            WHERE r.status = 'Pending'
-            ORDER BY r.requested_at ASC
-        """).fetchall()
-    finally:
-        conn.close()
+        if not _is_configured_active_owner(owner_user, configured_owner_email, connection_factory):
+            st.error("Access denied. Active configured NeuroLens owner account required.")
+            return
+
+        conn = connection_factory()
+        try:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS main_account_deletion_reviews (
+                    review_id TEXT PRIMARY KEY,
+                    request_id TEXT NOT NULL UNIQUE,
+                    reviewer_user_id TEXT NOT NULL,
+                    reviewer_email TEXT NOT NULL,
+                    review_outcome TEXT NOT NULL,
+                    reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    CHECK(review_outcome = 'Retention review required; deletion not approved')
+                )
+            """)
+            conn.commit()
+            rows = conn.execute("""
+                SELECT r.request_id, r.user_id, u.email, u.display_name,
+                       r.requested_at, r.status,
+                       v.reviewer_email, v.reviewed_at, v.review_outcome
+                FROM main_account_deletion_requests r
+                LEFT JOIN users u ON u.id = r.user_id
+                LEFT JOIN main_account_deletion_reviews v ON v.request_id = r.request_id
+                WHERE r.status = 'Pending'
+                ORDER BY r.requested_at ASC
+            """).fetchall()
+        finally:
+            conn.close()
+    except Exception:
+        st.error("The deletion review is temporarily unavailable. Please try again later.")
+        return
 
     st.subheader("Account deletion requests")
     st.warning(
@@ -421,10 +425,14 @@ def render_owner_deletion_review(
                     "Acknowledge retention review required",
                     key=f"ack_deletion_{item['request_id']}",
                 ):
-                    recorded = record_main_deletion_review(
-                        item["request_id"], owner_user,
-                        configured_owner_email, connection_factory
-                    )
+                    try:
+                        recorded = record_main_deletion_review(
+                            item["request_id"], owner_user,
+                            configured_owner_email, connection_factory
+                        )
+                    except Exception:
+                        st.error("The review acknowledgement could not be recorded. Please try again later.")
+                        return
                     if recorded:
                         st.success("Review acknowledgement recorded. Deletion is still not approved.")
                         st.rerun()
