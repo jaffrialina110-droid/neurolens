@@ -262,3 +262,18 @@ This is a source-level schema review only. It does not establish the deployed da
 Before designing an executor, create a copy of the deployed database and run a read-only dependency inventory for the target user across all of these tables, including FK checks and orphan detection. The resulting per-user manifest should classify each row as delete, retain, anonymize, or manual/legal review, with a named authorization and verification method. Do not change the current FK actions or delete audit/financial rows until that policy is approved.
 
 No runtime behavior, schema, account data, payment records, or appointment records were changed during this review.
+
+
+## Read-only account deletion dependency inventory — 25 December 2026
+
+Added `modules/account_deletion_preflight.py` and focused unit tests.
+
+- The helper verifies that the requested account exists, then inspects ordinary SQLite table metadata and counts rows in columns named `user_id` or ending in `_user_id`.
+- It returns table names, reference-column names, counts, and a fixed `manual_review_required` classification. It does not return row contents, messages, emails, payment references, or the account identifier.
+- It runs SELECT statements and schema PRAGMAs only; it does not modify rows or schema.
+- The result explicitly sets `complete_erasure_assessment` to false. It is a first-pass direct-reference inventory, not a deletion plan.
+- It does not discover indirect child rows that lack a direct account-reference column, provider-held data, backups, exports, logs, or schema drift in a deployed database. Counts are not a transactionally frozen snapshot unless the caller supplies a stable read-only snapshot.
+- The helper is not wired into the account UI or deletion workflow. It must first be tested against a disposable copy of the actual deployed schema, with additional relationship-specific checks for invoice/refund child records and foreign-key blockers.
+- Every reported row remains manual-review-only. No automatic deletion, anonymization, account status change, or production database access is performed.
+
+The helper and tests are committed on the recovery development branch. CI is required before treating the implementation as verified.
