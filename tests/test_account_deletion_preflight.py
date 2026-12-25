@@ -1,0 +1,86 @@
+"""Tests for the read-only account deletion dependency inventory."""
+import sqlite3
+import unittest
+
+from modules.account_deletion_preflight import audit_account_deletion_dependencies
+
+
+class AccountDeletionPreflightTests(unittest.TestCase):
+    def setUp(self):
+        self.connection = sqlite3.connect(":memory:")
+        self.connection.executescript("""
+            CREATE TABLE users (id TEXT PRIMARY KEY);
+            CREATE TABLE secure_appointment_requests (
+                request_id TEXT PRIMARY KEY,
+                patient_user_id TEXT NOT NULL,
+                professional_user_id TEXT NOT NULL
+            );
+            CREATE TABLE appointment_notifications (
+                notification_id TEXT PRIMARY KEY,
+                recipient_user_id TEXT NOT NULL,
+                message TEXT NOT NULL
+            );
+            CREATE TABLE audit_events (
+                event_id TEXT PRIMARY KEY,
+                actor_user_id TEXT NOT NULL
+            );
+            CREATE TABLE unrelated_rows (
+                id TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            INSERT INTO users VALUES ('u1'), ('u2');
+            INSERT INTO secure_appointment_requests
+                VALUES ('a1', 'u1', 'u2'), ('a2', 'u2', 'u1');
+            INSERT INTO appointment_notifications
+                VALUES ('n1', 'u1', 'private message');
+            INSERT INTO audit_events VALUES ('e1', 'u1');
+            INSERT INTO unrelated_rows VALUES ('x1', 'not user scoped');
+        """)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_counts_direct_account_references_without_exposing_content(self):
+        result = audit_account_deletion_dependencies(self.connection, "u1")
+        counts = {
+            (item["table"], item["column"]): item["row_count"]
+            for item in result["references"]
+        }
+        self.assertEqual(counts, {
+            ("appointment_notifications", "recipient_user_id"): 1,
+            ("audit_events", "actor_user_id"): 1,
+            ("secure_appointment_requests", "patient_user_id"): 1,
+            ("secure_appointment_requests", "professional_user_id"): 1,
+        })
+        self.assertNotIn("private message", repr(result))
+        self.assertTrue(result["read_only"])
+        self.assertFalse(result["complete_erasure_assessment"])
+        self.assertTrue(all(
+            item["classification"] == "manual_review_required"
+            for item in result["references"]
+        ))
+
+    def test_unknown_account_is_rejected(self):
+        with self.assertRaises(ValueError):
+            audit_account_deletion_dependencies(self.connection, "missing")
+
+    def test_invalid_account_ids_are_rejected(self):
+        for value in ("", "   ", "x" * 129, None):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    audit_account_deletion_dependencies(self.connection, value)
+
+    def test_inventory_executes_no_data_mutations(self):
+        statements = []
+        self.connection.set_trace_callback(statements.append)
+        audit_account_deletion_dependencies(self.connection, "u1")
+        self.assertFalse(any(
+            statement.lstrip().upper().startswith(
+                ("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER")
+            )
+            for statement in statements
+        ))
+
+
+if __name__ == "__main__":
+    unittest.main()
