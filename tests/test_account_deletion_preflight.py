@@ -77,6 +77,7 @@ class AccountDeletionPreflightTests(unittest.TestCase):
         self.assertEqual(counts, {
             ("appointment_notifications", "recipient_user_id"): 1,
             ("payment_transactions", "user_id"): 1,
+            ("composite_parent", "user_id"): 1,
             ("audit_events", "actor_user_id"): 1,
             ("secure_appointment_requests", "patient_user_id"): 1,
             ("secure_appointment_requests", "professional_user_id"): 1,
@@ -96,6 +97,8 @@ class AccountDeletionPreflightTests(unittest.TestCase):
         )
         self.assertTrue(result["read_only"])
         self.assertIn({
+            "foreign_key_id": 0,
+            "sequence": 0,
             "child_table": "payment_ledger_entries",
             "child_column": "transaction_id",
             "parent_table": "payment_transactions",
