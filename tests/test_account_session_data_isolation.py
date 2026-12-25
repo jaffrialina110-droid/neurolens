@@ -42,6 +42,8 @@ class AccountSessionDataIsolationTests(unittest.TestCase):
             "healing_prompt_answer": "private",
             "ayna_conversation_id": "conversation-123",
             "ayna_chat_messages": [{"role": "user", "content": "private AI"}],
+            "ayna_history_page": 4,
+            "ayna_history_page_conversation": "conversation-123",
             "ayna_voice_question": b"private voice recording",
             "research_summary_text": "private research context",
             "research_results": [{"title": "private result"}],
@@ -78,6 +80,7 @@ class AccountSessionDataIsolationTests(unittest.TestCase):
             "healing_checkins",
             "healing_reflections", "healing_prompt_answer",
             "ayna_conversation_id", "ayna_chat_messages",
+            "ayna_history_page", "ayna_history_page_conversation",
             "ayna_voice_question", "research_summary_text", "research_results",
             "latest_self_reflection", "ai_requests", "private_master_key",
         ):
