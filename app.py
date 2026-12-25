@@ -1079,6 +1079,13 @@ def register_user(username, email, password, display_name):
 # ============================================================
 
 def authenticate_user(identifier, password):
+    # Bound direct helper calls as well as Streamlit form inputs. This keeps
+    # oversized identifiers out of SQL and oversized passwords out of PBKDF2.
+    if not isinstance(identifier, str) or not 1 <= len(identifier) <= 254:
+        return None
+    if not isinstance(password, str) or not 1 <= len(password) <= 128:
+        return None
+
     identifier = identifier.strip().lower()
 
     # Legacy databases may contain case-variant duplicates because older
