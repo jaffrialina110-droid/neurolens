@@ -976,6 +976,15 @@ def valid_password(password):
 # ============================================================
 
 def register_user(username, email, password, display_name):
+    # Validate types and raw input sizes before string operations or hashing.
+    # This protects direct helper calls as well as the bounded UI fields.
+    if not isinstance(username, str) or len(username) > 32:
+        return False, "Username must contain between 3 and 32 characters."
+    if not isinstance(email, str) or len(email) > 254:
+        return False, "Enter a valid email address."
+    if not isinstance(display_name, str) or len(display_name) > 80:
+        return False, "Display name must contain between 2 and 80 characters."
+
     # Store usernames in one canonical case so authentication is unambiguous.
     username = username.strip().lower()
     email = email.strip().lower()
