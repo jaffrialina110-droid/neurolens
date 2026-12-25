@@ -628,3 +628,13 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 - Updated the status check to return `False` on connection/query failure and safely close any acquired connection. The existing `require_login()` path then clears the authenticated session and account-scoped state and reruns to the login flow.
 - Added tests for connection-acquisition failure and query failure/connection cleanup. CI has not yet verified these changes.
 - This favors availability loss over retaining an unverified authenticated session during database failure. No production data or deployment settings were changed.
+
+
+## Private-vault database lookup failure handling — 25 December 2026
+
+- Run #623 verified the corrected account-deletion error-redaction test: **526 Python tests passed**. Dependency audit remained failed on `pillow 13.0.0 / CVE-2026-137940`.
+- Reviewed private-vault PIN unlock and recovery paths. The persistent lockout helpers use per-user rows, serialized `BEGIN IMMEDIATE` updates, a five-failure/five-minute cooldown, and fail-closed behavior when lockout state cannot be read or written. Existing tests cover per-user isolation, concurrent increments, expiry, reset, and database connection failure.
+- Found that the vault credential lookup itself used `db_fetch_one()`, whose connection/query errors propagate. This could interrupt unlock/recovery rather than return a controlled message.
+- Added fixed generic exception handling around both PIN-unlock and recovery-code vault lookups. No exception text is exposed; no failed-guess counter is changed when the credential store itself is unavailable.
+- Added `tests/test_private_vault_lookup_error_handling.py` to assert both lookup paths are protected and use generic messages. CI for this change is pending.
+- No PIN, recovery credential, vault contents, production database, or deployment settings were changed.
