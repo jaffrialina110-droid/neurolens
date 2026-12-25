@@ -645,3 +645,6 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 
 - Private-journal ownership review: the read query is scoped by the authenticated `user_id`; deletion uses both entry ID and authenticated `user_id`, and the existing integration-style SQLite test confirms one account cannot delete another account's entry. Added a regression test using two account records to verify reads return only the current account's entries. Save/delete plus audit writes remain transactionally coupled. No separate journal-entry update operation exists in the reviewed active helper/page path.
 - CI: commit `89795a5f` passed the Python unit-test job; the overall workflow still fails the dependency audit for the previously documented Pillow advisory. The added read-isolation test is awaiting CI.
+
+
+- CI confirmation after the journal read-isolation regression test: commit `0f91e37e` passed all 529 Python unit tests. The workflow remains red only because `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940 with no fix version listed in the audit output. The audit failure is not a Python test failure.
