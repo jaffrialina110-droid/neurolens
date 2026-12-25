@@ -583,3 +583,19 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 - Added AST regression tests asserting that the handler stores only the fixed message and that the variable is not read/rendered/logged.
 - The change is committed to the draft PR branch. CI for this new commit is pending; no claim of test success is made yet.
 - This does not add protected server-side diagnostic logging. No production database, merge, or deployment action was performed.
+
+
+## CI verification — Run #612 — 25 December 2026
+
+- Run #612 on commit `06bf2a582cc211ad4b6d3c7a2bba6c29e5ab1dae`: Python unit-test job **PASS — 515 tests**. This includes the two new Supabase initialization exception-redaction tests.
+- Dependency vulnerability audit **FAILS**: `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940; no fix version is listed in the audit output.
+- Run #611's dependency audit also failed; its Python test job was still in progress at the time of this review. Run #613, on the documentation commit, was still in progress.
+- Overall CI remains failed because of the dependency audit. No merge or deployment was performed.
+
+## Account-login throttling — storage and deployment prerequisite review — 25 December 2026
+
+- The active account authentication path reads user records from the local SQLite database at `APP_DIR / "neurolens_data.db"`; it does not use the optional Supabase client for login.
+- The repository contains no deployment manifest or documented persistent-volume guarantee for that SQLite file. Therefore, a limiter stored only in this local file could lose its counters on restart/redeploy or be inconsistent across multiple app replicas, depending on the actual host.
+- A per-account lockout alone can also be abused to deny service to a victim by deliberately triggering the cooldown. It should not be introduced as a permanent account lockout or as the sole abuse control.
+- **Implementation is deliberately deferred pending a verified shared, durable rate-limit store and hosting-edge request/IP throttling.** Preferred design: an atomic shared counter keyed by a privacy-preserving account identifier plus edge-level IP/request limits; short bounded cooldowns, generic responses, and no permanent lockout. The exact storage and trusted client-IP source must match the real deployment platform.
+- No login behavior, account schema, or production database was changed in this review.
