@@ -30,6 +30,7 @@ class PrivateJournalAtomicityTests(unittest.TestCase):
             "private_session_active",
             "save_private_journal_entry",
             "delete_private_journal_entry",
+            "get_private_journal_entries",
         }
         definitions = [
             node for node in tree.body
@@ -88,6 +89,11 @@ class PrivateJournalAtomicityTests(unittest.TestCase):
             "require_login": lambda: True,
             "private_session_active": lambda: True,
             "encrypt_private_data": lambda content, key: "encrypted:" + content,
+            "db_fetch_all": lambda query, values: [
+                dict(zip(("id", "encrypted_content", "created_at"), row))
+                for row in sqlite3.connect(self.path).execute(query, values).fetchall()
+            ],
+            "decrypt_private_data": lambda content, key: content.replace("encrypted:", ""),
         }
         self.namespace["st"].session_state = self.state
         self.namespace["st"].rerun = lambda: None
@@ -97,6 +103,7 @@ class PrivateJournalAtomicityTests(unittest.TestCase):
         self.save = self.namespace["save_private_journal_entry"]
         self.delete = self.namespace["delete_private_journal_entry"]
         self.active = self.namespace["private_session_active"]
+        self.read = self.namespace["get_private_journal_entries"]
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -114,6 +121,22 @@ class PrivateJournalAtomicityTests(unittest.TestCase):
             )
         finally:
             connection.close()
+
+
+    def test_read_returns_only_the_current_users_entries(self):
+        connection = sqlite3.connect(self.path)
+        connection.execute(
+            "INSERT INTO journal_entries VALUES (?, ?, ?, ?, ?)",
+            ("entry-a2", "user-a", "encrypted:second", "2026-01-02", "2026-01-02"),
+        )
+        connection.commit()
+        connection.close()
+
+        entries = self.read()
+
+        self.assertEqual({entry["id"] for entry in entries}, {"entry-a", "entry-a2"})
+        self.assertTrue(all(entry["content"] == "ciphertext" or entry["content"] == "second" for entry in entries))
+        self.assertNotIn("entry-b", {entry["id"] for entry in entries})
 
     def test_save_commits_entry_and_audit_together(self):
         self.assertTrue(self.save("private thought"))
