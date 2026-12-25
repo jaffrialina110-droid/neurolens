@@ -5644,7 +5644,7 @@ def page_ayna_ai():
                             else:
                                 st.success(
                                     "Voice question and Ayna's answer saved "
-                                    "to your private chat history."
+                                    "to your account chat history."
                                 )
     
                 except Exception:
