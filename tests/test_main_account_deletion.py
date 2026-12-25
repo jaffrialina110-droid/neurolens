@@ -93,6 +93,32 @@ class MainAccountDeletionTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(get_main_deletion_request("user-A", self.connection)["status"], "Pending")
 
+    def test_cancelled_request_cascades_but_audit_history_is_retained(self):
+        ok, _ = request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        self.assertTrue(ok)
+        request = get_main_deletion_request("user-A", self.connection)
+        self.assertTrue(cancel_main_account_deletion("user-A", self.connection))
+
+        with self.connection() as conn:
+            conn.execute("DELETE FROM users WHERE id = 'user-A'")
+            self.assertIsNone(conn.execute(
+                "SELECT 1 FROM main_account_deletion_requests WHERE request_id = ?",
+                (request["request_id"],),
+            ).fetchone())
+            retained = conn.execute("""
+                SELECT action, subject_user_id
+                FROM main_account_deletion_audit
+                WHERE request_id = ?
+                ORDER BY rowid
+            """, (request["request_id"],)).fetchall()
+
+        self.assertEqual(
+            [(row["action"], row["subject_user_id"]) for row in retained],
+            [("request_submitted", "user-A"), ("request_cancelled", "user-A")],
+        )
+
     def test_pending_request_blocks_direct_user_delete(self):
         request_main_account_deletion("user-A", "CorrectPass1!", self.connection, self.verifier)
         with self.connection() as conn:
