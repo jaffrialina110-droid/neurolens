@@ -35,6 +35,9 @@ def build_main_account_export(user_id: str, connection_factory: Callable[[], Any
 
     conn = connection_factory()
     try:
+        # Keep every section on one SQLite read snapshot so concurrent writes
+        # cannot produce a mixed-time export. The caller supplies a fresh connection.
+        conn.execute("BEGIN")
         user = conn.execute(
             "SELECT " + ", ".join(_USER_COLUMNS) + " FROM users WHERE id = ?",
             (user_id,),
@@ -68,11 +71,13 @@ def build_main_account_export(user_id: str, connection_factory: Callable[[], Any
             if "user_id" not in columns:
                 continue
             rows = conn.execute(
-                f"SELECT {', '.join(columns)} FROM {table} WHERE user_id = ? ORDER BY rowid",
+                f"SELECT {', '.join(columns)} FROM {table} WHERE user_id = ?",
                 (user_id,),
             ).fetchall()
             export["records"][table] = [dict(row) for row in rows]
 
-        return json.dumps(export, ensure_ascii=False, indent=2, default=str)
+        result = json.dumps(export, ensure_ascii=False, indent=2, default=str)
+        conn.commit()
+        return result
     finally:
         conn.close()
