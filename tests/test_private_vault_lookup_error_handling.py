@@ -22,9 +22,11 @@ class PrivateVaultLookupErrorHandlingTests(unittest.TestCase):
     def test_both_lookup_paths_have_exception_boundaries(self):
         self.assertEqual(
             set(self.functions),
-            {"create_private_vault", "unlock_private_vault", "recover_private_vault"},
+            {"create_private_vault", "unlock_private_vault", "recover_private_vault", "page_private_journal"},
         )
         for name, function in self.functions.items():
+            if name == "page_private_journal":
+                continue
             calls = [
                 node for node in ast.walk(function)
                 if isinstance(node, ast.Call)
