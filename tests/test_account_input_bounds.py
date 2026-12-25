@@ -47,6 +47,7 @@ class AccountInputBoundsTests(unittest.TestCase):
         namespace = {
             "valid_email": lambda value: isinstance(value, str) and len(value) <= 254,
             "valid_password": lambda value: isinstance(value, str) and 10 <= len(value) <= 128,
+            "secrets": type("Secrets", (), {"token_hex": staticmethod(lambda n: "unused")}),
             "hash_secret": lambda value: calls.append(("hash", value)),
             "get_local_db": lambda: calls.append(("db", None)),
         }
@@ -54,7 +55,7 @@ class AccountInputBoundsTests(unittest.TestCase):
         register = ns["register_user"]
 
         self.assertFalse(register("u" * 33, "a@example.com", "SecurePass123", "Ayna Jaffri")[0])
-        self.assertFalse(register("valid_user", "a" * 248 + "@x.com", "SecurePass123", "Ayna Jaffri")[0])
+        self.assertFalse(register("valid_user", "a" * 249 + "@x.com", "SecurePass123", "Ayna Jaffri")[0])
         self.assertFalse(register("valid_user", "a@example.com", "SecurePass123", "A" * 81)[0])
         self.assertFalse(register("valid_user", "a@example.com", "A" + "a" * 127 + "1", "Ayna Jaffri")[0])
         self.assertEqual(calls, [])
