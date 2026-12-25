@@ -567,3 +567,19 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 - Dependency vulnerability audit **FAILS** on Pillow 13.0.0 / CVE-2026-137940; no fix version is listed. Overall workflow remains failed.
 - The later documentation-only commit records this result; the current branch head will receive its own CI run.
 - No speculative Pillow pin, audit suppression, merge, deployment, or production database change was made.
+
+
+## CI verification — Runs #609 and #610 — 24 December 2026
+
+- Run #609 (documentation commit) and Run #610 (commit `702de957df28a27ed1d8eb03225fc93db1f8ceae`) both completed.
+- Python unit-test jobs **PASS** in both runs; Run #610 reports **513 tests passed**.
+- Dependency vulnerability audit **FAILS** in both runs on Pillow 13.0.0 / CVE-2026-137940. The audit output lists no fix version. Overall workflow remains failed.
+- The current PR branch remains open as a draft; it is not merged or deployed.
+
+## Supabase initialization exception retention — 25 December 2026
+
+- Static review found that the optional Supabase client initialization handler stored `str(exc)` in a module-global `supabase_error` variable. A repository-wide search of active `app.py` found no reads of that variable, so the raw provider exception was not needed by the current UI path.
+- Replaced the retained raw exception text with the fixed generic value `Supabase initialization failed.`; no credentials, request data, or provider details are stored there.
+- Added AST regression tests asserting that the handler stores only the fixed message and that the variable is not read/rendered/logged.
+- The change is committed to the draft PR branch. CI for this new commit is pending; no claim of test success is made yet.
+- This does not add protected server-side diagnostic logging. No production database, merge, or deployment action was performed.
