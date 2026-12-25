@@ -1,0 +1,75 @@
+"""Read-only inventory of rows directly associated with one account.
+
+Reports counts only. It does not return record contents, choose a retention
+outcome, or delete/anonymize anything. This is a first-pass inventory, not
+proof that all indirect or provider-held data has been found.
+"""
+from __future__ import annotations
+
+
+def _quote_identifier(value: str) -> str:
+    """Quote a SQLite identifier obtained from schema metadata."""
+    return '"' + value.replace('"', '""') + '"'
+
+
+def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
+    """Count rows whose account-reference columns equal the supplied ID.
+
+    Scans ordinary SQLite tables for user_id and *_user_id columns. Only
+    table/column names and row counts are returned; no row values are exposed.
+    Prefer running this against a read-only copy of the intended database.
+    """
+    if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 128:
+        raise ValueError("A valid account ID is required.")
+
+    user = connection.execute(
+        "SELECT 1 FROM users WHERE id = ? LIMIT 1", (user_id,)
+    ).fetchone()
+    if user is None:
+        raise ValueError("The account could not be found.")
+
+    tables = connection.execute(
+        """
+        SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+        ORDER BY name
+        """
+    ).fetchall()
+
+    references = []
+    for table_row in tables:
+        table = table_row[0]
+        columns = connection.execute(
+            f"PRAGMA table_info({_quote_identifier(table)})"
+        ).fetchall()
+        reference_columns = [
+            column[1] for column in columns
+            if column[1] == "user_id" or column[1].endswith("_user_id")
+        ]
+        for column in reference_columns:
+            count = connection.execute(
+                f"SELECT COUNT(*) FROM {_quote_identifier(table)} "
+                f"WHERE {_quote_identifier(column)} = ?",
+                (user_id,),
+            ).fetchone()[0]
+            if count:
+                references.append({
+                    "table": table,
+                    "column": column,
+                    "row_count": int(count),
+                    "classification": "manual_review_required",
+                })
+
+    return {
+        "account_id": user_id,
+        "inventory_type": "direct_account_reference_counts_v1",
+        "read_only": True,
+        "complete_erasure_assessment": False,
+        "references": references,
+        "limitations": [
+            "Counts cover only columns named user_id or ending in _user_id.",
+            "Indirect child rows without an account-reference column are not counted.",
+            "External providers, backups, exports, logs, and deployed schema drift are outside this database connection.",
+            "No row is classified for automatic deletion, anonymization, or legal retention.",
+        ],
+    }
