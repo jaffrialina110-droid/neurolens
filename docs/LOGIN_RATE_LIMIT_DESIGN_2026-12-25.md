@@ -213,3 +213,13 @@ No live database was accessed or modified. No deletion was executed.
 - Before this change, the main account export caption said that separate modules may hold additional data but did not name Recovery Space or direct the user to its separate export action. The account export caption now explicitly says Recovery Space check-ins and goals are excluded and must be downloaded separately from the Recovery Space page.
 - Existing tests cover account isolation, secret exclusion, and deliberate omission of Recovery Space tables from the main export; `tests/test_recovery_space_privacy.py` also tests cascade deletion on an isolated in-memory SQLite database. These tests do not inspect or prove the live deployed database schema.
 - No export contents, schema, account data, or deletion behavior was changed. The change is limited to making the existing export boundary more discoverable in the account UI.
+
+
+## Deletion review acknowledgement integrity follow-up — 25 December 2026
+
+- The review acknowledgement row is intended to record that the configured owner reviewed retention requirements; it is not a mutable approval state and does not authorize deletion.
+- Added SQLite BEFORE UPDATE and BEFORE DELETE triggers for `main_account_deletion_reviews`, created alongside the review table in both active creation paths. Existing rows are protected when the code next ensures the table and triggers.
+- Added a test that creates a valid acknowledgement, verifies direct UPDATE and DELETE attempts fail, and confirms the original reviewer and non-approval outcome remain unchanged.
+- This protects against ordinary SQL-level mutation through the configured SQLite connection. It is not tamper-proof against an administrator who can alter/drop the database triggers or replace the database file; operational access controls and backup retention remain separate requirements.
+- Corrections should be represented by a separate, authorized append-only correction event rather than rewriting the acknowledgement. No such correction workflow is implemented.
+- No deletion executor, account data erasure, production database change, merge, or deployment was performed.
