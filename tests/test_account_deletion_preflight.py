@@ -65,6 +65,13 @@ class AccountDeletionPreflightTests(unittest.TestCase):
             ("secure_appointment_requests", "professional_user_id"): 1,
         })
         self.assertNotIn("private message", repr(result))
+        indirect = {
+            (item["table"], item["parent_table"]): item["row_count"]
+            for item in result["indirect_child_references"]
+        }
+        self.assertEqual(indirect, {
+            ("payment_ledger_entries", "payment_transactions"): 1,
+        })
         self.assertTrue(result["read_only"])
         self.assertIn({
             "child_table": "payment_ledger_entries",
