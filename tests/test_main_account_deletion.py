@@ -420,6 +420,41 @@ class MainAccountDeletionTests(unittest.TestCase):
                     (event_id,),
                 )
 
+    def test_deletion_review_records_are_immutable(self):
+        self._set_owner_email()
+        request_main_account_deletion(
+            "user-A", "CorrectPass1!", self.connection, self.verifier
+        )
+        request = get_main_deletion_request("user-A", self.connection)
+        owner = {"id": "owner-1", "email": "owner@example.test"}
+        self.assertTrue(record_main_deletion_review(
+            request["request_id"], owner, "owner@example.test", self.connection
+        ))
+        with self.connection() as conn:
+            review = conn.execute(
+                "SELECT review_id FROM main_account_deletion_reviews WHERE request_id = ?",
+                (request["request_id"],),
+            ).fetchone()
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE main_account_deletion_reviews SET reviewer_email = 'changed@example.test' WHERE review_id = ?",
+                    (review["review_id"],),
+                )
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "DELETE FROM main_account_deletion_reviews WHERE review_id = ?",
+                    (review["review_id"],),
+                )
+            retained = conn.execute(
+                "SELECT reviewer_email, review_outcome FROM main_account_deletion_reviews WHERE review_id = ?",
+                (review["review_id"],),
+            ).fetchone()
+        self.assertEqual(retained["reviewer_email"], "owner@example.test")
+        self.assertEqual(
+            retained["review_outcome"],
+            "Retention review required; deletion not approved",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
