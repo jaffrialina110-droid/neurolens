@@ -648,3 +648,8 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 
 
 - CI confirmation after the journal read-isolation regression test: commit `0f91e37e` passed all 529 Python unit tests. The workflow remains red only because `pip-audit` reports Pillow 13.0.0 / CVE-2026-137940 with no fix version listed in the audit output. The audit failure is not a Python test failure.
+
+
+### Main account export snapshot and schema compatibility — 2026-12-25
+
+The main account export now opens an explicit SQLite read transaction before reading the account row and each allowlisted table, then commits after serialization. This keeps the export sections on one read snapshot rather than mixing values observed at different points while concurrent writes occur. The per-table query no longer orders by the implicit `rowid`, allowing compatible allowlisted tables declared `WITHOUT ROWID` to be exported. A regression fixture now includes a `user_settings` table declared `WITHOUT ROWID` and asserts its account-scoped record is present. This is a focused source/test change; CI for the new commit is pending. The export remains limited to its existing explicit table/column allowlist and does not include vault secrets, Recovery Space, ebooks, billing, consent, or external-provider data.
