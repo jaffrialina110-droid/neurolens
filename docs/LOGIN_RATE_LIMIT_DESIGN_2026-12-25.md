@@ -116,3 +116,32 @@ For Ayna history specifically, decide whether account deletion must erase chat c
 ### Review outcome
 
 Current controls are **request intake and retention-review acknowledgement**, not account erasure. Ayna data deletion behavior is not yet defined as an approved policy. No user data, schema, or production database was changed during this review.
+
+
+## Account export scope and deletion-readiness follow-up — 25 December 2026
+
+### Export behavior confirmed
+
+- The profile/account screen calls `build_main_account_export(str(user["id"]), get_local_db)` and catches `ValueError` / `sqlite3.Error` with a generic UI message.
+- The export starts a SQLite read transaction, fetches the account row by ID, and reads each allowlisted table using a `user_id = ?` filter. It serializes the result before committing and closes the connection.
+- The allowlist includes account profile fields (excluding password hash/salt), settings, Ayna conversations/messages, AI usage, challenge results, encrypted journal entries, research bookmarks, appointment requests, audit logs, and the main deletion-request row.
+- Ayna message `content` is included as readable text. Journal `encrypted_content` is included as stored ciphertext; the export does not decrypt it.
+- Tests verify user-A export does not include user-B records and does not expose password hashes/salts. They also explicitly verify that recovery check-ins/goals, eBook chapters, and journal-vault key/PIN material are not included.
+
+### Scope limitations and interpretation
+
+- This is an allowlisted **main-database export**, not a full account archive or deletion manifest. Feature tables excluded by design may still contain account-related records.
+- The export notice and profile UI disclose that separate modules/providers may hold more data; however, the downloadable file does not enumerate every excluded dataset or explain that Ayna chat content is readable.
+- Deletion-request audit and review tables are not in the export allowlist. The main deletion request row is included, but audit/review history may not be.
+- The active schema contains other feature tables, including `journal_vault`, `journal_vault_attempts`, and `ebook_chapters`; these are deliberately excluded by the current export tests. Do not add PIN hashes, wrapped keys, or other credential/key material to a user export.
+- The app source contains more than one `appointment_requests` table declaration with different column/type shapes in separate initialization paths. The export safely intersects the allowlist with actual table columns, but this can silently omit unavailable fields and does not resolve which legacy schema is authoritative. Confirm the deployed schema and migration history before promising exact appointment export coverage.
+
+### Deletion-readiness outcome
+
+An export request can be fulfilled for the documented allowlist, but the current export cannot be treated as proof that all account-linked data has been enumerated, exported, or erased. Before any deletion executor is approved:
+1. Publish a user-readable export manifest listing included and excluded datasets and the treatment of readable chat vs encrypted journal/eBook data.
+2. Reconcile duplicate/legacy table declarations and validate the live schema on a database copy.
+3. Decide whether deletion audit/review history is retained, minimized, or otherwise handled under the approved retention policy.
+4. Build an explicit per-dataset deletion/retention checklist and verify it against the export manifest, backups, and provider-held copies.
+
+No export behavior, production data, schema, or deletion behavior was changed during this review.
