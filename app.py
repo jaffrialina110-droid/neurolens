@@ -142,8 +142,10 @@ if create_client and SUPABASE_URL and SUPABASE_KEY:
             SUPABASE_URL,
             SUPABASE_KEY
         )
-    except Exception as exc:
-        supabase_error = str(exc)
+    except Exception:
+        # Keep diagnostics out of process-global state; this value is not used
+        # by the UI and must not retain provider exception details.
+        supabase_error = "Supabase initialization failed."
 
 
 def database_connected():
