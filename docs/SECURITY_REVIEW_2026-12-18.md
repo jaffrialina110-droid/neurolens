@@ -608,3 +608,13 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 - Added six focused regression tests for missing identity, email mismatch, session ID mismatch, inactive/missing DB row, database failure, and valid active owner access.
 - New test file: `tests/test_owner_access_control.py`. CI Run #615 is queued; test status is not yet verified.
 - No authorization behavior or production data was changed.
+
+
+## CI verification and account-deletion error redaction — 25 December 2026
+
+- GitHub Actions Run #616 on commit `6fb7614`: Python unit tests passed, **521 tests**. The dependency audit failed separately on `pillow 13.0.0 / CVE-2026-137940`; no fix version was reported.
+- Reviewed the main-app account export: it uses a fixed table/column allowlist, scopes each table query by the supplied account ID, excludes password hashes/salts, and explicitly limits its notice to the main app database. Several separate feature tables (including recovery, ebook, and vault tables) are not part of this export; do not describe it as a complete cross-module export.
+- Found that the main-app deletion request UI allowed exceptions from request initialization, status lookup, cancellation, and submission to propagate to Streamlit. The service deliberately rolls back and re-raises transactional errors, but the UI did not consistently translate those failures into safe messages.
+- Updated `render_main_account_deletion()` to catch failures at the UI boundary and display fixed generic messages; service transaction behavior remains unchanged.
+- Added `tests/test_main_account_deletion_error_redaction.py` with AST checks for protected operations and fixed UI error messages. CI for the new commit is pending.
+- No account deletion was executed, no user data was changed, and no PR merge/deployment occurred.
