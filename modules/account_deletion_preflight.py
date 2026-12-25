@@ -49,6 +49,8 @@ def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
         ).fetchall()
         for foreign_key in foreign_keys:
             foreign_key_edges.append({
+                "foreign_key_id": foreign_key[0],
+                "sequence": foreign_key[1],
                 "child_table": table,
                 "child_column": foreign_key[3],
                 "parent_table": foreign_key[2],
@@ -75,7 +77,17 @@ def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
                 })
 
     indirect_child_references = []
+    fk_groups = {}
     for edge in foreign_key_edges:
+        fk_groups.setdefault(
+            (edge["child_table"], edge["foreign_key_id"]), []
+        ).append(edge)
+
+    for group in fk_groups.values():
+        # A composite key must be compared as a tuple, never as independent columns.
+        if len(group) != 1 or group[0]["parent_column"] is None:
+            continue
+        edge = group[0]
         parent_columns = direct_reference_columns.get(edge["parent_table"], [])
         if not parent_columns:
             continue
