@@ -52,8 +52,10 @@ OWASP recommends rate limiting authentication flows and warns that in-memory lim
 ## Pillow advisory follow-up — 25 December 2026
 
 - Pillow upstream merged PR #10641 (commit `f1d7ae17507a9131ee5f7599dd045a6ef4d40e08`) to guard ImageMath integer division and modulo against the `INT32_MIN / -1` overflow.
-- The GitHub-reviewed advisory still lists **no patched release version**. PyPI's published release history currently shows 13.0.0 as the latest release; therefore, the merged source commit is not yet an installable fixed PyPI release for this project's ordinary dependency installation.
+- The GitHub-reviewed advisory still lists **no patched release version**. PyPI's release history currently lists 13.0.0 as the latest release, so the merged source commit is not yet an installable fixed PyPI release for this project's ordinary dependency installation.
+- Some secondary tracker descriptions mention a 13.1.0 boundary, but their package status tables still report the distribution as unfixed. This conflicts with the GitHub advisory's explicit "Patched versions: None" and the currently published PyPI release history. Do not treat 13.1.0 as an available or verified fixed PyPI package based on that wording alone.
 - CI run #666 on commit `140d6ffc`: Python unit tests passed; dependency audit failed because the resolver installed Pillow 13.0.0 and pip-audit reported CVE-2026-137940 with no fix version.
+- CI run #667 on commit `22807685`: **548 Python unit tests passed** (`Ran 548 tests ... OK`); dependency audit again failed on Pillow 13.0.0 / CVE-2026-137940.
 - The active Photo Studio path was previously reviewed and no ImageMath use was found. This narrows the known trigger path but does not make the vulnerable dependency fixed or justify suppressing the audit.
 - **Decision:** do not guess a version floor, install an unverified VCS build, or add an advisory ignore. Recheck PyPI and the upstream advisory when a release is published, then pin a verified fixed version and rerun the complete CI workflow.
 
