@@ -33,6 +33,19 @@ class AccountDeletionPreflightTests(unittest.TestCase):
                 transaction_id TEXT NOT NULL,
                 FOREIGN KEY(transaction_id) REFERENCES payment_transactions(transaction_id)
             );
+            CREATE TABLE composite_parent (
+                part_a TEXT NOT NULL,
+                part_b TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                PRIMARY KEY (part_a, part_b)
+            );
+            CREATE TABLE composite_child (
+                child_id TEXT PRIMARY KEY,
+                parent_a TEXT NOT NULL,
+                parent_b TEXT NOT NULL,
+                FOREIGN KEY(parent_a, parent_b)
+                    REFERENCES composite_parent(part_a, part_b)
+            );
             CREATE TABLE unrelated_rows (
                 id TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -45,6 +58,10 @@ class AccountDeletionPreflightTests(unittest.TestCase):
             INSERT INTO audit_events VALUES ('e1', 'u1');
             INSERT INTO payment_transactions VALUES ('p1', 'u1');
             INSERT INTO payment_ledger_entries VALUES ('l1', 'p1');
+            INSERT INTO composite_parent VALUES ('a', 'b', 'u1');
+            INSERT INTO composite_parent VALUES ('x', 'b', 'u2');
+            INSERT INTO composite_child VALUES ('c1', 'a', 'b');
+            INSERT INTO composite_child VALUES ('c2', 'x', 'b');
             INSERT INTO unrelated_rows VALUES ('x1', 'not user scoped');
         """)
 
@@ -72,6 +89,11 @@ class AccountDeletionPreflightTests(unittest.TestCase):
         self.assertEqual(indirect, {
             ("payment_ledger_entries", "payment_transactions"): 1,
         })
+        self.assertNotIn(
+            ("composite_child", "composite_parent"),
+            indirect,
+            "Composite foreign keys must not be counted as independent columns.",
+        )
         self.assertTrue(result["read_only"])
         self.assertIn({
             "child_table": "payment_ledger_entries",
