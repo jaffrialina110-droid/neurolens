@@ -142,6 +142,22 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertNotIn("private conversation history", page_source)
 
 
+    def test_voice_chat_save_message_uses_account_history_wording(self):
+        page_source = ast.get_source_segment(
+            (Path(__file__).resolve().parents[1] / "app.py").read_text(
+                encoding="utf-8"
+            ),
+            self.functions["page_ayna_ai"],
+        )
+        self.assertIn(
+            "Voice question and Ayna's answer saved \"\n"
+            "                                    \"to your account chat history.\"",
+            page_source,
+        )
+        self.assertNotIn("to your private chat history.", page_source)
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
