@@ -62,3 +62,28 @@ OWASP recommends rate limiting authentication flows and warns that in-memory lim
 ## Release boundary
 
 This review is based on source inspection, not the live host, deployed SQLite file, proxy configuration, or production traffic. No rate limiter was deployed, no production database was changed, and no deployment or merge was performed.
+
+
+## Ayna conversation ownership follow-up — 25 December 2026
+
+### Active schema and runtime
+
+- The active `app.py` schema creates `ai_conversations` with `id` primary key and `user_id` NOT NULL, but does not declare a foreign key from `user_id` to `users(id)`.
+- `ai_messages` has separate foreign keys from `conversation_id` to `ai_conversations(id)` and from `user_id` to `users(id)`. These constraints do not enforce that the message owner equals the conversation owner.
+- `modules/sqlite_config.py` enables SQLite foreign-key enforcement on configured connections. This activates declared constraints, but cannot enforce the missing composite owner relationship.
+- The runtime helpers add application-level safeguards: `ayna_user_owns_conversation()` checks both conversation ID and user ID; `ayna_save_message()` checks ownership and inserts with `INSERT ... SELECT` from the matching owner-scoped conversation. The history query also joins messages to conversations and filters on the conversation owner.
+- The Ayna UI warns that chat history is stored as readable text and is not encrypted at rest.
+
+### Existing safeguards and migration prototype
+
+- Existing tests cover owner-scoped reads/writes, session conversation revalidation, authenticated user propagation, and SQLite integration behavior.
+- `modules/ayna_schema_migration.py` is a read-only preflight. It counts orphaned conversation users, orphaned message conversations/users, and message/conversation owner mismatches. It does not change schema or data.
+- `tests/test_ayna_composite_owner_constraint.py` proves in disposable SQLite that a composite foreign key can reject a cross-owner message.
+- `tests/test_ayna_sqlite_rebuild_prototype.py` exercises a disposable-only table rebuild, including preservation of inbound foreign keys, indexes, triggers, views, rollback behavior, and SQLite pragma state. It explicitly does not provide a production migration entry point.
+- These tests/prototypes are not evidence that the deployed database has been preflighted or migrated.
+
+### Finding and next safe step
+
+The active schema has a **database-level ownership-integrity gap**, although current runtime write/read helpers enforce owner scoping. A future migration would need a verified backup, read-only preflight against a copy of the actual database, review of every dependent schema object, an approved maintenance/rollback plan, and post-migration `PRAGMA foreign_key_check`. Do not run the test prototype against production or automatically repair mismatched rows: any legacy mismatch requires an explicit data-retention/ownership decision.
+
+No production schema or data was changed during this review.
