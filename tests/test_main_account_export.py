@@ -26,6 +26,10 @@ class MainAccountExportTests(unittest.TestCase):
                     id TEXT PRIMARY KEY, user_id TEXT, encrypted_content TEXT,
                     created_at TEXT, updated_at TEXT
                 );
+                CREATE TABLE ai_conversations (
+                    id TEXT PRIMARY KEY, user_id TEXT, title TEXT,
+                    created_at TEXT, updated_at TEXT
+                );
                 CREATE TABLE ai_messages (
                     id TEXT PRIMARY KEY, conversation_id TEXT, user_id TEXT,
                     role TEXT, content TEXT, created_at TEXT
@@ -73,6 +77,14 @@ class MainAccountExportTests(unittest.TestCase):
             conn.execute(
                 "INSERT INTO journal_entries VALUES (?,?,?,?,?)",
                 ("jB", "B", "ciphertext-B", "2026-01-02", "2026-01-02"),
+            )
+            conn.execute(
+                "INSERT INTO ai_conversations VALUES (?,?,?,?,?)",
+                ("cA", "A", "A's chat", "2026-01-03", "2026-01-03"),
+            )
+            conn.execute(
+                "INSERT INTO ai_conversations VALUES (?,?,?,?,?)",
+                ("cB", "B", "B's chat", "2026-01-03", "2026-01-03"),
             )
             conn.execute(
                 "INSERT INTO ai_messages VALUES (?,?,?,?,?,?)",
@@ -133,11 +145,15 @@ class MainAccountExportTests(unittest.TestCase):
         self.assertEqual(data["account"]["email"], "a@example.test")
         self.assertEqual(data["records"]["user_settings"][0]["language"], "English")
         self.assertEqual([r["id"] for r in data["records"]["journal_entries"]], ["jA"])
+        self.assertEqual(
+            [r["id"] for r in data["records"]["ai_conversations"]], ["cA"]
+        )
         self.assertEqual([r["id"] for r in data["records"]["ai_messages"]], ["mA"])
         self.assertEqual(data["records"]["ai_usage_daily"][0]["request_count"], 4)
         self.assertEqual(data["records"]["ai_usage_reservations"][0]["status"], "consumed")
         self.assertEqual([r["id"] for r in data["records"]["audit_logs"]], ["lA"])
         serialized = json.dumps(data)
+        self.assertNotIn("B's chat", serialized)
         self.assertNotIn("private-B", serialized)
         self.assertNotIn('"request_count": 7', serialized)
         self.assertNotIn('"id": "rB"', serialized)
