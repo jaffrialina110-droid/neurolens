@@ -90,6 +90,8 @@ class AccountDeletionPreflightTests(unittest.TestCase):
             ("appointment_notifications", "recipient_user_id"): 1,
             ("payment_transactions", "user_id"): 1,
             ("composite_parent", "user_id"): 1,
+            ("dual_reference_parent", "user_id"): 1,
+            ("dual_reference_parent", "owner_user_id"): 1,
             ("audit_events", "actor_user_id"): 1,
             ("secure_appointment_requests", "patient_user_id"): 1,
             ("secure_appointment_requests", "professional_user_id"): 1,
