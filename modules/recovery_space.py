@@ -552,7 +552,7 @@ def get_monthly_summary(
     }
 
 
-def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[], Any] | None = None) -> None:
+def _render_recovery_space_unchecked(user: dict[str, Any], connection_factory: Callable[[], Any] | None = None) -> None:
     """Render the first opt-in Recovery Space UI for a signed-in account."""
     if not user or not str(user.get("id", "")).strip():
         st.info("Please sign in to open your private Recovery Space.")
@@ -942,3 +942,15 @@ def render_recovery_space(user: dict[str, Any], connection_factory: Callable[[],
         "self-harm, contact emergency medical services immediately. The app "
         "cannot monitor you or dispatch help."
     )
+
+
+
+def render_recovery_space(
+    user: dict[str, Any],
+    connection_factory: Callable[[], Any] | None = None,
+) -> None:
+    """Render Recovery Space without exposing raw database exceptions."""
+    try:
+        _render_recovery_space_unchecked(user, connection_factory)
+    except sqlite3.Error:
+        st.error("Recovery Space is temporarily unavailable. Please try again later.")
