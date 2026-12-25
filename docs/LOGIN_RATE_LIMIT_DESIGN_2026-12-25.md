@@ -155,3 +155,28 @@ No export behavior, production data, schema, or deletion behavior was changed du
 - This is a narrower integrity gap than the append-only audit stream: the audit event records that an acknowledgement occurred, but the review table's current outcome/reviewer metadata is not itself protected against direct database edits by the same trigger pattern.
 - Recommended next step: decide whether the review table is intended to be immutable evidence or merely a current-state convenience record. If immutable, add matching BEFORE UPDATE and BEFORE DELETE triggers plus tests for both; retain the audit stream as the event history. If mutable by policy, document authorized correction/override semantics and emit a separate append-only correction event rather than silently rewriting history.
 - No code/schema change was made for this observation; no deletion or production data action was performed.
+
+
+## Recovery Space database and export boundary — 25 December 2026
+
+### Confirmed module behavior
+
+- `modules/recovery_space.py` creates `recovery_checkins` and `recovery_goals`, each with a `user_id` foreign key to `users(id)` using `ON DELETE CASCADE`.
+- Its connection helper accepts an optional connection factory. When one is supplied, it enables SQLite foreign-key enforcement on that connection. When omitted, it uses `modules.storage.get_connection()`.
+- `modules/storage.py` defines a separate default database path, `NEUROLENS_DB` (default `neurolens.sqlite3`), and its legacy `users` table uses an integer autoincrement primary key. This differs from the inspected main-app account schema, which uses string account IDs and a separate database path.
+- `modules/recovery_data_export.py` provides a separate Recovery Space JSON export. It serializes only explicit fields from already user-scoped check-ins and goals and warns that the file is unencrypted.
+- The main account export allowlist does not include `recovery_checkins` or `recovery_goals`. The existence of a separate Recovery Space export does not establish that both exports use the same database or the same account identity namespace.
+
+### Deletion and export implication
+
+Do not assume that deleting a main-app `users` row will cascade-delete Recovery Space records. That depends on which database/connection factory the deployed Recovery Space path actually uses and whether its user IDs map to the main-app account IDs. Conversely, do not merge the legacy integer-ID schema into the main-app string-ID deletion plan without verifying the live wiring and data mapping.
+
+### Required verification before any deletion workflow
+
+1. Trace every active Recovery Space call site and record whether it passes the main-app connection factory or uses the module's legacy default.
+2. Inspect the deployed database paths and actual `users` key types on read-only copies; do not infer from source declarations alone.
+3. Verify account identity mapping across the two stores, if both are active.
+4. Decide whether Recovery Space export remains a separate user action or becomes part of a consolidated archive; avoid silently omitting the separate export.
+5. Test cascade behavior only on disposable copies with foreign keys enabled, and confirm the actual deployment connection configuration.
+
+This finding adds a separate-store verification dependency to the deletion-readiness checklist. It does not prove that the deployed app currently has two active user stores, and no database, code behavior, or user data was changed.
