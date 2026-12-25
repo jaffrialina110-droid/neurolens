@@ -38,6 +38,7 @@ def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
 
     references = []
     foreign_key_edges = []
+    direct_reference_columns = {}
     for table_row in tables:
         table = table_row[0]
         columns = connection.execute(
@@ -58,6 +59,7 @@ def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
             column[1] for column in columns
             if column[1] == "user_id" or column[1].endswith("_user_id")
         ]
+        direct_reference_columns[table] = reference_columns
         for column in reference_columns:
             count = connection.execute(
                 f"SELECT COUNT(*) FROM {_quote_identifier(table)} "
@@ -72,15 +74,47 @@ def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
                     "classification": "manual_review_required",
                 })
 
+    indirect_child_references = []
+    for edge in foreign_key_edges:
+        parent_columns = direct_reference_columns.get(edge["parent_table"], [])
+        if not parent_columns:
+            continue
+        parent = _quote_identifier(edge["parent_table"])
+        parent_key = _quote_identifier(edge["parent_column"])
+        child = _quote_identifier(edge["child_table"])
+        child_key = _quote_identifier(edge["child_column"])
+        predicates = " OR ".join(
+            f"{_quote_identifier(column)} = ?" for column in parent_columns
+        )
+        sql = (
+            f"SELECT COUNT(*) FROM {child} AS child "
+            f"WHERE EXISTS (SELECT 1 FROM {parent} AS parent "
+            f"WHERE parent.{parent_key} = child.{child_key} "
+            f"AND ({predicates}))"
+        )
+        count = connection.execute(sql, tuple(user_id for _ in parent_columns)).fetchone()[0]
+        if count:
+            indirect_child_references.append({
+                "table": edge["child_table"],
+                "column": edge["child_column"],
+                "parent_table": edge["parent_table"],
+                "parent_column": edge["parent_column"],
+                "row_count": int(count),
+                "relationship_depth": 1,
+                "classification": "manual_review_required",
+            })
+
     return {
-        "inventory_type": "direct_account_reference_counts_v1",
+        "inventory_type": "direct_and_one_hop_fk_reference_counts_v1",
         "read_only": True,
         "complete_erasure_assessment": False,
         "references": references,
         "foreign_key_edges": foreign_key_edges,
+        "indirect_child_references": indirect_child_references,
         "limitations": [
             "Counts cover only columns named user_id or ending in _user_id.",
-            "Indirect child rows without an account-reference column are not counted.",
+            "Indirect child counts cover one foreign-key hop from directly account-referenced parent rows only.",
+            "Multi-hop descendants, composite foreign keys, views, virtual tables, and external systems are not fully inventoried.",
             "External providers, backups, exports, logs, and deployed schema drift are outside this database connection.",
             "No row is classified for automatic deletion, anonymization, or legal retention.",
             "Counts are not a transactionally frozen snapshot unless the caller supplies a stable read-only snapshot.",
