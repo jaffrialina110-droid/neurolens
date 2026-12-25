@@ -638,3 +638,6 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 - Added fixed generic exception handling around both PIN-unlock and recovery-code vault lookups. No exception text is exposed; no failed-guess counter is changed when the credential store itself is unavailable.
 - Added `tests/test_private_vault_lookup_error_handling.py` to assert both lookup paths are protected and use generic messages. CI for this change is pending.
 - No PIN, recovery credential, vault contents, production database, or deployment settings were changed.
+
+
+- Extended the same safe lookup boundary to vault creation's existing-vault check. All three credential-table lookup paths (create, PIN unlock, recovery) now return fixed generic errors on database lookup exceptions; regression coverage includes all three. Latest CI for commit `9b1f6051` passed its Python suite; the dependency audit remains blocked by the known Pillow advisory. The additional creation-path change and expanded test are awaiting CI.
