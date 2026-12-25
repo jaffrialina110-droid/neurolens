@@ -641,3 +641,7 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 
 
 - Extended the same safe lookup boundary to vault creation's existing-vault check. All three credential-table lookup paths (create, PIN unlock, recovery) now return fixed generic errors on database lookup exceptions; regression coverage includes all three. Latest CI for commit `9b1f6051` passed its Python suite; the dependency audit remains blocked by the known Pillow advisory. The additional creation-path change and expanded test are awaiting CI.
+
+
+- Private-journal ownership review: the read query is scoped by the authenticated `user_id`; deletion uses both entry ID and authenticated `user_id`, and the existing integration-style SQLite test confirms one account cannot delete another account's entry. Added a regression test using two account records to verify reads return only the current account's entries. Save/delete plus audit writes remain transactionally coupled. No separate journal-entry update operation exists in the reviewed active helper/page path.
+- CI: commit `89795a5f` passed the Python unit-test job; the overall workflow still fails the dependency audit for the previously documented Pillow advisory. The added read-isolation test is awaiting CI.
