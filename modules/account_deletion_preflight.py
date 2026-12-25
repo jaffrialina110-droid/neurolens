@@ -61,7 +61,6 @@ def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
                 })
 
     return {
-        "account_id": user_id,
         "inventory_type": "direct_account_reference_counts_v1",
         "read_only": True,
         "complete_erasure_assessment": False,
@@ -71,5 +70,6 @@ def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
             "Indirect child rows without an account-reference column are not counted.",
             "External providers, backups, exports, logs, and deployed schema drift are outside this database connection.",
             "No row is classified for automatic deletion, anonymization, or legal retention.",
+            "Counts are not a transactionally frozen snapshot unless the caller supplies a stable read-only snapshot.",
         ],
     }
