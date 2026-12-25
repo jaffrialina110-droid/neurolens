@@ -37,11 +37,23 @@ def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
     ).fetchall()
 
     references = []
+    foreign_key_edges = []
     for table_row in tables:
         table = table_row[0]
         columns = connection.execute(
             f"PRAGMA table_info({_quote_identifier(table)})"
         ).fetchall()
+        foreign_keys = connection.execute(
+            f"PRAGMA foreign_key_list({_quote_identifier(table)})"
+        ).fetchall()
+        for foreign_key in foreign_keys:
+            foreign_key_edges.append({
+                "child_table": table,
+                "child_column": foreign_key[3],
+                "parent_table": foreign_key[2],
+                "parent_column": foreign_key[4],
+                "on_delete": foreign_key[6],
+            })
         reference_columns = [
             column[1] for column in columns
             if column[1] == "user_id" or column[1].endswith("_user_id")
@@ -65,6 +77,7 @@ def audit_account_deletion_dependencies(connection, user_id: str) -> dict:
         "read_only": True,
         "complete_erasure_assessment": False,
         "references": references,
+        "foreign_key_edges": foreign_key_edges,
         "limitations": [
             "Counts cover only columns named user_id or ending in _user_id.",
             "Indirect child rows without an account-reference column are not counted.",
