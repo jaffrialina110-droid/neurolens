@@ -204,18 +204,28 @@ def cancel_main_account_deletion(user_id: str, connection_factory: Callable[[], 
 
 
 def render_main_account_deletion(user: dict[str, Any], connection_factory, password_verifier) -> None:
-    init_main_account_deletion(connection_factory)
+    try:
+        init_main_account_deletion(connection_factory)
+        current = get_main_deletion_request(str(user.get("id", "")), connection_factory)
+    except Exception:
+        st.error("Account deletion requests are temporarily unavailable. Please try again later.")
+        return
+
     st.divider()
     with st.expander("Request account deletion"):
         st.warning(
             "This submits a request only. It does not immediately delete your account, "
             "recovery information, appointments, financial records, backups, or provider data."
         )
-        current = get_main_deletion_request(str(user.get("id", "")), connection_factory)
         if current and current["status"] == "Pending":
             st.info(f"Request pending since {current['requested_at']}.")
             if st.button("Cancel deletion request", key="cancel_main_deletion"):
-                if cancel_main_account_deletion(str(user["id"]), connection_factory):
+                try:
+                    cancelled = cancel_main_account_deletion(str(user["id"]), connection_factory)
+                except Exception:
+                    st.error("The request could not be cancelled. Please try again later.")
+                    return
+                if cancelled:
                     st.success("Your request was cancelled.")
                     st.rerun()
                 else:
@@ -233,9 +243,13 @@ def render_main_account_deletion(user: dict[str, Any], connection_factory, passw
                 if not confirm:
                     st.error("Please confirm that you understand the request process.")
                 else:
-                    ok, message = request_main_account_deletion(
-                        str(user["id"]), password, connection_factory, password_verifier
-                    )
+                    try:
+                        ok, message = request_main_account_deletion(
+                            str(user["id"]), password, connection_factory, password_verifier
+                        )
+                    except Exception:
+                        st.error("Your request could not be submitted. Please try again later.")
+                        return
                     (st.success if ok else st.error)(message)
                     if ok:
                         st.rerun()
