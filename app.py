@@ -3058,13 +3058,17 @@ def unlock_private_vault(pin):
         )
         return False
 
-    vault = db_fetch_one(
-        """
-        SELECT * FROM journal_vault
-        WHERE user_id = ?
-        """,
-        (user_id,)
-    )
+    try:
+        vault = db_fetch_one(
+            """
+            SELECT * FROM journal_vault
+            WHERE user_id = ?
+            """,
+            (user_id,)
+        )
+    except Exception:
+        st.error("Private journal is temporarily unavailable. Please try again.")
+        return False
 
     if not vault:
         st.error("Create your private journal first.")
@@ -3228,13 +3232,16 @@ def recover_private_vault(recovery_code, new_pin):
 
     user_id = st.session_state.user_id
 
-    vault = db_fetch_one(
-        """
-        SELECT * FROM journal_vault
-        WHERE user_id = ?
-        """,
-        (user_id,)
-    )
+    try:
+        vault = db_fetch_one(
+            """
+            SELECT * FROM journal_vault
+            WHERE user_id = ?
+            """,
+            (user_id,)
+        )
+    except Exception:
+        return False, "Private journal is temporarily unavailable. Please try again.", None
 
     if not vault:
         return False, "Private vault does not exist.", None
