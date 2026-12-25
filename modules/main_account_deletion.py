@@ -97,18 +97,25 @@ def _write_deletion_audit(
 
 
 def is_main_account_active(user_id: str, connection_factory: Callable[[], Any]) -> bool:
-    """Return whether the main-app account still exists and is active."""
+    """Return whether the main-app account exists and is active; fail closed on DB errors."""
     if not _valid_user_id(user_id):
         return False
-    conn = connection_factory()
+    conn = None
     try:
+        conn = connection_factory()
         row = conn.execute(
             "SELECT active FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
         return bool(row and row["active"] == 1)
+    except Exception:
+        return False
     finally:
-        conn.close()
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def get_main_deletion_request(user_id: str, connection_factory: Callable[[], Any]):
