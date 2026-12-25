@@ -5,7 +5,10 @@ Uses isolated in-memory SQLite and synthetic accounts only.
 """
 import sqlite3
 import unittest
+from unittest.mock import patch
 from datetime import date, timedelta
+
+import modules.recovery_space as recovery_space_module
 
 from modules.recovery_space import (
     ENERGY_OPTIONS,
@@ -62,6 +65,19 @@ class RecoverySpacePrivacyTests(unittest.TestCase):
             support_preference=SUPPORT_OPTIONS[0],
             connection_factory=self.factory,
         )
+
+    def test_render_redacts_database_initialization_errors(self):
+        with patch.object(
+            recovery_space_module,
+            "init_recovery_tables",
+            side_effect=sqlite3.OperationalError("private database path"),
+        ), patch.object(recovery_space_module.st, "error") as show_error:
+            recovery_space_module.render_recovery_space({"id": "user-a"})
+
+        show_error.assert_called_once_with(
+            "Recovery Space is temporarily unavailable. Please try again later."
+        )
+        self.assertNotIn("private database path", str(show_error.call_args))
 
     def test_checkin_listing_is_scoped_to_each_account(self):
         today = date.today()
