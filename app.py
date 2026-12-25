@@ -949,17 +949,22 @@ def create_audit_log(user_id, action):
 # ============================================================
 
 def valid_email(email):
-    return bool(
-        re.fullmatch(
-            r"[^@\s]+@[^@\s]+\.[^@\s]+",
-            email.strip()
+    return (
+        isinstance(email, str)
+        and len(email) <= 254
+        and bool(
+            re.fullmatch(
+                r"[^@\s]+@[^@\s]+\.[^@\s]+",
+                email.strip()
+            )
         )
     )
 
 
 def valid_password(password):
     return (
-        len(password) >= 10
+        isinstance(password, str)
+        and 10 <= len(password) <= 128
         and any(c.isupper() for c in password)
         and any(c.islower() for c in password)
         and any(c.isdigit() for c in password)
@@ -976,20 +981,20 @@ def register_user(username, email, password, display_name):
     email = email.strip().lower()
     display_name = display_name.strip()
 
-    if len(username) < 3:
-        return False, "Username must contain at least 3 characters."
+    if not 3 <= len(username) <= 32:
+        return False, "Username must contain between 3 and 32 characters."
 
     if not valid_email(email):
         return False, "Enter a valid email address."
 
     if not valid_password(password):
         return False, (
-            "Password must contain at least 10 characters, "
+            "Password must contain 10–128 characters, "
             "uppercase, lowercase and a number."
         )
 
-    if len(display_name) < 2:
-        return False, "Enter your display name."
+    if not 2 <= len(display_name) <= 80:
+        return False, "Display name must contain between 2 and 80 characters."
 
     user_id = secrets.token_hex(16)
     salt, password_hash = hash_secret(password)
@@ -1264,13 +1269,15 @@ def page_account():
 
         identifier = st.text_input(
             "Username or email",
-            key="account_login_identifier"
+            key="account_login_identifier",
+            max_chars=254
         )
 
         password = st.text_input(
             "Password",
             type="password",
-            key="account_login_password"
+            key="account_login_password",
+            max_chars=128
         )
 
         if st.button(
@@ -1309,29 +1316,34 @@ def page_account():
 
         display_name = st.text_input(
             "Display name",
-            key="signup_display_name"
+            key="signup_display_name",
+            max_chars=80
         )
 
         username = st.text_input(
             "Username",
-            key="signup_username"
+            key="signup_username",
+            max_chars=32
         )
 
         email = st.text_input(
             "Email address",
-            key="signup_email"
+            key="signup_email",
+            max_chars=254
         )
 
         new_password = st.text_input(
             "Password",
             type="password",
-            key="signup_password"
+            key="signup_password",
+            max_chars=128
         )
 
         confirm_password = st.text_input(
             "Confirm password",
             type="password",
-            key="signup_confirm_password"
+            key="signup_confirm_password",
+            max_chars=128
         )
 
         st.caption(
