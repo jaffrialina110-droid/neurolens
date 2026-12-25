@@ -50,6 +50,16 @@ class AccountDeletionPreflightTests(unittest.TestCase):
                 id TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE TABLE dual_reference_parent (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                owner_user_id TEXT NOT NULL
+            );
+            CREATE TABLE dual_reference_child (
+                id TEXT PRIMARY KEY,
+                parent_id TEXT NOT NULL,
+                FOREIGN KEY(parent_id) REFERENCES dual_reference_parent(id)
+            );
             INSERT INTO users VALUES ('u1'), ('u2');
             INSERT INTO secure_appointment_requests
                 VALUES ('a1', 'u1', 'u2'), ('a2', 'u2', 'u1');
@@ -63,6 +73,8 @@ class AccountDeletionPreflightTests(unittest.TestCase):
             INSERT INTO composite_child VALUES ('c1', 'a', 'b');
             INSERT INTO composite_child VALUES ('c2', 'x', 'b');
             INSERT INTO unrelated_rows VALUES ('x1', 'not user scoped');
+            INSERT INTO dual_reference_parent VALUES ('dp1', 'u1', 'u1');
+            INSERT INTO dual_reference_child VALUES ('dc1', 'dp1');
         """)
 
     def tearDown(self):
@@ -110,6 +122,16 @@ class AccountDeletionPreflightTests(unittest.TestCase):
             item["classification"] == "manual_review_required"
             for item in result["references"]
         ))
+
+    def test_one_hop_child_count_deduplicates_parent_matches(self):
+        result = audit_account_deletion_dependencies(self.connection, "u1")
+        matches = [
+            item for item in result["indirect_child_references"]
+            if item["table"] == "dual_reference_child"
+        ]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["row_count"], 1)
+        self.assertEqual(matches[0]["relationship_depth"], 1)
 
     def test_unknown_account_is_rejected(self):
         with self.assertRaises(ValueError):
