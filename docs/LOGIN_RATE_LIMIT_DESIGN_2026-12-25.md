@@ -145,3 +145,13 @@ An export request can be fulfilled for the documented allowlist, but the current
 4. Build an explicit per-dataset deletion/retention checklist and verify it against the export manifest, backups, and provider-held copies.
 
 No export behavior, production data, schema, or deletion behavior was changed during this review.
+
+
+## Deletion review-record integrity check — 25 December 2026
+
+- The deletion test suite verifies append-only protection for `main_account_deletion_audit`: direct UPDATE and DELETE attempts raise SQLite integrity errors. It also verifies that audit insertion failure rolls back the corresponding cancellation status change.
+- The review table `main_account_deletion_reviews` is created with a unique `request_id` and a CHECK-constrained outcome, but the inspected module does not create UPDATE/DELETE prevention triggers for that table.
+- The tests verify that an acknowledgement is recorded once, is tied to a pending request, requires an active configured owner, and does not approve deletion. They do **not** verify that an existing review row cannot later be modified or deleted directly.
+- This is a narrower integrity gap than the append-only audit stream: the audit event records that an acknowledgement occurred, but the review table's current outcome/reviewer metadata is not itself protected against direct database edits by the same trigger pattern.
+- Recommended next step: decide whether the review table is intended to be immutable evidence or merely a current-state convenience record. If immutable, add matching BEFORE UPDATE and BEFORE DELETE triggers plus tests for both; retain the audit stream as the event history. If mutable by policy, document authorized correction/override semantics and emit a separate append-only correction event rather than silently rewriting history.
+- No code/schema change was made for this observation; no deletion or production data action was performed.
