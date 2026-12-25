@@ -2926,13 +2926,16 @@ def create_private_vault(pin):
 
     user_id = st.session_state.user_id
 
-    existing = db_fetch_one(
-        """
-        SELECT user_id FROM journal_vault
-        WHERE user_id = ?
-        """,
-        (user_id,)
-    )
+    try:
+        existing = db_fetch_one(
+            """
+            SELECT user_id FROM journal_vault
+            WHERE user_id = ?
+            """,
+            (user_id,)
+        )
+    except Exception:
+        return False, "Private journal is temporarily unavailable. Please try again.", None
 
     if existing:
         return (
