@@ -3529,13 +3529,17 @@ def page_private_journal():
         )
         return
 
-    vault = db_fetch_one(
-        """
-        SELECT user_id FROM journal_vault
-        WHERE user_id = ?
-        """,
-        (st.session_state.user_id,)
-    )
+    try:
+        vault = db_fetch_one(
+            """
+            SELECT user_id FROM journal_vault
+            WHERE user_id = ?
+            """,
+            (st.session_state.user_id,)
+        )
+    except sqlite3.Error:
+        st.error("Private Journal is temporarily unavailable. Please try again.")
+        return
 
     if not vault:
 
@@ -3654,7 +3658,11 @@ def page_private_journal():
 
     st.subheader("Your saved entries")
 
-    entries = get_private_journal_entries()
+    try:
+        entries = get_private_journal_entries()
+    except sqlite3.Error:
+        st.error("Private Journal is temporarily unavailable. Please try again.")
+        return
 
     if not entries:
         st.info("No journal entries yet.")
