@@ -248,6 +248,26 @@ class MainAccountDeletionTests(unittest.TestCase):
         self.assertFalse(is_main_account_active("missing-user", self.connection))
         self.assertFalse(is_main_account_active("", self.connection))
 
+    def test_active_account_revalidation_fails_closed_on_database_errors(self):
+        def unavailable_database():
+            raise sqlite3.OperationalError("database unavailable")
+
+        self.assertFalse(is_main_account_active("user-A", unavailable_database))
+
+    def test_active_account_revalidation_closes_connection_after_query_error(self):
+        class BrokenConnection:
+            closed = False
+
+            def execute(self, *_args):
+                raise sqlite3.OperationalError("query failed")
+
+            def close(self):
+                self.closed = True
+
+        connection = BrokenConnection()
+        self.assertFalse(is_main_account_active("user-A", lambda: connection))
+        self.assertTrue(connection.closed)
+
 
     def test_request_cancel_reopen_and_review_write_distinct_audit_events(self):
         self._set_owner_email()
