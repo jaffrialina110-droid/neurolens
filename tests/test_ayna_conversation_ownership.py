@@ -168,16 +168,15 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             if isinstance(node, ast.FunctionDef)
             and node.name == "clear_account_scoped_session_data"
         )
-        keys = {
-            element.value
-            for node in ast.walk(function)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "pop"
-            for element in node.args[:1]
-            if isinstance(element, ast.Constant)
-            and isinstance(element.value, str)
-        }
+        keys = set()
+        for node in ast.walk(function):
+            if isinstance(node, ast.For) and isinstance(node.iter, ast.Tuple):
+                keys.update(
+                    element.value
+                    for element in node.iter.elts
+                    if isinstance(element, ast.Constant)
+                    and isinstance(element.value, str)
+                )
         self.assertTrue({
             "ayna_conversation_id",
             "ayna_chat_messages",
