@@ -331,6 +331,21 @@ def record_main_deletion_review(
                 CHECK(review_outcome = 'Retention review required; deletion not approved')
             )
         """)
+
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS prevent_main_deletion_review_update
+            BEFORE UPDATE ON main_account_deletion_reviews
+            BEGIN
+                SELECT RAISE(ABORT, 'Deletion review records are immutable');
+            END
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS prevent_main_deletion_review_delete
+            BEFORE DELETE ON main_account_deletion_reviews
+            BEGIN
+                SELECT RAISE(ABORT, 'Deletion review records are immutable');
+            END
+        """)
         subject = conn.execute("""
             SELECT user_id FROM main_account_deletion_requests
             WHERE request_id = ? AND status = 'Pending'
@@ -380,6 +395,21 @@ def render_owner_deletion_review(
                     reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     CHECK(review_outcome = 'Retention review required; deletion not approved')
                 )
+            """)
+
+            conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS prevent_main_deletion_review_update
+                BEFORE UPDATE ON main_account_deletion_reviews
+                BEGIN
+                    SELECT RAISE(ABORT, 'Deletion review records are immutable');
+                END
+            """)
+            conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS prevent_main_deletion_review_delete
+                BEFORE DELETE ON main_account_deletion_reviews
+                BEGIN
+                    SELECT RAISE(ABORT, 'Deletion review records are immutable');
+                END
             """)
             conn.commit()
             rows = conn.execute("""
