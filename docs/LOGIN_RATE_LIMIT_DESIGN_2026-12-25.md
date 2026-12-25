@@ -277,3 +277,8 @@ Added `modules/account_deletion_preflight.py` and focused unit tests.
 - Every reported row remains manual-review-only. No automatic deletion, anonymization, account status change, or production database access is performed.
 
 The helper and tests are committed on the recovery development branch. CI is required before treating the implementation as verified.
+
+
+### Foreign-key relationship inventory extension
+
+The read-only helper also returns SQLite foreign-key edges for every ordinary table: child table/column, parent table/column, and the declared `ON DELETE` action. This schema graph helps reviewers identify indirect dependencies such as ledger entries referencing a payment transaction, even when the child table has no direct account ID column. It does not count the child rows reachable through those edges and does not simulate cascade/restrict effects. Relationship-specific row counts and a real disposable-database deletion simulation remain required before any executor is considered.
