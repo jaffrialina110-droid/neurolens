@@ -49,6 +49,14 @@ A simplistic permanent account lockout is also unsafe: an attacker could intenti
 
 OWASP recommends rate limiting authentication flows and warns that in-memory limits do not coordinate across multiple application instances. Streamlit documents OpenID Connect support through `st.login()`, `st.user`, and `st.logout()`; adopting an identity provider is a separate architecture decision, not a drop-in change to the current local-account database.
 
+## Pillow advisory follow-up — 25 December 2026
+
+- Pillow upstream merged PR #10641 (commit `f1d7ae17507a9131ee5f7599dd045a6ef4d40e08`) to guard ImageMath integer division and modulo against the `INT32_MIN / -1` overflow.
+- The GitHub-reviewed advisory still lists **no patched release version**. PyPI's published release history currently shows 13.0.0 as the latest release; therefore, the merged source commit is not yet an installable fixed PyPI release for this project's ordinary dependency installation.
+- CI run #666 on commit `140d6ffc`: Python unit tests passed; dependency audit failed because the resolver installed Pillow 13.0.0 and pip-audit reported CVE-2026-137940 with no fix version.
+- The active Photo Studio path was previously reviewed and no ImageMath use was found. This narrows the known trigger path but does not make the vulnerable dependency fixed or justify suppressing the audit.
+- **Decision:** do not guess a version floor, install an unverified VCS build, or add an advisory ignore. Recheck PyPI and the upstream advisory when a release is published, then pin a verified fixed version and rerun the complete CI workflow.
+
 ## Release boundary
 
 This review is based on source inspection, not the live host, deployed SQLite file, proxy configuration, or production traffic. No rate limiter was deployed, no production database was changed, and no deployment or merge was performed.
