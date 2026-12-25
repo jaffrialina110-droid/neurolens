@@ -599,3 +599,12 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 - A per-account lockout alone can also be abused to deny service to a victim by deliberately triggering the cooldown. It should not be introduced as a permanent account lockout or as the sole abuse control.
 - **Implementation is deliberately deferred pending a verified shared, durable rate-limit store and hosting-edge request/IP throttling.** Preferred design: an atomic shared counter keyed by a privacy-preserving account identifier plus edge-level IP/request limits; short bounded cooldowns, generic responses, and no permanent lockout. The exact storage and trusted client-IP source must match the real deployment platform.
 - No login behavior, account schema, or production database was changed in this review.
+
+
+## Owner Control Center authorization regression coverage — 25 December 2026
+
+- Reviewed `is_neurolens_owner()`: it requires a dictionary user, a configured owner email matching the session user's email, matching session/user IDs, and a live database row confirming that the same user is active. Database failures fail closed; the connection is closed in the `finally` path.
+- Reviewed `page_owner_control_center()`: owner-only data rendering is behind the `is_neurolens_owner()` check.
+- Added six focused regression tests for missing identity, email mismatch, session ID mismatch, inactive/missing DB row, database failure, and valid active owner access.
+- New test file: `tests/test_owner_access_control.py`. CI Run #615 is queued; test status is not yet verified.
+- No authorization behavior or production data was changed.
