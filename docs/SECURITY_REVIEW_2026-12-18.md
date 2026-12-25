@@ -618,3 +618,13 @@ A follow-up scan of active `app.py` exception handlers found two additional user
 - Updated `render_main_account_deletion()` to catch failures at the UI boundary and display fixed generic messages; service transaction behavior remains unchanged.
 - Added `tests/test_main_account_deletion_error_redaction.py` with AST checks for protected operations and fixed UI error messages. CI for the new commit is pending.
 - No account deletion was executed, no user data was changed, and no PR merge/deployment occurred.
+
+
+## Session revalidation failure handling — 25 December 2026
+
+- Reviewed `current_user()`, `require_login()`, login/logout transitions, account-scoped session cleanup, and owner-control-center authorization.
+- The main app revalidates active account status before returning the current user and clears account-scoped session data when the account is inactive. Login and logout both clear account-scoped state; logout cleanup is not blocked by audit-log failure.
+- Found that `is_main_account_active()` allowed database connection/query exceptions to propagate. Since `require_login()` uses this check as an authorization gate, a database outage could interrupt page execution instead of consistently failing closed.
+- Updated the status check to return `False` on connection/query failure and safely close any acquired connection. The existing `require_login()` path then clears the authenticated session and account-scoped state and reruns to the login flow.
+- Added tests for connection-acquisition failure and query failure/connection cleanup. CI has not yet verified these changes.
+- This favors availability loss over retaining an unverified authenticated session during database failure. No production data or deployment settings were changed.
