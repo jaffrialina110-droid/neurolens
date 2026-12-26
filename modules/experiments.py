@@ -883,7 +883,7 @@ def record_result(experiment, result):
 # DAILY EXPERIMENT UI
 # =========================================================
 
-def render_daily_experiment():
+def render_daily_experiment(persist_result=None):
 
     experiment = get_daily_experiment()
 
@@ -969,10 +969,6 @@ def render_daily_experiment():
                 result,
             )
 
-            st.success(
-                "Challenge completed."
-            )
-
             state = initialise_experiment(
                 experiment
             )
@@ -982,6 +978,38 @@ def render_daily_experiment():
                 / state["total"]
                 if state["total"]
                 else 0
+            )
+
+            if callable(persist_result):
+                saved = persist_result(
+                    f"NeuroGames — {experiment['title']}",
+                    state["score"],
+                    {
+                        "source": "neuro_games",
+                        "category": experiment["category"],
+                        "accuracy": round(accuracy * 100, 1),
+                        "level": get_difficulty(experiment_id) + 1,
+                        "round": state["round"],
+                        "interpretation": (
+                            "Game task performance only; not a clinical "
+                            "or diagnostic assessment."
+                        ),
+                    },
+                )
+                if saved:
+                    st.caption("This result was saved to your account.")
+                else:
+                    st.warning(
+                        "This result could not be saved to your account. "
+                        "It remains available in this session."
+                    )
+            else:
+                st.caption(
+                    "Guest session: this result is not saved to an account."
+                )
+
+            st.success(
+                "Challenge completed."
             )
 
             st.metric(
