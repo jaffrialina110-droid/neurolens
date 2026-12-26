@@ -24,6 +24,7 @@ class AdaptiveExerciseDeadlineTests(unittest.TestCase):
         }
         module = ast.Module(
             body=[
+                functions["_finish_session"],
                 functions["_is_valid_answer"],
                 functions["_expire_current_question"],
                 functions["_submit_answer"],
@@ -44,7 +45,10 @@ class AdaptiveExerciseDeadlineTests(unittest.TestCase):
                 3: {"time": 15, "questions": 7},
                 4: {"time": 12, "questions": 8},
             },
-            "time": SimpleNamespace(time=lambda: clock[0]),
+            "time": SimpleNamespace(
+                time=lambda: clock[0],
+                strftime=lambda fmt: "2026-12-26 05:00",
+            ),
             "_finish_session": lambda persist_result=None: calls.append("finished"),
             "_new_question": lambda: {"items": ["C", "D"], "answer": "D"},
         }
@@ -89,6 +93,35 @@ class AdaptiveExerciseDeadlineTests(unittest.TestCase):
         self.assertEqual(state.exercise_total, 0)
         self.assertEqual(state.exercise_index, 0)
         self.assertEqual(state.exercise_score, 0)
+
+    def test_finish_session_persists_summary_through_callback(self):
+        state = SessionState({
+            "exercise_finished": False,
+            "exercise_started": True,
+            "exercise_category": "Attention",
+            "exercise_level": 2,
+            "exercise_score": 245,
+            "exercise_correct": 4,
+            "exercise_total": 5,
+            "exercise_start_time": 100.0,
+            "exercise_history": [],
+        })
+        namespace, _ = self._namespace(state, [112.0])
+        saved = []
+
+        namespace["_finish_session"](saved.append)
+
+        self.assertFalse(state.exercise_started)
+        self.assertTrue(state.exercise_finished)
+        self.assertEqual(len(state.exercise_history), 1)
+        self.assertEqual(saved, state.exercise_history)
+        self.assertEqual(saved[0]["category"], "Attention")
+        self.assertEqual(saved[0]["level"], 2)
+        self.assertEqual(saved[0]["score"], 245)
+        self.assertEqual(saved[0]["correct"], 4)
+        self.assertEqual(saved[0]["total"], 5)
+        self.assertEqual(saved[0]["accuracy"], 80)
+        self.assertEqual(saved[0]["time"], 12)
 
     def test_timeout_advances_final_question_to_completion(self):
         state = SessionState({
