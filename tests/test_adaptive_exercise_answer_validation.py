@@ -49,18 +49,18 @@ class AdaptiveExerciseAnswerValidationTests(unittest.TestCase):
         self.assertFalse(valid({"items": ["A"], "answer": "B"}, "A"))
 
     def test_invalid_answer_does_not_change_session_counters(self):
-        state = {
-            "exercise_current": {"items": ["A", "B"], "answer": "B"},
-            "exercise_total": 2,
-            "exercise_correct": 1,
-            "exercise_score": 100,
-            "exercise_level": 1,
-        }
+        state = SimpleNamespace(
+            exercise_current={"items": ["A", "B"], "answer": "B"},
+            exercise_total=2,
+            exercise_correct=1,
+            exercise_score=100,
+            exercise_level=1,
+        )
         self.namespace["st"].session_state = state
         self.namespace["_submit_answer"]("not-an-option")
-        self.assertEqual(state["exercise_total"], 2)
-        self.assertEqual(state["exercise_correct"], 1)
-        self.assertEqual(state["exercise_score"], 100)
+        self.assertEqual(state.exercise_total, 2)
+        self.assertEqual(state.exercise_correct, 1)
+        self.assertEqual(state.exercise_score, 100)
 
 
 if __name__ == "__main__":
