@@ -231,12 +231,33 @@ def _finish_session():
     )
 
 
+def _is_valid_answer(question, answer):
+    """Accept only an option belonging to a well-formed active question."""
+    if not isinstance(question, dict):
+        return False
+
+    items = question.get("items")
+    correct_answer = question.get("answer")
+
+    return (
+        isinstance(items, list)
+        and bool(items)
+        and correct_answer in items
+        and answer in items
+    )
+
+
 def _submit_answer(answer):
 
     question = st.session_state.exercise_current
 
-    if not question:
+    if not _is_valid_answer(question, answer):
         return
+
+    level = st.session_state.exercise_level
+    if not isinstance(level, int) or isinstance(level, bool) or level not in LEVELS:
+        st.session_state.exercise_level = 1
+        level = 1
 
     st.session_state.exercise_total += 1
 
@@ -272,9 +293,7 @@ def _submit_answer(answer):
 
     st.session_state.exercise_index += 1
 
-    total_questions = LEVELS[
-        st.session_state.exercise_level
-    ]["questions"]
+    total_questions = LEVELS[level]["questions"]
 
     if st.session_state.exercise_index >= total_questions:
 
