@@ -270,6 +270,10 @@ def _expire_current_question():
 
 def _submit_answer(answer):
 
+    # Ignore stale or repeated button events after the session has ended.
+    if not st.session_state.get("exercise_started", False):
+        return
+
     question = st.session_state.exercise_current
 
     if not _is_valid_answer(question, answer):
