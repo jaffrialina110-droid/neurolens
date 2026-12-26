@@ -57,6 +57,20 @@ class NeuroGamesDifficultyRestoreTests(unittest.TestCase):
         self.assertEqual(restored, 0)
         self.assertEqual(experiments.get_difficulty("working_memory"), 0)
 
+    def test_account_history_restoration_starts_from_defaults(self):
+        for experiment in experiments.EXPERIMENTS:
+            experiments.set_difficulty(experiment["id"], 2)
+
+        experiments.restore_difficulty_from_history([
+            {
+                "challenge_type": "NeuroGames — Working Memory Challenge",
+                "details": {"next_level": 2},
+            }
+        ])
+
+        self.assertEqual(experiments.get_difficulty("working_memory"), 1)
+        self.assertEqual(experiments.get_difficulty("attention"), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
