@@ -57,6 +57,7 @@ class AdaptiveExerciseAnswerValidationTests(unittest.TestCase):
             exercise_level=1,
             exercise_started=True,
         )
+        state.get = lambda key, default=None: getattr(state, key, default)
         self.namespace["st"].session_state = state
         self.namespace["_submit_answer"]("not-an-option")
         self.assertEqual(state.exercise_total, 2)
