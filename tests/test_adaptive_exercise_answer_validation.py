@@ -74,6 +74,7 @@ class AdaptiveExerciseAnswerValidationTests(unittest.TestCase):
             exercise_level=1,
             exercise_started=False,
         )
+        state.get = lambda key, default=None: getattr(state, key, default)
         self.namespace["st"].session_state = state
         self.namespace["_submit_answer"]("B")
         self.assertEqual(state.exercise_total, 5)
