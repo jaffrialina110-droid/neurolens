@@ -40,6 +40,7 @@ from modules.experiments import (
     render_daily_experiment,
     render_experiment_library,
     render_experiment_progress,
+    restore_difficulty_from_history,
 )
 from puzzle import puzzle_screen
 
@@ -7627,9 +7628,29 @@ def page_neuro_games():
         and st.session_state.get("user_id")
     )
     if is_authenticated:
+        active_user_id = st.session_state.user_id
+        if st.session_state.get("neuro_games_difficulty_user") != active_user_id:
+            try:
+                saved_game_rows = db_fetch_all(
+                    """
+                    SELECT challenge_type, details
+                    FROM challenge_results
+                    WHERE user_id = ? AND challenge_type LIKE ?
+                    ORDER BY created_at DESC
+                    """,
+                    (active_user_id, "NeuroGames — %"),
+                )
+            except Exception:
+                saved_game_rows = []
+                st.warning(
+                    "Saved game difficulty could not be loaded. "
+                    "This session will start at the default levels."
+                )
+            restore_difficulty_from_history(saved_game_rows)
+            st.session_state["neuro_games_difficulty_user"] = active_user_id
         st.caption(
-            "Completed game scores are saved under your signed-in account "
-            "and appear in My Progress. Adaptive difficulty remains session-only."
+            "Completed game scores and the latest saved adaptive levels "
+            "are linked to your signed-in account."
         )
     else:
         st.info(
