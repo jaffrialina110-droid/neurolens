@@ -3843,7 +3843,9 @@ def page_personal_healing():
 
     reflection = st.text_area(
         "Would you like to write what is on your mind?",
-        placeholder="Share only what you feel comfortable sharing."
+        placeholder="Share only what you feel comfortable sharing.",
+        max_chars=1500,
+        key="healing_checkin_reflection",
     )
 
     if st.button("Save Check-in"):
@@ -3905,7 +3907,8 @@ def page_personal_healing():
 
     answer = st.text_area(
         "Your reflection",
-        key="healing_prompt_answer"
+        max_chars=1200,
+        key="healing_prompt_answer",
     )
 
     if st.button("Save Reflection"):
