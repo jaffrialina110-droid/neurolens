@@ -144,6 +144,51 @@ class PerceptionRewardExperimentTests(unittest.TestCase):
         self.assertIn("def perception_task(", self.source)
         self.assertIn("def reward_task(", self.source)
 
+    def test_saved_neuro_games_results_use_authenticated_session_owner(self):
+        app_path = Path(__file__).resolve().parents[1] / "app.py"
+        tree = ast.parse(app_path.read_text(encoding="utf-8"))
+        saver = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "save_challenge_result"
+        )
+        args = [arg.arg for arg in saver.args.args]
+        self.assertEqual(args, ["challenge_type", "score", "details"])
+        calls = [
+            node for node in ast.walk(saver)
+            if isinstance(node, ast.Call)
+        ]
+        self.assertTrue(any(
+            isinstance(call.func, ast.Name)
+            and call.func.id == "require_login"
+            for call in calls
+        ))
+        owner_references = [
+            node for node in ast.walk(saver)
+            if isinstance(node, ast.Attribute)
+            and node.attr == "user_id"
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "session_state"
+        ]
+        self.assertTrue(
+            owner_references,
+            "Saved challenge ownership must come from the authenticated session.",
+        )
+
+    def test_progress_dashboard_reads_challenge_history_for_current_user(self):
+        app_path = Path(__file__).resolve().parents[1] / "app.py"
+        tree = ast.parse(app_path.read_text(encoding="utf-8"))
+        dashboard = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "page_progress_dashboard"
+        )
+        source = ast.unparse(dashboard)
+        self.assertIn("FROM challenge_results", source)
+        self.assertIn("WHERE user_id = ?", source)
+        self.assertIn("user_id", source)
+        self.assertIn("challenge_type", source)
+
 
 if __name__ == "__main__":
     unittest.main()
