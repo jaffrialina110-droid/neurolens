@@ -247,6 +247,27 @@ def _is_valid_answer(question, answer):
     )
 
 
+def _expire_current_question():
+    """Count a timed-out question once and advance the active session."""
+    state = st.session_state
+    if not state.get("exercise_started") or not state.get("exercise_current"):
+        return
+
+    level = state.get("exercise_level")
+    if not isinstance(level, int) or isinstance(level, bool) or level not in LEVELS:
+        level = 1
+        state["exercise_level"] = level
+
+    state.exercise_total += 1
+    state.exercise_index += 1
+
+    if state.exercise_index >= LEVELS[level]["questions"]:
+        _finish_session()
+    else:
+        state.exercise_current = _new_question()
+        state.exercise_start_time = time.time()
+
+
 def _submit_answer(answer):
 
     question = st.session_state.exercise_current
@@ -258,6 +279,17 @@ def _submit_answer(answer):
     if not isinstance(level, int) or isinstance(level, bool) or level not in LEVELS:
         st.session_state.exercise_level = 1
         level = 1
+
+    # Enforce the deadline server-side too; a late click cannot earn points.
+    started_at = st.session_state.exercise_start_time
+    if started_at is not None:
+        try:
+            expired = time.time() - float(started_at) >= LEVELS[level]["time"]
+        except (TypeError, ValueError, OverflowError):
+            expired = True
+        if expired:
+            _expire_current_question()
+            return
 
     st.session_state.exercise_total += 1
 
@@ -677,21 +709,7 @@ def exercises_screen():
             "⏱️ Time is up. Moving to the next challenge."
         )
 
-        st.session_state.exercise_total += 1
-        st.session_state.exercise_index += 1
-
-        if (
-            st.session_state.exercise_index
-            >= total_questions
-        ):
-
-            _finish_session()
-
-        else:
-
-            st.session_state.exercise_current = _new_question()
-            st.session_state.exercise_start_time = time.time()
-
+        _expire_current_question()
         st.rerun()
 
     # -------------------------------
