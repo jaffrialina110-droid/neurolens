@@ -406,7 +406,7 @@ def render(st):
         except Exception:
             st.error(
                 "This photo could not be processed. "
-                "Try another JPG or PNG image."
+                "Try another supported JPG, PNG or WebP image."
             )
 
     st.divider()
