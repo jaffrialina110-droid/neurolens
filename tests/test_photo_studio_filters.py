@@ -36,5 +36,5 @@ class CuteStudioFilterTests(unittest.TestCase):
             self.assertEqual(decoded.mode, "RGBA")
 
 
-if __.path__ == "__main__":
+if __name__ == "__main__":
     unittest.main()
