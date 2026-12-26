@@ -85,6 +85,48 @@ class PerceptionRewardExperimentTests(unittest.TestCase):
         self.assertIn('"NeuroGames": ("page_neuro_games",)', source)
         self.assertIn('"NeuroGames",', source)
 
+    def test_daily_experiment_accepts_account_persistence_callback(self):
+        module_tree = ast.parse(self.source)
+        daily = next(
+            node for node in module_tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "render_daily_experiment"
+        )
+        arguments = [arg.arg for arg in daily.args.args]
+        self.assertEqual(arguments[-1], "persist_result")
+        callback_calls = [
+            node for node in ast.walk(daily)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "persist_result"
+        ]
+        self.assertTrue(callback_calls)
+        self.assertGreaterEqual(len(callback_calls[0].args), 3)
+
+    def test_neuro_games_passes_authenticated_account_save_callback(self):
+        app_path = Path(__file__).resolve().parents[1] / "app.py"
+        app_tree = ast.parse(app_path.read_text(encoding="utf-8"))
+        page = next(
+            node for node in app_tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "page_neuro_games"
+        )
+        daily_calls = [
+            node for node in ast.walk(page)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "render_daily_experiment"
+        ]
+        self.assertEqual(len(daily_calls), 1)
+        keywords = {item.arg: item.value for item in daily_calls[0].keywords}
+        self.assertIn("persist_result", keywords)
+        self.assertIsInstance(keywords["persist_result"], ast.IfExp)
+        self.assertIsInstance(keywords["persist_result"].body, ast.Name)
+        self.assertEqual(
+            keywords["persist_result"].body.id,
+            "save_challenge_result",
+        )
+
     def test_both_tasks_are_registered_in_experiment_dispatcher(self):
         tree = ast.parse(self.source)
         dispatcher = next(
