@@ -58,6 +58,12 @@ class SafePhotoUploadTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_safe_photo(Upload(image_bytes("GIF")))
 
+    def test_rejects_tiff_uploads(self):
+        # Pillow's current ImageMath advisory is reachable through a crafted
+        # TIFF plus ImageMath operations. NeuroLens accepts no TIFF uploads.
+        with self.assertRaises(ValueError):
+            load_safe_photo(Upload(image_bytes("TIFF")))
+
     def test_rejects_upload_over_byte_limit_before_decode(self):
         class Oversized:
             size = MAX_IMAGE_UPLOAD_BYTES + 1
