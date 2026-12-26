@@ -1039,6 +1039,7 @@ def render_daily_experiment(persist_result=None):
                         "category": experiment["category"],
                         "accuracy": round(accuracy * 100, 1),
                         "level": level_index + 1,
+                        "next_level": get_difficulty(experiment_id) + 1,
                         "round": state["round"],
                         "interpretation": (
                             "Game task performance only; not a clinical "
