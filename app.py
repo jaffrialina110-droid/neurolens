@@ -7611,17 +7611,30 @@ def page_neuro_games():
         "They are not clinical tests, IQ measures, personality assessments, "
         "or direct measurements of brain activity."
     )
-    st.warning(
-        "Game history and adaptive difficulty are currently stored only "
-        "in this Streamlit session. They are not yet saved to your account "
-        "or included in My Progress."
+    is_authenticated = bool(
+        st.session_state.get("authenticated")
+        and st.session_state.get("user_id")
     )
+    if is_authenticated:
+        st.caption(
+            "Completed game scores are saved under your signed-in account "
+            "and appear in My Progress. Adaptive difficulty remains session-only."
+        )
+    else:
+        st.info(
+            "Sign in to save completed game scores to your account. "
+            "Guest results and adaptive difficulty remain session-only."
+        )
 
     daily_tab, library_tab, progress_tab = st.tabs(
         ["Daily Game", "Game Library", "Session Progress"]
     )
     with daily_tab:
-        render_daily_experiment()
+        render_daily_experiment(
+            persist_result=save_challenge_result
+            if is_authenticated
+            else None
+        )
     with library_tab:
         render_experiment_library()
     with progress_tab:
