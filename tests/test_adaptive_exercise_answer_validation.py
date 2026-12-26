@@ -64,5 +64,21 @@ class AdaptiveExerciseAnswerValidationTests(unittest.TestCase):
         self.assertEqual(state.exercise_score, 100)
 
 
+    def test_stale_answer_after_session_end_is_ignored(self):
+        state = SimpleNamespace(
+            exercise_current={"items": ["A", "B"], "answer": "B"},
+            exercise_total=5,
+            exercise_correct=3,
+            exercise_score=300,
+            exercise_level=1,
+            exercise_started=False,
+        )
+        self.namespace["st"].session_state = state
+        self.namespace["_submit_answer"]("B")
+        self.assertEqual(state.exercise_total, 5)
+        self.assertEqual(state.exercise_correct, 3)
+        self.assertEqual(state.exercise_score, 300)
+
+
 if __name__ == "__main__":
     unittest.main()
