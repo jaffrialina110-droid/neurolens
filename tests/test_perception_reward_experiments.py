@@ -76,6 +76,8 @@ class PerceptionRewardExperimentTests(unittest.TestCase):
         }
         self.assertIn("perception_task", calls)
         self.assertIn("reward_task", calls)
+        self.assertIn("def perception_task(", self.source)
+        self.assertIn("def reward_task(", self.source)
 
 
 if __name__ == "__main__":
