@@ -551,6 +551,49 @@ def inhibition_task():
 
 
 # =========================================================
+# PERCEPTION AND REWARD HELPERS
+# =========================================================
+
+def _build_perception_trial():
+    """Create a simple, non-clinical visual quantity-discrimination trial."""
+    left_count = random.randint(3, 7)
+    right_count = random.choice(
+        [count for count in range(3, 8) if count != left_count]
+    )
+    target = "Left" if left_count > right_count else "Right"
+    return {
+        "left_count": left_count,
+        "right_count": right_count,
+        "target": target,
+    }
+
+
+def _best_expected_value_option(options):
+    """Return the option with the highest probability-weighted reward."""
+    if not isinstance(options, list) or not options:
+        raise ValueError("At least one reward option is required.")
+
+    for option in options:
+        if not isinstance(option, dict):
+            raise ValueError("Each reward option must be a mapping.")
+        try:
+            probability = float(option["probability"])
+            reward = float(option["reward"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise ValueError("Reward options need numeric probability and reward.")
+
+        if not 0 <= probability <= 1 or reward < 0:
+            raise ValueError("Probability must be 0–1 and reward cannot be negative.")
+
+    return max(
+        options,
+        key=lambda option: (
+            float(option["probability"]) * float(option["reward"])
+        ),
+    )
+
+
+# =========================================================
 # DECISION MAKING
 # =========================================================
 
@@ -668,6 +711,85 @@ def flexibility_task():
 
 
 # =========================================================
+# PERCEPTION TASK
+# =========================================================
+
+def perception_task():
+    if "perception_current" not in st.session_state:
+        st.session_state["perception_current"] = _build_perception_trial()
+
+    trial = st.session_state["perception_current"]
+    st.markdown("### 👁️ Visual Quantity Discrimination")
+    st.write("Which side contains more dots?")
+
+    left_dots = "● " * trial["left_count"]
+    right_dots = "● " * trial["right_count"]
+    st.markdown(
+        f"""
+        <div style="display:flex;gap:16px;text-align:center;">
+          <div style="flex:1;padding:18px;border-radius:14px;background:rgba(255,255,255,.07);">
+            <strong>LEFT</strong><div style="font-size:22px;">{left_dots}</div>
+          </div>
+          <div style="flex:1;padding:18px;border-radius:14px;background:rgba(255,255,255,.07);">
+            <strong>RIGHT</strong><div style="font-size:22px;">{right_dots}</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    choice = st.radio(
+        "Select the side with more dots",
+        ["Left", "Right"],
+        key="perception_choice",
+    )
+    if st.button("Submit Perception Response", key="perception_submit"):
+        correct = choice == trial["target"]
+        del st.session_state["perception_current"]
+        return 1 if correct else 0
+    return None
+
+
+# =========================================================
+# REWARD PREDICTION TASK
+# =========================================================
+
+def reward_task():
+    options = [
+        {"name": "A", "probability": 0.80, "reward": 10},
+        {"name": "B", "probability": 0.40, "reward": 25},
+        {"name": "C", "probability": 0.20, "reward": 60},
+    ]
+    best_option = _best_expected_value_option(options)
+    labels = [
+        (
+            f"Option {option['name']} — "
+            f"{option['probability']:.0%} chance of "
+            f"{option['reward']} points"
+        )
+        for option in options
+    ]
+
+    st.markdown("### 🎯 Reward Prediction")
+    st.write(
+        "Choose the option with the highest expected reward. "
+        "Expected value = probability × reward."
+    )
+    for option in options:
+        expected = option["probability"] * option["reward"]
+        st.caption(
+            f"Option {option['name']}: "
+            f"{option['probability']:.0%} × {option['reward']} "
+            f"= {expected:g} expected points"
+        )
+
+    choice = st.radio("Your prediction", labels, key="reward_choice")
+    if st.button("Submit Reward Prediction", key="reward_submit"):
+        selected_name = options[labels.index(choice)]["name"]
+        return 1 if selected_name == best_option["name"] else 0
+    return None
+
+
+# =========================================================
 # EXPERIMENT DISPATCHER
 # =========================================================
 
@@ -692,6 +814,12 @@ def run_experiment_task(experiment, level):
 
     if experiment_id == "flexibility":
         return flexibility_task()
+
+    if experiment_id == "perception":
+        return perception_task()
+
+    if experiment_id == "reward":
+        return reward_task()
 
     # Safe fallback for experiments that have not yet received
     # their specialised task interface.
