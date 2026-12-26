@@ -45,7 +45,7 @@ class AdaptiveExerciseDeadlineTests(unittest.TestCase):
                 4: {"time": 12, "questions": 8},
             },
             "time": SimpleNamespace(time=lambda: clock[0]),
-            "_finish_session": lambda: calls.append("finished"),
+            "_finish_session": lambda persist_result=None: calls.append("finished"),
             "_new_question": lambda: {"items": ["C", "D"], "answer": "D"},
         }
         exec(self.code, namespace)
