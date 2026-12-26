@@ -186,7 +186,7 @@ def _start_session():
     st.session_state.exercise_session_id += 1
 
 
-def _finish_session():
+def _finish_session(persist_result=None):
 
     st.session_state.exercise_finished = True
     st.session_state.exercise_started = False
@@ -230,6 +230,11 @@ def _finish_session():
         st.session_state.exercise_history[-30:]
     )
 
+    # Persist only through an explicitly supplied account-scoped callback.
+    # Session history remains available if the user is not logged in.
+    if callable(persist_result):
+        persist_result(result)
+
 
 def _is_valid_answer(question, answer):
     """Accept only an option belonging to a well-formed active question."""
@@ -247,7 +252,7 @@ def _is_valid_answer(question, answer):
     )
 
 
-def _expire_current_question():
+def _expire_current_question(persist_result=None):
     """Count a timed-out question once and advance the active session."""
     state = st.session_state
     if not state.get("exercise_started") or not state.get("exercise_current"):
@@ -262,13 +267,13 @@ def _expire_current_question():
     state.exercise_index += 1
 
     if state.exercise_index >= LEVELS[level]["questions"]:
-        _finish_session()
+        _finish_session(persist_result)
     else:
         state.exercise_current = _new_question()
         state.exercise_start_time = time.time()
 
 
-def _submit_answer(answer):
+def _submit_answer(answer, persist_result=None):
 
     # Ignore stale or repeated button events after the session has ended.
     if not st.session_state.get("exercise_started", False):
@@ -292,7 +297,7 @@ def _submit_answer(answer):
         except (TypeError, ValueError, OverflowError):
             expired = True
         if expired:
-            _expire_current_question()
+            _expire_current_question(persist_result)
             return
 
     st.session_state.exercise_total += 1
@@ -333,7 +338,7 @@ def _submit_answer(answer):
 
     if st.session_state.exercise_index >= total_questions:
 
-        _finish_session()
+        _finish_session(persist_result)
 
     else:
 
@@ -410,7 +415,7 @@ def _progress_metrics():
     }
 
 
-def exercises_screen():
+def exercises_screen(persist_result=None):
 
     _init_state()
 
@@ -713,7 +718,7 @@ def exercises_screen():
             "⏱️ Time is up. Moving to the next challenge."
         )
 
-        _expire_current_question()
+        _expire_current_question(persist_result)
         st.rerun()
 
     # -------------------------------
@@ -735,7 +740,7 @@ def exercises_screen():
             use_container_width=True,
         ):
 
-            _submit_answer(item)
+            _submit_answer(item, persist_result)
             st.rerun()
 
     if st.session_state.exercise_feedback:
