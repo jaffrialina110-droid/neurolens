@@ -102,6 +102,7 @@ class AccountDeletionPreflightTests(unittest.TestCase):
             for item in result["indirect_child_references"]
         }
         self.assertEqual(indirect, {
+            ("dual_reference_child", "dual_reference_parent"): 1,
             ("payment_ledger_entries", "payment_transactions"): 1,
         })
         self.assertNotIn(
