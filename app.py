@@ -36,6 +36,11 @@ from modules.brain_journey import render_brain_journey
 from modules.research import research_screen
 from modules.behaviour import behaviour_screen
 from modules.exercises import exercises_screen
+from modules.experiments import (
+    render_daily_experiment,
+    render_experiment_library,
+    render_experiment_progress,
+)
 from puzzle import puzzle_screen
 
 from PIL import (
@@ -1599,6 +1604,7 @@ INITIAL_STAGE_PAGES = [
     "Interactive Lab",
     "Brain Puzzle",
     "Cognitive Challenges",
+    "NeuroGames",
     "Personal Healing",
     "Recovery Space",
     "Professional Portal",
@@ -7596,6 +7602,32 @@ NEUROLENS_NAVIGATION = [
 ]
 
 
+def page_neuro_games():
+    render_brand_header()
+    st.title("🎮 NeuroGames")
+    st.caption("Short cognitive-learning games with task-specific feedback.")
+    st.info(
+        "These activities record performance on the games only. "
+        "They are not clinical tests, IQ measures, personality assessments, "
+        "or direct measurements of brain activity."
+    )
+    st.warning(
+        "Game history and adaptive difficulty are currently stored only "
+        "in this Streamlit session. They are not yet saved to your account "
+        "or included in My Progress."
+    )
+
+    daily_tab, library_tab, progress_tab = st.tabs(
+        ["Daily Game", "Game Library", "Session Progress"]
+    )
+    with daily_tab:
+        render_daily_experiment()
+    with library_tab:
+        render_experiment_library()
+    with progress_tab:
+        render_experiment_progress()
+
+
 def page_brain_journey():
     render_brain_journey()
 
@@ -7887,6 +7919,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Account": ("page_account",),
     "Lab": ("page_lab",),
     "Cognitive Challenges": ("page_cognitive_challenges",),
+    "NeuroGames": ("page_neuro_games",),
     "CSTC Circuit Learning": ("page_cstc_learning",),
     "Explore Brain": ("page_brain_explorer", "page_explore_brain"),
     "Brain Journey": ("page_brain_journey",),
