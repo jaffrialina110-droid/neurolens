@@ -33,6 +33,40 @@ class ResearchSearchErrorRedactionTests(unittest.TestCase):
             "Research search is temporarily unavailable. Please try again later.",
         )
 
+
+    def test_query_length_is_bounded_before_external_request(self):
+        source = ast.unparse(self.function)
+        self.assertIn("len(query) > 300", source)
+        self.assertIn("if not query or len(query) > 300", source)
+
+    def test_page_size_is_clamped_to_safe_range(self):
+        source = ast.unparse(self.function)
+        self.assertIn("max(1, min(int(page_size), 20))", source)
+
+    def test_research_search_input_has_matching_character_limit(self):
+        app_path = Path(__file__).resolve().parents[1] / "app.py"
+        tree = ast.parse(app_path.read_text(encoding="utf-8"))
+        page = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "page_research_library"
+        )
+        inputs = [
+            node for node in ast.walk(page)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "st"
+            and node.func.attr == "text_input"
+        ]
+        self.assertTrue(any(
+            any(keyword.arg == "max_chars"
+                and isinstance(keyword.value, ast.Constant)
+                and keyword.value.value == 300
+                for keyword in call.keywords)
+            for call in inputs
+        ))
+
     def test_search_failure_returns_empty_results(self):
         handlers = [
             node for node in self.function.body
