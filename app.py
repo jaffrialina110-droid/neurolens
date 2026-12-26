@@ -7641,13 +7641,14 @@ def page_neuro_games():
                     (active_user_id, "NeuroGames — %"),
                 )
             except Exception:
-                saved_game_rows = []
+                restore_difficulty_from_history([])
                 st.warning(
                     "Saved game difficulty could not be loaded. "
-                    "This session will start at the default levels."
+                    "The app will retry loading it on your next visit."
                 )
-            restore_difficulty_from_history(saved_game_rows)
-            st.session_state["neuro_games_difficulty_user"] = active_user_id
+            else:
+                restore_difficulty_from_history(saved_game_rows)
+                st.session_state["neuro_games_difficulty_user"] = active_user_id
         st.caption(
             "Completed game scores and the latest saved adaptive levels "
             "are linked to your signed-in account."
