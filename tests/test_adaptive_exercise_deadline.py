@@ -133,13 +133,19 @@ class AdaptiveExerciseDeadlineTests(unittest.TestCase):
             "exercise_index": 4,
             "exercise_started": True,
             "exercise_start_time": 100.0,
+            "exercise_category": "Attention",
+            "exercise_history": [],
+            "exercise_finished": False,
         })
-        namespace, calls = self._namespace(state, [125.0])
+        namespace, _ = self._namespace(state, [125.0])
         namespace["_expire_current_question"]()
 
         self.assertEqual(state.exercise_total, 5)
         self.assertEqual(state.exercise_index, 5)
-        self.assertEqual(calls, ["finished"])
+        self.assertTrue(state.exercise_finished)
+        self.assertFalse(state.exercise_started)
+        self.assertEqual(len(state.exercise_history), 1)
+        self.assertEqual(state.exercise_history[0]["correct"], 2)
 
 
 if __name__ == "__main__":
