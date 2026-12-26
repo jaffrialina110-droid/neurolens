@@ -3951,9 +3951,14 @@ def page_personal_healing():
 
 def search_europe_pmc(query, page_size=10):
 
-    query = query.strip()
+    query = str(query or "").strip()
 
-    if not query:
+    if not query or len(query) > 300:
+        return []
+
+    try:
+        page_size = max(1, min(int(page_size), 20))
+    except (TypeError, ValueError, OverflowError):
         return []
 
     from urllib.parse import urlencode
@@ -4027,6 +4032,7 @@ def page_research_library():
 
     query = st.text_input(
         "Search research publications",
+        max_chars=300,
         placeholder=(
             "Example: cognitive neuroscience, CSTC circuits, "
             "consciousness, memory, addiction"
