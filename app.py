@@ -4902,7 +4902,7 @@ def page_progress_dashboard():
 
         for item in challenge_rows:
             progress_data.append({
-                "Challenge": item.get("challenge_name", "Challenge"),
+                "Challenge": item.get("challenge_type", "Challenge"),
                 "Score": item.get("score", 0),
                 "Date": item.get("created_at", "")
             })
@@ -7691,12 +7691,36 @@ def page_settings():
             st.error("Could not save this preference. Please try again.")
 
 
+def save_adaptive_exercise_result(result):
+    """Save a completed Adaptive Exercise to the authenticated user's history."""
+    if not isinstance(result, dict) or not require_login():
+        return False
+
+    category = str(result.get("category", "Exercise"))[:80]
+    details = {
+        "level": result.get("level"),
+        "correct": result.get("correct"),
+        "total": result.get("total"),
+        "accuracy": result.get("accuracy"),
+        "elapsed_seconds": result.get("time"),
+    }
+    return save_challenge_result(
+        f"Adaptive Exercise — {category}",
+        result.get("score", 0),
+        details,
+    )
+
+
 def page_brain_exercises():
     render_brand_header()
     if not feature_enabled("cognitive_challenges"):
         st.info("Brain Exercises are currently disabled.")
         return
-    exercises_screen()
+    exercises_screen(
+        persist_result=save_adaptive_exercise_result
+        if st.session_state.get("authenticated")
+        else None
+    )
 
 
 def page_eye_tracking():
