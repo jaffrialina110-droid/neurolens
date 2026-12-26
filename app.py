@@ -4907,9 +4907,20 @@ def page_progress_dashboard():
         progress_data = []
 
         for item in challenge_rows:
+            details = item.get("details") or {}
+            if isinstance(details, str):
+                try:
+                    details = json.loads(details)
+                except (TypeError, ValueError):
+                    details = {}
+            if not isinstance(details, dict):
+                details = {}
+
             progress_data.append({
                 "Challenge": item.get("challenge_type", "Challenge"),
                 "Score": item.get("score", 0),
+                "Accuracy (%)": details.get("accuracy", "—"),
+                "Level": details.get("level", "—"),
                 "Date": item.get("created_at", "")
             })
 
