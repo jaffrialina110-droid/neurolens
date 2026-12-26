@@ -2,8 +2,12 @@
 # NEUROLENS — AI Mood & Behaviour Lab
 
 import html
+import json
 import os
 import streamlit as st
+import streamlit.components.v1 as components
+
+from modules.audio_upload_security import is_valid_voice_recording
 
 
 MOODS = {
@@ -342,28 +346,22 @@ Keep the explanation friendly and concise.
         return _fallback_analysis(text)
 
 
-def _voice_output(text):
-
-    safe_text = (
-        text
-        .replace("\\", "\\\\")
-        .replace("'", "\\'")
-        .replace("\n", " ")
+def _javascript_string_literal(value):
+    """Encode text as a safe JavaScript string literal for an HTML script."""
+    return (
+        json.dumps(str(value), ensure_ascii=True)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
     )
 
-    st.markdown(
+
+def _voice_output(text):
+    safe_text = _javascript_string_literal(text)
+    components.html(
         f"""
         <button
-            onclick="
-                const text = '{safe_text}';
-                const speech =
-                    new SpeechSynthesisUtterance(text);
-
-                speech.lang = 'en-US';
-
-                window.speechSynthesis.cancel();
-                window.speechSynthesis.speak(speech);
-            "
+            id="ayna-behaviour-speak"
             style="
                 width:100%;
                 padding:13px;
@@ -372,11 +370,20 @@ def _voice_output(text):
                 cursor:pointer;
                 font-weight:700;
             "
-        >
-            🔊 Ayna Speak
-        </button>
+        >🔊 Ayna Speak</button>
+        <script>
+        const spokenText = {safe_text};
+        const speakButton = document.getElementById("ayna-behaviour-speak");
+        speakButton.addEventListener("click", function () {{
+            if (!window.speechSynthesis) return;
+            const speech = new SpeechSynthesisUtterance(spokenText);
+            speech.lang = "en-US";
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(speech);
+        }});
+        </script>
         """,
-        unsafe_allow_html=True,
+        height=58,
     )
 
 
@@ -391,6 +398,17 @@ def _analyse_voice(audio):
 
     if audio is None:
         return None
+
+    if not is_valid_voice_recording(audio):
+        return {
+            "emoji": "🎙️",
+            "mood": "Voice not analysed",
+            "message": (
+                "Recording format invalid hai ya file size limit se zyada hai. "
+                "Please in-app WAV recorder se dobara record karein. "
+                "Audio AI provider ko send nahi ki gayi."
+            ),
+        }
 
     try:
 
