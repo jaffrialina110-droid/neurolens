@@ -55,6 +55,7 @@ class AdaptiveExerciseAnswerValidationTests(unittest.TestCase):
             exercise_correct=1,
             exercise_score=100,
             exercise_level=1,
+            exercise_started=True,
         )
         self.namespace["st"].session_state = state
         self.namespace["_submit_answer"]("not-an-option")
