@@ -197,6 +197,56 @@ def adapt_difficulty(experiment_id, accuracy):
     return get_difficulty(experiment_id)
 
 
+def restore_difficulty_from_history(rows):
+    """
+    Restore each experiment's latest account-scoped next level.
+
+    Rows must already be filtered to the authenticated account and ordered
+    newest-first by the caller. Older rows without next_level are ignored.
+    """
+    for experiment in EXPERIMENTS:
+        set_difficulty(experiment["id"], 0)
+
+    seen = set()
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+
+        challenge_type = row.get("challenge_type", "")
+        if not isinstance(challenge_type, str):
+            continue
+        prefix = "NeuroGames — "
+        if not challenge_type.startswith(prefix):
+            continue
+
+        title = challenge_type[len(prefix):]
+        experiment = next(
+            (item for item in EXPERIMENTS if item["title"] == title),
+            None,
+        )
+        if experiment is None or experiment["id"] in seen:
+            continue
+
+        details = row.get("details") or {}
+        if isinstance(details, str):
+            try:
+                import json
+                details = json.loads(details)
+            except (TypeError, ValueError):
+                continue
+        if not isinstance(details, dict):
+            continue
+
+        next_level = details.get("next_level")
+        if isinstance(next_level, bool) or not isinstance(next_level, int):
+            continue
+
+        set_difficulty(experiment["id"], next_level - 1)
+        seen.add(experiment["id"])
+
+    return len(seen)
+
+
 # =========================================================
 # SESSION STATE
 # =========================================================
