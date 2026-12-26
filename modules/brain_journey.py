@@ -1,3 +1,4 @@
+import json
 import streamlit as st
 from pathlib import Path
 
@@ -292,20 +293,20 @@ def neural_animation(stage):
 # AYNА STAGE VOICE
 # =========================================================
 
+def _javascript_string_literal(value):
+    """Return text as a safely quoted JavaScript string literal."""
+    return json.dumps(str(value), ensure_ascii=True)
+
+
 def stage_voice(text):
 
-    safe = (
-        str(text)
-        .replace("\\", "\\\\")
-        .replace("`", "\\`")
-        .replace("\n", " ")
-    )
+    safe = _javascript_string_literal(text)
 
     st.components.v1.html(
         f"""
         <script>
 
-        const text = `{safe}`;
+        const text = {safe};
 
         if ("speechSynthesis" in window) {{
 
