@@ -44,6 +44,10 @@ class MainAccountExportTests(unittest.TestCase):
                 CREATE TABLE audit_logs (
                     id TEXT PRIMARY KEY, user_id TEXT, action TEXT, created_at TEXT
                 );
+                CREATE TABLE challenge_results (
+                    id TEXT PRIMARY KEY, user_id TEXT, challenge_type TEXT,
+                    score REAL, details TEXT, created_at TEXT
+                );
                 CREATE TABLE recovery_checkins (
                     id INTEGER PRIMARY KEY, user_id TEXT, mood TEXT, craving_level INTEGER
                 );
@@ -114,6 +118,15 @@ class MainAccountExportTests(unittest.TestCase):
                 "INSERT INTO audit_logs VALUES (?,?,?,?)",
                 ("lA", "A", "login", "2026-01-03"),
             )
+            conn.executemany(
+                "INSERT INTO challenge_results VALUES (?,?,?,?,?,?)",
+                [
+                    ("exercise-A", "A", "Adaptive Exercise — Attention", 245,
+                     '{"level":2,"correct":4,"total":5,"accuracy":80}', "2026-01-05"),
+                    ("exercise-B", "B", "Adaptive Exercise — Memory", 100,
+                     '{"level":1,"correct":2,"total":5,"accuracy":40}', "2026-01-05"),
+                ],
+            )
             conn.execute(
                 "INSERT INTO recovery_checkins VALUES (?,?,?,?)",
                 (1, "A", "Good", 2),
@@ -152,6 +165,14 @@ class MainAccountExportTests(unittest.TestCase):
         self.assertEqual(data["records"]["ai_usage_daily"][0]["request_count"], 4)
         self.assertEqual(data["records"]["ai_usage_reservations"][0]["status"], "consumed")
         self.assertEqual([r["id"] for r in data["records"]["audit_logs"]], ["lA"])
+        self.assertEqual(
+            [r["id"] for r in data["records"]["challenge_results"]], ["exercise-A"]
+        )
+        self.assertEqual(
+            data["records"]["challenge_results"][0]["challenge_type"],
+            "Adaptive Exercise — Attention",
+        )
+        self.assertNotIn("exercise-B", json.dumps(data))
         serialized = json.dumps(data)
         self.assertNotIn("B's chat", serialized)
         self.assertNotIn("private-B", serialized)
