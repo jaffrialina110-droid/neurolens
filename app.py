@@ -7636,7 +7636,7 @@ def page_neuro_games():
                     SELECT challenge_type, details
                     FROM challenge_results
                     WHERE user_id = ? AND challenge_type LIKE ?
-                    ORDER BY created_at DESC
+                    ORDER BY created_at DESC, rowid DESC
                     """,
                     (active_user_id, "NeuroGames — %"),
                 )
