@@ -7653,6 +7653,9 @@ def page_neuro_games():
             "are linked to your signed-in account."
         )
     else:
+        if st.session_state.get("neuro_games_difficulty_user") is not None:
+            restore_difficulty_from_history([])
+            st.session_state["neuro_games_difficulty_user"] = None
         st.info(
             "Sign in to save completed game scores to your account. "
             "Guest results and adaptive difficulty remain session-only."
