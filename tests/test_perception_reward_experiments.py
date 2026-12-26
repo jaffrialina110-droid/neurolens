@@ -62,6 +62,29 @@ class PerceptionRewardExperimentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             best([])
 
+    def test_neuro_games_page_is_registered_and_uses_experiment_views(self):
+        app_path = Path(__file__).resolve().parents[1] / "app.py"
+        app_tree = ast.parse(app_path.read_text(encoding="utf-8"))
+        page = next(
+            node for node in app_tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "page_neuro_games"
+        )
+        called = {
+            node.func.id
+            for node in ast.walk(page)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        self.assertTrue({
+            "render_daily_experiment",
+            "render_experiment_library",
+            "render_experiment_progress",
+        }.issubset(called))
+
+        source = app_path.read_text(encoding="utf-8")
+        self.assertIn('"NeuroGames": ("page_neuro_games",)', source)
+        self.assertIn('"NeuroGames",', source)
+
     def test_both_tasks_are_registered_in_experiment_dispatcher(self):
         tree = ast.parse(self.source)
         dispatcher = next(
