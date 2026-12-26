@@ -983,12 +983,12 @@ def render_daily_experiment(persist_result=None):
             if callable(persist_result):
                 saved = persist_result(
                     f"NeuroGames — {experiment['title']}",
-                    state["score"],
+                    float(result) * 100,
                     {
                         "source": "neuro_games",
                         "category": experiment["category"],
                         "accuracy": round(accuracy * 100, 1),
-                        "level": get_difficulty(experiment_id) + 1,
+                        "level": level_index + 1,
                         "round": state["round"],
                         "interpretation": (
                             "Game task performance only; not a clinical "
