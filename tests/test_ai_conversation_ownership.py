@@ -113,6 +113,20 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("st.warning(message)", code)
 
 
+    def test_research_bookmark_delete_is_owner_scoped_and_audited(self):
+        code = ast.unparse(self.functions["delete_research_bookmark"])
+        self.assertIn("if not require_login()", code)
+        self.assertIn("DELETE FROM research_bookmarks", code)
+        self.assertIn("WHERE id = ? AND user_id = ?", code)
+        self.assertIn("research_bookmark_deleted", code)
+
+    def test_research_library_exposes_owner_scoped_delete_action(self):
+        code = ast.unparse(self.functions["page_research_library"])
+        self.assertIn("delete_research_bookmark(item['id'])", code)
+        self.assertIn("st.rerun()", code)
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
