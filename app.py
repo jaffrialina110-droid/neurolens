@@ -6396,6 +6396,86 @@ def page_research_gap_analyzer():
     )
 
 
+def page_research_methodology_builder():
+    """Session-local checklist for designing a research methodology."""
+    st.title("🧪 Research Methodology Builder")
+    st.caption("Translate a research question into a transparent methods outline.")
+    st.warning(
+        "This tool creates a planning draft only. It does not determine the "
+        "correct design automatically, calculate a justified sample size, "
+        "validate instruments, or grant ethics approval."
+    )
+
+    topic = st.text_input("Research topic", key="rmb_topic", max_chars=240)
+    question = st.text_area("Research question", key="rmb_question", max_chars=1200)
+    design = st.selectbox(
+        "Study design",
+        [
+            "Scoping review", "Systematic review", "Cross-sectional observational",
+            "Longitudinal observational", "Case-control", "Cohort study",
+            "Randomised / controlled experiment", "Qualitative",
+            "Mixed methods", "Other / undecided",
+        ],
+        key="rmb_design",
+    )
+    rationale = st.text_area("Why is this design suitable for the question?", key="rmb_rationale", max_chars=1600)
+    population = st.text_area("Target population and setting", key="rmb_population", max_chars=1200)
+    sampling = st.text_area("Sampling strategy and recruitment", key="rmb_sampling", max_chars=1400)
+    sample = st.text_area("Sample-size rationale (include assumptions or calculation source)", key="rmb_sample", max_chars=1400)
+    inclusion = st.text_area("Inclusion criteria", key="rmb_inclusion", max_chars=1000)
+    exclusion = st.text_area("Exclusion criteria", key="rmb_exclusion", max_chars=1000)
+    variables = st.text_area("Key constructs / variables and operational definitions", key="rmb_variables", max_chars=1800)
+    measures = st.text_area("Measures, instruments and their validation evidence", key="rmb_measures", max_chars=1600)
+    collection = st.text_area("Data-collection procedure and timeline", key="rmb_collection", max_chars=1600)
+    analysis = st.text_area("Analysis plan (qualitative / quantitative / mixed)", key="rmb_analysis", max_chars=1800)
+    bias = st.text_area("Potential bias, confounding and mitigation", key="rmb_bias", max_chars=1400)
+    ethics = st.text_area("Ethics, consent, privacy, security and data retention", key="rmb_ethics", max_chars=1800)
+
+    if st.button("Create methodology draft", key="rmb_create"):
+        if not topic.strip() or not question.strip():
+            st.warning("Research topic aur research question dono fill karein.")
+        else:
+            st.session_state.rmb_draft = {
+                "topic": topic.strip(), "question": question.strip(),
+                "design": design, "rationale": rationale, "population": population,
+                "sampling": sampling, "sample": sample, "inclusion": inclusion,
+                "exclusion": exclusion, "variables": variables, "measures": measures,
+                "collection": collection, "analysis": analysis, "bias": bias,
+                "ethics": ethics,
+            }
+
+    draft = st.session_state.get("rmb_draft")
+    if draft:
+        headings = [
+            ("Research question", "question"), ("Study design", "design"),
+            ("Design rationale", "rationale"), ("Population and setting", "population"),
+            ("Sampling and recruitment", "sampling"), ("Sample-size rationale", "sample"),
+            ("Inclusion criteria", "inclusion"), ("Exclusion criteria", "exclusion"),
+            ("Variables and definitions", "variables"), ("Measures and instruments", "measures"),
+            ("Data collection", "collection"), ("Analysis plan", "analysis"),
+            ("Bias and mitigation", "bias"), ("Ethics and data protection", "ethics"),
+        ]
+        export = [f"# Methodology draft: {draft['topic']}", ""]
+        for heading, key in headings:
+            export.extend([f"## {heading}", str(draft.get(key) or "Not specified yet."), ""])
+        st.divider()
+        st.subheader("Methodology draft preview")
+        for heading, key in headings:
+            st.markdown(f"**{heading}**")
+            st.write(draft.get(key) or "Not specified yet.")
+        st.download_button(
+            "Download methodology draft",
+            data="\\n".join(export),
+            file_name="neurolens_methodology_draft.md",
+            mime="text/markdown",
+            key="rmb_download",
+        )
+    st.caption(
+        "Before data collection, confirm the design with a qualified supervisor, "
+        "justify sample size and measures, and obtain required ethics approval."
+    )
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -6411,6 +6491,7 @@ NEUROLENS_NAVIGATION = [
     "Research Planning Workspace",
     "Literature Review Matrix",
     "Research Gap Analyzer",
+    "Research Methodology Builder",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -6450,6 +6531,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Planning Workspace": ("page_research_planning_workspace",),
     "Literature Review Matrix": ("page_literature_review_matrix",),
     "Research Gap Analyzer": ("page_research_gap_analyzer",),
+    "Research Methodology Builder": ("page_research_methodology_builder",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
