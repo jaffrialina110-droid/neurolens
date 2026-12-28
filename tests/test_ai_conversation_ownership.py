@@ -604,5 +604,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'Research Monitoring, Evaluation & Study Progress Dashboard'", code)
         self.assertIn("page_research_monitoring_evaluation_dashboard", code)
 
+    def test_dissemination_planner_tracks_audiences_channels_and_safeguards(self):
+        code = ast.unparse(self.functions["page_research_dissemination_knowledge_translation_planner"])
+        for phrase in (
+            "Target audience", "Output / channel", "Accessibility, language and inclusion plan",
+            "Responsible communication safeguards", "Limitations, uncertainty",
+            "Feedback and evaluation", "session-only",
+            "Download dissemination activity register",
+            "Download dissemination & knowledge translation plan",
+        ):
+            self.assertIn(phrase.casefold(), code.casefold())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.dataframe", code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("st.checkbox", code)
+
+    def test_dissemination_planner_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Dissemination & Knowledge Translation Planner'", code)
+        self.assertIn("page_research_dissemination_knowledge_translation_planner", code)
+
 if __name__ == "__main__":
     unittest.main()
