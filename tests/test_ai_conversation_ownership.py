@@ -412,5 +412,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_protocol_preregistration_builder", code)
 
 
+    def test_quality_appraisal_center_records_domains_and_exports(self):
+        code = ast.unparse(self.functions["page_research_quality_appraisal_center"])
+        for phrase in (
+            "Cochrane RoB 2", "ROBINS-I", "Newcastle–Ottawa Scale",
+            "QUADAS-2", "Domain", "supporting evidence",
+            "Export appraisal records", "Export detailed appraisal notes",
+            "not a validated appraisal instrument",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.download_button", code)
+
+    def test_quality_appraisal_center_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Quality Appraisal & Risk of Bias Center'", code)
+        self.assertIn("page_research_quality_appraisal_center", code)
+
+
 if __name__ == "__main__":
     unittest.main()
