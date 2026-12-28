@@ -100,5 +100,19 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
 
 
+    def test_research_bookmark_validates_and_checks_duplicates_per_user(self):
+        code = ast.unparse(self.functions["save_research_bookmark"])
+        self.assertIn("if not require_login()", code)
+        self.assertIn("WHERE user_id = ? AND article_url = ?", code)
+        self.assertIn("LOWER(TRIM(title))", code)
+        self.assertIn("research_bookmark_saved", code)
+
+    def test_research_library_reports_bookmark_failure(self):
+        code = ast.unparse(self.functions["page_research_library"])
+        self.assertIn("success, message = save_research_bookmark", code)
+        self.assertIn("st.warning(message)", code)
+
+
+
 if __name__ == "__main__":
     unittest.main()
