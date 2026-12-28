@@ -449,5 +449,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_data_dictionary_builder", code)
 
 
+    def test_survey_questionnaire_designer_captures_and_exports_question_metadata(self):
+        code = ast.unparse(self.functions["page_research_survey_questionnaire_designer"])
+        for phrase in (
+            "Question wording *", "Response format", "Response options",
+            "Construct / variable measured", "Pre-fieldwork quality checklist",
+            "Download questionnaire draft", "session only",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("casefold", code)
+
+    def test_survey_questionnaire_designer_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Survey & Questionnaire Designer'", code)
+        self.assertIn("page_research_survey_questionnaire_designer", code)
+
+
 if __name__ == "__main__":
     unittest.main()
