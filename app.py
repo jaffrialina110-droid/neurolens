@@ -6641,6 +6641,106 @@ def page_system_health():
 
 
 
+
+
+# ============================================================
+# PART 17 — PERSONAL AI & COGNITIVE PRACTICE MODULES
+# ============================================================
+
+def page_private_ask_ayna():
+    st.title("🔒 Private Ask Ayna")
+    st.caption("A session-only AI conversation that is not saved to the chat database.")
+    if not st.session_state.get("user"):
+        st.warning("Please log in to use this private workspace.")
+        return
+    st.info("Messages remain in this browser session only. They may be cleared when the session ends. Avoid sharing passwords, financial details, or highly sensitive personal information.")
+    st.session_state.setdefault("private_ayna_messages", [])
+    if st.button("Clear private conversation", key="private_ayna_clear"):
+        st.session_state.private_ayna_messages = []
+        st.rerun()
+    for item in st.session_state.private_ayna_messages:
+        with st.chat_message(item["role"]):
+            st.markdown(item["content"])
+    question = st.chat_input("Ask Ayna privately about cognition, learning or research...", key="private_ayna_input")
+    if question:
+        history = st.session_state.private_ayna_messages[-8:]
+        st.session_state.private_ayna_messages.append({"role": "user", "content": question})
+        with st.chat_message("user"):
+            st.markdown(question)
+        with st.chat_message("assistant"):
+            with st.spinner("Ayna is preparing a response..."):
+                answer = ayna_generate_response(
+                    question,
+                    history
+                )
+            st.markdown(answer)
+        st.session_state.private_ayna_messages.append({"role": "assistant", "content": answer})
+        st.rerun()
+
+
+def page_mood_behaviour():
+    st.title("🌤️ AI Mood & Behaviour")
+    st.caption("Reflect on your current state and explore possible everyday influences.")
+    st.info("This is a self-reflection tool, not an AI diagnosis or validated psychological assessment. Your selections are not objective measurements of brain activity.")
+    mood = st.select_slider("Current mood", options=["Very low", "Low", "Neutral", "Good", "Very good"], value="Neutral", key="mood_behaviour_mood")
+    energy = st.select_slider("Energy level", options=["Very low", "Low", "Moderate", "High", "Very high"], value="Moderate", key="mood_behaviour_energy")
+    stress = st.select_slider("Perceived stress", options=["Very low", "Low", "Moderate", "High", "Very high"], value="Moderate", key="mood_behaviour_stress")
+    sleep = st.select_slider("How restorative was your recent sleep?", options=["Not restorative", "A little", "Moderately", "Mostly", "Very restorative"], value="Moderately", key="mood_behaviour_sleep")
+    context = st.text_area("Optional context (avoid identifying or sensitive details)", max_chars=800, key="mood_behaviour_context")
+    if st.button("Create reflection summary", key="mood_behaviour_summary"):
+        st.session_state.mood_behaviour_summary = {
+            "mood": mood, "energy": energy, "stress": stress,
+            "sleep": sleep, "context": context.strip()
+        }
+    result = st.session_state.get("mood_behaviour_summary")
+    if result:
+        st.subheader("Your reflection snapshot")
+        st.write(f"- Mood: **{result['mood']}**")
+        st.write(f"- Energy: **{result['energy']}**")
+        st.write(f"- Perceived stress: **{result['stress']}**")
+        st.write(f"- Sleep quality: **{result['sleep']}**")
+        if result["context"]:
+            st.write("Your note:", result["context"])
+        st.markdown("**Reflection:** Consider whether sleep, workload, social context, or recent events may be influencing how you feel. These are possibilities to explore, not conclusions about your behaviour.")
+        st.caption("Snapshot is stored in session state only and is not a clinical record.")
+
+
+def page_brain_exercises():
+    st.title("🧠 Brain Exercises")
+    st.caption("Short practice activities for attention, memory and reasoning.")
+    st.info("Practice activities only. Results are affected by familiarity, fatigue and context; they do not diagnose conditions or measure intelligence.")
+    activity = st.selectbox("Choose an activity", ["Working memory", "Selective attention", "Pattern reasoning", "Cognitive flexibility"], key="brain_exercise_type")
+    if activity == "Working memory":
+        st.write("Study this sequence, then enter it in reverse order.")
+        st.code("7 2 9 4 1")
+        answer = st.text_input("Enter the reversed digits", max_chars=5, key="brain_ex_reverse")
+        if st.button("Check working memory practice", key="brain_ex_reverse_check"):
+            if "".join(answer.split()) == "14927":
+                st.success("Correct — you reversed the sequence.")
+            else:
+                st.warning("Not quite. The reverse sequence is 1 4 9 2 7.")
+    elif activity == "Selective attention":
+        st.write("Find the letter **X** in this row:")
+        st.code("O  Q  O  D  O  Q  X  O  D  Q  O")
+        choice = st.radio("Which position contains X?", ["4th", "6th", "7th", "9th"], key="brain_ex_attention")
+        if st.button("Check attention practice", key="brain_ex_attention_check"):
+            st.success("Correct." if choice == "7th" else "Look carefully: X is in position 7.")
+    elif activity == "Pattern reasoning":
+        st.write("Complete the pattern: **2, 4, 8, 16, __**")
+        choice = st.radio("Choose the next number", ["18", "24", "32", "64"], key="brain_ex_pattern")
+        if st.button("Check pattern practice", key="brain_ex_pattern_check"):
+            st.success("Correct — each term doubles." if choice == "32" else "The pattern doubles each time; try again.")
+    else:
+        st.write("Name the colour of the ink, not the word. The word is shown in plain text to avoid colour-display differences.")
+        st.markdown("### BLUE")
+        choice = st.radio("Imagine the word is printed in red ink. What should you report?", ["The word: BLUE", "The ink: RED"], key="brain_ex_flex")
+        if st.button("Check flexibility practice", key="brain_ex_flex_check"):
+            st.success("Correct — the task asks for ink colour, not word meaning." if choice == "The ink: RED" else "Focus on the ink colour described in the instruction.")
+    st.divider()
+    st.caption("For a more reliable learning experience, practise when rested and compare your own experience across sessions rather than comparing scores with others.")
+
+
+
 # This must be the ONLY final app startup block.
 if __name__ == "__main__":
     run_neurolens()
