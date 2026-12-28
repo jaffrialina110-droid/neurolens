@@ -6677,6 +6677,106 @@ def page_research_data_visualization_studio():
         "without implying causation from descriptive patterns."
     )
 
+
+def page_research_data_quality_validation_center():
+    """Profile a de-identified CSV and export a transparent quality report."""
+    st.title("🧹 Research Data Quality & Validation Center")
+    st.caption("Inspect missingness, duplicates, constant columns and data types.")
+    st.warning(
+        "Use de-identified data only. Automated checks flag possible issues; "
+        "they cannot determine whether a value is scientifically correct or "
+        "whether a missing value is legitimate."
+    )
+    uploaded = st.file_uploader(
+        "Upload a CSV dataset", type=["csv"], key="rdq_csv_upload"
+    )
+    if uploaded is None:
+        st.info("Upload a de-identified CSV file to run quality checks.")
+        return
+    if uploaded.size > 10 * 1024 * 1024:
+        st.error("File is larger than 10 MB.")
+        return
+    try:
+        frame = pd.read_csv(uploaded)
+    except Exception as exc:
+        st.error(f"Could not read this CSV: {exc}")
+        return
+    if frame.empty or len(frame.columns) == 0:
+        st.warning("The CSV has no data rows or columns.")
+        return
+    if len(frame) > 100000 or len(frame.columns) > 200:
+        st.error("Dataset limit: 100,000 rows and 200 columns.")
+        return
+
+    missing = frame.isna().sum()
+    quality = pd.DataFrame({
+        "Column": [str(col) for col in frame.columns],
+        "Data type": [str(frame[col].dtype) for col in frame.columns],
+        "Missing count": [int(missing[col]) for col in frame.columns],
+        "Missing percent": [round(float(missing[col] / len(frame) * 100), 2) for col in frame.columns],
+        "Unique non-missing": [int(frame[col].nunique(dropna=True)) for col in frame.columns],
+        "Constant column": [bool(frame[col].nunique(dropna=True) <= 1) for col in frame.columns],
+    })
+    duplicate_count = int(frame.duplicated().sum())
+    total_missing = int(missing.sum())
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Rows", f"{len(frame):,}")
+    m2.metric("Columns", f"{len(frame.columns):,}")
+    m3.metric("Duplicate rows", f"{duplicate_count:,}")
+    m4.metric("Missing cells", f"{total_missing:,}")
+    st.subheader("Column-level quality report")
+    st.dataframe(quality, use_container_width=True)
+    st.subheader("Potential issues to review")
+    issue_columns = quality[
+        (quality["Missing count"] > 0) | quality["Constant column"]
+    ]
+    if issue_columns.empty and duplicate_count == 0:
+        st.success("No missing cells, constant columns or exact duplicate rows were detected by these checks.")
+    else:
+        if not issue_columns.empty:
+            st.warning("Review columns with missing values or no variation.")
+            st.dataframe(issue_columns, use_container_width=True)
+        if duplicate_count:
+            st.warning(f"{duplicate_count:,} exact duplicate rows detected. Do not remove them without checking the study protocol and source records.")
+            st.dataframe(frame[frame.duplicated(keep=False)].head(100), use_container_width=True)
+    st.subheader("Optional numeric range checks")
+    numeric_columns = list(frame.select_dtypes(include="number").columns)
+    if numeric_columns:
+        variable = st.selectbox("Numeric variable", numeric_columns, key="rdq_range_variable")
+        lower_col, upper_col = st.columns(2)
+        lower_text = lower_col.text_input("Expected minimum (optional)", key="rdq_lower")
+        upper_text = upper_col.text_input("Expected maximum (optional)", key="rdq_upper")
+        try:
+            lower = float(lower_text) if lower_text.strip() else None
+            upper = float(upper_text) if upper_text.strip() else None
+            if lower is not None and upper is not None and lower > upper:
+                st.error("Minimum cannot be greater than maximum.")
+            else:
+                out_of_range = pd.Series(False, index=frame.index)
+                if lower is not None:
+                    out_of_range |= frame[variable].notna() & (frame[variable] < lower)
+                if upper is not None:
+                    out_of_range |= frame[variable].notna() & (frame[variable] > upper)
+                st.write(f"Values outside your entered range: **{int(out_of_range.sum()):,}**")
+                if out_of_range.any():
+                    st.dataframe(frame.loc[out_of_range, [variable]].head(100), use_container_width=True)
+        except ValueError:
+            st.error("Enter valid numeric minimum and maximum values.")
+    else:
+        st.info("No numeric columns are available for range checks.")
+    report_csv = quality.to_csv(index=False).encode("utf-8")
+    st.download_button(
+        "Download column quality report (.csv)",
+        data=report_csv,
+        file_name="neurolens_data_quality_report.csv",
+        mime="text/csv",
+        key="rdq_download",
+    )
+    st.caption(
+        "Checks are rule-based and session-only. Confirm anomalies against "
+        "the data dictionary, case report forms and source records before editing data."
+    )
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -7209,6 +7309,7 @@ NEUROLENS_NAVIGATION = [
     "Research Ethics & Study Governance Center",
     "Research Collaboration & Team Workspace",
     "Research Data Visualization Studio",
+    "Research Data Quality & Validation Center",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -7255,6 +7356,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Ethics & Study Governance Center": ("page_research_ethics_governance",),
     "Research Collaboration & Team Workspace": ("page_research_collaboration_workspace",),
     "Research Data Visualization Studio": ("page_research_data_visualization_studio",),
+    "Research Data Quality & Validation Center": ("page_research_data_quality_validation_center",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
