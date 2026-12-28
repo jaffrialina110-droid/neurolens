@@ -1352,11 +1352,7 @@ def render_current_page():
 # MAIN APPLICATION ENTRY
 # ============================================================
 
-def run_neurolens():
-    render_sidebar()
-    render_current_page()
-if __name__ == "__main__":
-    run_neurolens()
+# Legacy startup removed: the consolidated router at the end of this file is the sole entry point.
 # ============================================================
 # PART 4 — BRAIN EXPLORER
 # ============================================================
