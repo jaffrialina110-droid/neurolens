@@ -624,5 +624,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'Research Dissemination & Knowledge Translation Planner'", code)
         self.assertIn("page_research_dissemination_knowledge_translation_planner", code)
 
+    def test_grant_builder_tracks_scientific_case_workpackages_and_budget(self):
+        code = ast.unparse(self.functions["page_research_grant_funding_proposal_builder"])
+        for phrase in (
+            "Funding opportunity", "Research question, aims and objectives",
+            "Work packages and milestones", "Budget category", "Unit cost",
+            "Application readiness checklist", "currency", "session-only",
+            "Download work package schedule", "Download draft budget",
+            "Download grant proposal draft",
+        ):
+            self.assertIn(phrase.casefold(), code.casefold())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.number_input", code)
+        self.assertIn("st.dataframe", code)
+        self.assertIn("st.download_button", code)
+
+    def test_grant_builder_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Grant & Funding Proposal Builder'", code)
+        self.assertIn("page_research_grant_funding_proposal_builder", code)
+
 if __name__ == "__main__":
     unittest.main()
