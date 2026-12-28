@@ -82,5 +82,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("assigned_to = ?", code)
 
 
+    def test_staff_project_reader_checks_database_permission(self):
+        code = ast.unparse(self.functions["get_staff_projects"])
+        self.assertIn("staff_has_permission(user_id, 'view_projects')", code)
+        self.assertIn("FROM research_projects", code)
+
+    def test_staff_directory_reader_checks_database_permission(self):
+        code = ast.unparse(self.functions["get_staff_directory"])
+        self.assertIn("staff_has_permission(user_id, 'view_staff')", code)
+        self.assertIn("staff_members.status = 'active'", code)
+        self.assertIn("JOIN users", code)
+
+    def test_staff_workspace_uses_permission_checked_readers(self):
+        code = ast.unparse(self.functions["page_staff_workspace"])
+        self.assertIn("get_staff_projects(user_id)", code)
+        self.assertIn("get_staff_directory(user_id)", code)
+
+
+
 if __name__ == "__main__":
     unittest.main()
