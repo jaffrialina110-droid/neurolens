@@ -5516,6 +5516,39 @@ def update_staff_task(task_id, status, user_id, role=None):
     )
 
 
+
+def get_staff_projects(user_id):
+    if not staff_has_permission(user_id, "view_projects"):
+        return []
+
+    return db_fetch_all(
+        """
+        SELECT id, title, description, status, created_at
+        FROM research_projects
+        ORDER BY id DESC
+        """
+    ) or []
+
+
+def get_staff_directory(user_id):
+    if not staff_has_permission(user_id, "view_staff"):
+        return []
+
+    return db_fetch_all(
+        """
+        SELECT staff_members.id,
+               users.email,
+               staff_members.role,
+               staff_members.status,
+               staff_members.created_at
+        FROM staff_members
+        JOIN users ON users.id = staff_members.user_id
+        WHERE staff_members.status = 'active'
+        ORDER BY staff_members.id DESC
+        """
+    ) or []
+
+
 def page_staff_workspace():
     if not require_login():
         return
@@ -5630,13 +5663,7 @@ def page_staff_workspace():
         st.subheader("Research Projects")
 
         if "view_projects" in permissions:
-            projects = db_fetch_all(
-                """
-                SELECT id, title, description, status, created_at
-                FROM research_projects
-                ORDER BY id DESC
-                """
-            ) or []
+            projects = get_staff_projects(user_id)
 
             if projects:
                 st.dataframe(
@@ -5653,18 +5680,7 @@ def page_staff_workspace():
         st.subheader("Team Directory")
 
         if "view_staff" in permissions:
-            members = db_fetch_all(
-                """
-                SELECT staff_members.id,
-                       users.email,
-                       staff_members.role,
-                       staff_members.status,
-                       staff_members.created_at
-                FROM staff_members
-                JOIN users ON users.id = staff_members.user_id
-                ORDER BY staff_members.id DESC
-                """
-            ) or []
+            members = get_staff_directory(user_id)
 
             if members:
                 st.dataframe(
