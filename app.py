@@ -6793,6 +6793,153 @@ statistics, ethics statements and journal requirements before submission.
     st.caption("Draft is session-based and is not automatically saved to your account.")
 
 
+def page_research_ethics_governance():
+    """Create a session-only research ethics and governance planning checklist."""
+    st.title("🛡️ Research Ethics & Study Governance Center")
+    st.caption("Organize ethics, consent, privacy and data-governance planning.")
+    st.warning(
+        "This workspace is an educational planning aid only. It does not grant "
+        "ethics approval, determine legal compliance or replace review by an "
+        "authorized Research Ethics Committee / IRB, institutional officer or "
+        "data-protection specialist. Do not enter participant names or identifiers."
+    )
+
+    study_title = st.text_input("Study title", key="reg_title")
+    institution = st.text_input("Institution / study sponsor (optional)", key="reg_institution")
+    study_type = st.selectbox(
+        "Study type",
+        ["Human participant research", "Secondary / existing data analysis",
+         "Systematic or scoping review", "Laboratory / experimental study",
+         "Other / not yet decided"],
+        key="reg_type",
+    )
+    population = st.text_area(
+        "Participant group / data population (no personal identifiers)",
+        key="reg_population",
+    )
+    purpose = st.text_area("Study purpose and public benefit", key="reg_purpose")
+    risks = st.text_area(
+        "Foreseeable risks, burdens and sensitive topics",
+        key="reg_risks",
+    )
+    safeguards = st.text_area(
+        "Risk minimization, referral and adverse-event response plan",
+        key="reg_safeguards",
+    )
+    consent = st.text_area(
+        "Consent process: information provided, voluntariness, withdrawal and documentation",
+        key="reg_consent",
+    )
+    vulnerable = st.text_area(
+        "Additional safeguards for potentially vulnerable participants (if applicable)",
+        key="reg_vulnerable",
+    )
+    privacy = st.text_area(
+        "Privacy: data minimization, de-identification, access controls and confidentiality",
+        key="reg_privacy",
+    )
+    storage = st.text_area(
+        "Data storage, encryption, access roles, retention period and secure deletion",
+        key="reg_storage",
+    )
+    sharing = st.text_area(
+        "Data sharing, transfer, reuse, publication and access conditions",
+        key="reg_sharing",
+    )
+    conflicts = st.text_area(
+        "Funding, conflicts of interest and researcher responsibilities",
+        key="reg_conflicts",
+    )
+    approvals = st.text_area(
+        "Required institutional / ethics reviews and current approval status",
+        key="reg_approvals",
+    )
+
+    st.subheader("Governance readiness checklist")
+    checklist = [
+        "Research question and protocol version are documented",
+        "Appropriate ethics committee / IRB pathway has been identified",
+        "Approval or exemption will be obtained before regulated activities begin",
+        "Participant information and consent materials are prepared where required",
+        "Risks, benefits and safeguards have been assessed",
+        "Privacy and data minimization measures are documented",
+        "Data access, storage, retention and deletion responsibilities are assigned",
+        "Data sharing and cross-border transfer conditions are reviewed",
+        "Vulnerable-population safeguards are considered where relevant",
+        "Funding and conflicts of interest are disclosed",
+        "Amendment, incident and adverse-event reporting routes are defined",
+    ]
+    checked = []
+    for i, item in enumerate(checklist):
+        if st.checkbox(item, key=f"reg_check_{i}"):
+            checked.append(item)
+
+    if not study_title.strip():
+        st.info("Enter a study title to prepare the governance planning record.")
+        return
+
+    record = f"""# Research Ethics & Study Governance Planning Record
+
+**Study:** {study_title.strip()}
+**Institution / sponsor:** {institution.strip() or "Not supplied"}
+**Study type:** {study_type}
+
+## Participant group / data population
+{population.strip() or "Not supplied."}
+
+## Purpose and public benefit
+{purpose.strip() or "Not supplied."}
+
+## Risks and burdens
+{risks.strip() or "Not supplied."}
+
+## Risk minimization and response
+{safeguards.strip() or "Not supplied."}
+
+## Consent process
+{consent.strip() or "Not supplied."}
+
+## Additional participant safeguards
+{vulnerable.strip() or "Not supplied."}
+
+## Privacy and confidentiality
+{privacy.strip() or "Not supplied."}
+
+## Data storage and lifecycle
+{storage.strip() or "Not supplied."}
+
+## Data sharing and reuse
+{sharing.strip() or "Not supplied."}
+
+## Funding and conflicts
+{conflicts.strip() or "Not supplied."}
+
+## Required reviews and approval status
+{approvals.strip() or "Not supplied."}
+
+## Governance readiness checklist
+""" + "\n".join(
+        f"- [{'x' if item in checked else ' '}] {item}" for item in checklist
+    ) + """
+
+---
+Planning record only. Confirm applicable local law, institutional policy,
+ethics requirements and data-governance obligations with the responsible
+authorized bodies before starting research or accessing participant data.
+"""
+    st.metric("Checklist items marked", f"{len(checked)} / {len(checklist)}")
+    st.subheader("Planning record preview")
+    st.markdown(record)
+    st.download_button(
+        "Download governance planning record (.md)",
+        data=record.encode("utf-8"),
+        file_name="neurolens_research_ethics_governance.md",
+        mime="text/markdown",
+        key="reg_download",
+    )
+    st.caption("This planning record remains in the current session; it is not saved to your account.")
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -6812,6 +6959,7 @@ NEUROLENS_NAVIGATION = [
     "Data Analysis & Results Workspace",
     "Results Interpretation & Report Generator",
     "Research Publication & Manuscript Builder",
+    "Research Ethics & Study Governance Center",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -6855,6 +7003,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Data Analysis & Results Workspace": ("page_data_analysis_workspace",),
     "Results Interpretation & Report Generator": ("page_results_report_generator",),
     "Research Publication & Manuscript Builder": ("page_manuscript_builder",),
+    "Research Ethics & Study Governance Center": ("page_research_ethics_governance",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
