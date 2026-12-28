@@ -926,27 +926,66 @@ def save_challenge_result(
 
 def save_research_bookmark(title, article_url=""):
     if not require_login():
-        return False
+        return False, "Please login to save publications."
 
-    return db_execute(
+    title = str(title or "").strip()
+    article_url = str(article_url or "").strip()
+
+    if not title:
+        return False, "Publication title is missing."
+
+    if article_url and not re.fullmatch(
+        r"https?://[^\s]+",
+        article_url,
+        flags=re.IGNORECASE
+    ):
+        return False, "Publication link is invalid."
+
+    user_id = st.session_state.user_id
+
+    if article_url:
+        duplicate = db_fetch_one(
+            """
+            SELECT id FROM research_bookmarks
+            WHERE user_id = ? AND article_url = ?
+            LIMIT 1
+            """,
+            (user_id, article_url)
+        )
+    else:
+        duplicate = db_fetch_one(
+            """
+            SELECT id FROM research_bookmarks
+            WHERE user_id = ? AND LOWER(TRIM(title)) = LOWER(?)
+            LIMIT 1
+            """,
+            (user_id, title)
+        )
+
+    if duplicate:
+        return False, "This publication is already in your bookmarks."
+
+    success = db_execute(
         """
         INSERT INTO research_bookmarks (
-            id,
-            user_id,
-            title,
-            article_url,
-            created_at
+            id, user_id, title, article_url, created_at
         )
         VALUES (?, ?, ?, ?, ?)
         """,
         (
             secrets.token_hex(16),
-            st.session_state.user_id,
+            user_id,
             title,
             article_url,
             datetime.now().isoformat()
         )
     )
+
+    if not success:
+        return False, "Could not save the bookmark. Please try again."
+
+    create_audit_log(user_id, "research_bookmark_saved")
+    return True, "Publication bookmarked."
 
 
 # ============================================================
@@ -3443,13 +3482,15 @@ def page_research_library():
 
                     if require_login():
 
-                        success = save_research_bookmark(
+                        success, message = save_research_bookmark(
                             title,
                             article_url
                         )
 
                         if success:
-                            st.success("Publication bookmarked.")
+                            st.success(message)
+                        else:
+                            st.warning(message)
 
                 if st.button(
                     "Prepare AI Summary",
