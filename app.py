@@ -4429,19 +4429,23 @@ def ayna_speak_button(text_value, label="🔊 Listen to Ayna"):
     )
 
 
-def ayna_save_message(conversation_id, role, content):
+def ayna_save_message(user_id, conversation_id, role, content):
+    """Save a message only when the conversation belongs to the signed-in user."""
     try:
         db_execute(
             """
             INSERT INTO ai_messages
-            (conversation_id, role, content, created_at)
-            VALUES (?, ?, ?, ?)
+            (conversation_id, user_id, role, content, created_at)
+            SELECT c.id, c.user_id, ?, ?, ?
+            FROM ai_conversations AS c
+            WHERE c.id = ? AND c.user_id = ?
             """,
             (
-                conversation_id,
                 role,
                 content,
-                datetime.now().isoformat()
+                datetime.now().isoformat(),
+                conversation_id,
+                user_id
             )
         )
         return True
@@ -4449,16 +4453,20 @@ def ayna_save_message(conversation_id, role, content):
         return False
 
 
-def ayna_load_messages(conversation_id):
+def ayna_load_messages(user_id, conversation_id):
+    """Load messages only from the signed-in user's own conversation."""
     try:
         return db_fetch_all(
             """
-            SELECT role, content, created_at
-            FROM ai_messages
-            WHERE conversation_id = ?
-            ORDER BY created_at ASC
+            SELECT m.role, m.content, m.created_at
+            FROM ai_messages AS m
+            INNER JOIN ai_conversations AS c
+                ON c.id = m.conversation_id
+            WHERE c.id = ? AND c.user_id = ?
+              AND m.user_id = ?
+            ORDER BY m.created_at ASC
             """,
-            (conversation_id,)
+            (conversation_id, user_id, user_id)
         )
     except Exception:
         return []
@@ -4545,7 +4553,7 @@ def page_ayna_ai():
     conversation_id = st.session_state.ayna_conversation_id
 
     if conversation_id:
-        saved_messages = ayna_load_messages(conversation_id)
+        saved_messages = ayna_load_messages(user_id, conversation_id)
 
         if saved_messages:
             st.session_state.ayna_chat_messages = [
@@ -4585,6 +4593,7 @@ def page_ayna_ai():
 
         if conversation_id:
             ayna_save_message(
+                user_id,
                 conversation_id,
                 "user",
                 user_message
@@ -4687,7 +4696,7 @@ def page_ayna_ai():
                     "content": spoken_question
                 })
                 if conversation_id:
-                    ayna_save_message(conversation_id, "user", spoken_question)
+                    ayna_save_message(user_id, conversation_id, "user", spoken_question)
 
                 st.markdown("**You said:** " + spoken_question)
                 voice_quota_reservation_id = voice_quota_reserved
@@ -4704,7 +4713,7 @@ def page_ayna_ai():
                     "content": answer
                 })
                 if conversation_id:
-                    ayna_save_message(conversation_id, "assistant", answer)
+                    ayna_save_message(user_id, conversation_id, "assistant", answer)
 
                 st.success("Ayna has processed your voice question.")
                 st.markdown(answer)
