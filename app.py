@@ -6741,6 +6741,105 @@ def page_brain_exercises():
 
 
 
+
+
+# ============================================================
+# PART 18 — COMMUNITY & NEUROTECH EDUCATIONAL PREVIEWS
+# ============================================================
+
+def page_neurosocial():
+    st.title("🌐 NeuroSocial")
+    st.caption("A learning-community concept for neuroscience discussions.")
+    if not st.session_state.get("user"):
+        st.warning("Please log in to open NeuroSocial.")
+        return
+    st.warning("Preview mode: posts are stored only in this browser session. They are not published to other users and no private messaging is available yet.")
+    st.session_state.setdefault("neurosocial_drafts", [])
+    with st.form("neurosocial_post_form"):
+        topic = st.selectbox("Discussion category", ["Cognitive neuroscience", "Brain & behaviour", "Research methods", "AI and neuroscience", "Learning resources"])
+        post = st.text_area("Write a discussion post", max_chars=1200, placeholder="Share a question, idea or learning resource. Do not include personal or confidential information.")
+        submitted = st.form_submit_button("Save local post")
+    if submitted:
+        if not post.strip():
+            st.error("Please write something before saving.")
+        else:
+            st.session_state.neurosocial_drafts.append({"topic": topic, "post": post.strip(), "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+            st.success("Saved locally in this session.")
+    st.subheader("Your local discussion drafts")
+    if not st.session_state.neurosocial_drafts:
+        st.info("No drafts yet.")
+    for index, item in enumerate(reversed(st.session_state.neurosocial_drafts)):
+        with st.expander(f"{item['topic']} — {item['created']}"):
+            st.write(item["post"])
+            if st.button("Delete draft", key=f"neurosocial_delete_{index}"):
+                actual_index = len(st.session_state.neurosocial_drafts) - 1 - index
+                st.session_state.neurosocial_drafts.pop(actual_index)
+                st.rerun()
+
+
+def page_forum():
+    st.title("💬 Behaviour Decoding Forum")
+    st.caption("Structured discussion prompts for evidence-aware behaviour science.")
+    st.info("This is a personal learning workspace, not a public forum. Avoid diagnosing people or inferring criminality, intent, personality or mental illness from appearance, voice or isolated behaviour.")
+    prompt = st.selectbox("Choose a discussion prompt", [
+        "How does context influence decision-making?",
+        "What are the limits of interpreting facial expressions?",
+        "How can stress affect attention and working memory?",
+        "What makes a behavioural research claim scientifically testable?",
+        "How should researchers communicate uncertainty?"
+    ], key="forum_prompt")
+    st.markdown("**Discussion question**")
+    st.write(prompt)
+    response = st.text_area("Your evidence-based notes", max_chars=1800, key="forum_response")
+    source = st.text_input("Optional source / DOI / URL", key="forum_source")
+    if st.button("Save discussion notes", key="forum_save"):
+        if not response.strip():
+            st.error("Add your notes first.")
+        else:
+            st.session_state.setdefault("forum_notes", [])
+            st.session_state.forum_notes.append({"prompt": prompt, "response": response.strip(), "source": source.strip(), "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+            st.success("Notes saved in this session.")
+    for i, item in enumerate(st.session_state.get("forum_notes", [])):
+        with st.expander(f"Saved note {i + 1}: {item['prompt']}"):
+            st.write(item["response"])
+            if item["source"]:
+                st.write("Source:", item["source"])
+
+
+def page_eye_tracking():
+    st.title("👁️ Eye Tracking Lab")
+    st.caption("Learn how gaze research is designed — without recording your eyes.")
+    st.info("Educational simulation only. This page does not access your camera, track gaze, measure attention or collect biometric data.")
+    st.subheader("Example gaze sequence")
+    st.write("A researcher may define areas of interest (AOIs), such as a face, object or text region, then analyse fixation and transition patterns.")
+    st.code("Fixation A → Fixation B → Fixation A → Fixation C")
+    st.subheader("Explore a simulated trial")
+    target = st.selectbox("Select a fictional area of interest", ["A — central image", "B — left text", "C — right object"])
+    duration = st.slider("Example fixation duration (milliseconds)", 100, 1200, 450, 50)
+    st.metric("Selected AOI", target)
+    st.metric("Example duration", f"{duration} ms")
+    st.caption("Values are illustrative inputs, not measurements from your eyes.")
+    st.markdown("**Research concepts:** fixation duration, saccades, dwell time, areas of interest, calibration error, sampling rate and informed consent.")
+
+
+def page_eeg_lab():
+    st.title("〰️ EEG / Biosignal Lab")
+    st.caption("Explore signal concepts with generated teaching data.")
+    st.info("No EEG, ECG or other biosignal is being recorded. The waveform below is synthetic and must not be interpreted as a person's brain or health data.")
+    import math
+    import pandas as pd
+    frequency = st.slider("Synthetic wave frequency (Hz)", 1, 30, 10, key="eeg_demo_frequency")
+    noise = st.slider("Synthetic noise level", 0.0, 1.0, 0.15, 0.05, key="eeg_demo_noise")
+    samples = 300
+    times = [i / 100 for i in range(samples)]
+    values = [math.sin(2 * math.pi * frequency * t) + noise * math.sin(2 * math.pi * 37 * t) for t in times]
+    frame = pd.DataFrame({"Time (s)": times, "Synthetic amplitude (a.u.)": values})
+    st.line_chart(frame, x="Time (s)", y="Synthetic amplitude (a.u.)")
+    st.markdown("**Concepts to learn:** sampling rate, amplitude, frequency, filtering, artefacts, electrode placement and signal-to-noise ratio.")
+    st.caption("A real biosignal integration would require compatible hardware, consent, validated acquisition software and careful signal-quality checks.")
+
+
+
 # This must be the ONLY final app startup block.
 if __name__ == "__main__":
     run_neurolens()
