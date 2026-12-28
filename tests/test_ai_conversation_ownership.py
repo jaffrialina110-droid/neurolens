@@ -139,7 +139,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
     def test_research_planning_workspace_is_routed_in_navigation(self):
         code = ast.unparse(self.tree)
-        self.assertIn('"Research Planning Workspace"', code)
+        self.assertIn("'Research Planning Workspace'", code)
         self.assertIn("page_research_planning_workspace", code)
 
 
