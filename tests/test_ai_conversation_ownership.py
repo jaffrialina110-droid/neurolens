@@ -246,6 +246,24 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_manuscript_builder", code)
 
 
+    def test_research_ethics_governance_covers_core_safeguards_and_exports(self):
+        code = ast.unparse(self.functions["page_research_ethics_governance"])
+        for field in (
+            "Consent process", "Privacy and confidentiality", "Data storage",
+            "Data sharing", "Risks and burdens", "Required reviews and approval status",
+            "Governance readiness checklist",
+        ):
+            self.assertIn(field, code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("does not grant", code.lower())
+        self.assertIn("st.checkbox", code)
+
+    def test_research_ethics_governance_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Ethics & Study Governance Center'", code)
+        self.assertIn("page_research_ethics_governance", code)
+
+
 
 if __name__ == "__main__":
     unittest.main()
