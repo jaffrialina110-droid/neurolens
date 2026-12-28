@@ -7540,6 +7540,108 @@ def page_research_quality_appraisal_center():
         st.info("No appraisal records have been added yet.")
     st.caption("Appraisal records are session-only. They are not independently verified or shared with other reviewers.")
 
+
+def page_research_data_dictionary_builder():
+    """Build a structured data dictionary and variable codebook."""
+    st.title("📖 Research Data Dictionary & Variable Codebook Builder")
+    st.caption("Define variables, coding rules, units, missing values and measurement sources.")
+    st.warning(
+        "This codebook documents your dataset; it does not verify whether variables "
+        "are measured correctly or whether a scale is validated. Avoid entering "
+        "participant identifiers or confidential data."
+    )
+    state_key = "ayna_data_dictionary_records"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = []
+    st.subheader("Dataset details")
+    dataset_name = st.text_input("Dataset / study name", key="dd_dataset_name")
+    dataset_version = st.text_input("Dataset version", key="dd_dataset_version")
+    study_reference = st.text_input("Protocol / study reference", key="dd_study_reference")
+    st.subheader("Add variable definition")
+    with st.form("data_dictionary_add_variable"):
+        variable = st.text_input("Variable name *")
+        label = st.text_input("Human-readable label")
+        description = st.text_area("Definition / what does it represent?")
+        data_type = st.selectbox("Data type", ["Integer", "Decimal / continuous", "Text", "Date", "Datetime", "Boolean", "Categorical"])
+        role = st.selectbox("Variable role", ["Exposure / predictor", "Outcome", "Confounder", "Covariate", "Demographic", "Identifier (do not store actual identifiers here)", "Derived variable", "Other"])
+        unit = st.text_input("Unit / scale (e.g., years, ms, score points)")
+        allowed_values = st.text_area("Allowed values / category codes (e.g., 0=No, 1=Yes)")
+        missing_codes = st.text_input("Missing-value codes (e.g., blank, NA, 999)")
+        source = st.text_input("Measurement source / instrument")
+        timepoint = st.text_input("Time point / collection window")
+        validation = st.text_area("Validation rules / acceptable range")
+        notes = st.text_area("Notes and coding decisions")
+        add = st.form_submit_button("Add variable")
+    if add:
+        if not variable.strip():
+            st.error("Variable name is required.")
+        elif any(v["variable"].casefold() == variable.strip().casefold() for v in st.session_state[state_key]):
+            st.warning("A variable with this name already exists.")
+        else:
+            st.session_state[state_key].append({
+                "variable": variable.strip(),
+                "label": label.strip(),
+                "definition": description.strip(),
+                "data_type": data_type,
+                "role": role,
+                "unit_scale": unit.strip(),
+                "allowed_values_codes": allowed_values.strip(),
+                "missing_value_codes": missing_codes.strip(),
+                "measurement_source": source.strip(),
+                "timepoint": timepoint.strip(),
+                "validation_rules": validation.strip(),
+                "notes": notes.strip(),
+            })
+            st.success("Variable added to the codebook.")
+    records = st.session_state[state_key]
+    st.subheader(f"Variable codebook ({len(records)} variables)")
+    if records:
+        filter_text = st.text_input("Filter variables", key="dd_filter")
+        filtered = [v for v in records if filter_text.casefold() in " ".join(str(x) for x in v.values()).casefold()]
+        st.dataframe(pd.DataFrame(filtered), use_container_width=True)
+        st.download_button(
+            "Download data dictionary (.csv)",
+            data=pd.DataFrame(records).to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_data_dictionary.csv",
+            mime="text/csv",
+            key="dd_export_csv",
+        )
+        dictionary_md = (
+            f"# Data dictionary: {dataset_name}\n\n"
+            f"- **Dataset version:** {dataset_version}\n"
+            f"- **Study reference:** {study_reference}\n\n"
+            + "\n\n".join(
+                f"## {v['variable']}\n"
+                f"- **Label:** {v['label']}\n"
+                f"- **Definition:** {v['definition']}\n"
+                f"- **Type:** {v['data_type']}\n"
+                f"- **Role:** {v['role']}\n"
+                f"- **Unit / scale:** {v['unit_scale']}\n"
+                f"- **Allowed values / codes:** {v['allowed_values_codes']}\n"
+                f"- **Missing codes:** {v['missing_value_codes']}\n"
+                f"- **Measurement source:** {v['measurement_source']}\n"
+                f"- **Time point:** {v['timepoint']}\n"
+                f"- **Validation rules:** {v['validation_rules']}\n"
+                f"- **Notes:** {v['notes']}"
+                for v in records
+            )
+        )
+        st.download_button(
+            "Download detailed codebook (.md)",
+            data=dictionary_md.encode("utf-8"),
+            file_name="neurolens_data_codebook.md",
+            mime="text/markdown",
+            key="dd_export_md",
+        )
+        with st.expander("Remove a variable"):
+            remove_name = st.selectbox("Variable to remove", [v["variable"] for v in records], key="dd_remove_name")
+            if st.button("Delete selected variable", key="dd_remove_button"):
+                st.session_state[state_key] = [v for v in records if v["variable"] != remove_name]
+                st.rerun()
+    else:
+        st.info("No variables defined yet. Add your first variable above.")
+    st.caption("Codebook records are stored in this Streamlit session only; export a copy for durable project records.")
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -8079,6 +8181,7 @@ NEUROLENS_NAVIGATION = [
     "Research Knowledge Graph & Concept Mapping",
     "Research Protocol & Preregistration Builder",
     "Research Quality Appraisal & Risk of Bias Center",
+    "Research Data Dictionary & Variable Codebook Builder",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -8132,6 +8235,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Knowledge Graph & Concept Mapping": ("page_research_knowledge_graph",),
     "Research Protocol & Preregistration Builder": ("page_research_protocol_preregistration_builder",),
     "Research Quality Appraisal & Risk of Bias Center": ("page_research_quality_appraisal_center",),
+    "Research Data Dictionary & Variable Codebook Builder": ("page_research_data_dictionary_builder",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
