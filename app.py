@@ -6311,6 +6311,91 @@ def page_literature_review_matrix():
     )
 
 
+def page_research_gap_analyzer():
+    """Evidence-aware worksheet for documenting, not auto-inventing, research gaps."""
+    st.title("🔎 Research Gap Analyzer")
+    st.caption("Organise evidence and identify questions that still need verification.")
+    st.warning(
+        "This is a structured critical-appraisal worksheet, not an automated "
+        "gap detector. A missing detail in an abstract does not prove that a "
+        "research gap exists. Verify every proposed gap against full papers "
+        "and current literature."
+    )
+
+    articles = st.session_state.get("research_results", [])
+    if not articles:
+        st.info("Search for publications in Research Library first.")
+        return
+
+    st.write(f"**Publications available for review:** {len(articles)}")
+    selected = st.selectbox(
+        "Select a publication to appraise",
+        options=list(range(len(articles))),
+        format_func=lambda i: str(
+            articles[i].get("title") or f"Publication {i + 1}"
+        )[:180],
+        key="rga_selected_article",
+    )
+    article = articles[selected]
+    title = str(article.get("title") or "Title unavailable")
+    abstract = str(article.get("abstractText") or "Abstract unavailable.")
+    st.markdown(f"**Selected paper:** {title}")
+    st.write(abstract)
+
+    known = st.text_area("What does this paper establish?", key=f"rga_known_{selected}", max_chars=1800)
+    limitations = st.text_area("Limitations explicitly reported by the authors", key=f"rga_limitations_{selected}", max_chars=1800)
+    uncertainty = st.text_area("What remains uncertain or was not answered?", key=f"rga_uncertainty_{selected}", max_chars=1800)
+    population = st.text_area("Population, context or setting that may be under-represented", key=f"rga_population_{selected}", max_chars=1200)
+    methods = st.text_area("Methodological issue or alternative method to investigate", key=f"rga_methods_{selected}", max_chars=1200)
+    contradiction = st.text_area("Contradictions with other papers (add citations in your notes)", key=f"rga_contradiction_{selected}", max_chars=1500)
+    confidence = st.selectbox(
+        "How confident are you that this is a genuine gap?",
+        ["Not assessed", "Low — needs more searching", "Moderate — some supporting evidence", "High — checked across multiple full-text sources"],
+        key=f"rga_confidence_{selected}",
+    )
+    next_step = st.text_area("Next verification step", key=f"rga_next_{selected}", max_chars=1200)
+
+    if st.button("Save appraisal to this session", key="rga_save"):
+        st.session_state.setdefault("rga_appraisals", {})
+        st.session_state.rga_appraisals[str(selected)] = {
+            "title": title, "known": known.strip(),
+            "limitations": limitations.strip(), "uncertainty": uncertainty.strip(),
+            "population": population.strip(), "methods": methods.strip(),
+            "contradiction": contradiction.strip(), "confidence": confidence,
+            "next_step": next_step.strip(),
+        }
+        st.success("Appraisal saved in this session.")
+
+    saved = st.session_state.get("rga_appraisals", {})
+    if saved:
+        st.divider()
+        st.subheader("Saved appraisals")
+        export_lines = ["# NeuroLens Research Gap Notes", ""]
+        for item in saved.values():
+            export_lines.extend([
+                f"## {item['title']}",
+                f"**Confidence:** {item['confidence']}",
+                f"**What is established:** {item['known'] or 'Not recorded'}",
+                f"**Reported limitations:** {item['limitations'] or 'Not recorded'}",
+                f"**Unanswered questions:** {item['uncertainty'] or 'Not recorded'}",
+                f"**Population / context:** {item['population'] or 'Not recorded'}",
+                f"**Methods:** {item['methods'] or 'Not recorded'}",
+                f"**Contradictions:** {item['contradiction'] or 'Not recorded'}",
+                f"**Next step:** {item['next_step'] or 'Not recorded'}", "",
+            ])
+        st.download_button(
+            "Download research gap notes",
+            data="\\n\\n".join(export_lines),
+            file_name="neurolens_research_gap_notes.md",
+            mime="text/markdown",
+            key="rga_download",
+        )
+    st.caption(
+        "A defensible gap should be specific, supported by multiple relevant "
+        "sources, and distinguished from a simple lack of information in one abstract."
+    )
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -6325,6 +6410,7 @@ NEUROLENS_NAVIGATION = [
     "Research Library",
     "Research Planning Workspace",
     "Literature Review Matrix",
+    "Research Gap Analyzer",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -6363,6 +6449,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Library": ("page_research_library",),
     "Research Planning Workspace": ("page_research_planning_workspace",),
     "Literature Review Matrix": ("page_literature_review_matrix",),
+    "Research Gap Analyzer": ("page_research_gap_analyzer",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
