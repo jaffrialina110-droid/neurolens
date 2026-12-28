@@ -317,5 +317,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_data_quality_validation_center", code)
 
 
+    def test_statistics_workspace_has_descriptive_and_limited_tests(self):
+        code = ast.unparse(self.functions["page_research_statistics_hypothesis_workspace"])
+        for phrase in (
+            "Descriptive statistics", "Independent-groups t-test",
+            "Mann–Whitney U test", "Pearson correlation",
+            "ttest_ind", "mannwhitneyu", "pearsonr",
+            "does not establish causation", "100000",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.file_uploader", code)
+        self.assertIn("scipy_stats is None", code)
+
+    def test_statistics_workspace_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Statistics & Hypothesis Testing Workspace'", code)
+        self.assertIn("page_research_statistics_hypothesis_workspace", code)
+
+
 if __name__ == "__main__":
     unittest.main()
