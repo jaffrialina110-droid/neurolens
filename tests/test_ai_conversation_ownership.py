@@ -353,5 +353,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_evidence_synthesis_workspace", code)
 
 
+    def test_reference_citation_manager_validates_and_exports_references(self):
+        code = ast.unparse(self.functions["page_research_reference_citation_manager"])
+        for phrase in (
+            "Title *", "Authors", "Publication year", "DOI",
+            "Stable URL", "same title, authors and year",
+            "Download references as CSV", "Download BibTeX file",
+            "APA-style draft", "session-only",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.download_button", code)
+
+    def test_reference_citation_manager_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Reference & Citation Manager'", code)
+        self.assertIn("page_research_reference_citation_manager", code)
+
+
 if __name__ == "__main__":
     unittest.main()
