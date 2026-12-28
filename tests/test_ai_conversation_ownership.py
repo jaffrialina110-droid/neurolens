@@ -564,5 +564,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'Research Participant Follow-up & Retention Planner'", code)
         self.assertIn("page_research_participant_followup_retention_planner", code)
 
+
+    def test_adverse_event_workspace_records_coded_events_and_reporting_safeguards(self):
+        code = ast.unparse(self.functions["page_research_adverse_event_safety_monitoring"])
+        for phrase in (
+            "Participant study code", "Event date", "Adverse event",
+            "Seriousness assessment status", "Expectedness review status",
+            "Study relationship assessment", "Reporting status",
+            "Safety reporting readiness checklist", "does not determine",
+            "session-only", "Download safety event register",
+        ):
+            self.assertIn(phrase.casefold(), code.casefold())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.dataframe", code)
+        self.assertIn("st.download_button", code)
+
+    def test_adverse_event_workspace_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Adverse Events & Safety Monitoring Workspace'", code)
+        self.assertIn("page_research_adverse_event_safety_monitoring", code)
+
 if __name__ == "__main__":
     unittest.main()
