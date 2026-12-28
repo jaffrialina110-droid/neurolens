@@ -5607,14 +5607,20 @@ def page_staff_workspace():
                         key=f"save_staff_task_{task.get('id')}"
                     ):
                         if staff_has_permission(user_id, "update_tasks"):
-                            update_staff_task(
+                            updated = update_staff_task(
                                 task.get("id"),
                                 selected_status,
                                 user_id,
                                 role
                             )
-                            st.success("Task status updated.")
-                            st.rerun()
+                            if updated:
+                                st.success("Task status updated.")
+                                st.rerun()
+                            else:
+                                st.error(
+                                    "Task was not updated. Your permission may have "
+                                    "changed, or the task may no longer be assigned to you."
+                                )
                         else:
                             st.error("You do not have permission.")
         else:
