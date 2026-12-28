@@ -146,7 +146,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
     def test_literature_matrix_uses_research_results_and_captures_critical_notes(self):
         code = ast.unparse(self.functions["page_literature_review_matrix"])
-        self.assertIn('st.session_state.get("research_results", [])', code)
+        self.assertIn("st.session_state.get('research_results', [])", code)
         self.assertIn("Study design / methods", code)
         self.assertIn("Main findings", code)
         self.assertIn("Limitations / uncertainties", code)
@@ -155,7 +155,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
     def test_literature_matrix_is_available_in_navigation(self):
         code = ast.unparse(self.tree)
-        self.assertIn('"Literature Review Matrix"', code)
+        self.assertIn("'Literature Review Matrix'", code)
         self.assertIn("page_literature_review_matrix", code)
 
 
