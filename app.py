@@ -6940,6 +6940,145 @@ authorized bodies before starting research or accessing participant data.
     st.caption("This planning record remains in the current session; it is not saved to your account.")
 
 
+def page_research_collaboration_workspace():
+    """Plan research collaboration locally without exposing private team records."""
+    st.title("🤝 Research Collaboration & Team Workspace")
+    st.caption("Organize project scope, roles, tasks, milestones and contributions.")
+    st.warning(
+        "This workspace is a planning aid. Do not enter passwords, private contact "
+        "details, participant identifiers or confidential institutional information. "
+        "Entries are held in the current Streamlit session and are not a shared "
+        "multi-user project database."
+    )
+
+    project = st.text_input("Project title", key="rcw_project")
+    objective = st.text_area("Project objective and expected output", key="rcw_objective")
+    scope = st.text_area("Scope, boundaries and out-of-scope work", key="rcw_scope")
+    collaboration_type = st.selectbox(
+        "Collaboration type",
+        ["Research team", "Mentorship", "Volunteer collaboration",
+         "Paid research work", "Institutional partnership", "Other"],
+        key="rcw_type",
+    )
+    agreement = st.text_area(
+        "Agreed terms: compensation / volunteer status, credit, authorship, "
+        "IP ownership, confidentiality and communication",
+        key="rcw_terms",
+    )
+
+    st.subheader("Team roles")
+    role_rows = st.number_input(
+        "Number of role entries", min_value=1, max_value=12,
+        value=3, step=1, key="rcw_role_count",
+    )
+    roles = []
+    for i in range(int(role_rows)):
+        with st.expander(f"Role {i + 1}", expanded=(i == 0)):
+            role = st.text_input("Role / responsibility", key=f"rcw_role_{i}")
+            person = st.text_input(
+                "Member label (use initials or a non-identifying label)",
+                key=f"rcw_person_{i}",
+            )
+            duties = st.text_area("Responsibilities and deliverables", key=f"rcw_duties_{i}")
+            if role.strip() or person.strip() or duties.strip():
+                roles.append((role, person, duties))
+
+    st.subheader("Task and milestone planning")
+    task_count = st.number_input(
+        "Number of tasks", min_value=1, max_value=20,
+        value=3, step=1, key="rcw_task_count",
+    )
+    tasks = []
+    for i in range(int(task_count)):
+        with st.expander(f"Task {i + 1}", expanded=(i == 0)):
+            task = st.text_input("Task / deliverable", key=f"rcw_task_{i}")
+            owner = st.text_input("Responsible member label", key=f"rcw_owner_{i}")
+            due = st.text_input("Target date (optional)", key=f"rcw_due_{i}")
+            status = st.selectbox(
+                "Status", ["Not started", "In progress", "Blocked", "Completed"],
+                key=f"rcw_status_{i}",
+            )
+            if task.strip():
+                tasks.append((task, owner, due, status))
+
+    st.subheader("Contribution and communication log")
+    contributions = st.text_area(
+        "Record completed contributions, dates and evidence (avoid personal data)",
+        key="rcw_contributions",
+        height=120,
+    )
+    decisions = st.text_area(
+        "Key decisions, unresolved questions and next meeting agenda",
+        key="rcw_decisions",
+        height=120,
+    )
+    risks = st.text_area(
+        "Project risks, dependencies and mitigation actions",
+        key="rcw_risks",
+        height=100,
+    )
+
+    if not project.strip():
+        st.info("Enter a project title to create the collaboration plan.")
+        return
+
+    role_text = "\n".join(
+        f"- {r}: {p or 'Unassigned'} — {d or 'Responsibilities not supplied'}"
+        for r, p, d in roles
+    ) or "No roles recorded."
+    task_text = "\n".join(
+        f"- {t} | Owner: {o or 'Unassigned'} | Target: {d or 'Not set'} | Status: {s}"
+        for t, o, d, s in tasks
+    ) or "No tasks recorded."
+
+    plan = f"""# Research Collaboration Plan
+
+## Project
+{project.strip()}
+
+## Objective and expected output
+{objective.strip() or "Not supplied."}
+
+## Scope and boundaries
+{scope.strip() or "Not supplied."}
+
+## Collaboration type
+{collaboration_type}
+
+## Agreed terms
+{agreement.strip() or "Not supplied. Clarify before work begins."}
+
+## Team roles
+{role_text}
+
+## Tasks and milestones
+{task_text}
+
+## Contribution log
+{contributions.strip() or "No contributions recorded."}
+
+## Decisions and next agenda
+{decisions.strip() or "Not supplied."}
+
+## Risks and dependencies
+{risks.strip() or "Not supplied."}
+
+---
+Planning document only. Confirm responsibilities, compensation, authorship,
+confidentiality and intellectual-property terms in writing with all parties.
+"""
+    st.subheader("Collaboration plan preview")
+    st.markdown(plan)
+    st.download_button(
+        "Download collaboration plan (.md)",
+        data=plan.encode("utf-8"),
+        file_name="neurolens_research_collaboration_plan.md",
+        mime="text/markdown",
+        key="rcw_download",
+    )
+    st.caption("This draft is session-only; it does not invite members or synchronize team data.")
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -6960,6 +7099,7 @@ NEUROLENS_NAVIGATION = [
     "Results Interpretation & Report Generator",
     "Research Publication & Manuscript Builder",
     "Research Ethics & Study Governance Center",
+    "Research Collaboration & Team Workspace",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -7004,6 +7144,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Results Interpretation & Report Generator": ("page_results_report_generator",),
     "Research Publication & Manuscript Builder": ("page_manuscript_builder",),
     "Research Ethics & Study Governance Center": ("page_research_ethics_governance",),
+    "Research Collaboration & Team Workspace": ("page_research_collaboration_workspace",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
