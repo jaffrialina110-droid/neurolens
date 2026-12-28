@@ -78,6 +78,11 @@ try:
 except ImportError:
     np = None
 
+try:
+    from scipy import stats as scipy_stats
+except ImportError:
+    scipy_stats = None
+
 # ============================================================
 # CONFIGURATION AND SECRETS
 # ============================================================
@@ -6777,6 +6782,116 @@ def page_research_data_quality_validation_center():
         "the data dictionary, case report forms and source records before editing data."
     )
 
+
+def page_research_statistics_hypothesis_workspace():
+    """Provide descriptive statistics and limited, optional inferential tests."""
+    st.title("📊 Research Statistics & Hypothesis Testing Workspace")
+    st.caption("Explore descriptive summaries and selected two-group tests.")
+    st.warning(
+        "Use de-identified data only. Statistical tests require a justified "
+        "design, valid measurement, appropriate assumptions and a prespecified "
+        "analysis plan. A p-value does not prove a hypothesis or causation."
+    )
+    uploaded = st.file_uploader(
+        "Upload a CSV dataset", type=["csv"], key="rshw_csv_upload"
+    )
+    if uploaded is None:
+        st.info("Upload a de-identified CSV file to begin.")
+        return
+    if uploaded.size > 10 * 1024 * 1024:
+        st.error("File is larger than 10 MB.")
+        return
+    try:
+        frame = pd.read_csv(uploaded)
+    except Exception as exc:
+        st.error(f"Could not read this CSV: {exc}")
+        return
+    if frame.empty or len(frame.columns) == 0:
+        st.warning("The CSV has no data rows or columns.")
+        return
+    if len(frame) > 100000 or len(frame.columns) > 200:
+        st.error("Dataset limit: 100,000 rows and 200 columns.")
+        return
+
+    numeric = frame.select_dtypes(include="number")
+    if numeric.empty:
+        st.info("No numeric variables were detected.")
+        return
+    st.subheader("Descriptive statistics")
+    st.dataframe(numeric.describe().T.round(4), use_container_width=True)
+    st.caption("These summaries describe the uploaded sample; they do not establish population estimates without an appropriate sampling design.")
+    st.subheader("Optional hypothesis test")
+    test_name = st.selectbox(
+        "Select an analysis",
+        [
+            "Descriptive only",
+            "Independent-groups t-test",
+            "Mann–Whitney U test",
+            "Pearson correlation",
+        ],
+        key="rshw_test",
+    )
+    if test_name == "Descriptive only":
+        st.info("Descriptive summaries displayed above. No inferential test has been run.")
+        return
+    if scipy_stats is None:
+        st.error("Inferential tests require SciPy. Install scipy in the app environment; descriptive statistics remain available.")
+        return
+
+    if test_name in ("Independent-groups t-test", "Mann–Whitney U test"):
+        categorical = list(frame.select_dtypes(exclude="number").columns)
+        if not categorical:
+            st.info("A categorical grouping column is required.")
+            return
+        group_var = st.selectbox("Grouping variable", categorical, key="rshw_group")
+        outcome_var = st.selectbox("Numeric outcome", list(numeric.columns), key="rshw_outcome")
+        groups = list(frame[group_var].dropna().unique())
+        if len(groups) != 2:
+            st.warning(f"Exactly two observed groups are required; found {len(groups)}. Filter or recode the data according to your protocol.")
+            return
+        st.write(f"Groups: **{groups[0]}** and **{groups[1]}**")
+        first = pd.to_numeric(frame.loc[frame[group_var] == groups[0], outcome_var], errors="coerce").dropna()
+        second = pd.to_numeric(frame.loc[frame[group_var] == groups[1], outcome_var], errors="coerce").dropna()
+        if min(len(first), len(second)) < 2:
+            st.warning("Each group needs at least two non-missing observations for this calculation.")
+            return
+        st.write({
+            str(groups[0]): {"n": int(len(first)), "mean": float(first.mean()), "sd": float(first.std())},
+            str(groups[1]): {"n": int(len(second)), "mean": float(second.mean()), "sd": float(second.std())},
+        })
+        if test_name == "Independent-groups t-test":
+            equal_var = st.checkbox("Assume equal variances (Student t-test)", value=False, key="rshw_equal_var")
+            result = scipy_stats.ttest_ind(first, second, equal_var=equal_var, nan_policy="omit")
+            method = "Independent-samples t-test"
+        else:
+            result = scipy_stats.mannwhitneyu(first, second, alternative="two-sided")
+            method = "Mann–Whitney U test (two-sided)"
+        st.write(f"**Method:** {method}")
+        st.metric("Test statistic", f"{float(result.statistic):.4f}")
+        st.metric("p-value", f"{float(result.pvalue):.6g}")
+        st.caption("Report the group summaries, test statistic, degrees of freedom where applicable, p-value, effect size and confidence interval. This workspace does not automatically calculate all reporting quantities or adjust for confounders.")
+    else:
+        if len(numeric.columns) < 2:
+            st.info("At least two numeric variables are required.")
+            return
+        x_var = st.selectbox("Variable X", list(numeric.columns), key="rshw_corr_x")
+        y_choices = [col for col in numeric.columns if col != x_var]
+        y_var = st.selectbox("Variable Y", y_choices, key="rshw_corr_y")
+        paired = numeric[[x_var, y_var]].dropna()
+        if len(paired) < 3:
+            st.warning("At least three complete pairs are required.")
+            return
+        result = scipy_stats.pearsonr(paired[x_var], paired[y_var])
+        st.write(f"Complete pairs: **{len(paired):,}**")
+        st.metric("Pearson r", f"{float(result.statistic):.4f}")
+        st.metric("p-value", f"{float(result.pvalue):.6g}")
+        st.caption("Pearson correlation assesses linear association and is sensitive to outliers. Correlation does not establish causation.")
+    st.info(
+        "Treat results as exploratory unless the test and assumptions were "
+        "prespecified. Consider multiple-testing correction, effect sizes, "
+        "confidence intervals, missing-data mechanisms and study design."
+    )
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -7310,6 +7425,7 @@ NEUROLENS_NAVIGATION = [
     "Research Collaboration & Team Workspace",
     "Research Data Visualization Studio",
     "Research Data Quality & Validation Center",
+    "Research Statistics & Hypothesis Testing Workspace",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -7357,6 +7473,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Collaboration & Team Workspace": ("page_research_collaboration_workspace",),
     "Research Data Visualization Studio": ("page_research_data_visualization_studio",),
     "Research Data Quality & Validation Center": ("page_research_data_quality_validation_center",),
+    "Research Statistics & Hypothesis Testing Workspace": ("page_research_statistics_hypothesis_workspace",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
