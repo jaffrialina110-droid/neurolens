@@ -584,5 +584,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'Research Adverse Events & Safety Monitoring Workspace'", code)
         self.assertIn("page_research_adverse_event_safety_monitoring", code)
 
+    def test_monitoring_evaluation_dashboard_tracks_milestones_indicators_and_review_notes(self):
+        code = ast.unparse(self.functions["page_research_monitoring_evaluation_dashboard"])
+        for phrase in (
+            "Milestone / deliverable", "Target date", "Milestone status",
+            "Monitoring indicators", "Operational definition", "Verification source",
+            "Corrective actions", "Lessons learned", "session-only",
+            "Download milestone tracker", "Download indicator register",
+            "Download monitoring & evaluation review",
+        ):
+            self.assertIn(phrase.casefold(), code.casefold())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.dataframe", code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("date.fromisoformat", code)
+
+    def test_monitoring_evaluation_dashboard_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Monitoring, Evaluation & Study Progress Dashboard'", code)
+        self.assertIn("page_research_monitoring_evaluation_dashboard", code)
+
 if __name__ == "__main__":
     unittest.main()
