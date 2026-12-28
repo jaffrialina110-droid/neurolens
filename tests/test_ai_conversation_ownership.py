@@ -283,5 +283,22 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
 
 
+    def test_research_data_visualization_studio_supports_exploratory_charts(self):
+        code = ast.unparse(self.functions["page_research_data_visualization_studio"])
+        for phrase in (
+            "Histogram / distribution", "Box plot", "Scatter plot",
+            "Group mean comparison", "dropna", "does not establish causation",
+            "100000", "10 * 1024 * 1024",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.plotly_chart", code)
+        self.assertIn("st.file_uploader", code)
+
+    def test_research_data_visualization_studio_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Data Visualization Studio'", code)
+        self.assertIn("page_research_data_visualization_studio", code)
+
+
 if __name__ == "__main__":
     unittest.main()
