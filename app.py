@@ -713,7 +713,7 @@ def require_login():
     return True
 
 
-def user_data_query(table, columns="*"):
+def user_data_query(table):
     allowed_tables = {
         "challenge_results",
         "journal_entries",
@@ -729,9 +729,10 @@ def user_data_query(table, columns="*"):
 
     user_id = st.session_state.user_id
 
+    # Keep the selected columns fixed; never interpolate caller-provided SQL.
     return db_fetch_all(
         f"""
-        SELECT {columns}
+        SELECT *
         FROM {table}
         WHERE user_id = ?
         ORDER BY created_at DESC
@@ -5087,9 +5088,9 @@ def owner_recent_records(table_name, limit=10):
             LIMIT ?
         """,
         "audit": """
-            SELECT *
+            SELECT id, user_id, action, created_at
             FROM audit_logs
-            ORDER BY id DESC
+            ORDER BY created_at DESC
             LIMIT ?
         """,
     }
