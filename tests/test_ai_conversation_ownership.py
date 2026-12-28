@@ -228,6 +228,24 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_results_report_generator", code)
 
 
+    def test_manuscript_builder_has_sections_checklist_and_markdown_export(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        for field in (
+            "Abstract", "Introduction", "Methods", "Results", "Discussion",
+            "Conclusion", "Declarations", "References",
+            "Submission-readiness checklist",
+        ):
+            self.assertIn(field, code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("st.checkbox", code)
+        self.assertIn("not a peer review", code.lower())
+
+    def test_manuscript_builder_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Publication & Manuscript Builder'", code)
+        self.assertIn("page_manuscript_builder", code)
+
+
 
 if __name__ == "__main__":
     unittest.main()
