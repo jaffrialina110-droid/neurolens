@@ -467,5 +467,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_survey_questionnaire_designer", code)
 
 
+
+    def test_instrument_scoring_documentation_records_item_rules(self):
+        code = ast.unparse(self.functions["page_research_instrument_scoring_documentation"])
+        for phrase in (
+            "Item label / number *", "Response format", "Response anchors / coding",
+            "Item direction", "Missing-response rule", "Scoring documentation checklist",
+            "Download instrument documentation", "session-only",
+        ):
+            self.assertIn(phrase.casefold(), code.casefold())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("casefold", code)
+
+    def test_instrument_scoring_documentation_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Instrument Scoring & Scale Documentation'", code)
+        self.assertIn("page_research_instrument_scoring_documentation", code)
+
 if __name__ == "__main__":
     unittest.main()
