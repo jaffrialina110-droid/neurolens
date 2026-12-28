@@ -371,5 +371,26 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_reference_citation_manager", code)
 
 
+    def test_research_knowledge_graph_adds_nodes_edges_and_exports(self):
+        code = ast.unparse(self.functions["page_research_knowledge_graph"])
+        for phrase in (
+            "Concept / paper / brain region name",
+            "Relationship (e.g., modulates",
+            "Evidence note / citation",
+            "Export concepts (CSV)",
+            "Export relationships (CSV)",
+            "Remove selected concept and its links",
+            "manually curated concept map",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.graphviz_chart", code)
+        self.assertIn("st.form_submit_button", code)
+
+    def test_research_knowledge_graph_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Knowledge Graph & Concept Mapping'", code)
+        self.assertIn("page_research_knowledge_graph", code)
+
+
 if __name__ == "__main__":
     unittest.main()
