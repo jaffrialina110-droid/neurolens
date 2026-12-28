@@ -7738,6 +7738,123 @@ def page_research_survey_questionnaire_designer():
     )
     st.caption("Questions and study details are stored in this Streamlit session only; export a copy for durable records.")
 
+
+def page_research_instrument_scoring_documentation():
+    """Document instrument structure and scoring rules without calculating clinical scores."""
+    st.title("📐 Research Instrument Scoring & Scale Documentation")
+    st.caption("Record scale structure, response anchors, item direction and scoring references.")
+    st.warning(
+        "This is a documentation aid, not a validated scoring engine. Follow the official "
+        "instrument manual, licensing terms and population-specific validation evidence. "
+        "Do not use this workspace to diagnose or make clinical decisions."
+    )
+    state_key = "ayna_instrument_scoring_records"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = []
+    st.subheader("Instrument details")
+    instrument = st.text_input("Instrument / scale name", key="isd_name")
+    version = st.text_input("Version / language", key="isd_version")
+    construct = st.text_input("Construct measured", key="isd_construct")
+    population = st.text_input("Validated / intended population", key="isd_population")
+    reference = st.text_area("Source, DOI, manual or validation reference", key="isd_reference")
+    st.subheader("Add a scale item")
+    with st.form("isd_add_item"):
+        item_label = st.text_input("Item label / number *")
+        item_text = st.text_area("Item wording or short description")
+        response_type = st.selectbox("Response format", [
+            "Likert scale", "Binary", "Numeric", "Frequency", "Other"
+        ])
+        min_value = st.number_input("Minimum response value", value=0, step=1)
+        max_value = st.number_input("Maximum response value", value=4, step=1)
+        anchors = st.text_area("Response anchors / coding (one per line)")
+        direction = st.selectbox("Item direction", [
+            "Forward scored", "Reverse scored", "Not applicable / unknown"
+        ])
+        missing_rule = st.text_input("Missing-response rule (from official manual)")
+        added = st.form_submit_button("Add scale item")
+    if added:
+        if not item_label.strip():
+            st.error("Enter an item label or number.")
+        elif max_value < min_value:
+            st.error("Maximum response value must be at least the minimum.")
+        elif any(x["label"].casefold() == item_label.strip().casefold()
+                 for x in st.session_state[state_key]):
+            st.warning("That item label already exists.")
+        else:
+            st.session_state[state_key].append({
+                "label": item_label.strip(), "wording": item_text.strip(),
+                "format": response_type, "minimum": int(min_value),
+                "maximum": int(max_value),
+                "anchors": [x.strip() for x in anchors.splitlines() if x.strip()],
+                "direction": direction, "missing_rule": missing_rule.strip(),
+            })
+            st.success("Scale item documented in this session.")
+    records = st.session_state[state_key]
+    st.subheader("Instrument item register")
+    if records:
+        for index, item in enumerate(records, start=1):
+            st.markdown(f"**{item['label']} — {item['wording'] or 'No wording supplied'}**")
+            st.caption(
+                f"{item['format']} · range {item['minimum']}–{item['maximum']} · "
+                f"{item['direction']}"
+            )
+            if item["anchors"]:
+                st.write("Anchors: " + " | ".join(item["anchors"]))
+            if item["missing_rule"]:
+                st.caption("Missing rule: " + item["missing_rule"])
+        lines = [
+            f"# {instrument or 'Instrument documentation'}",
+            f"**Version / language:** {version or 'Not supplied'}",
+            f"**Construct:** {construct or 'Not supplied'}",
+            f"**Population:** {population or 'Not supplied'}",
+            f"**Reference:** {reference or 'Not supplied'}",
+            "", "## Item register",
+        ]
+        for item in records:
+            lines.extend([
+                f"### {item['label']}",
+                f"- Wording: {item['wording'] or 'Not supplied'}",
+                f"- Format: {item['format']}",
+                f"- Response range: {item['minimum']} to {item['maximum']}",
+                f"- Anchors: {'; '.join(item['anchors']) or 'Not supplied'}",
+                f"- Direction: {item['direction']}",
+                f"- Missing-response rule: {item['missing_rule'] or 'Not supplied'}",
+                "",
+            ])
+        draft = "\n".join(lines)
+        st.download_button(
+            "Download instrument documentation (.md)",
+            data=draft.encode("utf-8"),
+            file_name="neurolens_instrument_scoring_documentation.md",
+            mime="text/markdown", key="isd_download",
+        )
+        with st.expander("Remove an item"):
+            remove_index = st.selectbox(
+                "Item to remove", list(range(len(records))),
+                format_func=lambda i: records[i]["label"], key="isd_remove_index",
+            )
+            if st.button("Delete selected item", key="isd_delete"):
+                st.session_state[state_key] = [
+                    x for i, x in enumerate(records) if i != remove_index
+                ]
+                st.rerun()
+    else:
+        st.info("No scale items documented yet.")
+    st.subheader("Scoring documentation checklist")
+    st.markdown(
+        "- Confirm the exact instrument version and permitted use.\\n"
+        "- Copy scoring rules from the official manual; do not infer them.\\n"
+        "- Verify reverse-coded items and missing-data rules independently.\\n"
+        "- Record subscale composition and score interpretation thresholds with citations.\\n"
+        "- Check language and population validation before research use."
+    )
+    st.caption(
+        "Documentation is session-only. This module does not calculate participant scores, "
+        "validate a scale, or establish clinical cut-offs."
+    )
+
+
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -8279,6 +8396,7 @@ NEUROLENS_NAVIGATION = [
     "Research Quality Appraisal & Risk of Bias Center",
     "Research Data Dictionary & Variable Codebook Builder",
     "Research Survey & Questionnaire Designer",
+    "Research Instrument Scoring & Scale Documentation",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -8334,6 +8452,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Quality Appraisal & Risk of Bias Center": ("page_research_quality_appraisal_center",),
     "Research Data Dictionary & Variable Codebook Builder": ("page_research_data_dictionary_builder",),
     "Research Survey & Questionnaire Designer": ("page_research_survey_questionnaire_designer",),
+    "Research Instrument Scoring & Scale Documentation": ("page_research_instrument_scoring_documentation",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
