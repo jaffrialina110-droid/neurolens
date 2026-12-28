@@ -8138,6 +8138,123 @@ def page_research_participant_information_consent_builder():
 
 
 
+
+def page_research_participant_followup_retention_planner():
+    """Create a privacy-conscious, session-only participant follow-up plan."""
+    st.title("📆 Research Participant Follow-up & Retention Planner")
+    st.caption("Plan study contacts and visits without storing participant identities.")
+    st.warning(
+        "Use a coded study ID only. Do not enter names, phone numbers, email addresses, "
+        "addresses or other identifying details. This is a planning aid: it does not send "
+        "reminders, contact participants or replace an approved study protocol."
+    )
+    st.subheader("Study follow-up settings")
+    study = st.text_input("Study title", key="pfr_study")
+    cadence = st.text_area(
+        "Planned follow-up schedule (for example, baseline, week 2, month 3)",
+        key="pfr_cadence"
+    )
+    contact_mode = st.selectbox(
+        "Approved contact mode",
+        ["In-person visit", "Telephone", "Email", "Secure study platform", "Other / protocol-defined"],
+        key="pfr_contact_mode"
+    )
+    responsible = st.text_input(
+        "Responsible team role (not a person's private contact details)",
+        key="pfr_responsible"
+    )
+    st.subheader("Add a coded follow-up record")
+    with st.form("pfr_add_form"):
+        code = st.text_input("Participant study code *")
+        visit = st.text_input("Visit / follow-up point *")
+        due = st.date_input("Planned date", value=date.today())
+        status = st.selectbox(
+            "Follow-up status",
+            ["Planned", "Contact attempted", "Completed", "Rescheduled", "Unable to contact",
+             "Participant withdrew", "Not applicable"]
+        )
+        outcome = st.text_area("Brief non-identifying outcome / next action")
+        submitted = st.form_submit_button("Add follow-up record")
+    if submitted:
+        if not code.strip() or not visit.strip():
+            st.error("Enter a coded study ID and visit label.")
+        elif len(code.strip()) > 40:
+            st.error("Study code must be 40 characters or fewer.")
+        else:
+            records = st.session_state.setdefault("pfr_records", [])
+            records.append({
+                "Study code": code.strip(),
+                "Visit": visit.strip(),
+                "Planned date": due.isoformat(),
+                "Status": status,
+                "Outcome / next action": outcome.strip(),
+            })
+            st.success("Follow-up record added to this session.")
+    records = st.session_state.get("pfr_records", [])
+    st.subheader("Follow-up tracker")
+    if records:
+        frame = pd.DataFrame(records)
+        st.dataframe(frame, use_container_width=True, hide_index=True)
+        completed = sum(item["Status"] == "Completed" for item in records)
+        withdrawn = sum(item["Status"] == "Participant withdrew" for item in records)
+        st.metric("Completed follow-ups", completed)
+        st.metric("Recorded withdrawals", withdrawn)
+        st.download_button(
+            "Download follow-up tracker (.csv)",
+            data=frame.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_participant_followup_tracker.csv",
+            mime="text/csv",
+            key="pfr_download",
+        )
+        if st.button("Clear session follow-up records", key="pfr_clear"):
+            st.session_state["pfr_records"] = []
+            st.rerun()
+    else:
+        st.info("No follow-up records have been added in this session.")
+    st.subheader("Retention and participant-care checklist")
+    checks = [
+        "Contact schedule matches the approved protocol",
+        "Preferred contact mode and contact windows were agreed during consent",
+        "Reminder wording is neutral and does not disclose sensitive study details",
+        "Missed-visit and rescheduling procedures are defined",
+        "Withdrawal is respected without pressure or repeated unwanted contact",
+        "Distress, safeguarding and referral pathways are available where relevant",
+        "Access to the coded participant key is restricted to authorised staff",
+        "Retention reporting uses aggregate, non-identifying data",
+    ]
+    selected = [st.checkbox(item, key=f"pfr_check_{i}") for i, item in enumerate(checks)]
+    ready = sum(selected)
+    st.progress(ready / len(checks))
+    st.caption(f"{ready} of {len(checks)} retention safeguards reviewed.")
+    plan = f"""# Participant Follow-up & Retention Plan
+
+## Study
+{study.strip() or "To be completed"}
+
+## Planned schedule
+{cadence.strip() or "To be completed"}
+
+## Approved contact mode
+{contact_mode}
+
+## Responsible team role
+{responsible.strip() or "To be completed"}
+
+## Retention and participant-care checklist
+""" + "\n".join(f"- [{'x' if value else ' '}] {item}" for item, value in zip(checks, selected))
+    st.download_button(
+        "Download follow-up and retention plan (.md)",
+        data=plan.encode("utf-8"),
+        file_name="neurolens_participant_followup_retention_plan.md",
+        mime="text/markdown",
+        key="pfr_plan_download",
+    )
+    st.caption(
+        "Tracker entries and checklist selections are session-only. They are not a secure "
+        "participant database, automated reminder system, or validated retention analysis."
+    )
+
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -8683,6 +8800,7 @@ NEUROLENS_NAVIGATION = [
     "Research Data Management & Sharing Plan",
     "Research Participant Recruitment & Eligibility Workspace",
     "Research Participant Information & Consent Builder",
+    "Research Participant Follow-up & Retention Planner",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -8742,6 +8860,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Data Management & Sharing Plan": ("page_research_data_management_sharing_plan",),
     "Research Participant Recruitment & Eligibility Workspace": ("page_research_participant_recruitment_workspace",),
     "Research Participant Information & Consent Builder": ("page_research_participant_information_consent_builder",),
+    "Research Participant Follow-up & Retention Planner": ("page_research_participant_followup_retention_planner",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
