@@ -1,0 +1,60 @@
+"""Regression checks for Ayna AI conversation ownership scoping."""
+
+import ast
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "app.py"
+
+
+class AynaConversationOwnershipTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = APP.read_text(encoding="utf-8")
+        cls.tree = ast.parse(cls.source)
+        cls.functions = {
+            node.name: node
+            for node in cls.tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+
+    def test_message_loader_requires_user_and_conversation_ids(self):
+        node = self.functions["ayna_load_messages"]
+        self.assertEqual(
+            [arg.arg for arg in node.args.args],
+            ["user_id", "conversation_id"],
+        )
+        code = ast.unparse(node)
+        self.assertIn("c.user_id = ?", code)
+        self.assertIn("m.user_id = ?", code)
+        self.assertIn("INNER JOIN ai_conversations", code)
+
+    def test_message_saver_inserts_owner_from_owned_conversation(self):
+        node = self.functions["ayna_save_message"]
+        self.assertEqual(
+            [arg.arg for arg in node.args.args],
+            ["user_id", "conversation_id", "role", "content"],
+        )
+        code = ast.unparse(node)
+        self.assertIn("INSERT INTO ai_messages", code)
+        self.assertIn("SELECT c.id, c.user_id", code)
+        self.assertIn("c.id = ? AND c.user_id = ?", code)
+
+    def test_page_uses_user_scoped_message_helpers(self):
+        node = self.functions["page_ayna_ai"]
+        code = ast.unparse(node)
+        self.assertIn("ayna_load_messages(user_id, conversation_id)", code)
+        self.assertIn(
+            "ayna_save_message(user_id, conversation_id, 'user', spoken_question)",
+            code,
+        )
+        self.assertIn(
+            "ayna_save_message(user_id, conversation_id, 'assistant', answer)",
+            code,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
