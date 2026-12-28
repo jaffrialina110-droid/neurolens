@@ -4313,24 +4313,32 @@ def ayna_generate_response(user_message, conversation_history=None):
         )
 
     limit = int(globals().get("AI_SESSION_LIMIT", 20))
+    user = st.session_state.get("user") or {}
+    user_id = user.get("id") or st.session_state.get("user_id")
+    reservation_id = None
 
-    if st.session_state.get("ai_requests", 0) >= limit:
-        return (
-            "Your current AI request limit has been reached. "
-            "You can continue using the other NeuroLens learning modules."
-        )
+    if user_id:
+        reservation_id = ayna_reserve_daily_request(user_id, limit)
+        if reservation_id is None:
+            return (
+                "Your daily Ayna AI request limit has been reached, "
+                "or usage storage is temporarily unavailable. "
+                "Please try again later."
+            )
+    else:
+        if st.session_state.get("ai_requests", 0) >= limit:
+            return (
+                "Your current AI request limit has been reached. "
+                "You can continue using the other NeuroLens learning modules."
+            )
 
     history_text = ""
-
     for item in (conversation_history or [])[-8:]:
         role = item.get("role", "user")
         content = item.get("content", "")
         history_text += f"\n{role.upper()}: {content}\n"
 
-    research_context = st.session_state.get(
-        "research_summary_text", ""
-    )
-
+    research_context = st.session_state.get("research_summary_text", "")
     prompt = f"""
 {ayna_system_prompt()}
 
@@ -4352,29 +4360,35 @@ when relevant. Do not pretend that an abstract is a full paper.
 
     try:
         client = genai.Client(api_key=GEMINI_API_KEY)
-
         response = client.models.generate_content(
             model=GEMINI_MODEL,
             contents=prompt
         )
-
         answer = getattr(response, "text", None)
-
         if not answer:
+            if reservation_id:
+                ayna_release_daily_request(reservation_id)
             return "Ayna could not generate a response right now."
 
-        st.session_state.ai_requests = (
-            st.session_state.get("ai_requests", 0) + 1
-        )
-
+        if reservation_id:
+            if not ayna_finalize_daily_request(reservation_id):
+                return (
+                    "Ayna generated a response, but usage could not be "
+                    "confirmed safely. Please retry later."
+                )
+        else:
+            st.session_state.ai_requests = (
+                st.session_state.get("ai_requests", 0) + 1
+            )
         return answer
 
     except Exception:
+        if reservation_id:
+            ayna_release_daily_request(reservation_id)
         return (
             "Ayna is temporarily unavailable. Please check your "
             "Gemini API key, model settings and internet connection."
         )
-
 
 def ayna_speak_button(text_value, label="🔊 Listen to Ayna"):
     safe_value = json.dumps(str(text_value))
