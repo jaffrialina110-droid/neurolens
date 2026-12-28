@@ -6569,6 +6569,114 @@ def page_data_analysis_workspace():
     )
 
 
+
+def page_research_data_visualization_studio():
+    """Create exploratory, clearly labelled visual summaries from a CSV."""
+    st.title("📈 Research Data Visualization Studio")
+    st.caption("Create exploratory charts from de-identified research data.")
+    st.warning(
+        "Do not upload identifiable or confidential participant data. Charts "
+        "are descriptive and exploratory; they do not establish causation, "
+        "validate a hypothesis or replace a prespecified analysis plan."
+    )
+    uploaded = st.file_uploader(
+        "Upload a CSV dataset", type=["csv"], key="rdvs_csv_upload"
+    )
+    if uploaded is None:
+        st.info("Upload a de-identified CSV file to create visualizations.")
+        return
+    if uploaded.size > 10 * 1024 * 1024:
+        st.error("File is larger than 10 MB.")
+        return
+    try:
+        frame = pd.read_csv(uploaded)
+    except Exception as exc:
+        st.error(f"Could not read this CSV: {exc}")
+        return
+    if frame.empty or len(frame.columns) == 0:
+        st.warning("The CSV has no data rows or columns.")
+        return
+    if len(frame) > 100000 or len(frame.columns) > 200:
+        st.error("Dataset limit: 100,000 rows and 200 columns.")
+        return
+
+    numeric = frame.select_dtypes(include="number")
+    if numeric.empty:
+        st.info("No numeric columns were detected. Add numeric variables to create these charts.")
+        return
+    st.write(f"Dataset: **{len(frame):,} rows** · **{len(frame.columns)} columns**")
+    chart_type = st.selectbox(
+        "Choose visualization",
+        ["Histogram / distribution", "Box plot", "Scatter plot", "Group mean comparison"],
+        key="rdvs_chart_type",
+    )
+    figure = None
+    if chart_type == "Histogram / distribution":
+        variable = st.selectbox("Numeric variable", list(numeric.columns), key="rdvs_hist_variable")
+        values = numeric[variable].dropna()
+        st.caption(f"{len(values):,} non-missing observations. Histogram bins show the distribution.")
+        if go is not None:
+            figure = go.Figure(data=[go.Histogram(x=values, nbinsx=30, name=str(variable))])
+            figure.update_layout(xaxis_title=str(variable), yaxis_title="Count")
+        else:
+            st.bar_chart(values.value_counts(bins=20).sort_index())
+    elif chart_type == "Box plot":
+        variables = st.multiselect(
+            "Select numeric variables", list(numeric.columns),
+            default=list(numeric.columns[:min(3, len(numeric.columns))]),
+            key="rdvs_box_variables",
+        )
+        if not variables:
+            st.info("Select at least one numeric variable.")
+            return
+        if go is not None:
+            figure = go.Figure()
+            for variable in variables:
+                figure.add_trace(go.Box(y=numeric[variable].dropna(), name=str(variable)))
+            figure.update_layout(yaxis_title="Observed values")
+        else:
+            st.dataframe(numeric[variables].describe().T, use_container_width=True)
+    elif chart_type == "Scatter plot":
+        if len(numeric.columns) < 2:
+            st.info("At least two numeric columns are required for a scatter plot.")
+            return
+        x_var = st.selectbox("X-axis variable", list(numeric.columns), key="rdvs_scatter_x")
+        y_options = [col for col in numeric.columns if col != x_var]
+        y_var = st.selectbox("Y-axis variable", y_options, key="rdvs_scatter_y")
+        plot_data = numeric[[x_var, y_var]].dropna()
+        st.caption(f"{len(plot_data):,} complete pairs shown. Association is not evidence of causation.")
+        if go is not None:
+            figure = go.Figure(data=[go.Scatter(
+                x=plot_data[x_var], y=plot_data[y_var], mode="markers",
+                marker={"size": 7, "opacity": 0.65},
+            )])
+            figure.update_layout(xaxis_title=str(x_var), yaxis_title=str(y_var))
+        else:
+            st.scatter_chart(plot_data, x=x_var, y=y_var)
+    else:
+        group_options = list(frame.select_dtypes(exclude="number").columns)
+        if not group_options:
+            st.info("A categorical column is required for group mean comparison.")
+            return
+        group_var = st.selectbox("Grouping variable", group_options, key="rdvs_group_variable")
+        outcome_var = st.selectbox("Numeric outcome", list(numeric.columns), key="rdvs_group_outcome")
+        grouped = frame[[group_var, outcome_var]].dropna().groupby(group_var)[outcome_var].agg(["mean", "count"])
+        grouped = grouped.sort_values("mean", ascending=False).head(30)
+        st.caption("Descriptive group means only; no adjustment for confounding or group differences.")
+        st.dataframe(grouped.round(3), use_container_width=True)
+        if go is not None:
+            figure = go.Figure(data=[go.Bar(x=[str(x) for x in grouped.index], y=grouped["mean"])])
+            figure.update_layout(xaxis_title=str(group_var), yaxis_title=f"Mean {outcome_var}")
+        else:
+            st.bar_chart(grouped["mean"])
+    if figure is not None:
+        st.plotly_chart(figure, use_container_width=True)
+    st.info(
+        "Before publication, verify variable coding, missingness, outliers, "
+        "units and axis scales. State the sample size and explain the chart "
+        "without implying causation from descriptive patterns."
+    )
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -7100,6 +7208,7 @@ NEUROLENS_NAVIGATION = [
     "Research Publication & Manuscript Builder",
     "Research Ethics & Study Governance Center",
     "Research Collaboration & Team Workspace",
+    "Research Data Visualization Studio",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -7145,6 +7254,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Publication & Manuscript Builder": ("page_manuscript_builder",),
     "Research Ethics & Study Governance Center": ("page_research_ethics_governance",),
     "Research Collaboration & Team Workspace": ("page_research_collaboration_workspace",),
+    "Research Data Visualization Studio": ("page_research_data_visualization_studio",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
