@@ -5417,10 +5417,15 @@ def create_staff_task(title, description, category, assigned_to, created_by):
     )
 
 
-def get_staff_tasks(user_id, role):
+def get_staff_tasks(user_id, role=None):
     initialize_staff_tables()
 
-    if role == "Admin":
+    # Never trust a role supplied by the caller; reload the active DB role.
+    actual_role = get_staff_role(user_id)
+    if not actual_role or not staff_has_permission(user_id, "view_tasks"):
+        return []
+
+    if actual_role == "Admin":
         return db_fetch_all(
             """
             SELECT staff_tasks.*, users.email AS assigned_email
@@ -5441,7 +5446,7 @@ def get_staff_tasks(user_id, role):
     ) or []
 
 
-def update_staff_task(task_id, status, user_id, role):
+def update_staff_task(task_id, status, user_id, role=None):
     allowed_statuses = [
         "Pending",
         "In Progress",
@@ -5454,8 +5459,13 @@ def update_staff_task(task_id, status, user_id, role):
 
     initialize_staff_tables()
 
-    if role == "Admin":
-        db_execute(
+    # Re-check permission and role from the database at action time.
+    actual_role = get_staff_role(user_id)
+    if not actual_role or not staff_has_permission(user_id, "update_tasks"):
+        return False
+
+    if actual_role == "Admin":
+        return db_execute(
             """
             UPDATE staff_tasks
             SET status = ?, updated_at = ?
@@ -5463,22 +5473,20 @@ def update_staff_task(task_id, status, user_id, role):
             """,
             (status, datetime.now().isoformat(), task_id)
         )
-    else:
-        db_execute(
-            """
-            UPDATE staff_tasks
-            SET status = ?, updated_at = ?
-            WHERE id = ? AND assigned_to = ?
-            """,
-            (
-                status,
-                datetime.now().isoformat(),
-                task_id,
-                user_id,
-            )
-        )
 
-    return True
+    return db_execute(
+        """
+        UPDATE staff_tasks
+        SET status = ?, updated_at = ?
+        WHERE id = ? AND assigned_to = ?
+        """,
+        (
+            status,
+            datetime.now().isoformat(),
+            task_id,
+            user_id,
+        )
+    )
 
 
 def page_staff_workspace():
