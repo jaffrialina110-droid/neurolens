@@ -8564,6 +8564,161 @@ Session-only working document. Verify all values against source records and the 
     )
 
 
+def page_research_dissemination_knowledge_translation_planner():
+    """Plan responsible dissemination and knowledge translation of research."""
+    st.title("📣 Research Dissemination & Knowledge Translation Planner")
+    st.caption("Plan how verified findings will reach research, practice and public audiences.")
+    st.warning(
+        "This is a planning workspace, not a publication, media or policy approval system. "
+        "Share only verified findings consistent with ethics approval, consent, data-use "
+        "agreements and institutional requirements. Do not enter confidential information."
+    )
+    study = st.text_input("Study / project title", key="rdkt_study")
+    findings = st.text_area(
+        "Key verified finding or message",
+        help="Use cautious wording and distinguish evidence from interpretation.",
+        key="rdkt_finding",
+    )
+    evidence_limitations = st.text_area(
+        "Evidence limitations / uncertainty to communicate", key="rdkt_limitations"
+    )
+    st.subheader("Audience and dissemination activity")
+    with st.form("rdkt_activity_form"):
+        audience = st.selectbox(
+            "Target audience",
+            ["Researchers / academics", "Healthcare professionals",
+             "Participants / community", "Policy makers", "Students / educators",
+             "General public", "Funders / institutional partners", "Other"]
+        )
+        channel = st.selectbox(
+            "Output / channel",
+            ["Journal article", "Conference presentation / poster",
+             "Policy brief", "Community meeting / workshop",
+             "Public explainer / infographic", "Webinar / podcast",
+             "Institutional report", "Educational resource", "Other"]
+        )
+        purpose = st.text_area("Purpose and intended audience action")
+        owner = st.text_input("Responsible role / coded team label")
+        target_date = st.date_input("Planned release / activity date", value=date.today())
+        status = st.selectbox(
+            "Activity status",
+            ["Idea", "In preparation", "Under review / approval",
+             "Approved for release", "Published / delivered", "Postponed", "Cancelled"]
+        )
+        accessibility = st.text_area(
+            "Accessibility, language and inclusion plan",
+            help="Consider plain language, translation, captions and accessible formats."
+        )
+        activity_submit = st.form_submit_button("Add dissemination activity")
+    if activity_submit:
+        if not purpose.strip():
+            st.error("Add the purpose of this activity.")
+        else:
+            activities = st.session_state.setdefault("rdkt_activities", [])
+            activities.append({
+                "Audience": audience,
+                "Output / channel": channel,
+                "Purpose": purpose.strip(),
+                "Owner role": owner.strip(),
+                "Planned date": target_date.isoformat(),
+                "Status": status,
+                "Accessibility plan": accessibility.strip(),
+            })
+            st.success("Dissemination activity added to this session.")
+
+    activities = st.session_state.get("rdkt_activities", [])
+    st.subheader("Dissemination plan")
+    if activities:
+        frame = pd.DataFrame(activities)
+        st.metric("Planned activities", len(activities))
+        st.metric(
+            "Delivered",
+            sum(item["Status"] == "Published / delivered" for item in activities)
+        )
+        st.dataframe(frame, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download dissemination activity register (.csv)",
+            data=frame.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_dissemination_activities.csv",
+            mime="text/csv",
+            key="rdkt_activity_csv",
+        )
+        if st.button("Clear session dissemination activities", key="rdkt_clear"):
+            st.session_state["rdkt_activities"] = []
+            st.rerun()
+    else:
+        st.info("No dissemination activities have been added yet.")
+
+    st.subheader("Responsible communication safeguards")
+    safeguards = [
+        "All reported findings have been checked against the final analysis and source records",
+        "Limitations, uncertainty and alternative explanations are stated clearly",
+        "No causal claim is made from correlational or otherwise non-causal evidence",
+        "Participant privacy, consent and approved data-sharing restrictions are respected",
+        "Authorship, acknowledgements, funder disclosures and conflicts are reviewed",
+        "Institutional, ethics, sponsor and communications approvals are obtained where required",
+        "Plain-language and accessible formats are considered for the intended audience",
+        "Community or participant feedback routes are appropriate and non-coercive",
+    ]
+    checked = [st.checkbox(item, key=f"rdkt_safeguard_{i}") for i, item in enumerate(safeguards)]
+    st.progress(sum(checked) / len(safeguards))
+    st.caption(f"{sum(checked)} of {len(safeguards)} communication safeguards reviewed.")
+
+    st.subheader("Feedback and evaluation")
+    feedback_method = st.text_area("How will audience feedback be gathered?")
+    success_measure = st.text_area("How will reach, understanding or use be evaluated?")
+    follow_up = st.text_area("Follow-up actions / learning")
+    activity_lines = "\\n".join(
+        f"- {item['Audience']} | {item['Output / channel']} | "
+        f"{item['Planned date']} | {item['Status']}"
+        for item in activities
+    ) or "- No activities recorded"
+    report = f"""# Research Dissemination & Knowledge Translation Plan
+
+## Study / project
+{study.strip() or "To be completed"}
+
+## Key verified finding / message
+{findings.strip() or "To be completed"}
+
+## Limitations and uncertainty
+{evidence_limitations.strip() or "To be completed"}
+
+## Planned activities
+{activity_lines}
+
+## Responsible communication safeguards
+""" + "\\n".join(
+        f"- [{'x' if value else ' '}] {item}"
+        for item, value in zip(safeguards, checked)
+    ) + f"""
+
+## Feedback and evaluation
+### Feedback method
+{feedback_method.strip() or "To be completed"}
+
+### Measures of reach, understanding or use
+{success_measure.strip() or "To be completed"}
+
+### Follow-up actions
+{follow_up.strip() or "To be completed"}
+
+---
+Planning draft only. Confirm all approvals and evidence before public release.
+"""
+    st.download_button(
+        "Download dissemination & knowledge translation plan (.md)",
+        data=report.encode("utf-8"),
+        file_name="neurolens_dissemination_knowledge_translation_plan.md",
+        mime="text/markdown",
+        key="rdkt_plan_download",
+    )
+    st.caption(
+        "This workspace does not publish content, contact audiences, measure real-world impact "
+        "or grant institutional / ethics approval. All activity records are session-only."
+    )
+
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -9112,6 +9267,7 @@ NEUROLENS_NAVIGATION = [
     "Research Participant Follow-up & Retention Planner",
     "Research Adverse Events & Safety Monitoring Workspace",
     "Research Monitoring, Evaluation & Study Progress Dashboard",
+    "Research Dissemination & Knowledge Translation Planner",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -9174,6 +9330,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Participant Follow-up & Retention Planner": ("page_research_participant_followup_retention_planner",),
     "Research Adverse Events & Safety Monitoring Workspace": ("page_research_adverse_event_safety_monitoring",),
     "Research Monitoring, Evaluation & Study Progress Dashboard": ("page_research_monitoring_evaluation_dashboard",),
+    "Research Dissemination & Knowledge Translation Planner": ("page_research_dissemination_knowledge_translation_planner",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
