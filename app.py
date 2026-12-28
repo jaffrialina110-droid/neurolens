@@ -8719,6 +8719,208 @@ Planning draft only. Confirm all approvals and evidence before public release.
     )
 
 
+def page_research_grant_funding_proposal_builder():
+    """Prepare a structured research funding proposal and budget draft."""
+    st.title("💡 Research Grant & Funding Proposal Builder")
+    st.caption("Organise a funding concept, work packages, impact pathway and draft budget.")
+    st.warning(
+        "This workspace creates an editable planning draft only. It does not identify "
+        "open grants, assess eligibility, guarantee funding, validate costs or submit "
+        "applications. Check each funder's current guidance, institutional rules and "
+        "currency requirements before submission."
+    )
+    st.subheader("Funding opportunity")
+    project = st.text_input("Project / proposal title", key="rgfp_project")
+    funder = st.text_input("Funder / scheme name", key="rgfp_funder")
+    call_reference = st.text_input("Call reference / URL", key="rgfp_call")
+    deadline = st.date_input("Application deadline", value=date.today(), key="rgfp_deadline")
+    currency = st.text_input("Budget currency (e.g. PKR, USD, EUR)", value="PKR", key="rgfp_currency")
+
+    st.subheader("Scientific case and impact")
+    summary = st.text_area("Plain-language project summary", key="rgfp_summary")
+    need = st.text_area("Problem, evidence gap and importance", key="rgfp_need")
+    aims = st.text_area("Research question, aims and objectives", key="rgfp_aims")
+    methods = st.text_area("Study design and methods overview", key="rgfp_methods")
+    impact = st.text_area("Expected outputs, outcomes and potential impact", key="rgfp_impact")
+    team = st.text_area("Team expertise, roles and relevant experience", key="rgfp_team")
+    ethics = st.text_area("Ethics, safeguarding, data governance and approvals plan", key="rgfp_ethics")
+
+    st.subheader("Work packages and milestones")
+    with st.form("rgfp_workpackage_form"):
+        wp_title = st.text_input("Work package / activity *")
+        wp_lead = st.text_input("Lead role / coded team label")
+        wp_start = st.date_input("Planned start", value=date.today())
+        wp_end = st.date_input("Planned end", value=date.today())
+        wp_output = st.text_area("Deliverable / success measure")
+        wp_submit = st.form_submit_button("Add work package")
+    if wp_submit:
+        if not wp_title.strip():
+            st.error("Enter a work package name.")
+        elif wp_end < wp_start:
+            st.error("Planned end date cannot be earlier than start date.")
+        else:
+            work = st.session_state.setdefault("rgfp_workpackages", [])
+            work.append({
+                "Work package": wp_title.strip(),
+                "Lead role": wp_lead.strip(),
+                "Start": wp_start.isoformat(),
+                "End": wp_end.isoformat(),
+                "Deliverable": wp_output.strip(),
+            })
+            st.success("Work package added to this session.")
+    work = st.session_state.get("rgfp_workpackages", [])
+    if work:
+        work_frame = pd.DataFrame(work)
+        st.dataframe(work_frame, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download work package schedule (.csv)",
+            data=work_frame.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_grant_work_packages.csv",
+            mime="text/csv",
+            key="rgfp_work_csv",
+        )
+        if st.button("Clear session work packages", key="rgfp_clear_work"):
+            st.session_state["rgfp_workpackages"] = []
+            st.rerun()
+    else:
+        st.info("No work packages added yet.")
+
+    st.subheader("Draft budget")
+    st.caption("Enter amounts in the single currency stated above. Values are user supplied and not cost-validated.")
+    with st.form("rgfp_budget_form"):
+        category = st.selectbox(
+            "Budget category",
+            ["Personnel", "Equipment", "Software / computing", "Travel",
+             "Participant reimbursement", "Training", "Data collection",
+             "Dissemination", "Indirect / institutional costs", "Other"]
+        )
+        item_name = st.text_input("Cost item / justification *")
+        quantity = st.number_input("Quantity", min_value=0.0, value=1.0, step=1.0)
+        unit_cost = st.number_input("Unit cost", min_value=0.0, value=0.0, step=100.0)
+        budget_submit = st.form_submit_button("Add budget line")
+    if budget_submit:
+        if not item_name.strip():
+            st.error("Enter a cost item and justification.")
+        elif quantity <= 0:
+            st.error("Quantity must be greater than zero.")
+        else:
+            budget = st.session_state.setdefault("rgfp_budget", [])
+            budget.append({
+                "Category": category,
+                "Cost item / justification": item_name.strip(),
+                "Quantity": quantity,
+                "Unit cost": unit_cost,
+                "Line total": quantity * unit_cost,
+            })
+            st.success("Budget line added to this session.")
+    budget = st.session_state.get("rgfp_budget", [])
+    total = sum(float(item["Line total"]) for item in budget)
+    if budget:
+        budget_frame = pd.DataFrame(budget)
+        st.dataframe(budget_frame, use_container_width=True, hide_index=True)
+        st.metric(f"Draft total ({currency.strip() or 'currency not set'})", f"{total:,.2f}")
+        st.download_button(
+            "Download draft budget (.csv)",
+            data=budget_frame.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_grant_draft_budget.csv",
+            mime="text/csv",
+            key="rgfp_budget_csv",
+        )
+        if st.button("Clear session budget", key="rgfp_clear_budget"):
+            st.session_state["rgfp_budget"] = []
+            st.rerun()
+    else:
+        st.info("No budget lines added yet.")
+
+    st.subheader("Application readiness checklist")
+    checklist = [
+        "The funding call, eligibility rules and deadline were checked on the funder's official site",
+        "The research question and aims match the funding scheme priorities",
+        "Methods, recruitment and analysis are feasible within the proposed timeline",
+        "Budget costs are justified, allowable and checked against institutional rules",
+        "Team roles, partner contributions and authorship expectations are agreed",
+        "Ethics, safeguarding, privacy and data governance requirements are addressed",
+        "Risks, dependencies and mitigation plans are documented",
+        "Required institutional approvals and supporting documents are identified",
+        "Dissemination, sustainability and impact claims are realistic and evidence-based",
+    ]
+    checked = [st.checkbox(item, key=f"rgfp_check_{i}") for i, item in enumerate(checklist)]
+    st.progress(sum(checked) / len(checklist))
+    st.caption(f"{sum(checked)} of {len(checklist)} readiness checks reviewed.")
+
+    work_lines = "\\n".join(
+        f"- {item['Work package']}: {item['Start']} to {item['End']} — {item['Deliverable']}"
+        for item in work
+    ) or "- No work packages recorded"
+    budget_lines = "\\n".join(
+        f"- {item['Category']}: {item['Cost item / justification']} — "
+        f"{item['Quantity']} × {item['Unit cost']:,.2f} = {item['Line total']:,.2f} "
+        f"{currency.strip()}"
+        for item in budget
+    ) or "- No budget lines recorded"
+    proposal = f"""# Research Grant / Funding Proposal Draft
+
+## Opportunity
+- Funder / scheme: {funder.strip() or "To be completed"}
+- Call reference: {call_reference.strip() or "To be completed"}
+- Deadline: {deadline.isoformat()}
+- Currency: {currency.strip() or "To be specified"}
+
+## Project
+### Title
+{project.strip() or "To be completed"}
+
+### Plain-language summary
+{summary.strip() or "To be completed"}
+
+### Problem and evidence gap
+{need.strip() or "To be completed"}
+
+### Research question, aims and objectives
+{aims.strip() or "To be completed"}
+
+### Methods overview
+{methods.strip() or "To be completed"}
+
+### Expected outputs, outcomes and impact
+{impact.strip() or "To be completed"}
+
+### Team and expertise
+{team.strip() or "To be completed"}
+
+### Ethics, safeguarding and data governance
+{ethics.strip() or "To be completed"}
+
+## Work packages
+{work_lines}
+
+## Draft budget ({currency.strip() or "currency not set"})
+{budget_lines}
+
+**Draft total:** {total:,.2f} {currency.strip()}
+
+## Application readiness
+""" + "\\n".join(
+        f"- [{'x' if value else ' '}] {item}"
+        for item, value in zip(checklist, checked)
+    ) + """
+
+---
+Planning draft only. Verify all costs, eligibility, deadlines and institutional approvals before submission.
+"""
+    st.download_button(
+        "Download grant proposal draft (.md)",
+        data=proposal.encode("utf-8"),
+        file_name="neurolens_research_grant_proposal_draft.md",
+        mime="text/markdown",
+        key="rgfp_proposal_download",
+    )
+    st.caption(
+        "Work packages and budget records are session-only. The calculated total is a simple "
+        "sum of entered line items; it excludes taxes, exchange rates and funder-specific rules."
+    )
+
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -9268,6 +9470,7 @@ NEUROLENS_NAVIGATION = [
     "Research Adverse Events & Safety Monitoring Workspace",
     "Research Monitoring, Evaluation & Study Progress Dashboard",
     "Research Dissemination & Knowledge Translation Planner",
+    "Research Grant & Funding Proposal Builder",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -9331,6 +9534,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Adverse Events & Safety Monitoring Workspace": ("page_research_adverse_event_safety_monitoring",),
     "Research Monitoring, Evaluation & Study Progress Dashboard": ("page_research_monitoring_evaluation_dashboard",),
     "Research Dissemination & Knowledge Translation Planner": ("page_research_dissemination_knowledge_translation_planner",),
+    "Research Grant & Funding Proposal Builder": ("page_research_grant_funding_proposal_builder",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
