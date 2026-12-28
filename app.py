@@ -4305,7 +4305,7 @@ Rules:
 """
 
 
-def ayna_generate_response(user_message, conversation_history=None):
+def ayna_generate_response(user_message, conversation_history=None, quota_reserved=False, quota_reservation_id=None):
     if genai is None or not GEMINI_API_KEY:
         return (
             "Ayna AI is not connected yet. Please add GEMINI_API_KEY "
@@ -4315,9 +4315,9 @@ def ayna_generate_response(user_message, conversation_history=None):
     limit = int(globals().get("AI_SESSION_LIMIT", 20))
     user = st.session_state.get("user") or {}
     user_id = user.get("id") or st.session_state.get("user_id")
-    reservation_id = None
+    reservation_id = quota_reservation_id if quota_reserved else None
 
-    if user_id:
+    if user_id and not quota_reserved:
         reservation_id = ayna_reserve_daily_request(user_id, limit)
         if reservation_id is None:
             return (
@@ -4325,7 +4325,7 @@ def ayna_generate_response(user_message, conversation_history=None):
                 "or usage storage is temporarily unavailable. "
                 "Please try again later."
             )
-    else:
+    elif not user_id and not quota_reserved:
         if st.session_state.get("ai_requests", 0) >= limit:
             return (
                 "Your current AI request limit has been reached. "
@@ -4389,7 +4389,6 @@ when relevant. Do not pretend that an abstract is a full paper.
             "Ayna is temporarily unavailable. Please check your "
             "Gemini API key, model settings and internet connection."
         )
-
 def ayna_speak_button(text_value, label="🔊 Listen to Ayna"):
     safe_value = json.dumps(str(text_value))
 
@@ -4629,58 +4628,94 @@ def page_ayna_ai():
     )
 
     if voice_input:
-        st.audio(voice_input)
-
-        if st.button(
+        audio_bytes = voice_input.getvalue()
+        st.audio(audio_bytes)
+        if len(audio_bytes) > 10 * 1024 * 1024:
+            st.error("Voice recording must be 10 MB or smaller.")
+        elif st.button(
             "Send voice question to Ayna",
             use_container_width=True
         ):
-            if genai is None or not GEMINI_API_KEY:
-                st.error("Gemini API is not configured.")
-            else:
-                try:
-                    from google.genai import types
+            voice_quota_reserved = None
+            try:
+                if genai is None or not GEMINI_API_KEY:
+                    st.error("Gemini API is not configured.")
+                    return
 
-                    client = genai.Client(api_key=GEMINI_API_KEY)
+                voice_quota_reserved = ayna_reserve_daily_request(
+                    user_id,
+                    int(globals().get("AI_SESSION_LIMIT", 20))
+                )
+                if voice_quota_reserved is None:
+                    st.error("Daily Ayna AI request limit reached or usage storage unavailable.")
+                    return
 
-                    audio_part = types.Part.from_bytes(
-                        data=voice_input.getvalue(),
-                        mime_type=voice_input.type or "audio/wav"
+                from google.genai import types
+                client = genai.Client(api_key=GEMINI_API_KEY)
+                audio_part = types.Part.from_bytes(
+                    data=audio_bytes,
+                    mime_type=voice_input.type or "audio/wav"
+                )
+                transcription = client.models.generate_content(
+                    model=GEMINI_MODEL,
+                    contents=[
+                        "Return only the words spoken by the user. "
+                        "Do not answer the question or add commentary.",
+                        audio_part
+                    ]
+                )
+                spoken_question = (getattr(transcription, "text", None) or "").strip()
+                if not spoken_question:
+                    ayna_release_daily_request(voice_quota_reserved)
+                    voice_quota_reserved = None
+                    st.warning("No clear speech was transcribed. Please try again.")
+                    return
+                if len(spoken_question) > 4000:
+                    ayna_release_daily_request(voice_quota_reserved)
+                    voice_quota_reserved = None
+                    st.error("The transcribed question is too long. Please record a shorter question.")
+                    return
+
+                if not st.session_state.ayna_conversation_id:
+                    st.session_state.ayna_conversation_id = ayna_create_conversation(
+                        user_id, spoken_question
                     )
+                conversation_id = st.session_state.ayna_conversation_id
+                st.session_state.ayna_chat_messages.append({
+                    "role": "user",
+                    "content": spoken_question
+                })
+                if conversation_id:
+                    ayna_save_message(conversation_id, "user", spoken_question)
 
-                    response = client.models.generate_content(
-                        model=GEMINI_MODEL,
-                        contents=[
-                            ayna_system_prompt()
-                            + "\nTranscribe the user's spoken question "
-                            + "and answer it. If unclear, say so.",
-                            audio_part
-                        ]
-                    )
+                st.markdown("**You said:** " + spoken_question)
+                answer = ayna_generate_response(
+                    spoken_question,
+                    st.session_state.ayna_chat_messages[:-1],
+                    quota_reserved=True,
+                    quota_reservation_id=voice_quota_reserved
+                )
+                voice_quota_reserved = None
 
-                    answer = getattr(response, "text", None)
+                st.session_state.ayna_chat_messages.append({
+                    "role": "assistant",
+                    "content": answer
+                })
+                if conversation_id:
+                    ayna_save_message(conversation_id, "assistant", answer)
 
-                    if answer:
-                        st.session_state.ai_requests = (
-                            st.session_state.get("ai_requests", 0) + 1
-                        )
+                st.success("Ayna has processed your voice question.")
+                st.markdown(answer)
+                ayna_speak_button(answer)
+                st.rerun()
 
-                        st.session_state.ayna_chat_messages.append({
-                            "role": "assistant",
-                            "content": answer
-                        })
-
-                        st.success("Ayna has processed your voice question.")
-                        st.markdown(answer)
-                        ayna_speak_button(answer)
-                    else:
-                        st.warning("No answer was returned.")
-
-                except Exception:
-                    st.error(
-                        "Voice processing failed. Try a shorter recording "
-                        "or check your Gemini configuration."
-                    )
+            except Exception:
+                if voice_quota_reserved:
+                    ayna_release_daily_request(voice_quota_reserved)
+                st.error(
+                    "Voice processing failed. Try a shorter recording "
+                    "or check your Gemini configuration."
+                )
 
     st.caption(
         "AI responses are educational assistance, not medical diagnosis "
