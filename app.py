@@ -6476,6 +6476,99 @@ def page_research_methodology_builder():
     )
 
 
+def page_data_analysis_workspace():
+    """Session-only exploratory analysis for a user-supplied CSV dataset."""
+    st.title("📊 Data Analysis & Results Workspace")
+    st.caption("Explore dataset structure and produce transparent descriptive summaries.")
+    st.warning(
+        "Exploratory support only: do not upload identifiable or confidential "
+        "participant data. The uploaded CSV is processed in this session and "
+        "is not saved by this module. Results do not establish causation or "
+        "replace a prespecified statistical analysis plan."
+    )
+    uploaded = st.file_uploader(
+        "Upload a CSV dataset",
+        type=["csv"],
+        key="daw_csv_upload",
+        help="Use de-identified data. Maximum file size: 10 MB.",
+    )
+    if uploaded is None:
+        st.info("Upload a de-identified CSV file to begin.")
+        return
+    if uploaded.size > 10 * 1024 * 1024:
+        st.error("File is larger than 10 MB. Please upload a smaller CSV.")
+        return
+    try:
+        frame = pd.read_csv(uploaded)
+    except Exception as exc:
+        st.error(f"Could not read this CSV: {exc}")
+        return
+    if frame.empty or len(frame.columns) == 0:
+        st.warning("The CSV has no data rows or columns.")
+        return
+    if len(frame) > 100000 or len(frame.columns) > 200:
+        st.error("For this workspace, datasets are limited to 100,000 rows and 200 columns.")
+        return
+
+    st.subheader("Dataset overview")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Rows", f"{len(frame):,}")
+    c2.metric("Columns", f"{len(frame.columns):,}")
+    c3.metric("Duplicate rows", f"{int(frame.duplicated().sum()):,}")
+    st.dataframe(frame.head(100), use_container_width=True)
+    st.caption("Preview limited to the first 100 rows.")
+
+    st.subheader("Data quality")
+    quality = pd.DataFrame({
+        "Column": frame.columns.astype(str),
+        "Data type": [str(dtype) for dtype in frame.dtypes],
+        "Missing values": [int(frame[col].isna().sum()) for col in frame.columns],
+        "Missing (%)": [round(float(frame[col].isna().mean() * 100), 2) for col in frame.columns],
+        "Unique values": [int(frame[col].nunique(dropna=True)) for col in frame.columns],
+    })
+    st.dataframe(quality, use_container_width=True)
+
+    numeric = frame.select_dtypes(include="number")
+    if numeric.empty:
+        st.info("No numeric columns were detected. Review the data types in the overview.")
+    else:
+        st.subheader("Descriptive statistics")
+        st.dataframe(numeric.describe().T.round(3), use_container_width=True)
+        selected = st.multiselect(
+            "Choose numeric variables for a distribution summary",
+            options=list(numeric.columns),
+            default=list(numeric.columns[:min(3, len(numeric.columns))]),
+            key="daw_numeric_columns",
+        )
+        if selected:
+            st.bar_chart(numeric[selected].mean(), use_container_width=True)
+            st.caption("Bars show variable means only; scales may differ across variables.")
+        if len(numeric.columns) >= 2:
+            st.subheader("Exploratory correlations")
+            st.dataframe(numeric.corr().round(3), use_container_width=True)
+            st.caption(
+                "Pearson correlations describe linear association and can be "
+                "misleading with outliers, non-linear patterns or unsuitable data."
+            )
+
+    categorical = frame.select_dtypes(exclude="number")
+    if not categorical.empty:
+        st.subheader("Categorical variable summary")
+        column = st.selectbox(
+            "Choose a categorical column",
+            options=list(categorical.columns),
+            key="daw_category_column",
+        )
+        counts = frame[column].fillna("[Missing]").astype(str).value_counts().head(20)
+        st.dataframe(counts.rename("Count").to_frame(), use_container_width=True)
+
+    st.info(
+        "Before reporting: inspect outliers and assumptions, document exclusions "
+        "and missing-data handling, use suitable inferential methods, and report "
+        "effect sizes and uncertainty where appropriate."
+    )
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -6492,6 +6585,7 @@ NEUROLENS_NAVIGATION = [
     "Literature Review Matrix",
     "Research Gap Analyzer",
     "Research Methodology Builder",
+    "Data Analysis & Results Workspace",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -6532,6 +6626,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Literature Review Matrix": ("page_literature_review_matrix",),
     "Research Gap Analyzer": ("page_research_gap_analyzer",),
     "Research Methodology Builder": ("page_research_methodology_builder",),
+    "Data Analysis & Results Workspace": ("page_data_analysis_workspace",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
