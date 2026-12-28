@@ -69,5 +69,18 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_staff_task_reader_uses_database_role_and_permission(self):
+        code = ast.unparse(self.functions["get_staff_tasks"])
+        self.assertIn("actual_role = get_staff_role(user_id)", code)
+        self.assertIn('staff_has_permission(user_id, "view_tasks")', code)
+        self.assertIn('if actual_role == "Admin"', code)
+
+    def test_staff_task_update_rechecks_permission_and_database_role(self):
+        code = ast.unparse(self.functions["update_staff_task"])
+        self.assertIn("actual_role = get_staff_role(user_id)", code)
+        self.assertIn('staff_has_permission(user_id, "update_tasks")', code)
+        self.assertIn("assigned_to = ?", code)
+
+
 if __name__ == "__main__":
     unittest.main()
