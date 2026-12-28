@@ -988,6 +988,31 @@ def save_research_bookmark(title, article_url=""):
     return True, "Publication bookmarked."
 
 
+def delete_research_bookmark(bookmark_id):
+    """Delete only a bookmark owned by the authenticated account."""
+    if not require_login():
+        return False, "Please login to manage bookmarks."
+
+    bookmark_id = str(bookmark_id or "").strip()
+    if not bookmark_id:
+        return False, "Bookmark identifier is missing."
+
+    user_id = st.session_state.user_id
+    success = db_execute(
+        """
+        DELETE FROM research_bookmarks
+        WHERE id = ? AND user_id = ?
+        """,
+        (bookmark_id, user_id)
+    )
+
+    if not success:
+        return False, "Could not delete this bookmark. Please try again."
+
+    create_audit_log(user_id, "research_bookmark_deleted")
+    return True, "Bookmark deleted."
+
+
 # ============================================================
 # ACCOUNT STATUS
 # ============================================================
@@ -3538,6 +3563,19 @@ def page_research_library():
                     )
 
                 st.caption(item["created_at"])
+
+                if st.button(
+                    "Delete Bookmark",
+                    key=f"delete_research_bookmark_{item['id']}"
+                ):
+                    deleted, message = delete_research_bookmark(
+                        item["id"]
+                    )
+                    if deleted:
+                        st.success(message)
+                        st.rerun()
+                    else:
+                        st.warning(message)
 
         else:
             st.info("You have not saved any publications yet.")
