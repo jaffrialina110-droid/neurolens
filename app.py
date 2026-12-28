@@ -6569,6 +6569,113 @@ def page_data_analysis_workspace():
     )
 
 
+def page_results_report_generator():
+    """Create a transparent, user-authored scientific results report draft."""
+    st.title("📝 Results Interpretation & Scientific Report Generator")
+    st.caption("Turn verified research notes into a structured, downloadable draft.")
+    st.warning(
+        "This tool does not generate or verify scientific findings. Enter only "
+        "results you have checked against your analysis output and source data. "
+        "Do not include identifiable participant information."
+    )
+
+    title = st.text_input("Study / report title", key="rrg_title")
+    research_question = st.text_area("Research question", key="rrg_question")
+    design = st.text_input("Study design and setting", key="rrg_design")
+    sample = st.text_area("Sample / data description", key="rrg_sample")
+    analysis = st.text_area(
+        "Analysis methods used (include software or tests where relevant)",
+        key="rrg_analysis",
+    )
+    results = st.text_area(
+        "Verified results (include denominators, units and uncertainty where available)",
+        key="rrg_results",
+        height=180,
+    )
+    interpretation = st.text_area(
+        "Interpretation: what do the results mean in relation to the question?",
+        key="rrg_interpretation",
+        height=150,
+    )
+    comparison = st.text_area(
+        "Comparison with previous literature (add citations)",
+        key="rrg_comparison",
+        height=120,
+    )
+    limitations = st.text_area(
+        "Limitations, bias and alternative explanations",
+        key="rrg_limitations",
+        height=120,
+    )
+    implications = st.text_area(
+        "Implications and recommended next research steps",
+        key="rrg_implications",
+        height=120,
+    )
+    conclusion = st.text_area("Conclusion", key="rrg_conclusion")
+    references = st.text_area(
+        "References (full citations / DOI / URLs)",
+        key="rrg_references",
+        height=100,
+    )
+
+    required = [title.strip(), research_question.strip(), results.strip()]
+    if not all(required):
+        st.info("Title, research question and verified results are required to build the draft.")
+        return
+
+    report = f"""# {title.strip()}
+
+## Research question
+{research_question.strip()}
+
+## Study design and setting
+{design.strip() or "Not supplied."}
+
+## Sample and data
+{sample.strip() or "Not supplied."}
+
+## Analysis methods
+{analysis.strip() or "Not supplied."}
+
+## Results
+{results.strip()}
+
+## Interpretation
+{interpretation.strip() or "Not supplied."}
+
+## Comparison with previous literature
+{comparison.strip() or "Not supplied."}
+
+## Limitations and alternative explanations
+{limitations.strip() or "Not supplied."}
+
+## Implications and next research steps
+{implications.strip() or "Not supplied."}
+
+## Conclusion
+{conclusion.strip() or "Not supplied."}
+
+## References
+{references.strip() or "Not supplied."}
+
+---
+Draft prepared in NeuroLens. Verify all values, citations, statistical assumptions,
+and interpretations against the original dataset and full-text sources before
+submission or publication.
+"""
+    st.subheader("Report preview")
+    st.markdown(report)
+    st.download_button(
+        "Download scientific report draft (.md)",
+        data=report.encode("utf-8"),
+        file_name="neurolens_scientific_report_draft.md",
+        mime="text/markdown",
+        key="rrg_download",
+    )
+    st.caption("Draft content is generated in this session and is not saved to your account.")
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -6586,6 +6693,7 @@ NEUROLENS_NAVIGATION = [
     "Research Gap Analyzer",
     "Research Methodology Builder",
     "Data Analysis & Results Workspace",
+    "Results Interpretation & Report Generator",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -6627,6 +6735,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Gap Analyzer": ("page_research_gap_analyzer",),
     "Research Methodology Builder": ("page_research_methodology_builder",),
     "Data Analysis & Results Workspace": ("page_data_analysis_workspace",),
+    "Results Interpretation & Report Generator": ("page_results_report_generator",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
