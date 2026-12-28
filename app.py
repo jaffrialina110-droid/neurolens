@@ -2637,6 +2637,15 @@ def recover_private_vault(recovery_code, new_pin):
     if not new_pin.isdigit() or not 6 <= len(new_pin) <= 12:
         return False, "New PIN must contain 6 to 12 digits."
 
+    lock_until = st.session_state.private_lock_until
+
+    if lock_until:
+        if datetime.now() < lock_until:
+            return False, "Too many attempts. Please wait before trying again."
+
+        st.session_state.private_lock_until = None
+        st.session_state.private_failed_attempts = 0
+
     user_id = st.session_state.user_id
 
     vault = db_fetch_one(
@@ -2655,6 +2664,13 @@ def recover_private_vault(recovery_code, new_pin):
         vault["recovery_salt"],
         vault["recovery_hash"]
     ):
+        st.session_state.private_failed_attempts += 1
+
+        if st.session_state.private_failed_attempts >= 5:
+            st.session_state.private_lock_until = (
+                datetime.now() + timedelta(minutes=5)
+            )
+
         return False, "Incorrect recovery code."
 
     recovery_key = derive_encryption_key(
@@ -2670,6 +2686,11 @@ def recover_private_vault(recovery_code, new_pin):
         )
 
     except Exception:
+        st.session_state.private_failed_attempts += 1
+        if st.session_state.private_failed_attempts >= 5:
+            st.session_state.private_lock_until = (
+                datetime.now() + timedelta(minutes=5)
+            )
         return False, "Recovery failed."
 
     new_salt, new_hash = hash_secret(new_pin)
@@ -2683,7 +2704,7 @@ def recover_private_vault(recovery_code, new_pin):
         new_key
     ).encrypt(master_key).decode("utf-8")
 
-    db_execute(
+    success = db_execute(
         """
         UPDATE journal_vault
         SET pin_salt = ?,
@@ -2699,6 +2720,11 @@ def recover_private_vault(recovery_code, new_pin):
         )
     )
 
+    if not success:
+        return False, "Could not update the vault. Please try again."
+
+    st.session_state.private_failed_attempts = 0
+    st.session_state.private_lock_until = None
     clear_private_session()
 
     create_audit_log(
