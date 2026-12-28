@@ -506,5 +506,24 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'Research Data Management & Sharing Plan'", code)
         self.assertIn("page_research_data_management_sharing_plan", code)
 
+
+    def test_participant_recruitment_workspace_captures_eligibility_and_safeguards(self):
+        code = ast.unparse(self.functions["page_research_participant_recruitment_workspace"])
+        for phrase in (
+            "Inclusion criteria", "Exclusion criteria", "Target population",
+            "Recruitment sources", "Sampling approach", "Target sample size",
+            "Consent process", "Privacy, confidentiality",
+            "Support / referral pathway", "Recruitment readiness checklist",
+            "Download recruitment and eligibility plan",
+        ):
+            self.assertIn(phrase.casefold(), code.casefold())
+        self.assertIn("st.progress", code)
+        self.assertIn("st.download_button", code)
+
+    def test_participant_recruitment_workspace_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Participant Recruitment & Eligibility Workspace'", code)
+        self.assertIn("page_research_participant_recruitment_workspace", code)
+
 if __name__ == "__main__":
     unittest.main()
