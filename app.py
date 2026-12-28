@@ -8396,6 +8396,174 @@ def page_research_adverse_event_safety_monitoring():
     )
 
 
+def page_research_monitoring_evaluation_dashboard():
+    """Track study milestones and non-identifying monitoring indicators."""
+    st.title("📊 Research Monitoring, Evaluation & Study Progress Dashboard")
+    st.caption("Track milestones, indicators, implementation risks and evaluation notes.")
+    st.warning(
+        "This is a session-only planning and monitoring workspace. Use coded project "
+        "labels only; do not enter participant identifiers or confidential records. "
+        "It does not verify study quality, calculate validated impact, or replace sponsor, "
+        "institutional or ethics oversight."
+    )
+    study = st.text_input("Study / project title", key="rme_study")
+    objective = st.text_area("Overall objective", key="rme_objective")
+    review_date = st.date_input("Monitoring review date", value=date.today(), key="rme_review_date")
+
+    st.subheader("Add a study milestone")
+    with st.form("rme_milestone_form"):
+        milestone = st.text_input("Milestone / deliverable *")
+        owner = st.text_input("Responsible role or coded team label")
+        due_date = st.date_input("Target date", value=date.today())
+        status = st.selectbox(
+            "Milestone status",
+            ["Not started", "In progress", "Completed", "Delayed", "On hold", "Cancelled"]
+        )
+        evidence = st.text_area("Evidence / progress note (non-confidential)")
+        milestone_submit = st.form_submit_button("Add milestone")
+    if milestone_submit:
+        if not milestone.strip():
+            st.error("Enter a milestone name.")
+        elif len(milestone.strip()) > 160:
+            st.error("Milestone name must be 160 characters or fewer.")
+        else:
+            items = st.session_state.setdefault("rme_milestones", [])
+            items.append({
+                "Milestone": milestone.strip(),
+                "Owner role": owner.strip(),
+                "Target date": due_date.isoformat(),
+                "Status": status,
+                "Evidence / progress note": evidence.strip(),
+            })
+            st.success("Milestone added to this session.")
+
+    milestones = st.session_state.get("rme_milestones", [])
+    st.subheader("Milestone overview")
+    if milestones:
+        frame = pd.DataFrame(milestones)
+        completed = sum(item["Status"] == "Completed" for item in milestones)
+        delayed = sum(
+            item["Status"] != "Completed" and item["Status"] != "Cancelled"
+            and date.fromisoformat(item["Target date"]) < review_date
+            for item in milestones
+        )
+        st.metric("Milestones", len(milestones))
+        st.metric("Completed", completed)
+        st.metric("Potentially overdue", delayed)
+        st.progress(completed / len(milestones))
+        st.caption(f"{completed} of {len(milestones)} active records marked completed.")
+        st.dataframe(frame, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download milestone tracker (.csv)",
+            data=frame.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_study_milestones.csv",
+            mime="text/csv",
+            key="rme_milestone_csv",
+        )
+        if st.button("Clear session milestones", key="rme_clear_milestones"):
+            st.session_state["rme_milestones"] = []
+            st.rerun()
+    else:
+        st.info("No milestones recorded yet.")
+
+    st.subheader("Monitoring indicators")
+    with st.form("rme_indicator_form"):
+        indicator = st.text_input("Indicator name *")
+        definition = st.text_area("Operational definition / what is measured")
+        target = st.text_input("Target or expected value")
+        observed = st.text_input("Observed value / current status")
+        source = st.text_input("Data source / verification method")
+        indicator_submit = st.form_submit_button("Add monitoring indicator")
+    if indicator_submit:
+        if not indicator.strip():
+            st.error("Enter an indicator name.")
+        else:
+            indicators = st.session_state.setdefault("rme_indicators", [])
+            indicators.append({
+                "Indicator": indicator.strip(),
+                "Definition": definition.strip(),
+                "Target": target.strip(),
+                "Observed value": observed.strip(),
+                "Verification source": source.strip(),
+            })
+            st.success("Monitoring indicator added to this session.")
+    indicators = st.session_state.get("rme_indicators", [])
+    if indicators:
+        indicator_frame = pd.DataFrame(indicators)
+        st.dataframe(indicator_frame, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download indicator register (.csv)",
+            data=indicator_frame.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_monitoring_indicators.csv",
+            mime="text/csv",
+            key="rme_indicator_csv",
+        )
+        if st.button("Clear session indicators", key="rme_clear_indicators"):
+            st.session_state["rme_indicators"] = []
+            st.rerun()
+    else:
+        st.info("No monitoring indicators recorded yet.")
+
+    st.subheader("Evaluation and review notes")
+    findings = st.text_area("What is progressing well?", key="rme_findings")
+    barriers = st.text_area("Delays, barriers or unintended issues", key="rme_barriers")
+    actions = st.text_area("Corrective actions, owner roles and target dates", key="rme_actions")
+    learning = st.text_area("Lessons learned / next review priorities", key="rme_learning")
+    milestone_lines = "\\n".join(
+        f"- {item['Milestone']}: {item['Status']} (target {item['Target date']})"
+        for item in milestones
+    ) or "- No milestones recorded"
+    indicator_lines = "\\n".join(
+        f"- {item['Indicator']}: target {item['Target'] or 'not set'}; "
+        f"observed {item['Observed value'] or 'not entered'}"
+        for item in indicators
+    ) or "- No indicators recorded"
+    report = f"""# Study Monitoring & Evaluation Review
+
+## Study / project
+{study.strip() or "To be completed"}
+
+## Overall objective
+{objective.strip() or "To be completed"}
+
+## Review date
+{review_date.isoformat()}
+
+## Milestones
+{milestone_lines}
+
+## Monitoring indicators
+{indicator_lines}
+
+## Review notes
+### Progress and positive findings
+{findings.strip() or "Not entered"}
+
+### Barriers and unintended issues
+{barriers.strip() or "Not entered"}
+
+### Corrective actions
+{actions.strip() or "Not entered"}
+
+### Lessons and next review priorities
+{learning.strip() or "Not entered"}
+
+---
+Session-only working document. Verify all values against source records and the approved study plan.
+"""
+    st.download_button(
+        "Download monitoring & evaluation review (.md)",
+        data=report.encode("utf-8"),
+        file_name="neurolens_monitoring_evaluation_review.md",
+        mime="text/markdown",
+        key="rme_report_download",
+    )
+    st.caption(
+        "Overdue status is a simple date comparison, not a risk judgement. "
+        "Indicators and review notes are user-entered and require source verification."
+    )
+
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -8943,6 +9111,7 @@ NEUROLENS_NAVIGATION = [
     "Research Participant Information & Consent Builder",
     "Research Participant Follow-up & Retention Planner",
     "Research Adverse Events & Safety Monitoring Workspace",
+    "Research Monitoring, Evaluation & Study Progress Dashboard",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -9004,6 +9173,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Participant Information & Consent Builder": ("page_research_participant_information_consent_builder",),
     "Research Participant Follow-up & Retention Planner": ("page_research_participant_followup_retention_planner",),
     "Research Adverse Events & Safety Monitoring Workspace": ("page_research_adverse_event_safety_monitoring",),
+    "Research Monitoring, Evaluation & Study Progress Dashboard": ("page_research_monitoring_evaluation_dashboard",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
