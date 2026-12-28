@@ -42,6 +42,19 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("SELECT c.id, c.user_id", code)
         self.assertIn("c.id = ? AND c.user_id = ?", code)
 
+    def test_login_guard_rejects_inconsistent_session_identity(self):
+        node = self.functions["require_login"]
+        code = ast.unparse(node)
+        self.assertIn('user.get("id") != user_id', code)
+        self.assertIn('st.session_state.authenticated = False', code)
+        self.assertIn("clear_private_session()", code)
+
+    def test_private_session_clear_removes_encryption_key(self):
+        node = self.functions["clear_private_session"]
+        code = ast.unparse(node)
+        self.assertIn('"private_master_key" in st.session_state', code)
+        self.assertIn('del st.session_state["private_master_key"]', code)
+
     def test_page_uses_user_scoped_message_helpers(self):
         node = self.functions["page_ayna_ai"]
         code = ast.unparse(node)
