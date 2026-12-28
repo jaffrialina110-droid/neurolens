@@ -6840,6 +6840,56 @@ def page_eeg_lab():
 
 
 
+
+
+# ============================================================
+# PART 19 — PAYMENT CONFIGURATION & SAFETY PREVIEW
+# ============================================================
+
+def page_payment_demo():
+    st.title("💳 Payment Setup & Demo")
+    st.caption("Review payment configuration before enabling real transactions.")
+    if not st.session_state.get("user"):
+        st.warning("Please log in to view payment setup information.")
+        return
+
+    fee = str(globals().get("CONSULTATION_FEE", "") or "").strip()
+    easypaisa_name = str(globals().get("EASYPAISA_NAME", "") or "").strip()
+    easypaisa_number = str(globals().get("EASYPAISA_NUMBER", "") or "").strip()
+    international_url = str(globals().get("INTERNATIONAL_PAYMENT_URL", "") or "").strip()
+
+    st.warning("Demo and configuration status only. NeuroLens does not collect payments or verify transactions from this page.")
+    st.subheader("Configuration status")
+    st.write("Consultation fee:", fee if fee else "Not configured")
+    st.write("Local payment method:", "Configured" if easypaisa_number else "Not configured")
+    st.write("International payment link:", "Configured" if international_url else "Not configured")
+
+    if easypaisa_number:
+        st.markdown("### Local payment details")
+        st.write("Account name:", easypaisa_name or "Not configured")
+        st.write("Payment number:", easypaisa_number)
+        st.caption("Always confirm the amount and recipient before making a transfer.")
+    if international_url:
+        st.markdown("### International payment")
+        st.link_button("Open configured payment provider", international_url)
+
+    st.divider()
+    st.subheader("Before enabling real payments")
+    checks = [
+        "A legitimate payment provider account is created and verified.",
+        "Payment credentials are stored only in Streamlit Secrets.",
+        "A server-side payment verification or webhook is implemented.",
+        "Appointment IDs and payment references are securely matched.",
+        "Duplicate callbacks and replay attempts are handled safely.",
+        "Refund, cancellation and privacy terms are published.",
+        "Test-mode transactions pass before production activation."
+    ]
+    for item in checks:
+        st.markdown("- [ ] " + item)
+    st.info("A configured phone number or URL alone does not prove that a payment has been received. Do not send money based only on a screenshot or an unverified user claim.")
+
+
+
 # This must be the ONLY final app startup block.
 if __name__ == "__main__":
     run_neurolens()
