@@ -525,5 +525,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'Research Participant Recruitment & Eligibility Workspace'", code)
         self.assertIn("page_research_participant_recruitment_workspace", code)
 
+
+    def test_participant_information_consent_builder_documents_required_sections(self):
+        code = ast.unparse(self.functions["page_research_participant_information_consent_builder"])
+        for phrase in (
+            "Why is this research being done?", "What will participation involve?",
+            "Voluntary participation and withdrawal", "Foreseeable risks",
+            "Potential benefits", "Confidentiality, data use",
+            "Questions, complaints", "Consent statements",
+            "Document readiness checklist", "Download participant information and consent draft",
+        ):
+            self.assertIn(phrase.casefold(), code.casefold())
+        self.assertIn("st.checkbox", code)
+        self.assertIn("st.progress", code)
+        self.assertIn("st.download_button", code)
+
+    def test_participant_information_consent_builder_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Participant Information & Consent Builder'", code)
+        self.assertIn("page_research_participant_information_consent_builder", code)
+
 if __name__ == "__main__":
     unittest.main()
