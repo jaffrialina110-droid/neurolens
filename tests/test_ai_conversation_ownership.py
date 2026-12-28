@@ -175,6 +175,26 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_gap_analyzer", code)
 
 
+    def test_methodology_builder_covers_core_methods_and_exports_draft(self):
+        code = ast.unparse(self.functions["page_research_methodology_builder"])
+        for field in (
+            "Research question", "Study design", "Sampling strategy and recruitment",
+            "Sample-size rationale", "Inclusion criteria", "Exclusion criteria",
+            "Key constructs / variables and operational definitions",
+            "Analysis plan (qualitative / quantitative / mixed)",
+            "Potential bias, confounding and mitigation",
+            "Ethics, consent, privacy, security and data retention",
+        ):
+            self.assertIn(field, code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("does not determine the correct design automatically", code)
+
+    def test_methodology_builder_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Methodology Builder'", code)
+        self.assertIn("page_research_methodology_builder", code)
+
+
 
 if __name__ == "__main__":
     unittest.main()
