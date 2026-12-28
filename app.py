@@ -339,6 +339,11 @@ def clear_private_session():
     st.session_state.private_unlocked = False
     st.session_state.private_last_activity = None
 
+    # Remove the in-memory encryption key whenever the private session
+    # ends or times out; do not leave decrypted-access material in state.
+    if "private_master_key" in st.session_state:
+        del st.session_state["private_master_key"]
+
 
 def private_session_active(timeout_minutes=10):
     last = st.session_state.private_last_activity
@@ -686,8 +691,23 @@ def current_user():
 
 
 def require_login():
-    if not st.session_state.authenticated:
-        st.warning("Please login to access this feature.")
+    authenticated = bool(st.session_state.get("authenticated", False))
+    user = st.session_state.get("user")
+    user_id = st.session_state.get("user_id")
+
+    # A valid session must carry one consistent authenticated identity.
+    if (
+        not authenticated
+        or not isinstance(user, dict)
+        or not user_id
+        or user.get("id") != user_id
+    ):
+        clear_private_session()
+        st.session_state.authenticated = False
+        st.session_state.user = None
+        st.session_state.user_id = None
+        st.session_state.ai_messages = []
+        st.warning("Your session is invalid or expired. Please login again.")
         return False
 
     return True
