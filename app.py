@@ -6892,6 +6892,119 @@ def page_research_statistics_hypothesis_workspace():
         "confidence intervals, missing-data mechanisms and study design."
     )
 
+
+def page_research_evidence_synthesis_workspace():
+    """Organize study screening and evidence extraction for a review."""
+    st.title("📚 Research Evidence Synthesis & Systematic Review Workspace")
+    st.caption("Record screening decisions and extract comparable study findings.")
+    st.warning(
+        "This is a manual review-planning workspace, not an automated systematic "
+        "review. It does not search all databases, deduplicate records, verify "
+        "full texts, assess risk of bias with a validated instrument, or certify "
+        "PRISMA compliance. Follow a registered protocol where applicable."
+    )
+    state_key = "ayna_evidence_review_records"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = []
+    st.subheader("Review protocol notes")
+    review_question = st.text_area("Review question", key="ers_question")
+    databases = st.text_input("Databases searched (record exact platform names)", key="ers_databases")
+    search_date = st.date_input("Search date", value=date.today(), key="ers_search_date")
+    criteria_in = st.text_area("Inclusion criteria", key="ers_inclusion")
+    criteria_out = st.text_area("Exclusion criteria", key="ers_exclusion")
+    st.subheader("Add a study record")
+    with st.form("ers_add_study_form"):
+        title = st.text_input("Study title")
+        authors_year = st.text_input("Authors and year")
+        doi_url = st.text_input("DOI or stable URL (optional)")
+        design = st.text_input("Study design")
+        population = st.text_input("Population / setting")
+        screening = st.selectbox("Screening decision", ["Awaiting review", "Include", "Exclude", "Seek full text"])
+        reason = st.text_input("Reason for exclusion / decision")
+        findings = st.text_area("Main findings")
+        limitations = st.text_area("Limitations reported by the study")
+        bias = st.selectbox("Preliminary quality / bias note", ["Not assessed", "Low concern", "Some concerns", "High concern", "Unclear"])
+        add = st.form_submit_button("Add study to review")
+    if add:
+        if not title.strip():
+            st.error("Enter a study title before adding the record.")
+        else:
+            st.session_state[state_key].append({
+                "title": title.strip(),
+                "authors_year": authors_year.strip(),
+                "doi_url": doi_url.strip(),
+                "design": design.strip(),
+                "population": population.strip(),
+                "screening": screening,
+                "reason": reason.strip(),
+                "findings": findings.strip(),
+                "limitations": limitations.strip(),
+                "bias_note": bias,
+            })
+            st.success("Study record added to this session.")
+    records = st.session_state[state_key]
+    st.subheader("Screening flow counts")
+    st.caption("Enter counts from your actual search and screening log; these are not inferred from the study table.")
+    c1, c2, c3 = st.columns(3)
+    identified = c1.number_input("Records identified", min_value=0, step=1, key="ers_identified")
+    duplicates = c2.number_input("Duplicates removed", min_value=0, step=1, key="ers_duplicates")
+    screened = c3.number_input("Records screened", min_value=0, step=1, key="ers_screened")
+    c4, c5, c6 = st.columns(3)
+    excluded = c4.number_input("Records excluded", min_value=0, step=1, key="ers_excluded")
+    full_text = c5.number_input("Full texts assessed", min_value=0, step=1, key="ers_fulltext")
+    included = c6.number_input("Studies included", min_value=0, step=1, key="ers_included")
+    if duplicates > identified:
+        st.error("Duplicates removed cannot exceed records identified.")
+    if screened + duplicates > identified:
+        st.warning("Check your counts: screened records plus duplicates removed exceed records identified.")
+    if excluded + full_text > screened:
+        st.warning("Check your counts: excluded records plus full texts assessed exceed records screened.")
+    if included > full_text:
+        st.warning("Included studies cannot exceed full texts assessed.")
+    st.subheader(f"Study records ({len(records)})")
+    if records:
+        st.dataframe(pd.DataFrame(records), use_container_width=True)
+        summary = pd.DataFrame(records)
+        st.download_button(
+            "Download study extraction table (.csv)",
+            data=summary.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_evidence_extraction.csv",
+            mime="text/csv",
+            key="ers_download_csv",
+        )
+    else:
+        st.info("No study records have been added in this session yet.")
+    protocol = (
+        "# Evidence synthesis review notes\n\n"
+        f"## Review question\n{review_question}\n\n"
+        f"## Databases searched\n{databases}\n\n"
+        f"## Search date\n{search_date}\n\n"
+        f"## Inclusion criteria\n{criteria_in}\n\n"
+        f"## Exclusion criteria\n{criteria_out}\n\n"
+        "## Screening counts\n"
+        f"- Records identified: {identified}\n"
+        f"- Duplicates removed: {duplicates}\n"
+        f"- Records screened: {screened}\n"
+        f"- Records excluded: {excluded}\n"
+        f"- Full texts assessed: {full_text}\n"
+        f"- Studies included: {included}\n\n"
+        "## Interpretation reminder\n"
+        "Synthesize findings in light of study design, population, methods, "
+        "limitations and risk of bias. Do not treat vote-counting or p-values "
+        "alone as a synthesis. Verify every citation and full text."
+    )
+    st.download_button(
+        "Download review protocol notes (.md)",
+        data=protocol.encode("utf-8"),
+        file_name="neurolens_review_protocol_notes.md",
+        mime="text/markdown",
+        key="ers_download_notes",
+    )
+    if st.button("Clear session study records", key="ers_clear_records"):
+        st.session_state[state_key] = []
+        st.rerun()
+    st.caption("Records and notes are stored in the current Streamlit session only; they are not a shared team review database.")
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -7426,6 +7539,7 @@ NEUROLENS_NAVIGATION = [
     "Research Data Visualization Studio",
     "Research Data Quality & Validation Center",
     "Research Statistics & Hypothesis Testing Workspace",
+    "Research Evidence Synthesis & Systematic Review Workspace",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -7474,6 +7588,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Data Visualization Studio": ("page_research_data_visualization_studio",),
     "Research Data Quality & Validation Center": ("page_research_data_quality_validation_center",),
     "Research Statistics & Hypothesis Testing Workspace": ("page_research_statistics_hypothesis_workspace",),
+    "Research Evidence Synthesis & Systematic Review Workspace": ("page_research_evidence_synthesis_workspace",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
