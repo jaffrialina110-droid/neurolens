@@ -7941,6 +7941,103 @@ def page_research_data_management_sharing_plan():
 
 
 
+
+def page_research_participant_recruitment_workspace():
+    """Plan participant eligibility and recruitment without collecting identities."""
+    st.title("👥 Research Participant Recruitment & Eligibility Workspace")
+    st.caption("Draft inclusion/exclusion criteria, recruitment routes and screening procedures.")
+    st.warning(
+        "Planning aid only; it does not recruit, screen or enrol participants and is not "
+        "ethics approval. Do not enter names, contact details, medical record numbers or "
+        "other identifiable participant information. Obtain required approvals before recruitment."
+    )
+    st.subheader("Study overview")
+    study = st.text_input("Study / protocol title", key="prw_study")
+    question = st.text_area("Research question and participant-related objective", key="prw_question")
+    design = st.selectbox("Study design", [
+        "Cross-sectional", "Case-control", "Cohort", "Randomised trial",
+        "Qualitative", "Mixed methods", "Other / undecided"
+    ], key="prw_design")
+    setting = st.text_input("Study setting / broad location", key="prw_setting")
+    population = st.text_area("Target population (broad description only)", key="prw_population")
+    st.subheader("Eligibility criteria")
+    inclusion_text = st.text_area("Inclusion criteria (one criterion per line)", key="prw_inclusion")
+    exclusion_text = st.text_area("Exclusion criteria (one criterion per line)", key="prw_exclusion")
+    age_min = st.number_input("Minimum age (years)", min_value=0, max_value=120, value=18, key="prw_age_min")
+    age_max = st.number_input("Maximum age (years)", min_value=0, max_value=120, value=65, key="prw_age_max")
+    language = st.text_input("Language / communication requirements", key="prw_language")
+    safeguards = st.text_area("Safeguards for vulnerable groups / equitable access", key="prw_safeguards")
+    st.subheader("Recruitment and screening plan")
+    source = st.text_area("Recruitment sources / channels", key="prw_sources")
+    approach = st.text_area("How potential participants will be approached", key="prw_approach")
+    sampling = st.selectbox("Sampling approach", [
+        "Convenience", "Purposive", "Random / probability", "Consecutive",
+        "Snowball", "Other / undecided"
+    ], key="prw_sampling")
+    target_n = st.number_input("Target sample size (planned)", min_value=0, max_value=1000000, value=0, key="prw_target_n")
+    rationale = st.text_area("Sample size rationale / source", key="prw_sample_rationale")
+    screening = st.text_area("Screening steps and who is authorised to conduct them", key="prw_screening")
+    consent = st.text_area("Consent process, capacity and withdrawal arrangements", key="prw_consent")
+    compensation = st.text_area("Reimbursement / compensation and safeguards against undue influence", key="prw_compensation")
+    privacy = st.text_area("Privacy, confidentiality and secure handling of screening information", key="prw_privacy")
+    referral = st.text_area("Support / referral pathway if distress or risk is identified", key="prw_referral")
+    st.subheader("Recruitment readiness checklist")
+    checks = {
+        "Eligibility criteria are objective and justified": bool(inclusion_text.strip() and exclusion_text.strip()),
+        "Age range is logically valid": age_min <= age_max,
+        "Recruitment channels and approach are defined": bool(source.strip() and approach.strip()),
+        "Sample size has a rationale": bool(target_n > 0 and rationale.strip()),
+        "Screening roles and steps are defined": bool(screening.strip()),
+        "Consent and withdrawal are addressed": bool(consent.strip()),
+        "Privacy safeguards are documented": bool(privacy.strip()),
+        "Support / referral route is considered": bool(referral.strip()),
+    }
+    complete = sum(checks.values())
+    st.progress(complete / len(checks))
+    st.caption(f"{complete} of {len(checks)} planning checks completed.")
+    for label, done in checks.items():
+        st.write(("✓ " if done else "○ ") + label)
+    lines = [
+        f"# {study or 'Participant recruitment and eligibility plan'}", "",
+        f"**Research question:** {question or 'Not supplied'}",
+        f"**Design:** {design}", f"**Setting:** {setting or 'Not supplied'}",
+        f"**Target population:** {population or 'Not supplied'}",
+        "", "## Eligibility", "",
+        f"**Inclusion criteria:**\n{inclusion_text or 'Not supplied'}",
+        f"**Exclusion criteria:**\n{exclusion_text or 'Not supplied'}",
+        f"**Age range:** {age_min}–{age_max}",
+        f"**Language / communication:** {language or 'Not supplied'}",
+        f"**Equity and vulnerable-group safeguards:** {safeguards or 'Not supplied'}",
+        "", "## Recruitment and screening", "",
+        f"**Recruitment sources:** {source or 'Not supplied'}",
+        f"**Approach:** {approach or 'Not supplied'}",
+        f"**Sampling:** {sampling}", f"**Target sample size:** {target_n}",
+        f"**Sample size rationale:** {rationale or 'Not supplied'}",
+        f"**Screening:** {screening or 'Not supplied'}",
+        f"**Consent / withdrawal:** {consent or 'Not supplied'}",
+        f"**Compensation:** {compensation or 'Not supplied'}",
+        f"**Privacy:** {privacy or 'Not supplied'}",
+        f"**Support / referral:** {referral or 'Not supplied'}",
+        "", "## Before recruitment",
+        "- Obtain institutional / ethics approvals and site permissions.",
+        "- Verify that recruitment materials and consent documents match approved versions.",
+        "- Train authorised staff and use a consistent screening procedure.",
+        "- Keep screening records in approved secure systems, separate from analysis data.",
+        "- Monitor equitable access, safety and voluntary participation.",
+        "",
+        "This is a planning draft; it does not authorise participant recruitment.",
+    ]
+    draft = "\n".join(lines)
+    st.download_button(
+        "Download recruitment and eligibility plan (.md)",
+        data=draft.encode("utf-8"),
+        file_name="neurolens_participant_recruitment_plan.md",
+        mime="text/markdown", key="prw_download",
+    )
+    st.caption("Plan fields are session-only. Do not use this page to record participant identities.")
+
+
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -8484,6 +8581,7 @@ NEUROLENS_NAVIGATION = [
     "Research Survey & Questionnaire Designer",
     "Research Instrument Scoring & Scale Documentation",
     "Research Data Management & Sharing Plan",
+    "Research Participant Recruitment & Eligibility Workspace",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -8541,6 +8639,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Survey & Questionnaire Designer": ("page_research_survey_questionnaire_designer",),
     "Research Instrument Scoring & Scale Documentation": ("page_research_instrument_scoring_documentation",),
     "Research Data Management & Sharing Plan": ("page_research_data_management_sharing_plan",),
+    "Research Participant Recruitment & Eligibility Workspace": ("page_research_participant_recruitment_workspace",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
