@@ -7273,6 +7273,160 @@ def page_research_knowledge_graph():
         st.info("Your concept map is empty. Add a concept to begin.")
     st.caption("The map is stored in the current Streamlit session only; it is not yet a persistent collaborative graph.")
 
+
+def page_research_protocol_preregistration_builder():
+    """Prepare a structured research protocol and preregistration draft."""
+    st.title("🧾 Research Protocol & Preregistration Builder")
+    st.caption("Organize study decisions before data collection and analysis.")
+    st.warning(
+        "This creates a planning draft only. It does not register a study, "
+        "timestamp or lock a protocol, approve ethics, validate a design, or "
+        "replace a registry's required fields. Do not enter confidential or "
+        "identifiable participant information."
+    )
+    st.subheader("Study identity")
+    title = st.text_input("Study title", key="prereg_title")
+    short_title = st.text_input("Short title / acronym", key="prereg_short_title")
+    lead = st.text_input("Lead researcher / team label", key="prereg_lead")
+    version = st.text_input("Protocol version", value="1.0", key="prereg_version")
+    date_prepared = st.date_input("Draft preparation date", value=date.today(), key="prereg_date")
+    st.subheader("Background and objectives")
+    rationale = st.text_area("Background and rationale", key="prereg_rationale")
+    objective = st.text_area("Primary objective", key="prereg_objective")
+    secondary = st.text_area("Secondary objectives", key="prereg_secondary")
+    hypothesis = st.text_area("Primary hypothesis / research question", key="prereg_hypothesis")
+    st.subheader("Methods")
+    design = st.selectbox(
+        "Study design",
+        ["Randomized trial", "Non-randomized intervention", "Cohort study", "Case-control study", "Cross-sectional study", "Qualitative study", "Mixed methods", "Systematic review", "Other / not yet decided"],
+        key="prereg_design",
+    )
+    setting = st.text_area("Setting and study context", key="prereg_setting")
+    population = st.text_area("Target population", key="prereg_population")
+    eligibility = st.text_area("Inclusion and exclusion criteria", key="prereg_eligibility")
+    recruitment = st.text_area("Recruitment and sampling strategy", key="prereg_recruitment")
+    sample_size = st.text_area("Sample size and justification", key="prereg_sample_size")
+    intervention = st.text_area("Intervention / exposure / phenomenon of interest", key="prereg_intervention")
+    comparator = st.text_area("Comparator / control (if applicable)", key="prereg_comparator")
+    st.subheader("Outcomes and analysis")
+    primary_outcome = st.text_area("Primary outcome: definition, measure and time point", key="prereg_primary_outcome")
+    secondary_outcomes = st.text_area("Secondary outcomes: definitions, measures and time points", key="prereg_secondary_outcomes")
+    analysis = st.text_area("Statistical / qualitative analysis plan", key="prereg_analysis")
+    missing_data = st.text_area("Missing data and attrition handling", key="prereg_missing")
+    deviations = st.text_area("Protocol deviations and amendments plan", key="prereg_deviations")
+    st.subheader("Bias, ethics and transparency")
+    blinding = st.text_area("Randomization / allocation / blinding (if relevant)", key="prereg_blinding")
+    confounding = st.text_area("Potential bias, confounding and mitigation", key="prereg_confounding")
+    ethics = st.text_area("Ethics review, consent and participant safeguards", key="prereg_ethics")
+    privacy = st.text_area("Data management, privacy and sharing plan", key="prereg_privacy")
+    funding = st.text_area("Funding and conflicts of interest", key="prereg_funding")
+    dissemination = st.text_area("Dissemination and reporting plan", key="prereg_dissemination")
+    registry = st.selectbox(
+        "Intended registry / repository (if known)",
+        ["Not selected", "ClinicalTrials.gov", "ISRCTN", "OSF Registries", "PROSPERO", "Other"],
+        key="prereg_registry",
+    )
+    registry_id = st.text_input("Registration ID / link (leave blank until genuinely registered)", key="prereg_registry_id")
+    sections = {
+        "Study title": title,
+        "Lead researcher / team label": lead,
+        "Primary objective": objective,
+        "Primary hypothesis / research question": hypothesis,
+        "Study design": design if design != "Other / not yet decided" else "",
+        "Target population": population,
+        "Eligibility criteria": eligibility,
+        "Sample size and justification": sample_size,
+        "Primary outcome": primary_outcome,
+        "Analysis plan": analysis,
+        "Ethics and safeguards": ethics,
+        "Data management and privacy": privacy,
+    }
+    completed = sum(bool(str(value).strip()) for value in sections.values())
+    st.subheader("Draft completeness check")
+    st.progress(completed / len(sections))
+    st.write(f"{completed} of {len(sections)} core planning fields have content.")
+    missing = [name for name, value in sections.items() if not str(value).strip()]
+    if missing:
+        st.caption("Still to complete: " + ", ".join(missing))
+    protocol = f"""# Research protocol / preregistration draft
+
+- **Study title:** {title}
+- **Short title:** {short_title}
+- **Lead researcher / team:** {lead}
+- **Protocol version:** {version}
+- **Draft date:** {date_prepared}
+- **Intended registry:** {registry}
+- **Registration ID / link:** {registry_id or "Not registered / not provided"}
+
+## Background and objectives
+### Rationale
+{rationale}
+
+### Primary objective
+{objective}
+
+### Secondary objectives
+{secondary}
+
+### Primary hypothesis / research question
+{hypothesis}
+
+## Methods
+- **Design:** {design}
+- **Setting:** {setting}
+- **Target population:** {population}
+- **Eligibility criteria:** {eligibility}
+- **Recruitment and sampling:** {recruitment}
+- **Sample size justification:** {sample_size}
+- **Intervention / exposure / phenomenon:** {intervention}
+- **Comparator:** {comparator}
+
+## Outcomes and analysis
+### Primary outcome
+{primary_outcome}
+
+### Secondary outcomes
+{secondary_outcomes}
+
+### Analysis plan
+{analysis}
+
+### Missing data and attrition
+{missing_data}
+
+### Protocol deviations and amendments
+{deviations}
+
+## Bias and safeguards
+### Randomization / allocation / blinding
+{blinding}
+
+### Bias and confounding
+{confounding}
+
+### Ethics and participant safeguards
+{ethics}
+
+### Data management, privacy and sharing
+{privacy}
+
+### Funding and conflicts of interest
+{funding}
+
+### Dissemination
+{dissemination}
+
+---
+**Draft status:** Planning document only. This file is not proof of registration, ethics approval, or protocol validation. Submit the final protocol to the appropriate registry and ethics body, and retain the registry's official timestamp and version history.
+"""
+    st.download_button(
+        "Download protocol / preregistration draft (.md)",
+        data=protocol.encode("utf-8"),
+        file_name="neurolens_protocol_preregistration_draft.md",
+        mime="text/markdown",
+        key="prereg_download",
+    )
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -7810,6 +7964,7 @@ NEUROLENS_NAVIGATION = [
     "Research Evidence Synthesis & Systematic Review Workspace",
     "Research Reference & Citation Manager",
     "Research Knowledge Graph & Concept Mapping",
+    "Research Protocol & Preregistration Builder",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -7861,6 +8016,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Evidence Synthesis & Systematic Review Workspace": ("page_research_evidence_synthesis_workspace",),
     "Research Reference & Citation Manager": ("page_research_reference_citation_manager",),
     "Research Knowledge Graph & Concept Mapping": ("page_research_knowledge_graph",),
+    "Research Protocol & Preregistration Builder": ("page_research_protocol_preregistration_builder",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
