@@ -195,6 +195,21 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_methodology_builder", code)
 
 
+    def test_data_analysis_workspace_limits_and_documents_exploratory_results(self):
+        code = ast.unparse(self.functions["page_data_analysis_workspace"])
+        self.assertIn("st.file_uploader", code)
+        self.assertIn("uploaded.size > 10 * 1024 * 1024", code)
+        self.assertIn("100000", code)
+        self.assertIn("numeric.describe().T", code)
+        self.assertIn("numeric.corr()", code)
+        self.assertIn("not upload identifiable or confidential", code.lower())
+
+    def test_data_analysis_workspace_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Data Analysis & Results Workspace'", code)
+        self.assertIn("page_data_analysis_workspace", code)
+
+
 
 if __name__ == "__main__":
     unittest.main()
