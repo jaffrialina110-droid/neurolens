@@ -4689,11 +4689,12 @@ def page_ayna_ai():
                     ayna_save_message(conversation_id, "user", spoken_question)
 
                 st.markdown("**You said:** " + spoken_question)
+                voice_quota_reservation_id = voice_quota_reserved
                 answer = ayna_generate_response(
                     spoken_question,
                     st.session_state.ayna_chat_messages[:-1],
                     quota_reserved=True,
-                    quota_reservation_id=voice_quota_reserved
+                    quota_reservation_id=voice_quota_reservation_id
                 )
                 voice_quota_reserved = None
 
