@@ -4637,6 +4637,7 @@ def page_ayna_ai():
             use_container_width=True
         ):
             voice_quota_reserved = None
+            voice_quota_reservation_id = None
             try:
                 if genai is None or not GEMINI_API_KEY:
                     st.error("Gemini API is not configured.")
@@ -4712,7 +4713,8 @@ def page_ayna_ai():
 
             except Exception:
                 if voice_quota_reserved:
-                    ayna_release_daily_request(voice_quota_reserved)
+                    voice_quota_reservation_id = voice_quota_reserved
+                    ayna_release_daily_request(voice_quota_reservation_id)
                 st.error(
                     "Voice processing failed. Try a shorter recording "
                     "or check your Gemini configuration."
