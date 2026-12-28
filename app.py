@@ -8038,6 +8038,106 @@ def page_research_participant_recruitment_workspace():
 
 
 
+
+def page_research_participant_information_consent_builder():
+    """Draft participant information and consent content for institutional review."""
+    st.title("📄 Research Participant Information & Consent Builder")
+    st.caption("Prepare a clear participant-facing information sheet and consent checklist.")
+    st.warning(
+        "Template only: it is not an approved consent form or legal advice. Adapt it to "
+        "the study, local language, participant group and institutional requirements, then "
+        "obtain ethics review before use. Do not enter participant names or signatures here."
+    )
+    st.subheader("Study and researcher information")
+    study = st.text_input("Study title", key="pic_study")
+    researcher = st.text_input("Researcher / study team contact label", key="pic_researcher")
+    institution = st.text_input("Institution / organisation", key="pic_institution")
+    supervisor = st.text_input("Supervisor / independent contact (if applicable)", key="pic_supervisor")
+    purpose = st.text_area("Why is this research being done?", key="pic_purpose")
+    invitation = st.text_area("Why has the person been invited?", key="pic_invitation")
+    procedures = st.text_area("What will participation involve?", key="pic_procedures")
+    duration = st.text_input("Expected time and number of visits", key="pic_duration")
+    voluntary = st.text_area("Voluntary participation and withdrawal", key="pic_voluntary")
+    risks = st.text_area("Foreseeable risks, discomfort or distress", key="pic_risks")
+    benefits = st.text_area("Potential benefits (avoid promising direct benefit)", key="pic_benefits")
+    alternatives = st.text_area("Alternatives to participation (if relevant)", key="pic_alternatives")
+    costs = st.text_area("Costs, reimbursement or compensation", key="pic_costs")
+    privacy = st.text_area("Confidentiality, data use, storage and retention", key="pic_privacy")
+    sharing = st.text_area("Data sharing, future use and limits to confidentiality", key="pic_sharing")
+    results = st.text_area("Whether and how study results may be shared", key="pic_results")
+    contacts = st.text_area("Questions, complaints or participant support contact route", key="pic_contacts")
+    language = st.text_input("Document language / translation plan", key="pic_language")
+    audience = st.selectbox("Intended participant group", [
+        "Adults", "Adolescents / minors", "Caregivers / legally authorised representatives",
+        "Mixed / other"
+    ], key="pic_audience")
+    st.subheader("Consent statements")
+    statements = [
+        "I have read or had explained the participant information.",
+        "I had the opportunity to ask questions.",
+        "I understand participation is voluntary and I may withdraw as described.",
+        "I understand how my information will be used and protected.",
+        "I understand any limits to confidentiality and data sharing.",
+        "I agree to take part in this study.",
+    ]
+    selected = []
+    for index, statement in enumerate(statements):
+        if st.checkbox(statement, key=f"pic_consent_{index}"):
+            selected.append(statement)
+    additional = st.text_area("Optional separate consent (audio, images, future data use)", key="pic_additional")
+    st.subheader("Document readiness checklist")
+    checks = {
+        "Study purpose and invitation are explained": bool(study.strip() and purpose.strip() and invitation.strip()),
+        "Procedures and time are clear": bool(procedures.strip() and duration.strip()),
+        "Voluntary participation and withdrawal are covered": bool(voluntary.strip()),
+        "Risks and benefits are described": bool(risks.strip() and benefits.strip()),
+        "Privacy and data use are explained": bool(privacy.strip() and sharing.strip()),
+        "Contacts and language are specified": bool(contacts.strip() and language.strip()),
+        "Appropriate review and approval route identified": bool(institution.strip() and researcher.strip()),
+    }
+    done = sum(checks.values())
+    st.progress(done / len(checks))
+    st.caption(f"{done} of {len(checks)} document readiness checks completed.")
+    for label, passed in checks.items():
+        st.write(("✓ " if passed else "○ ") + label)
+    sections = [
+        ("Study information", [("Study title", study), ("Institution", institution),
+         ("Researcher", researcher), ("Supervisor / independent contact", supervisor),
+         ("Purpose", purpose), ("Invitation", invitation)]),
+        ("Participation", [("Procedures", procedures), ("Time / visits", duration),
+         ("Voluntary participation / withdrawal", voluntary)]),
+        ("Risks and benefits", [("Risks / discomfort", risks), ("Potential benefits", benefits),
+         ("Alternatives", alternatives), ("Costs / reimbursement", costs)]),
+        ("Privacy and results", [("Confidentiality / storage / retention", privacy),
+         ("Sharing / future use", sharing), ("Results", results)]),
+        ("Contacts and accessibility", [("Questions / complaints / support", contacts),
+         ("Language / translation", language), ("Participant group", audience)]),
+    ]
+    lines = [f"# Participant Information Sheet: {study or 'Study title'}", ""]
+    for heading, fields in sections:
+        lines.extend([f"## {heading}", ""])
+        for label, value in fields:
+            lines.extend([f"**{label}:** {value.strip() or 'To be completed'}", ""])
+    lines.extend(["## Consent checklist", ""])
+    lines.extend([f"- [ ] {item}" for item in statements])
+    lines.extend(["", f"**Separate optional consent:** {additional or 'Not supplied'}", "",
+                  "## Review note",
+                  "This draft must be checked for comprehension, accessibility, translation, "
+                  "local requirements and ethics approval before participant use."])
+    draft = "\n".join(lines)
+    st.download_button(
+        "Download participant information and consent draft (.md)",
+        data=draft.encode("utf-8"),
+        file_name="neurolens_participant_information_consent_draft.md",
+        mime="text/markdown", key="pic_download",
+    )
+    st.caption(
+        "The document is a draft only. Do not collect consent signatures in this workspace; "
+        "use the approved institutional process."
+    )
+
+
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -8582,6 +8682,7 @@ NEUROLENS_NAVIGATION = [
     "Research Instrument Scoring & Scale Documentation",
     "Research Data Management & Sharing Plan",
     "Research Participant Recruitment & Eligibility Workspace",
+    "Research Participant Information & Consent Builder",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -8640,6 +8741,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Instrument Scoring & Scale Documentation": ("page_research_instrument_scoring_documentation",),
     "Research Data Management & Sharing Plan": ("page_research_data_management_sharing_plan",),
     "Research Participant Recruitment & Eligibility Workspace": ("page_research_participant_recruitment_workspace",),
+    "Research Participant Information & Consent Builder": ("page_research_participant_information_consent_builder",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
