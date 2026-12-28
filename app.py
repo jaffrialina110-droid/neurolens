@@ -7005,6 +7005,149 @@ def page_research_evidence_synthesis_workspace():
         st.rerun()
     st.caption("Records and notes are stored in the current Streamlit session only; they are not a shared team review database.")
 
+
+def page_research_reference_citation_manager():
+    """Maintain manually verified research references and export citation data."""
+    st.title("🔖 Research Reference & Citation Manager")
+    st.caption("Create a structured reference library and export citation records.")
+    st.warning(
+        "References are entered manually. This tool does not verify authors, "
+        "publication details, DOI ownership, journal quality, or citation accuracy. "
+        "Check every record against the publisher or a trusted bibliographic database."
+    )
+    state_key = "ayna_reference_library_records"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = []
+    with st.form("reference_manager_add_form"):
+        st.subheader("Add a reference")
+        ref_type = st.selectbox(
+            "Source type",
+            ["Journal article", "Book", "Book chapter", "Conference paper", "Report", "Webpage", "Thesis / dissertation", "Other"],
+        )
+        title = st.text_input("Title *")
+        authors = st.text_input("Authors (e.g., Surname, A. B.; Surname, C.)")
+        year = st.text_input("Publication year")
+        journal = st.text_input("Journal / publisher / website")
+        volume = st.text_input("Volume")
+        issue = st.text_input("Issue")
+        pages = st.text_input("Pages")
+        doi = st.text_input("DOI")
+        url = st.text_input("Stable URL")
+        accessed = st.text_input("Access date (for webpages, if required)")
+        notes = st.text_area("Personal notes / relevance")
+        submitted = st.form_submit_button("Save reference")
+    if submitted:
+        if not title.strip():
+            st.error("A title is required.")
+        elif doi.strip() and not (doi.strip().startswith("10.") or doi.strip().lower().startswith("https://doi.org/")):
+            st.error("Enter a DOI beginning with 10. or a https://doi.org/ link.")
+        elif url.strip() and not url.strip().lower().startswith(("http://", "https://")):
+            st.error("URL must begin with http:// or https://.")
+        else:
+            record = {
+                "source_type": ref_type,
+                "title": title.strip(),
+                "authors": authors.strip(),
+                "year": year.strip(),
+                "journal_publisher": journal.strip(),
+                "volume": volume.strip(),
+                "issue": issue.strip(),
+                "pages": pages.strip(),
+                "doi": doi.strip(),
+                "url": url.strip(),
+                "access_date": accessed.strip(),
+                "notes": notes.strip(),
+            }
+            existing = st.session_state[state_key]
+            duplicate = any(
+                item.get("title", "").casefold() == record["title"].casefold()
+                and item.get("year", "").casefold() == record["year"].casefold()
+                and item.get("authors", "").casefold() == record["authors"].casefold()
+                for item in existing
+            )
+            if duplicate:
+                st.warning("A reference with the same title, authors and year is already saved.")
+            else:
+                existing.append(record)
+                st.success("Reference saved in this session.")
+    records = st.session_state[state_key]
+
+    def _reference_apa_text(item):
+        author_text = item.get("authors") or "Author not entered"
+        year_text = f"({item.get('year')})." if item.get("year") else "(n.d.)."
+        text_line = f"{author_text} {year_text} {item.get('title', '')}."
+        source = item.get("journal_publisher", "")
+        if source:
+            text_line += f" {source}."
+        volume_text = item.get("volume", "")
+        issue_text = item.get("issue", "")
+        if volume_text:
+            text_line += f" {volume_text}"
+        if issue_text:
+            text_line += f"({issue_text})"
+        if item.get("pages"):
+            text_line += f", {item.get('pages')}"
+        if volume_text or issue_text or item.get("pages"):
+            text_line += "."
+        if item.get("doi"):
+            doi_value = item["doi"]
+            if doi_value.startswith("10."):
+                doi_value = "https://doi.org/" + doi_value
+            text_line += f" {doi_value}"
+        elif item.get("url"):
+            text_line += f" {item['url']}"
+        return text_line
+
+    st.subheader(f"Saved references ({len(records)})")
+    if records:
+        search_text = st.text_input("Filter by title, author, year or source", key="reference_filter")
+        filtered = [
+            item for item in records
+            if search_text.casefold() in " ".join(str(value) for value in item.values()).casefold()
+        ]
+        for index, item in enumerate(filtered):
+            with st.expander(f"{item.get('title', 'Untitled')} — {item.get('year', 'n.d.')}"):
+                st.write(_reference_apa_text(item))
+                st.caption(f"{item.get('source_type', 'Other')} · {item.get('authors', 'Author not entered')}")
+                if item.get("notes"):
+                    st.write(item["notes"])
+                if st.button("Delete this reference", key=f"delete_reference_{index}_{item.get('title', '')[:24]}"):
+                    st.session_state[state_key] = [saved for saved in records if saved is not item]
+                    st.rerun()
+        st.download_button(
+            "Download references as CSV",
+            data=pd.DataFrame(records).to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_references.csv",
+            mime="text/csv",
+            key="reference_manager_csv",
+        )
+        bibtex_lines = []
+        for index, item in enumerate(records, start=1):
+            safe_key = "reference" + str(index)
+            bibtex_lines.extend([
+                f"@misc{{{safe_key},",
+                f"  title = {{{item.get('title', '')}}},",
+                f"  author = {{{item.get('authors', '')}}},",
+                f"  year = {{{item.get('year', '')}}},",
+                f"  howpublished = {{{item.get('journal_publisher', '')}}},",
+                f"  doi = {{{item.get('doi', '')}}},",
+                f"  url = {{{item.get('url', '')}}}",
+                "}",
+                "",
+            ])
+        st.download_button(
+            "Download BibTeX file",
+            data="\n".join(bibtex_lines).encode("utf-8"),
+            file_name="neurolens_references.bib",
+            mime="application/x-bibtex",
+            key="reference_manager_bib",
+        )
+        st.subheader("Formatted reference list (APA-style draft)")
+        st.text("\n\n".join(_reference_apa_text(item) for item in records))
+    else:
+        st.info("Your reference library is empty. Add a source using the form above.")
+    st.caption("APA-style output is a formatting draft only; source-type-specific rules and missing metadata may require manual correction. Records are session-only, not permanently synced.")
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -7540,6 +7683,7 @@ NEUROLENS_NAVIGATION = [
     "Research Data Quality & Validation Center",
     "Research Statistics & Hypothesis Testing Workspace",
     "Research Evidence Synthesis & Systematic Review Workspace",
+    "Research Reference & Citation Manager",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -7589,6 +7733,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Data Quality & Validation Center": ("page_research_data_quality_validation_center",),
     "Research Statistics & Hypothesis Testing Workspace": ("page_research_statistics_hypothesis_workspace",),
     "Research Evidence Synthesis & Systematic Review Workspace": ("page_research_evidence_synthesis_workspace",),
+    "Research Reference & Citation Manager": ("page_research_reference_citation_manager",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
