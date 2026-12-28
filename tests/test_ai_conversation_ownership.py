@@ -392,5 +392,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_knowledge_graph", code)
 
 
+    def test_protocol_preregistration_builder_contains_core_protocol_sections(self):
+        code = ast.unparse(self.functions["page_research_protocol_preregistration_builder"])
+        for phrase in (
+            "Primary objective", "Primary hypothesis / research question",
+            "Sample size and justification", "Primary outcome",
+            "Statistical / qualitative analysis plan", "Missing data and attrition handling",
+            "Ethics review, consent and participant safeguards",
+            "Data management, privacy and sharing plan",
+            "Intended registry / repository", "not proof of registration",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.download_button", code)
+        self.assertIn("st.progress", code)
+
+    def test_protocol_preregistration_builder_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Protocol & Preregistration Builder'", code)
+        self.assertIn("page_research_protocol_preregistration_builder", code)
+
+
 if __name__ == "__main__":
     unittest.main()
