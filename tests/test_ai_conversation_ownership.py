@@ -545,5 +545,24 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'Research Participant Information & Consent Builder'", code)
         self.assertIn("page_research_participant_information_consent_builder", code)
 
+
+    def test_participant_followup_planner_tracks_coded_visits_and_retention_safeguards(self):
+        code = ast.unparse(self.functions["page_research_participant_followup_retention_planner"])
+        for phrase in (
+            "Participant study code", "Planned date", "Follow-up status",
+            "Contact attempted", "Participant withdrew", "Retention and participant-care checklist",
+            "approved protocol", "does not send", "session-only",
+            "Download follow-up tracker", "Download follow-up and retention plan",
+        ):
+            self.assertIn(phrase.casefold(), code.casefold())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("st.dataframe", code)
+
+    def test_participant_followup_planner_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Participant Follow-up & Retention Planner'", code)
+        self.assertIn("page_research_participant_followup_retention_planner", code)
+
 if __name__ == "__main__":
     unittest.main()
