@@ -127,6 +127,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
 
 
+    def test_research_planning_workspace_has_core_protocol_sections(self):
+        code = ast.unparse(self.functions["page_research_planning_workspace"])
+        for field in (
+            "rpw_topic", "rpw_gap", "rpw_question", "rpw_aim",
+            "rpw_design", "rpw_methods", "rpw_limitations", "rpw_ethics",
+        ):
+            self.assertIn(field, code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("session", code.lower())
+
+    def test_research_planning_workspace_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn('"Research Planning Workspace"', code)
+        self.assertIn("page_research_planning_workspace", code)
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
