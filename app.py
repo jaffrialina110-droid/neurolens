@@ -7427,6 +7427,119 @@ def page_research_protocol_preregistration_builder():
         key="prereg_download",
     )
 
+
+def page_research_quality_appraisal_center():
+    """Record transparent, tool-specific study quality and risk-of-bias judgments."""
+    st.title("⚖️ Research Quality Appraisal & Risk of Bias Center")
+    st.caption("Document study-level judgments, supporting evidence and reviewer rationale.")
+    st.warning(
+        "This workspace is a recording aid, not a validated appraisal instrument. "
+        "Choose the tool appropriate to the study design and follow its official "
+        "handbook. Do not calculate an overall risk score by simply adding domain "
+        "ratings. Independent review and consensus may be required."
+    )
+    state_key = "ayna_quality_appraisal_records"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = []
+    st.subheader("Appraisal record")
+    with st.form("quality_appraisal_add_form"):
+        study = st.text_input("Study title / reference *")
+        design = st.selectbox(
+            "Study design",
+            ["Randomized controlled trial", "Non-randomized intervention", "Cohort", "Case-control", "Cross-sectional", "Diagnostic accuracy", "Qualitative", "Systematic review", "Other"],
+        )
+        tool = st.selectbox(
+            "Appraisal framework / tool",
+            ["Cochrane RoB 2", "ROBINS-I", "Newcastle–Ottawa Scale", "JBI Critical Appraisal", "QUADAS-2", "CASP", "AMSTAR 2", "Other / locally defined"],
+        )
+        reviewer = st.text_input("Reviewer label / initials")
+        st.caption("Record each domain judgment with a reason and evidence location. Domain names should follow the selected official tool.")
+        domains = []
+        for i in range(1, 6):
+            st.markdown(f"**Domain {i}**")
+            domain_name = st.text_input(f"Domain {i} name", key=f"qa_domain_name_{i}")
+            judgment = st.selectbox(
+                f"Domain {i} judgment",
+                ["Not assessed", "Low risk / Yes", "Some concerns / Unclear", "High risk / No", "Not applicable"],
+                key=f"qa_judgment_{i}",
+            )
+            rationale = st.text_area(f"Domain {i} rationale and supporting evidence", key=f"qa_rationale_{i}")
+            domains.append((domain_name, judgment, rationale))
+        overall = st.selectbox(
+            "Overall judgment (only if permitted by the selected framework)",
+            ["Not assigned", "Low", "Some concerns / Moderate", "High", "Critical", "Unclear"],
+        )
+        reviewer_note = st.text_area("Reviewer notes / disagreements / consensus plan")
+        save = st.form_submit_button("Save appraisal record")
+    if save:
+        if not study.strip():
+            st.error("Enter the study title or reference.")
+        elif not any(name.strip() for name, _, _ in domains):
+            st.error("Enter at least one domain name.")
+        else:
+            st.session_state[state_key].append({
+                "study": study.strip(),
+                "design": design,
+                "framework": tool,
+                "reviewer": reviewer.strip(),
+                "domains": [
+                    {"domain": name.strip(), "judgment": judgment, "rationale": rationale.strip()}
+                    for name, judgment, rationale in domains if name.strip()
+                ],
+                "overall_judgment": overall,
+                "reviewer_notes": reviewer_note.strip(),
+            })
+            st.success("Appraisal record saved in this session.")
+    records = st.session_state[state_key]
+    st.subheader(f"Saved appraisals ({len(records)})")
+    if records:
+        rows = []
+        for record in records:
+            for domain in record["domains"]:
+                rows.append({
+                    "study": record["study"],
+                    "design": record["design"],
+                    "framework": record["framework"],
+                    "reviewer": record["reviewer"],
+                    "domain": domain["domain"],
+                    "judgment": domain["judgment"],
+                    "rationale": domain["rationale"],
+                    "overall_judgment": record["overall_judgment"],
+                    "reviewer_notes": record["reviewer_notes"],
+                })
+        st.dataframe(pd.DataFrame(rows), use_container_width=True)
+        st.download_button(
+            "Export appraisal records (.csv)",
+            data=pd.DataFrame(rows).to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_quality_appraisals.csv",
+            mime="text/csv",
+            key="qa_export_csv",
+        )
+        for i, record in enumerate(records):
+            with st.expander(f'{record["study"]} — {record["framework"]}'):
+                st.write(f'**Design:** {record["design"]}')
+                st.write(f'**Reviewer:** {record["reviewer"] or "Not entered"}')
+                for domain in record["domains"]:
+                    st.write(f'- **{domain["domain"]}:** {domain["judgment"]}')
+                    if domain["rationale"]:
+                        st.caption(domain["rationale"])
+                st.write(f'**Overall:** {record["overall_judgment"]}')
+                if record["reviewer_notes"]:
+                    st.write(record["reviewer_notes"])
+                if st.button("Delete appraisal", key=f"qa_delete_{i}"):
+                    st.session_state[state_key] = [r for j, r in enumerate(records) if j != i]
+                    st.rerun()
+        st.download_button(
+            "Export detailed appraisal notes (.json)",
+            data=json.dumps(records, ensure_ascii=False, indent=2).encode("utf-8"),
+            file_name="neurolens_quality_appraisals.json",
+            mime="application/json",
+            key="qa_export_json",
+        )
+    else:
+        st.info("No appraisal records have been added yet.")
+    st.caption("Appraisal records are session-only. They are not independently verified or shared with other reviewers.")
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -7965,6 +8078,7 @@ NEUROLENS_NAVIGATION = [
     "Research Reference & Citation Manager",
     "Research Knowledge Graph & Concept Mapping",
     "Research Protocol & Preregistration Builder",
+    "Research Quality Appraisal & Risk of Bias Center",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -8017,6 +8131,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Reference & Citation Manager": ("page_research_reference_citation_manager",),
     "Research Knowledge Graph & Concept Mapping": ("page_research_knowledge_graph",),
     "Research Protocol & Preregistration Builder": ("page_research_protocol_preregistration_builder",),
+    "Research Quality Appraisal & Risk of Bias Center": ("page_research_quality_appraisal_center",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
