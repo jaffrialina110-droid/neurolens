@@ -7855,6 +7855,92 @@ def page_research_instrument_scoring_documentation():
 
 
 
+
+def page_research_data_management_sharing_plan():
+    """Create a researcher-authored data management and sharing plan draft."""
+    st.title("🗄️ Research Data Management & Sharing Plan")
+    st.caption("Plan responsible data collection, storage, access, retention and sharing.")
+    st.warning(
+        "This is a planning template, not legal advice or ethics approval. Never enter "
+        "participant names, contact details, medical records, passwords or raw identifiable "
+        "data. Follow institutional policy, applicable law, consent terms and funder rules."
+    )
+    st.subheader("Study overview")
+    title = st.text_input("Study / project title", key="dmp_title")
+    lead = st.text_input("Lead researcher / team label", key="dmp_lead")
+    summary = st.text_area("Brief description of data to be created", key="dmp_summary")
+    data_types = st.multiselect(
+        "Data types expected",
+        ["Survey responses", "Interview transcripts", "Clinical / health data",
+         "Behavioural task data", "Imaging / biosignal data", "Administrative data",
+         "Literature / secondary data", "Other"],
+        key="dmp_data_types",
+    )
+    st.subheader("Data lifecycle plan")
+    collection = st.text_area("Collection / acquisition method", key="dmp_collection")
+    format_plan = st.text_area("File formats, structure and documentation", key="dmp_formats")
+    quality = st.text_area("Data quality checks and version control", key="dmp_quality")
+    storage = st.text_area("Approved storage location and backup approach", key="dmp_storage")
+    access = st.text_area("Who may access the data and under what permissions?", key="dmp_access")
+    security = st.text_area("Security controls (encryption, access logs, transfer)", key="dmp_security")
+    deid = st.text_area("De-identification / pseudonymisation approach", key="dmp_deid")
+    retention = st.text_area("Retention period and secure destruction process", key="dmp_retention")
+    sharing = st.text_area("What may be shared, with whom and under what conditions?", key="dmp_sharing")
+    repository = st.text_input("Approved repository / controlled-access route (if known)", key="dmp_repository")
+    metadata = st.text_area("Metadata, codebook and documentation to accompany shared data", key="dmp_metadata")
+    consent = st.text_area("Consent, ethics, legal and data-use restrictions", key="dmp_consent")
+    risks = st.text_area("Risks, mitigations and responsible contact / governance route", key="dmp_risks")
+    st.subheader("Plan completeness")
+    fields = {
+        "Study overview": bool(title.strip() and summary.strip()),
+        "Data types and collection": bool(data_types and collection.strip()),
+        "Formats and quality": bool(format_plan.strip() and quality.strip()),
+        "Storage and access": bool(storage.strip() and access.strip()),
+        "Security and de-identification": bool(security.strip() and deid.strip()),
+        "Retention and destruction": bool(retention.strip()),
+        "Sharing conditions": bool(sharing.strip()),
+        "Consent and governance": bool(consent.strip()),
+    }
+    completed = sum(fields.values())
+    st.progress(completed / len(fields))
+    st.caption(f"{completed} of {len(fields)} core planning areas completed.")
+    for label, done in fields.items():
+        st.write(("✓ " if done else "○ ") + label)
+    sections = [
+        ("Project", [("Title", title), ("Lead researcher / team", lead), ("Summary", summary)]),
+        ("Data types", [("Expected types", ", ".join(data_types))]),
+        ("Collection and quality", [("Collection", collection), ("Formats", format_plan), ("Quality / version control", quality)]),
+        ("Storage and access", [("Storage / backups", storage), ("Access permissions", access), ("Security controls", security)]),
+        ("Privacy and retention", [("De-identification", deid), ("Retention / destruction", retention)]),
+        ("Sharing and documentation", [("Sharing conditions", sharing), ("Repository", repository), ("Metadata", metadata)]),
+        ("Governance", [("Consent / ethics / legal restrictions", consent), ("Risks / mitigations", risks)]),
+    ]
+    lines = ["# " + (title or "Research Data Management & Sharing Plan"), ""]
+    for heading, entries in sections:
+        lines.extend(["## " + heading, ""])
+        for label, value in entries:
+            lines.extend([f"**{label}:** {value.strip() or 'Not supplied'}", ""])
+    lines.extend([
+        "## Review checklist",
+        "- Confirm the plan with the institution / data controller and ethics committee.",
+        "- Check that consent and approvals permit the proposed data use and sharing.",
+        "- Use approved secure storage, least-privilege access and documented backups.",
+        "- Remove direct identifiers and assess re-identification risk before sharing.",
+        "- Confirm repository requirements, licences, retention and destruction rules.",
+        "",
+        "This is a researcher-authored draft and requires institutional review.",
+    ])
+    draft = "\n".join(lines)
+    st.download_button(
+        "Download data management plan (.md)",
+        data=draft.encode("utf-8"),
+        file_name="neurolens_research_data_management_plan.md",
+        mime="text/markdown", key="dmp_download",
+    )
+    st.caption("Plan fields are held in the current Streamlit session; download a copy for durable records.")
+
+
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -8397,6 +8483,7 @@ NEUROLENS_NAVIGATION = [
     "Research Data Dictionary & Variable Codebook Builder",
     "Research Survey & Questionnaire Designer",
     "Research Instrument Scoring & Scale Documentation",
+    "Research Data Management & Sharing Plan",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -8453,6 +8540,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Data Dictionary & Variable Codebook Builder": ("page_research_data_dictionary_builder",),
     "Research Survey & Questionnaire Designer": ("page_research_survey_questionnaire_designer",),
     "Research Instrument Scoring & Scale Documentation": ("page_research_instrument_scoring_documentation",),
+    "Research Data Management & Sharing Plan": ("page_research_data_management_sharing_plan",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
