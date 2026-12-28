@@ -6196,6 +6196,121 @@ def page_research_planning_workspace():
         )
 
 
+def page_literature_review_matrix():
+    """Build a transparent literature matrix from loaded Europe PMC records."""
+    st.title("📑 Literature Review Matrix")
+    st.caption("Compare retrieved publications and record your own critical notes.")
+    st.info(
+        "The matrix uses publication metadata and abstracts returned by Europe PMC. "
+        "Methods, findings and limitations must be checked against the full paper; "
+        "an abstract alone may not contain enough detail."
+    )
+
+    articles = st.session_state.get("research_results", [])
+    if not articles:
+        st.warning("First search for papers in Research Library, then return here.")
+        if st.button("Open Research Library", key="lrm_open_library"):
+            st.session_state.page = "Research Library"
+            st.rerun()
+        return
+
+    st.write(f"**Loaded publications:** {len(articles)}")
+    matrix_rows = []
+    for index, article in enumerate(articles):
+        title = str(article.get("title") or "Title unavailable")
+        authors = str(article.get("authorString") or "Authors unavailable")
+        year = str(
+            article.get("firstPublicationDate")
+            or article.get("pubYear")
+            or "Date unavailable"
+        )
+        journal = str(article.get("journalTitle") or "Journal unavailable")
+        doi = str(article.get("doi") or "")
+        abstract = str(
+            article.get("abstractText")
+            or "Abstract not available in this record."
+        )
+        url = research_article_url(article)
+
+        with st.expander(f"{index + 1}. {title}", expanded=(index == 0)):
+            st.write(f"**Authors:** {authors}")
+            st.write(f"**Year:** {year}")
+            st.write(f"**Journal:** {journal}")
+            st.write(f"**DOI:** {doi or 'Not available'}")
+            st.markdown("**Abstract / reported summary**")
+            st.write(abstract)
+            if url:
+                st.markdown(f"[Open publication]({url})")
+
+            method = st.text_area(
+                "Study design / methods (verify from full text)",
+                key=f"lrm_method_{index}",
+                max_chars=1200,
+            )
+            finding = st.text_area(
+                "Main findings",
+                key=f"lrm_finding_{index}",
+                max_chars=1200,
+            )
+            limitation = st.text_area(
+                "Limitations / uncertainties",
+                key=f"lrm_limitation_{index}",
+                max_chars=1200,
+            )
+            relevance = st.text_area(
+                "Relevance to your research question",
+                key=f"lrm_relevance_{index}",
+                max_chars=1000,
+            )
+
+        matrix_rows.append({
+            "title": title,
+            "authors": authors,
+            "year": year,
+            "journal": journal,
+            "doi": doi,
+            "method": method,
+            "finding": finding,
+            "limitation": limitation,
+            "relevance": relevance,
+            "url": url,
+        })
+
+    def markdown_cell(value):
+        return str(value or "Not recorded").replace("|", "\\|").replace("\\n", " ")
+
+    headers = [
+        "Publication", "Authors", "Year", "Journal", "DOI",
+        "Methods", "Findings", "Limitations", "Relevance", "Link"
+    ]
+    lines = [
+        "# NeuroLens Literature Review Matrix",
+        "",
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join(["---"] * len(headers)) + " |",
+    ]
+    for item in matrix_rows:
+        values = [
+            item["title"], item["authors"], item["year"], item["journal"],
+            item["doi"], item["method"], item["finding"], item["limitation"],
+            item["relevance"], item["url"],
+        ]
+        lines.append("| " + " | ".join(markdown_cell(v) for v in values) + " |")
+
+    st.download_button(
+        "Download literature matrix",
+        data="\\n".join(lines),
+        file_name="neurolens_literature_review_matrix.md",
+        mime="text/markdown",
+        key="lrm_download",
+    )
+    st.caption(
+        "Critical review reminder: distinguish what each paper measured from "
+        "what its authors infer, and do not treat an abstract-only record as "
+        "a verified full-text appraisal."
+    )
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -6209,6 +6324,7 @@ NEUROLENS_NAVIGATION = [
     "Private Journal",
     "Research Library",
     "Research Planning Workspace",
+    "Literature Review Matrix",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -6246,6 +6362,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Private Journal": ("page_private_journal",),
     "Research Library": ("page_research_library",),
     "Research Planning Workspace": ("page_research_planning_workspace",),
+    "Literature Review Matrix": ("page_literature_review_matrix",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
