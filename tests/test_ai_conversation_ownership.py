@@ -264,6 +264,24 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_ethics_governance", code)
 
 
+    def test_research_collaboration_workspace_captures_scope_roles_tasks_and_terms(self):
+        code = ast.unparse(self.functions["page_research_collaboration_workspace"])
+        for field in (
+            "Project objective and expected output", "Scope and boundaries",
+            "Agreed terms", "Team roles", "Tasks and milestones",
+            "Contribution log", "Risks and dependencies",
+        ):
+            self.assertIn(field, code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("session-only", code.lower())
+        self.assertIn("authorship", code.lower())
+
+    def test_research_collaboration_workspace_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Collaboration & Team Workspace'", code)
+        self.assertIn("page_research_collaboration_workspace", code)
+
+
 
 if __name__ == "__main__":
     unittest.main()
