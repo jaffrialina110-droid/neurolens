@@ -485,5 +485,26 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'Research Instrument Scoring & Scale Documentation'", code)
         self.assertIn("page_research_instrument_scoring_documentation", code)
 
+
+    def test_data_management_plan_covers_lifecycle_and_export(self):
+        code = ast.unparse(self.functions["page_research_data_management_sharing_plan"])
+        for phrase in (
+            "Data types expected", "Collection / acquisition method",
+            "Approved storage location and backup approach",
+            "Who may access the data", "Security controls",
+            "De-identification / pseudonymisation approach",
+            "Retention period", "What may be shared",
+            "Consent, ethics, legal and data-use restrictions",
+            "Download data management plan", "session",
+        ):
+            self.assertIn(phrase.casefold(), code.casefold())
+        self.assertIn("st.download_button", code)
+        self.assertIn("st.progress", code)
+
+    def test_data_management_plan_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Data Management & Sharing Plan'", code)
+        self.assertIn("page_research_data_management_sharing_plan", code)
+
 if __name__ == "__main__":
     unittest.main()
