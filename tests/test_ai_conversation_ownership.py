@@ -300,5 +300,22 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_data_visualization_studio", code)
 
 
+    def test_research_data_quality_center_checks_missing_duplicates_and_ranges(self):
+        code = ast.unparse(self.functions["page_research_data_quality_validation_center"])
+        for phrase in (
+            "Missing count", "Missing percent", "Constant column",
+            "duplicated", "Optional numeric range checks",
+            "out_of_range", "Download column quality report",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.download_button", code)
+        self.assertIn("st.file_uploader", code)
+
+    def test_research_data_quality_center_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Data Quality & Validation Center'", code)
+        self.assertIn("page_research_data_quality_validation_center", code)
+
+
 if __name__ == "__main__":
     unittest.main()
