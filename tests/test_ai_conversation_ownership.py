@@ -430,5 +430,24 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_quality_appraisal_center", code)
 
 
+    def test_data_dictionary_builder_records_variable_metadata_and_exports(self):
+        code = ast.unparse(self.functions["page_research_data_dictionary_builder"])
+        for phrase in (
+            "Variable name *", "Definition / what does it represent?",
+            "Allowed values / category codes", "Missing-value codes",
+            "Measurement source / instrument", "Validation rules / acceptable range",
+            "Download data dictionary", "Download detailed codebook",
+            "session only",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.download_button", code)
+
+    def test_data_dictionary_builder_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Data Dictionary & Variable Codebook Builder'", code)
+        self.assertIn("page_research_data_dictionary_builder", code)
+
+
 if __name__ == "__main__":
     unittest.main()
