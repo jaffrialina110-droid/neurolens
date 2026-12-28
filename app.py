@@ -7642,6 +7642,102 @@ def page_research_data_dictionary_builder():
         st.info("No variables defined yet. Add your first variable above.")
     st.caption("Codebook records are stored in this Streamlit session only; export a copy for durable project records.")
 
+
+def page_research_survey_questionnaire_designer():
+    """Design a transparent survey instrument draft without collecting responses."""
+    st.title("🧾 Research Survey & Questionnaire Designer")
+    st.caption("Draft participant-facing questions, response options and administration notes.")
+    st.warning(
+        "This workspace designs a questionnaire; it does not validate a scale, "
+        "provide ethics approval, collect participant responses or guarantee "
+        "translation equivalence. Avoid entering personal or identifiable data."
+    )
+    state_key = "ayna_survey_questionnaire_items"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = []
+    st.subheader("Study and administration details")
+    study_title = st.text_input("Study / survey title", key="sqd_title")
+    purpose = st.text_area("Purpose and what the survey aims to understand", key="sqd_purpose")
+    target_group = st.text_input("Intended participant group (describe broadly)", key="sqd_group")
+    mode = st.selectbox("Administration mode", ["Self-administered online", "Paper questionnaire", "Interviewer-administered", "Other / undecided"], key="sqd_mode")
+    estimated_minutes = st.number_input("Estimated completion time (minutes)", min_value=1, max_value=240, value=10, key="sqd_minutes")
+    language = st.text_input("Questionnaire language(s)", key="sqd_language")
+    consent_note = st.text_area("Participant information / consent wording (draft)", key="sqd_consent")
+    st.subheader("Add a question")
+    with st.form("sqd_add_question"):
+        question_text = st.text_area("Question wording *")
+        question_type = st.selectbox("Response format", ["Single choice", "Multiple choice", "Likert agreement (1–5)", "Numeric response", "Short text", "Long text", "Yes / No", "Date"])
+        options_text = st.text_area("Response options (one per line; for choice questions)")
+        required = st.checkbox("Response is required")
+        construct = st.text_input("Construct / variable measured")
+        rationale = st.text_input("Why is this question included? (optional)")
+        submitted = st.form_submit_button("Add question")
+    if submitted:
+        if not question_text.strip():
+            st.error("Please enter the question wording.")
+        else:
+            options = [item.strip() for item in options_text.splitlines() if item.strip()]
+            if question_type in ("Single choice", "Multiple choice") and len(options) < 2:
+                st.error("Choice questions need at least two response options.")
+            elif any(item["question"].casefold() == question_text.strip().casefold() for item in st.session_state[state_key]):
+                st.warning("A question with the same wording already exists.")
+            else:
+                st.session_state[state_key].append({
+                    "question": question_text.strip(), "type": question_type,
+                    "options": options, "required": required,
+                    "construct": construct.strip(), "rationale": rationale.strip(),
+                })
+                st.success("Question added to this session.")
+    items = st.session_state[state_key]
+    st.subheader("Questionnaire preview")
+    if items:
+        for index, item in enumerate(items, start=1):
+            st.markdown(f"**Q{index}. {item['question']}**")
+            st.caption(f"{item['type']} · {'Required' if item['required'] else 'Optional'}")
+            if item["options"]:
+                st.write("Options: " + " | ".join(item["options"]))
+            if item["construct"]:
+                st.caption("Construct: " + item["construct"])
+            if item["rationale"]:
+                st.caption("Rationale: " + item["rationale"])
+        export_lines = [
+            f"# {study_title or 'Survey questionnaire draft'}",
+            f"**Purpose:** {purpose or 'Not supplied'}",
+            f"**Target group:** {target_group or 'Not supplied'}",
+            f"**Mode:** {mode} · **Estimated time:** {estimated_minutes} minutes",
+            f"**Language(s):** {language or 'Not supplied'}",
+            f"**Participant information / consent draft:** {consent_note or 'Not supplied'}",
+            "", "## Questions",
+        ]
+        for index, item in enumerate(items, start=1):
+            export_lines.extend([
+                f"### Q{index}. {item['question']}",
+                f"- Response format: {item['type']}",
+                f"- Required: {'Yes' if item['required'] else 'No'}",
+                f"- Options: {'; '.join(item['options']) if item['options'] else 'Not applicable'}",
+                f"- Construct: {item['construct'] or 'Not supplied'}",
+                f"- Rationale: {item['rationale'] or 'Not supplied'}", "",
+            ])
+        draft = "\n".join(export_lines)
+        st.download_button("Download questionnaire draft (.md)", data=draft.encode("utf-8"), file_name="neurolens_questionnaire_draft.md", mime="text/markdown", key="sqd_download")
+        with st.expander("Remove a question"):
+            remove_index = st.selectbox("Question to remove", list(range(len(items))), format_func=lambda i: f"Q{i + 1}: {items[i]['question'][:70]}", key="sqd_remove_index")
+            if st.button("Delete selected question", key="sqd_delete"):
+                st.session_state[state_key] = [item for i, item in enumerate(items) if i != remove_index]
+                st.rerun()
+    else:
+        st.info("No questions added yet. Add a question above to build the draft.")
+    st.subheader("Pre-fieldwork quality checklist")
+    st.markdown(
+        "- Check every item against the research question and study objectives.\\n"
+        "- Use neutral, clear wording and avoid double-barrelled or leading questions.\\n"
+        "- Check response options for balance, completeness and mutual exclusivity where relevant.\\n"
+        "- Pilot the questionnaire with an appropriate group and document revisions.\\n"
+        "- Confirm consent, privacy, accessibility, translation and ethics requirements before recruitment.\\n"
+        "- Use validated instruments where required and follow their licensing/scoring instructions."
+    )
+    st.caption("Questions and study details are stored in this Streamlit session only; export a copy for durable records.")
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -8182,6 +8278,7 @@ NEUROLENS_NAVIGATION = [
     "Research Protocol & Preregistration Builder",
     "Research Quality Appraisal & Risk of Bias Center",
     "Research Data Dictionary & Variable Codebook Builder",
+    "Research Survey & Questionnaire Designer",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -8236,6 +8333,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Protocol & Preregistration Builder": ("page_research_protocol_preregistration_builder",),
     "Research Quality Appraisal & Risk of Bias Center": ("page_research_quality_appraisal_center",),
     "Research Data Dictionary & Variable Codebook Builder": ("page_research_data_dictionary_builder",),
+    "Research Survey & Questionnaire Designer": ("page_research_survey_questionnaire_designer",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
