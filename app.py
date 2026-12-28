@@ -6078,6 +6078,124 @@ def page_advanced_stage():
 # Replace the OLD sidebar, router and footer section with this.
 # ============================================================
 
+def page_research_planning_workspace():
+    """Structured, session-local scaffold for planning a research study."""
+    st.title("🔬 Research Planning Workspace")
+    st.caption("Turn a broad topic into a structured, reviewable research plan.")
+    st.info(
+        "Planning workspace only. It does not validate a research protocol, "
+        "replace a literature review, or provide ethics approval. Drafts remain "
+        "in this Streamlit session and are not yet saved to an account."
+    )
+
+    topic = st.text_input(
+        "Research topic",
+        placeholder="Example: CSTC circuits and conscious awareness",
+        key="rpw_topic",
+        max_chars=240,
+    )
+    background = st.text_area(
+        "Background / what is already known",
+        key="rpw_background",
+        max_chars=2500,
+    )
+    gap = st.text_area(
+        "Potential research gap",
+        key="rpw_gap",
+        max_chars=1800,
+    )
+    question = st.text_area(
+        "Proposed research question",
+        key="rpw_question",
+        max_chars=1000,
+    )
+    aim = st.text_area(
+        "Aim and objectives",
+        key="rpw_aim",
+        max_chars=1800,
+    )
+    design = st.selectbox(
+        "Proposed study design",
+        [
+            "Scoping review",
+            "Systematic review",
+            "Cross-sectional observational study",
+            "Longitudinal observational study",
+            "Experimental study",
+            "Qualitative study",
+            "Mixed-methods study",
+            "Not decided",
+        ],
+        key="rpw_design",
+    )
+    methods = st.text_area(
+        "Methods / data sources",
+        key="rpw_methods",
+        max_chars=2500,
+    )
+    limitations = st.text_area(
+        "Expected limitations and uncertainties",
+        key="rpw_limitations",
+        max_chars=1500,
+    )
+    ethics = st.text_area(
+        "Ethics, consent, privacy and data-protection considerations",
+        key="rpw_ethics",
+        max_chars=1500,
+    )
+
+    if st.button("Generate research plan preview", key="rpw_generate"):
+        if not topic.strip() or not question.strip():
+            st.warning("Add at least a research topic and a research question.")
+        else:
+            st.session_state.rpw_plan = {
+                "topic": topic.strip(),
+                "background": background.strip(),
+                "gap": gap.strip(),
+                "question": question.strip(),
+                "aim": aim.strip(),
+                "design": design,
+                "methods": methods.strip(),
+                "limitations": limitations.strip(),
+                "ethics": ethics.strip(),
+            }
+
+    plan = st.session_state.get("rpw_plan")
+    if plan:
+        st.divider()
+        st.subheader("Research plan preview")
+        st.markdown(f"### {plan['topic']}")
+        sections = [
+            ("Background", "background"),
+            ("Potential gap", "gap"),
+            ("Research question", "question"),
+            ("Aim and objectives", "aim"),
+            ("Study design", "design"),
+            ("Methods / data sources", "methods"),
+            ("Limitations", "limitations"),
+            ("Ethics and data protection", "ethics"),
+        ]
+        for heading, key in sections:
+            st.markdown(f"**{heading}**")
+            st.write(plan[key] or "Not specified yet.")
+        export_text = "\\n\\n".join(
+            [f"# {plan['topic']}"] +
+            [f"## {heading}\\n{plan[key] or 'Not specified yet.'}"
+             for heading, key in sections]
+        )
+        st.download_button(
+            "Download plan as Markdown",
+            data=export_text,
+            file_name="neurolens_research_plan.md",
+            mime="text/markdown",
+            key="rpw_download",
+        )
+        st.caption(
+            "Before proceeding, verify the gap against current peer-reviewed "
+            "literature and obtain the required institutional ethics review."
+        )
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -6090,6 +6208,7 @@ NEUROLENS_NAVIGATION = [
     "Personal Healing",
     "Private Journal",
     "Research Library",
+    "Research Planning Workspace",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -6126,6 +6245,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Personal Healing": ("page_personal_healing",),
     "Private Journal": ("page_private_journal",),
     "Research Library": ("page_research_library",),
+    "Research Planning Workspace": ("page_research_planning_workspace",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
