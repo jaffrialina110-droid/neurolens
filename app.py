@@ -6676,6 +6676,123 @@ submission or publication.
     st.caption("Draft content is generated in this session and is not saved to your account.")
 
 
+def page_manuscript_builder():
+    """Build a user-authored manuscript scaffold for research writing."""
+    st.title("📚 Research Publication & Manuscript Builder")
+    st.caption("Prepare a structured manuscript draft and a submission-readiness checklist.")
+    st.warning(
+        "This is a writing scaffold, not a peer review, journal recommendation, "
+        "plagiarism check, ethics approval or guarantee of publication. Use only "
+        "verified findings and accurate citations. Follow the target journal's "
+        "current author instructions."
+    )
+
+    manuscript_title = st.text_input("Manuscript title", key="mb_title")
+    article_type = st.selectbox(
+        "Article type",
+        ["Original research", "Systematic review", "Scoping review",
+         "Narrative review", "Case study / case report", "Short communication",
+         "Other"],
+        key="mb_article_type",
+    )
+    target_journal = st.text_input("Target journal (optional)", key="mb_journal")
+    abstract = st.text_area("Abstract", key="mb_abstract", height=160)
+    keywords = st.text_input("Keywords (separate with semicolons)", key="mb_keywords")
+    introduction = st.text_area("1. Introduction", key="mb_introduction", height=180)
+    methods = st.text_area("2. Methods", key="mb_methods", height=180)
+    results = st.text_area("3. Results", key="mb_results", height=180)
+    discussion = st.text_area("4. Discussion", key="mb_discussion", height=180)
+    conclusion = st.text_area("5. Conclusion", key="mb_conclusion", height=120)
+    declarations = st.text_area(
+        "Declarations: ethics approval, consent, funding, conflicts of interest, "
+        "data availability and author contributions",
+        key="mb_declarations",
+        height=150,
+    )
+    references = st.text_area("References", key="mb_references", height=160)
+    supplements = st.text_area(
+        "Supplementary materials / appendices (optional)",
+        key="mb_supplements",
+        height=100,
+    )
+
+    st.subheader("Submission-readiness checklist")
+    checks = [
+        "Research question and article type match",
+        "Ethics approval / exemption and consent are accurately reported",
+        "Methods are reproducible and analysis choices are documented",
+        "All results match the verified analysis output",
+        "Tables and figures have titles, units and explanations",
+        "Limitations and alternative explanations are discussed",
+        "Every in-text citation appears in the reference list",
+        "Journal formatting and reporting guideline have been checked",
+        "Author contributions, funding and conflicts are disclosed",
+        "No identifiable participant data are included without authorization",
+    ]
+    completed = []
+    for i, item in enumerate(checks):
+        if st.checkbox(item, key=f"mb_check_{i}"):
+            completed.append(item)
+
+    if not manuscript_title.strip():
+        st.info("Enter a manuscript title to create the draft.")
+        return
+
+    manuscript = f"""# {manuscript_title.strip()}
+
+**Article type:** {article_type}
+**Target journal:** {target_journal.strip() or "Not specified"}
+**Keywords:** {keywords.strip() or "Not supplied"}
+
+## Abstract
+{abstract.strip() or "Draft not supplied."}
+
+## 1. Introduction
+{introduction.strip() or "Draft not supplied."}
+
+## 2. Methods
+{methods.strip() or "Draft not supplied."}
+
+## 3. Results
+{results.strip() or "Draft not supplied."}
+
+## 4. Discussion
+{discussion.strip() or "Draft not supplied."}
+
+## 5. Conclusion
+{conclusion.strip() or "Draft not supplied."}
+
+## Declarations
+{declarations.strip() or "Not supplied."}
+
+## References
+{references.strip() or "Not supplied."}
+
+## Supplementary materials
+{supplements.strip() or "None supplied."}
+
+## Submission checklist
+""" + "\n".join(
+        f"- [{'x' if item in completed else ' '}] {item}" for item in checks
+    ) + """
+
+---
+Prepared with NeuroLens Manuscript Builder. Verify all claims, citations,
+statistics, ethics statements and journal requirements before submission.
+"""
+    st.metric("Checklist completed", f"{len(completed)} / {len(checks)}")
+    st.subheader("Manuscript preview")
+    st.markdown(manuscript)
+    st.download_button(
+        "Download manuscript draft (.md)",
+        data=manuscript.encode("utf-8"),
+        file_name="neurolens_manuscript_draft.md",
+        mime="text/markdown",
+        key="mb_download",
+    )
+    st.caption("Draft is session-based and is not automatically saved to your account.")
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -6694,6 +6811,7 @@ NEUROLENS_NAVIGATION = [
     "Research Methodology Builder",
     "Data Analysis & Results Workspace",
     "Results Interpretation & Report Generator",
+    "Research Publication & Manuscript Builder",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -6736,6 +6854,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Methodology Builder": ("page_research_methodology_builder",),
     "Data Analysis & Results Workspace": ("page_data_analysis_workspace",),
     "Results Interpretation & Report Generator": ("page_results_report_generator",),
+    "Research Publication & Manuscript Builder": ("page_manuscript_builder",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
