@@ -725,6 +725,9 @@ def user_data_query(table, columns="*"):
 # ============================================================
 
 def page_account():
+    if st.session_state.get("authenticated") and not require_login():
+        return
+
     render_brand_header()
 
     st.title("Your NeuroLens Account")
@@ -3074,6 +3077,9 @@ HEALING_EXERCISES = {
 # ============================================================
 
 def page_personal_healing():
+    if not require_login():
+        return
+
 
     render_brand_header()
 
@@ -4051,442 +4057,9 @@ def page_photo_studio():
 # ============================================================
 
 def page_progress_dashboard():
-    st.title("📊 My Progress")
-    st.caption("Your learning journey and activity overview")
-
-    user = st.session_state.get("user")
-
-    if not user:
-        st.info("Apni progress dekhne ke liye pehle login karein.")
-        if st.button("Go to Account"):
-            st.session_state.page = "Account"
-            st.rerun()
+    if not require_login():
         return
 
-    user_id = user.get("id")
-
-    st.markdown("### 🧠 Your NeuroLens Journey")
-
-    try:
-        challenge_rows = db_fetch_all(
-            """
-            SELECT *
-            FROM challenge_results
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            """,
-            (user_id,)
-        )
-    except Exception:
-        challenge_rows = []
-
-    try:
-        bookmark_rows = db_fetch_all(
-            """
-            SELECT *
-            FROM research_bookmarks
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            """,
-            (user_id,)
-        )
-    except Exception:
-        bookmark_rows = []
-
-    try:
-        journal_rows = db_fetch_all(
-            """
-            SELECT *
-            FROM journal_entries
-            WHERE user_id = ?
-            """,
-            (user_id,)
-        )
-    except Exception:
-        journal_rows = []
-
-    total_challenges = len(challenge_rows)
-    total_bookmarks = len(bookmark_rows)
-    total_journal_entries = len(journal_rows)
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("Challenges", total_challenges)
-    col2.metric("Research Saved", total_bookmarks)
-    col3.metric("Journal Entries", total_journal_entries)
-
-    st.divider()
-
-    st.markdown("### 🎯 Cognitive Challenge History")
-
-    if challenge_rows:
-        progress_data = []
-
-        for item in challenge_rows:
-            progress_data.append({
-                "Challenge": item.get("challenge_name", "Challenge"),
-                "Score": item.get("score", 0),
-                "Date": item.get("created_at", "")
-            })
-
-        progress_df = pd.DataFrame(progress_data)
-
-        st.dataframe(
-            progress_df,
-            use_container_width=True,
-            hide_index=True
-        )
-
-        if "Score" in progress_df.columns:
-            numeric_scores = pd.to_numeric(
-                progress_df["Score"],
-                errors="coerce"
-            ).dropna()
-
-            if not numeric_scores.empty:
-                st.markdown("#### Score overview")
-                st.line_chart(numeric_scores.reset_index(drop=True))
-
-                st.metric(
-                    "Average recorded score",
-                    round(float(numeric_scores.mean()), 2)
-                )
-
-    else:
-        st.info(
-            "Abhi koi saved challenge result nahi hai. "
-            "Interactive Lab ya Cognitive Challenges try karein."
-        )
-
-    st.divider()
-
-    st.markdown("### 📚 Research Activity")
-
-    if bookmark_rows:
-        for item in bookmark_rows[:10]:
-            title = item.get("title", "Saved research")
-            st.write("•", title)
-    else:
-        st.write("Aapne abhi tak koi research article bookmark nahi kiya.")
-
-    st.divider()
-
-    st.markdown("### 🌱 Personal Journey")
-
-    st.metric(
-        "Saved journal entries",
-        total_journal_entries
-    )
-
-    st.caption(
-        "Private Journal content yahan display nahi hota. "
-        "Dashboard sirf entry count dikhata hai."
-    )
-
-    st.divider()
-
-    st.markdown("### 💜 Self-Reflection")
-
-    st.write(
-        "Aap apni daily experience ko reflect kar sakte hain. "
-        "Yeh self-reported information hai, brain measurement nahi."
-    )
-
-    with st.form("neurolens_self_reflection"):
-        sleep_quality = st.slider(
-            "How was your sleep quality?",
-            1, 10, 5
-        )
-
-        attention = st.slider(
-            "How focused did you feel?",
-            1, 10, 5
-        )
-
-        mental_load = st.slider(
-            "How mentally overloaded did you feel?",
-            1, 10, 5
-        )
-
-        memory_confidence = st.slider(
-            "How confident did you feel about your memory?",
-            1, 10, 5
-        )
-
-        submitted = st.form_submit_button(
-            "Save reflection",
-            use_container_width=True
-        )
-
-        if submitted:
-            st.session_state["latest_self_reflection"] = {
-                "sleep_quality": sleep_quality,
-                "attention": attention,
-                "mental_load": mental_load,
-                "memory_confidence": memory_confidence,
-                "saved_at": datetime.now().strftime(
-                    "%Y-%m-%d %H:%M"
-                )
-            }
-
-            st.success("Your reflection is saved for this session.")
-
-    reflection = st.session_state.get("latest_self_reflection")
-
-    if reflection:
-        st.markdown("#### Your latest self-reflection")
-
-        reflection_df = pd.DataFrame({
-            "Metric": [
-                "Sleep quality",
-                "Attention",
-                "Mental load",
-                "Memory confidence"
-            ],
-            "Self-reported rating": [
-                reflection["sleep_quality"],
-                reflection["attention"],
-                reflection["mental_load"],
-                reflection["memory_confidence"]
-            ]
-        })
-
-        st.bar_chart(
-            reflection_df.set_index("Metric")
-        )
-
-        st.caption(
-            "Session-only data: this reflection is not yet stored "
-            "permanently in your account."
-        )
-
-    st.divider()
-
-    st.markdown("### 🚀 Keep Exploring")
-
-    if st.button("Open Interactive Lab", use_container_width=True):
-        st.session_state.page = "Interactive Lab"
-        st.rerun()
-
-    if st.button("Explore the Brain", use_container_width=True):
-        st.session_state.page = "Explore Brain"
-        st.rerun()
-# ============================================================
-# PART 7 PAGE REGISTRATION
-# ============================================================
-
-# page_research_library()
-# page_personal_ebook()
-# are ready for the final application router.
-# ============================================================
-# PART 8 — NEUROLENS CUTE STUDIO / PHOTO STUDIO
-# ============================================================
-
-def apply_photo_filter(image, filter_name):
-    """Apply a real Pillow-based visual effect."""
-    img = image.convert("RGB")
-
-    if filter_name == "Lavender Sparkle":
-        img = ImageEnhance.Color(img).enhance(0.88)
-        img = ImageEnhance.Brightness(img).enhance(1.08)
-        img = ImageEnhance.Contrast(img).enhance(0.92)
-        overlay = Image.new("RGB", img.size, (205, 180, 255))
-        img = Image.blend(img, overlay, 0.12)
-
-    elif filter_name == "Cute Cat":
-        img = ImageEnhance.Color(img).enhance(1.18)
-        img = ImageEnhance.Brightness(img).enhance(1.06)
-        img = ImageEnhance.Contrast(img).enhance(1.04)
-
-    elif filter_name == "Butterfly Dream":
-        img = ImageEnhance.Color(img).enhance(0.82)
-        img = ImageEnhance.Brightness(img).enhance(1.12)
-        overlay = Image.new("RGB", img.size, (255, 190, 220))
-        img = Image.blend(img, overlay, 0.13)
-
-    elif filter_name == "Clean Portrait":
-        img = ImageEnhance.Color(img).enhance(0.96)
-        img = ImageEnhance.Contrast(img).enhance(1.04)
-        img = ImageEnhance.Sharpness(img).enhance(1.12)
-        img = ImageEnhance.Brightness(img).enhance(1.03)
-
-    elif filter_name == "Blue Cyber":
-        img = ImageEnhance.Color(img).enhance(0.90)
-        blue_layer = Image.new("RGB", img.size, (45, 105, 190))
-        img = Image.blend(img, blue_layer, 0.22)
-        img = ImageEnhance.Contrast(img).enhance(1.18)
-
-    elif filter_name == "Cinematic Vintage":
-        img = ImageEnhance.Color(img).enhance(0.72)
-        warm_layer = Image.new("RGB", img.size, (190, 125, 75))
-        img = Image.blend(img, warm_layer, 0.16)
-        img = ImageEnhance.Contrast(img).enhance(1.12)
-
-    return img
-
-
-def add_photo_text(image, text_value):
-    """Add user-provided text to the image."""
-    if not text_value:
-        return image
-
-    img = image.convert("RGBA")
-    draw = ImageDraw.Draw(img)
-
-    try:
-        font = ImageFont.truetype("DejaVuSans.ttf", max(18, img.width // 22))
-    except Exception:
-        font = ImageFont.load_default()
-
-    margin = max(12, img.width // 35)
-    x = margin
-    y = img.height - margin - max(25, img.width // 18)
-
-    try:
-        draw.text(
-            (x + 2, y + 2),
-            text_value,
-            font=font,
-            fill=(0, 0, 0, 150),
-            stroke_width=1
-        )
-        draw.text(
-            (x, y),
-            text_value,
-            font=font,
-            fill=(255, 255, 255, 255),
-            stroke_width=1
-        )
-    except Exception:
-        pass
-
-    return img.convert("RGB")
-
-
-def page_photo_studio():
-    st.title("✨ Cute Studio")
-    st.caption("Create your own photo aesthetic with NeuroLens.")
-
-    st.info(
-        "Photo filters are visual editing effects. "
-        "They do not identify personality, emotions, or mental health."
-    )
-
-    uploaded = st.file_uploader(
-        "Upload a photo from your device",
-        type=["jpg", "jpeg", "png", "webp"],
-        key="studio_photo_upload"
-    )
-
-    if uploaded is None:
-        st.markdown("### Choose a photo to begin")
-        st.write(
-            "Upload a portrait, selfie, or any image. "
-            "Your original image is kept unchanged in this editing session."
-        )
-        return
-
-    try:
-        original = Image.open(uploaded).convert("RGB")
-    except Exception:
-        st.error("Image open nahi ho saki. Please another image try karein.")
-        return
-
-    st.markdown("### 1. Choose your style")
-
-    filter_names = [
-        "Lavender Sparkle",
-        "Cute Cat",
-        "Butterfly Dream",
-        "Clean Portrait",
-        "Blue Cyber",
-        "Cinematic Vintage"
-    ]
-
-    selected_filter = st.selectbox(
-        "Photo filter",
-        filter_names,
-        key="studio_selected_filter"
-    )
-
-    st.markdown("### 2. Adjust your photo")
-
-    brightness = st.slider(
-        "Brightness",
-        min_value=50,
-        max_value=150,
-        value=100,
-        key="studio_brightness"
-    )
-
-    contrast = st.slider(
-        "Contrast",
-        min_value=50,
-        max_value=150,
-        value=100,
-        key="studio_contrast"
-    )
-
-    text_overlay = st.text_input(
-        "Add your own caption (optional)",
-        max_chars=60,
-        key="studio_text_overlay"
-    )
-
-    edited = apply_photo_filter(original, selected_filter)
-
-    edited = ImageEnhance.Brightness(edited).enhance(
-        brightness / 100
-    )
-
-    edited = ImageEnhance.Contrast(edited).enhance(
-        contrast / 100
-    )
-
-    edited = add_photo_text(edited, text_overlay)
-
-    st.markdown("### 3. Before and after")
-
-    left, right = st.columns(2)
-
-    with left:
-        st.image(
-            original,
-            caption="Original photo",
-            use_container_width=True
-        )
-
-    with right:
-        st.image(
-            edited,
-            caption=selected_filter,
-            use_container_width=True
-        )
-
-    st.markdown("### 4. Save your edited photo")
-
-    output = io.BytesIO()
-    edited.save(output, format="PNG")
-    output.seek(0)
-
-    st.download_button(
-        "⬇️ Download edited photo",
-        data=output.getvalue(),
-        file_name="neurolens_photo.png",
-        mime="image/png",
-        use_container_width=True
-    )
-
-    st.caption(
-        "Note: Cute Cat and Butterfly Dream currently apply color effects; "
-        "automatic cat-ear placement, butterfly stickers, face tracking "
-        "and background cutout are Advanced Stage features."
-    )
-# ============================================================
-# PART 9 — NEUROLENS PROGRESS DASHBOARD
-# ============================================================
-
-def page_progress_dashboard():
     st.title("📊 My Progress")
     st.caption("Your learning journey and activity overview")
 
@@ -4911,6 +4484,9 @@ def ayna_create_conversation(user_id, title):
 
 
 def page_ayna_ai():
+    if not require_login():
+        return
+
     st.title("🤖 Ask Ayna AI")
     st.caption(
         "Explore cognition, behavior, neuroscience and research with Ayna."
@@ -5187,6 +4763,9 @@ def get_user_appointments(user_id):
 
 
 def page_appointments():
+    if not require_login():
+        return
+
     initialize_appointment_table()
 
     st.title("📅 Appointments & Consultation")
@@ -5444,6 +5023,9 @@ def owner_recent_records(table_name, limit=10):
 
 
 def page_owner_control_center():
+    if not require_login():
+        return
+
 
     st.title("🛡️ NeuroLens Owner Control Center")
     st.caption("Platform overview, operational monitoring and management")
@@ -5819,6 +5401,9 @@ def update_staff_task(task_id, status, user_id, role):
 
 
 def page_staff_workspace():
+    if not require_login():
+        return
+
     st.title("👥 NeuroLens Staff Workspace")
     st.caption("Role-based workspace for platform operations")
 
@@ -6888,6 +6473,146 @@ def page_payment_demo():
         st.markdown("- [ ] " + item)
     st.info("A configured phone number or URL alone does not prove that a payment has been received. Do not send money based only on a screenshot or an unverified user claim.")
 
+
+
+
+
+# ============================================================
+# Ayna AI — atomic account-scoped daily usage reservations
+# ============================================================
+
+def ayna_reserve_daily_request(user_id, daily_limit):
+    """Atomically reserve one request for a valid account and day."""
+    if not isinstance(user_id, str) or not user_id.strip():
+        return None
+    if isinstance(daily_limit, bool) or not isinstance(daily_limit, int) or daily_limit <= 0:
+        return None
+    reservation_id = secrets.token_urlsafe(24)
+    usage_date = date.today().isoformat()
+    connection = None
+    try:
+        connection = get_local_db()
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS ai_usage_daily (
+                user_id TEXT NOT NULL,
+                usage_date TEXT NOT NULL,
+                request_count INTEGER NOT NULL DEFAULT 0 CHECK(request_count >= 0),
+                PRIMARY KEY (user_id, usage_date),
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS ai_usage_reservations (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                usage_date TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('active', 'released', 'consumed')),
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            )
+        """)
+        row = connection.execute(
+            "SELECT request_count FROM ai_usage_daily WHERE user_id = ? AND usage_date = ?",
+            (user_id.strip(), usage_date)
+        ).fetchone()
+        count = int(row["request_count"]) if row else 0
+        if count >= daily_limit:
+            connection.rollback()
+            return None
+        connection.execute("""
+            INSERT INTO ai_usage_daily (user_id, usage_date, request_count)
+            VALUES (?, ?, 1)
+            ON CONFLICT(user_id, usage_date)
+            DO UPDATE SET request_count = request_count + 1
+        """, (user_id.strip(), usage_date))
+        connection.execute("""
+            INSERT INTO ai_usage_reservations (id, user_id, usage_date, status, created_at)
+            VALUES (?, ?, ?, 'active', ?)
+        """, (reservation_id, user_id.strip(), usage_date, datetime.now().isoformat()))
+        connection.commit()
+        return reservation_id
+    except Exception:
+        if connection is not None:
+            connection.rollback()
+        return None
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+def ayna_release_daily_request(reservation_id):
+    """Release only an active reservation, using its original date."""
+    if not isinstance(reservation_id, str) or not reservation_id.strip():
+        return False
+    connection = None
+    try:
+        connection = get_local_db()
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT user_id, usage_date, status FROM ai_usage_reservations WHERE id = ?",
+            (reservation_id,)
+        ).fetchone()
+        if row is None or row["status"] != "active":
+            connection.rollback()
+            return False
+        connection.execute(
+            "UPDATE ai_usage_reservations SET status = 'released' WHERE id = ? AND status = 'active'",
+            (reservation_id,)
+        )
+        connection.execute("""
+            UPDATE ai_usage_daily SET request_count = CASE
+                WHEN request_count > 0 THEN request_count - 1 ELSE 0 END
+            WHERE user_id = ? AND usage_date = ?
+        """, (row["user_id"], row["usage_date"]))
+        connection.commit()
+        return True
+    except Exception:
+        if connection is not None:
+            connection.rollback()
+        return False
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+def ayna_finalize_daily_request(reservation_id):
+    """Mark an active reservation consumed; it cannot be released later."""
+    if not isinstance(reservation_id, str) or not reservation_id.strip():
+        return False
+    connection = None
+    try:
+        connection = get_local_db()
+        connection.execute("BEGIN IMMEDIATE")
+        cursor = connection.execute(
+            "UPDATE ai_usage_reservations SET status = 'consumed' WHERE id = ? AND status = 'active'",
+            (reservation_id,)
+        )
+        connection.commit()
+        return cursor.rowcount == 1
+    except Exception:
+        if connection is not None:
+            connection.rollback()
+        return False
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+def ayna_daily_request_count(user_id):
+    """Return today's account usage, or None when unavailable."""
+    if not isinstance(user_id, str) or not user_id.strip():
+        return None
+    try:
+        row = db_fetch_one(
+            "SELECT request_count FROM ai_usage_daily WHERE user_id = ? AND usage_date = ?",
+            (user_id.strip(), date.today().isoformat())
+        )
+        return int(row["request_count"]) if row else 0
+    except Exception:
+        return None
 
 
 # This must be the ONLY final app startup block.
