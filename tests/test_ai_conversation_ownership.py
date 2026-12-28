@@ -160,6 +160,21 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
 
 
+    def test_research_gap_analyzer_requires_evidence_review_and_exports_notes(self):
+        code = ast.unparse(self.functions["page_research_gap_analyzer"])
+        self.assertIn("research_results", code)
+        self.assertIn("Limitations explicitly reported by the authors", code)
+        self.assertIn("What remains uncertain or was not answered?", code)
+        self.assertIn("Contradictions with other papers", code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("not an automated", code.lower())
+
+    def test_research_gap_analyzer_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Gap Analyzer'", code)
+        self.assertIn("page_research_gap_analyzer", code)
+
+
 
 if __name__ == "__main__":
     unittest.main()
