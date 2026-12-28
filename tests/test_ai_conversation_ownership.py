@@ -287,7 +287,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         code = ast.unparse(self.functions["page_research_data_visualization_studio"])
         for phrase in (
             "Histogram / distribution", "Box plot", "Scatter plot",
-            "Group mean comparison", "dropna", "does not establish causation",
+            "Group mean comparison", "dropna", "they do not establish causation",
             "100000", "10 * 1024 * 1024",
         ):
             self.assertIn(phrase.lower(), code.lower())
