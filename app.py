@@ -7148,6 +7148,131 @@ def page_research_reference_citation_manager():
         st.info("Your reference library is empty. Add a source using the form above.")
     st.caption("APA-style output is a formatting draft only; source-type-specific rules and missing metadata may require manual correction. Records are session-only, not permanently synced.")
 
+
+def page_research_knowledge_graph():
+    """Build a session-local map of research concepts and their relationships."""
+    st.title("🕸️ Research Knowledge Graph & Concept Mapping")
+    st.caption("Connect research papers, concepts, brain regions, methods and evidence gaps.")
+    st.warning(
+        "This is a manually curated concept map, not an automatically generated "
+        "or scientifically validated knowledge graph. Check every relationship "
+        "against primary sources and record uncertainty where appropriate."
+    )
+    node_key = "ayna_research_graph_nodes"
+    edge_key = "ayna_research_graph_edges"
+    if node_key not in st.session_state:
+        st.session_state[node_key] = []
+    if edge_key not in st.session_state:
+        st.session_state[edge_key] = []
+    nodes = st.session_state[node_key]
+    edges = st.session_state[edge_key]
+
+    st.subheader("1. Add a concept or source")
+    with st.form("research_graph_add_node"):
+        node_name = st.text_input("Concept / paper / brain region name *")
+        node_type = st.selectbox(
+            "Category",
+            ["Concept", "Brain region", "Neural circuit", "Research paper", "Method", "Population", "Research gap", "Theory", "Other"],
+        )
+        node_source = st.text_input("Supporting source / citation")
+        node_notes = st.text_area("Definition or notes")
+        add_node = st.form_submit_button("Add to concept map")
+    if add_node:
+        if not node_name.strip():
+            st.error("Enter a name for the concept or source.")
+        elif any(n["name"].casefold() == node_name.strip().casefold() and n["category"] == node_type for n in nodes):
+            st.warning("This category already contains a concept with the same name.")
+        else:
+            nodes.append({
+                "id": "N" + str(len(nodes) + 1),
+                "name": node_name.strip(),
+                "category": node_type,
+                "source": node_source.strip(),
+                "notes": node_notes.strip(),
+            })
+            st.success("Concept added.")
+    st.subheader("2. Connect two concepts")
+    if len(nodes) >= 2:
+        node_options = {f'{n["id"]} · {n["name"]}': n["id"] for n in nodes}
+        with st.form("research_graph_add_edge"):
+            source_label = st.selectbox("From", list(node_options.keys()), key="rg_from")
+            relation = st.text_input("Relationship (e.g., modulates, associated with, measured by)")
+            target_label = st.selectbox("To", list(node_options.keys()), key="rg_to")
+            evidence_note = st.text_input("Evidence note / citation for this relationship")
+            add_edge = st.form_submit_button("Connect concepts")
+        if add_edge:
+            source_id = node_options[source_label]
+            target_id = node_options[target_label]
+            if source_id == target_id:
+                st.error("Choose two different concepts.")
+            elif not relation.strip():
+                st.error("Describe the relationship.")
+            elif any(e["source_id"] == source_id and e["target_id"] == target_id and e["relation"].casefold() == relation.strip().casefold() for e in edges):
+                st.warning("This relationship is already recorded.")
+            else:
+                edges.append({
+                    "source_id": source_id,
+                    "relation": relation.strip(),
+                    "target_id": target_id,
+                    "evidence_note": evidence_note.strip(),
+                })
+                st.success("Relationship added.")
+    else:
+        st.info("Add at least two concepts to create a relationship.")
+    st.subheader("3. Concept map")
+    if nodes:
+        def _rg_dot_escape(value):
+            return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\\n", " ")
+        dot_lines = ["digraph ResearchMap {", "rankdir=LR;", 'node [shape=box, style="rounded"];']
+        for node in nodes:
+            label = _rg_dot_escape(node["name"] + "\\n(" + node["category"] + ")")
+            dot_lines.append(f'{node["id"]} [label="{label}"];')
+        node_ids = {node["id"] for node in nodes}
+        for edge in edges:
+            if edge["source_id"] in node_ids and edge["target_id"] in node_ids:
+                label = _rg_dot_escape(edge["relation"])
+                dot_lines.append(f'{edge["source_id"]} -> {edge["target_id"]} [label="{label}"];')
+        dot_lines.append("}")
+        st.graphviz_chart("\\n".join(dot_lines), use_container_width=True)
+        st.write("**Concepts**")
+        st.dataframe(pd.DataFrame(nodes), use_container_width=True)
+        st.write("**Relationships**")
+        if edges:
+            st.dataframe(pd.DataFrame(edges), use_container_width=True)
+        else:
+            st.caption("No relationships recorded yet.")
+        st.download_button(
+            "Export concepts (CSV)",
+            data=pd.DataFrame(nodes).to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_knowledge_graph_concepts.csv",
+            mime="text/csv",
+            key="rg_nodes_export",
+        )
+        if edges:
+            st.download_button(
+                "Export relationships (CSV)",
+                data=pd.DataFrame(edges).to_csv(index=False).encode("utf-8"),
+                file_name="neurolens_knowledge_graph_relationships.csv",
+                mime="text/csv",
+                key="rg_edges_export",
+            )
+        with st.expander("Remove a concept"):
+            remove_label = st.selectbox(
+                "Select concept to remove",
+                [f'{n["id"]} · {n["name"]}' for n in nodes],
+                key="rg_remove_node",
+            )
+            if st.button("Remove selected concept and its links", key="rg_remove_node_button"):
+                remove_id = remove_label.split(" · ", 1)[0]
+                st.session_state[node_key] = [n for n in nodes if n["id"] != remove_id]
+                st.session_state[edge_key] = [
+                    e for e in edges if e["source_id"] != remove_id and e["target_id"] != remove_id
+                ]
+                st.rerun()
+    else:
+        st.info("Your concept map is empty. Add a concept to begin.")
+    st.caption("The map is stored in the current Streamlit session only; it is not yet a persistent collaborative graph.")
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -7684,6 +7809,7 @@ NEUROLENS_NAVIGATION = [
     "Research Statistics & Hypothesis Testing Workspace",
     "Research Evidence Synthesis & Systematic Review Workspace",
     "Research Reference & Citation Manager",
+    "Research Knowledge Graph & Concept Mapping",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -7734,6 +7860,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Statistics & Hypothesis Testing Workspace": ("page_research_statistics_hypothesis_workspace",),
     "Research Evidence Synthesis & Systematic Review Workspace": ("page_research_evidence_synthesis_workspace",),
     "Research Reference & Citation Manager": ("page_research_reference_citation_manager",),
+    "Research Knowledge Graph & Concept Mapping": ("page_research_knowledge_graph",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
