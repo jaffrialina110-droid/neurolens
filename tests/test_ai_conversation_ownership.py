@@ -210,6 +210,24 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_data_analysis_workspace", code)
 
 
+    def test_results_report_generator_captures_core_sections_and_exports_markdown(self):
+        code = ast.unparse(self.functions["page_results_report_generator"])
+        for field in (
+            "Research question", "Study design and setting", "Analysis methods",
+            "Verified results", "Interpretation", "Limitations and alternative explanations",
+            "References",
+        ):
+            self.assertIn(field, code)
+        self.assertIn("st.download_button", code)
+        self.assertIn("does not generate or verify scientific findings", code.lower())
+        self.assertIn("all(required)", code)
+
+    def test_results_report_generator_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Results Interpretation & Report Generator'", code)
+        self.assertIn("page_results_report_generator", code)
+
+
 
 if __name__ == "__main__":
     unittest.main()
