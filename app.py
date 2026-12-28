@@ -8255,6 +8255,147 @@ def page_research_participant_followup_retention_planner():
     )
 
 
+
+def page_research_adverse_event_safety_monitoring():
+    """Record non-identifying safety event notes for protocol-led review."""
+    st.title("🛡️ Research Adverse Events & Safety Monitoring Workspace")
+    st.caption("Organise coded safety-event records and reporting follow-up.")
+    st.error(
+        "This workspace is not an emergency service or clinical decision tool. "
+        "For an immediate danger or urgent medical concern, follow the study's emergency "
+        "procedure and contact qualified local emergency/clinical services now."
+    )
+    st.warning(
+        "Enter coded study IDs only. Never enter names, contact details, medical record "
+        "numbers or other identifying information. Follow the approved protocol and "
+        "institutional reporting timelines; do not use this session-only tool as the official "
+        "safety reporting system."
+    )
+    st.subheader("Study safety oversight")
+    study = st.text_input("Study title", key="aesm_study")
+    protocol = st.text_input("Protocol / version reference", key="aesm_protocol")
+    safety_contact_role = st.text_input(
+        "Safety escalation contact role (no personal details)",
+        key="aesm_contact_role"
+    )
+    st.subheader("Add a coded event record")
+    with st.form("aesm_event_form"):
+        code = st.text_input("Participant study code *")
+        event_date = st.date_input("Event date", value=date.today())
+        event_type = st.selectbox(
+            "Event category",
+            ["Adverse event", "Serious adverse event (reported classification)",
+             "Protocol deviation with safety implications", "Other safety concern"]
+        )
+        description = st.text_area(
+            "Non-identifying event description *",
+            help="Describe facts only. Do not include names or identifying details."
+        )
+        seriousness = st.selectbox(
+            "Seriousness assessment status",
+            ["Not yet assessed", "Not classified as serious by authorised reviewer",
+             "Classified as serious by authorised reviewer"]
+        )
+        expectedness = st.selectbox(
+            "Expectedness review status",
+            ["Not yet assessed", "Expected per reference information",
+             "Unexpected per reference information", "Not applicable / pending"]
+        )
+        relatedness = st.selectbox(
+            "Study relationship assessment",
+            ["Not yet assessed", "Unrelated", "Unlikely", "Possible", "Probable",
+             "Related", "Unable to determine"]
+        )
+        action = st.text_area("Action taken / immediate safeguards (non-identifying)")
+        reporting = st.selectbox(
+            "Reporting status",
+            ["Not yet reviewed", "Escalated according to protocol",
+             "Submitted to required oversight body", "Follow-up pending", "Closed by authorised reviewer"]
+        )
+        submitted = st.form_submit_button("Add safety event record")
+    if submitted:
+        if not code.strip() or not description.strip():
+            st.error("A coded study ID and factual event description are required.")
+        elif len(code.strip()) > 40:
+            st.error("Study code must be 40 characters or fewer.")
+        else:
+            records = st.session_state.setdefault("aesm_events", [])
+            records.append({
+                "Study code": code.strip(),
+                "Event date": event_date.isoformat(),
+                "Category": event_type,
+                "Description": description.strip(),
+                "Seriousness status": seriousness,
+                "Expectedness status": expectedness,
+                "Relatedness status": relatedness,
+                "Action taken": action.strip(),
+                "Reporting status": reporting,
+            })
+            st.success("Coded safety event added to this session.")
+    records = st.session_state.get("aesm_events", [])
+    st.subheader("Safety event register")
+    if records:
+        frame = pd.DataFrame(records)
+        st.dataframe(frame, use_container_width=True, hide_index=True)
+        st.metric("Events recorded", len(records))
+        st.metric(
+            "Awaiting review / follow-up",
+            sum(item["Reporting status"] in ["Not yet reviewed", "Follow-up pending"] for item in records)
+        )
+        st.download_button(
+            "Download safety event register (.csv)",
+            data=frame.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_safety_event_register.csv",
+            mime="text/csv",
+            key="aesm_csv_download",
+        )
+        if st.button("Clear session safety records", key="aesm_clear"):
+            st.session_state["aesm_events"] = []
+            st.rerun()
+    else:
+        st.info("No safety events have been entered in this session.")
+    st.subheader("Safety reporting readiness checklist")
+    checklist = [
+        "The event is documented using factual, non-identifying information",
+        "The approved protocol's seriousness criteria were reviewed by an authorised person",
+        "Expectedness and relatedness were assessed by an authorised reviewer where required",
+        "Immediate participant-care and safeguarding actions followed the protocol",
+        "Required investigator, ethics committee and sponsor notifications were checked",
+        "Reporting deadlines and evidence of submission are recorded in the official system",
+        "Follow-up information and outcome are tracked without unnecessary identifiers",
+        "Confidential records are stored only in an approved access-controlled system",
+    ]
+    checked = [st.checkbox(item, key=f"aesm_check_{i}") for i, item in enumerate(checklist)]
+    complete = sum(checked)
+    st.progress(complete / len(checklist))
+    st.caption(f"{complete} of {len(checklist)} reporting safeguards reviewed.")
+    plan = f"""# Research Safety Monitoring Notes
+
+## Study
+{study.strip() or "To be completed"}
+
+## Protocol / version
+{protocol.strip() or "To be completed"}
+
+## Safety escalation contact role
+{safety_contact_role.strip() or "To be completed"}
+
+## Reporting readiness checklist
+""" + "\n".join(f"- [{'x' if value else ' '}] {item}" for item, value in zip(checklist, checked))
+    st.download_button(
+        "Download safety monitoring checklist (.md)",
+        data=plan.encode("utf-8"),
+        file_name="neurolens_safety_monitoring_checklist.md",
+        mime="text/markdown",
+        key="aesm_plan_download",
+    )
+    st.caption(
+        "Records and checklist selections are session-only. This tool does not determine "
+        "causality, seriousness or expectedness, notify oversight bodies, or replace formal "
+        "pharmacovigilance / institutional safety procedures."
+    )
+
+
 def page_results_report_generator():
     """Create a transparent, user-authored scientific results report draft."""
     st.title("📝 Results Interpretation & Scientific Report Generator")
@@ -8801,6 +8942,7 @@ NEUROLENS_NAVIGATION = [
     "Research Participant Recruitment & Eligibility Workspace",
     "Research Participant Information & Consent Builder",
     "Research Participant Follow-up & Retention Planner",
+    "Research Adverse Events & Safety Monitoring Workspace",
     "Research Book",
     "Personal eBook",
     "Photo Studio",
@@ -8861,6 +9003,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Participant Recruitment & Eligibility Workspace": ("page_research_participant_recruitment_workspace",),
     "Research Participant Information & Consent Builder": ("page_research_participant_information_consent_builder",),
     "Research Participant Follow-up & Retention Planner": ("page_research_participant_followup_retention_planner",),
+    "Research Adverse Events & Safety Monitoring Workspace": ("page_research_adverse_event_safety_monitoring",),
     "Research Book": ("page_research_book",),
     "Personal eBook": ("page_personal_ebook",),
     "Photo Studio": ("page_photo_studio",),
