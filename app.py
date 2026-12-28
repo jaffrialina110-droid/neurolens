@@ -6523,6 +6523,128 @@ def run_neurolens():
     )
 
 
+
+
+# ============================================================
+# PART 16 — CONNECTED CORE PAGES (AUDIT FOLLOW-UP)
+# ============================================================
+
+def page_explore_brain():
+    """Compatibility route for the existing Brain Explorer."""
+    page_brain_explorer()
+
+
+def page_brain_journey():
+    st.title("🧠 Brain Journey")
+    st.caption("A guided educational tour through major cognitive systems.")
+    regions = list(BRAIN_REGIONS.keys())
+    if not regions:
+        st.info("Brain Explorer content is not available yet.")
+        return
+    selected = st.selectbox("Choose a stop on your brain journey", regions,
+                            key="brain_journey_region")
+    data = BRAIN_REGIONS[selected]
+    st.progress((regions.index(selected) + 1) / len(regions))
+    st.subheader(selected)
+    st.write("**Location:**", data.get("location", "See Brain Explorer"))
+    st.write("**Why it matters:**", data.get("explanation", ""))
+    st.write("**Network connections:**", data.get("connection", ""))
+    st.markdown("**Associated processes**")
+    for item in data.get("functions", []):
+        st.markdown(f"- {item}")
+    st.info("Brain functions emerge from interacting networks; this tour is educational, not a diagnostic assessment.")
+    if st.button("Open full Brain Explorer", key="journey_open_explorer"):
+        st.session_state.page = "Explore Brain"
+        st.rerun()
+
+
+def page_brain_puzzle():
+    st.title("🧩 Brain Puzzle")
+    st.caption("Short reasoning and working-memory challenges.")
+    st.info("These activities are for learning and entertainment. Scores do not measure intelligence or diagnose a condition.")
+    mode = st.radio("Choose a challenge", ["Number sequence", "Working memory", "Logic"], horizontal=True)
+    if mode == "Number sequence":
+        st.write("**Complete the sequence:** 3, 6, 12, 24, __")
+        answer = st.radio("Choose your answer", ["30", "36", "48", "54"], key="puzzle_sequence_answer")
+        if st.button("Check sequence", key="puzzle_sequence_check"):
+            if answer == "48":
+                st.success("Correct! Each number is multiplied by 2.")
+            else:
+                st.warning("Not quite. Look for the relationship between consecutive numbers.")
+    elif mode == "Working memory":
+        st.write("Memorize this sequence, then enter it in reverse order.")
+        sequence = "4 – 1 – 8 – 3"
+        st.code(sequence)
+        answer = st.text_input("Reverse sequence (digits only)", max_chars=4, key="puzzle_memory_answer")
+        if st.button("Check memory answer", key="puzzle_memory_check"):
+            if answer.replace(" ", "") == "3814":
+                st.success("Correct reverse order.")
+            else:
+                st.warning("Try reversing the order: start with the last digit.")
+    else:
+        st.write("A library has 12 books. All but 5 are borrowed. How many remain?")
+        answer = st.radio("Choose your answer", ["5", "7", "12"], key="puzzle_logic_answer")
+        if st.button("Check logic answer", key="puzzle_logic_check"):
+            if answer == "5":
+                st.success("Correct — 'all but 5' means 5 remain.")
+            else:
+                st.warning("Read the wording carefully: all but 5 are borrowed.")
+
+
+def page_research_book():
+    """Keep Research Book connected to the existing personal eBook workspace."""
+    st.title("📚 Research Book")
+    st.caption("Your research writing workspace.")
+    st.write("Use the Personal eBook workspace to create, organize and export your research chapters.")
+    page_personal_ebook()
+
+
+def page_settings():
+    st.title("⚙️ Settings")
+    st.caption("Basic session preferences.")
+    current = st.session_state.get("language", "English")
+    options = ["English", "Urdu", "Roman Urdu"]
+    selected = st.selectbox("Interface language preference", options,
+                            index=options.index(current) if current in options else 0,
+                            key="neurolens_language_setting")
+    st.session_state.language = selected
+    st.success(f"Language preference for this session: {selected}")
+    st.caption("Some module content may remain in English. This setting does not change account credentials or stored research data.")
+    st.divider()
+    st.subheader("Account")
+    user = st.session_state.get("user")
+    if user:
+        st.write("Signed in as:", user.get("display_name") or user.get("username") or "User")
+        if st.button("Open Account page", key="settings_account"):
+            st.session_state.page = "Account"
+            st.rerun()
+    else:
+        st.info("You are not currently signed in.")
+        if st.button("Go to Account", key="settings_login"):
+            st.session_state.page = "Account"
+            st.rerun()
+
+
+def page_system_health():
+    st.title("🩺 System Health")
+    st.caption("Basic application diagnostics — no secrets are displayed.")
+    checks = [
+        ("Streamlit runtime", True, "Application code is running."),
+        ("Local database", callable(globals().get("get_local_db")), "Database helper is defined."),
+        ("Brain Explorer", callable(globals().get("page_brain_explorer")), "Brain Explorer function is available."),
+        ("CSTC Learning", callable(globals().get("page_cstc_learning")), "CSTC page function is available."),
+        ("Ayna AI", callable(globals().get("page_ayna_ai")), "Ayna AI page function is available."),
+        ("Research Library", callable(globals().get("page_research_library")), "Research Library function is available."),
+    ]
+    for label, ok, detail in checks:
+        if ok:
+            st.success(f"{label}: available — {detail}")
+        else:
+            st.warning(f"{label}: needs attention — {detail}")
+    st.caption("These checks verify code availability only. They do not prove database connectivity, API validity, security, or successful production deployment.")
+
+
+
 # This must be the ONLY final app startup block.
 if __name__ == "__main__":
     run_neurolens()
