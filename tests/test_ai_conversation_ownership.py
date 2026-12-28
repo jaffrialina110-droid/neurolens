@@ -335,5 +335,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_research_statistics_hypothesis_workspace", code)
 
 
+    def test_evidence_synthesis_workspace_tracks_screening_and_study_extraction(self):
+        code = ast.unparse(self.functions["page_research_evidence_synthesis_workspace"])
+        for phrase in (
+            "Inclusion criteria", "Exclusion criteria", "Screening decision",
+            "Main findings", "Limitations reported by the study",
+            "Records identified", "Duplicates removed", "Studies included",
+            "Download study extraction table", "Clear session study records",
+        ):
+            self.assertIn(phrase.lower(), code.lower())
+        self.assertIn("st.form_submit_button", code)
+        self.assertIn("st.download_button", code)
+
+    def test_evidence_synthesis_workspace_is_routed_in_navigation(self):
+        code = ast.unparse(self.tree)
+        self.assertIn("'Research Evidence Synthesis & Systematic Review Workspace'", code)
+        self.assertIn("page_research_evidence_synthesis_workspace", code)
+
+
 if __name__ == "__main__":
     unittest.main()
