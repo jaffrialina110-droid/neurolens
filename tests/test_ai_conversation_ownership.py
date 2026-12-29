@@ -793,5 +793,17 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         page_code = ast.unparse(self.functions["page_private_journal"])
         self.assertIn("require_login()", page_code)
 
+
+    def test_neurosocial_requires_valid_authenticated_session(self):
+        page_code = ast.unparse(self.functions["page_neurosocial"])
+        self.assertIn("require_login()", page_code)
+        self.assertNotIn('st.session_state.get("user")', page_code)
+
+    def test_neurosocial_drafts_clear_on_logout_and_invalid_session(self):
+        account_code = ast.unparse(self.functions["page_account"])
+        login_guard_code = ast.unparse(self.functions["require_login"])
+        self.assertIn("st.session_state.neurosocial_drafts = []", account_code)
+        self.assertIn("st.session_state.neurosocial_drafts = []", login_guard_code)
+
 if __name__ == "__main__":
     unittest.main()
