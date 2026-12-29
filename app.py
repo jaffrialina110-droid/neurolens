@@ -723,6 +723,7 @@ def require_login():
         st.session_state.user_id = None
         st.session_state.ai_messages = []
         st.session_state.private_ayna_messages = []
+        st.session_state.neurosocial_drafts = []
         st.session_state.pop("account_login_password", None)
         st.warning("Your session is invalid or expired. Please login again.")
         return False
@@ -795,6 +796,7 @@ def page_account():
 
             st.session_state.ai_messages = []
             st.session_state.private_ayna_messages = []
+            st.session_state.neurosocial_drafts = []
             st.session_state.pop("account_login_password", None)
 
             st.rerun()
@@ -9977,7 +9979,7 @@ def page_brain_exercises():
 def page_neurosocial():
     st.title("🌐 NeuroSocial")
     st.caption("A learning-community concept for neuroscience discussions.")
-    if not st.session_state.get("user"):
+    if not require_login():
         st.warning("Please log in to open NeuroSocial.")
         return
     st.warning("Preview mode: posts are stored only in this browser session. They are not published to other users and no private messaging is available yet.")
