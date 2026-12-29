@@ -959,5 +959,19 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             with self.subTest(manuscript_field=field):
                 self.assertIn(field, manuscript)
 
+
+    def test_research_plan_can_be_imported_into_methodology_builder(self):
+        code = ast.unparse(self.functions["page_research_methodology_builder"])
+        self.assertIn("st.session_state.get('rpw_plan')", code)
+        self.assertIn("rmb_import_plan", code)
+        for target in (
+            "rmb_topic", "rmb_question", "rmb_design",
+            "rmb_rationale", "rmb_collection", "rmb_bias", "rmb_ethics",
+        ):
+            with self.subTest(target=target):
+                self.assertIn(f"st.session_state['{target}']", code)
+        self.assertIn("st.session_state.pop('rmb_draft', None)", code)
+        self.assertIn("st.rerun()", code)
+
 if __name__ == "__main__":
     unittest.main()
