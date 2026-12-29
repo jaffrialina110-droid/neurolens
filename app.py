@@ -9126,6 +9126,19 @@ def page_results_report_generator():
         st.info("Title, research question and verified results are required to build the draft.")
         return
 
+    st.session_state.rrg_report_draft = {
+        "title": title.strip(),
+        "question": research_question.strip(),
+        "design": design.strip(),
+        "sample": sample.strip(),
+        "methods": analysis.strip(),
+        "results": results.strip(),
+        "interpretation": interpretation.strip(),
+        "limitations": limitations.strip(),
+        "conclusion": conclusion.strip(),
+        "references": references.strip(),
+    }
+
     report = f"""# {title.strip()}
 
 ## Research question
@@ -9188,6 +9201,23 @@ def page_manuscript_builder():
         "verified findings and accurate citations. Follow the target journal's "
         "current author instructions."
     )
+
+    report_draft = st.session_state.get("rrg_report_draft")
+    if report_draft and st.button(
+        "Import Scientific Report Draft", key="mb_import_report"
+    ):
+        st.session_state["mb_title"] = report_draft.get("title", "")
+        st.session_state["mb_methods"] = report_draft.get("methods", "")
+        st.session_state["mb_results"] = report_draft.get("results", "")
+        st.session_state["mb_discussion"] = report_draft.get("interpretation", "")
+        st.session_state["mb_conclusion"] = report_draft.get("conclusion", "")
+        st.session_state["mb_references"] = report_draft.get("references", "")
+        st.session_state.pop("mb_abstract", None)
+        st.session_state.pop("mb_introduction", None)
+        st.success(
+            "Scientific report imported. Review every section and complete the manuscript."
+        )
+        st.rerun()
 
     manuscript_title = st.text_input("Manuscript title", key="mb_title")
     article_type = st.selectbox(
