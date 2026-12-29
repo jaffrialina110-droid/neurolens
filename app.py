@@ -9127,12 +9127,28 @@ def page_results_report_generator():
         st.info("Title, research question and verified results are required to build the draft.")
         return
 
+    methodology_detail_labels = (
+        ("Population and setting", "population"),
+        ("Sampling and recruitment", "sampling"),
+        ("Sample-size rationale", "sample"),
+        ("Inclusion criteria", "inclusion"),
+        ("Exclusion criteria", "exclusion"),
+        ("Variables and definitions", "variables"),
+        ("Measures and instruments", "measures"),
+        ("Data-collection procedure", "collection"),
+    )
+    methodology_details = "\\n\\n".join(
+        f"{label}:\\n{methodology.get(key, '').strip()}"
+        for label, key in methodology_detail_labels
+        if methodology and methodology.get(key, "").strip()
+    )
     st.session_state.rrg_report_draft = {
         "title": title.strip(),
         "question": research_question.strip(),
         "design": design.strip(),
         "sample": sample.strip(),
         "methods": analysis.strip(),
+        "methodology_details": methodology_details,
         "results": results.strip(),
         "interpretation": interpretation.strip(),
         "comparison": comparison.strip(),
@@ -9223,6 +9239,10 @@ def page_manuscript_builder():
                 "Analysis methods:\n"
                 + report_draft.get("methods", "")
             ) if report_draft.get("methods") else "",
+            (
+                "Additional methodology details:\\n"
+                + report_draft.get("methodology_details", "")
+            ) if report_draft.get("methodology_details") else "",
         ]
         st.session_state["mb_methods"] = "\n\n".join(
             part for part in method_parts if part
