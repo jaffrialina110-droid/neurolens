@@ -931,5 +931,33 @@ class AynaConversationOwnershipTests(unittest.TestCase):
                     f"{stage} has no defined page function",
                 )
 
+
+    def test_research_workflow_stage_data_contracts_are_explicit(self):
+        planning = ast.unparse(self.functions["page_research_planning_workspace"])
+        literature = ast.unparse(self.functions["page_literature_review_matrix"])
+        gap = ast.unparse(self.functions["page_research_gap_analyzer"])
+        methodology = ast.unparse(self.functions["page_research_methodology_builder"])
+        report = ast.unparse(self.functions["page_results_report_generator"])
+        manuscript = ast.unparse(self.functions["page_manuscript_builder"])
+
+        # Planning and methodology drafts have explicit session-local outputs.
+        self.assertIn("st.session_state.rpw_plan", planning)
+        self.assertIn("st.session_state.get('rpw_plan')", planning)
+        self.assertIn("st.session_state.rmb_draft", methodology)
+        self.assertIn("st.session_state.get('rmb_draft')", methodology)
+
+        # Literature and gap review both use the same Research Library records.
+        self.assertIn("st.session_state.get('research_results', [])", literature)
+        self.assertIn("st.session_state.get('research_results', [])", gap)
+        self.assertIn("st.session_state.rga_appraisals", gap)
+
+        # Downstream writing stages expose the expected research sections.
+        for field in ("rrg_question", "rrg_analysis", "rrg_results", "rrg_limitations"):
+            with self.subTest(report_field=field):
+                self.assertIn(field, report)
+        for field in ("mb_title", "manuscript", "st.download_button"):
+            with self.subTest(manuscript_field=field):
+                self.assertIn(field, manuscript)
+
 if __name__ == "__main__":
     unittest.main()
