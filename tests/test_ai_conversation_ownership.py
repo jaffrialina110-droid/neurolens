@@ -1008,9 +1008,9 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         ):
             with self.subTest(target=target):
                 self.assertIn(f"st.session_state['{target}']", manuscript_code)
-        for key in ("mb_abstract", "mb_introduction"):
-            with self.subTest(cleared=key):
-                self.assertIn(f"st.session_state.pop('{key}', None)", manuscript_code)
+        self.assertIn("st.session_state.pop('mb_abstract', None)", manuscript_code)
+        self.assertIn("st.session_state['mb_introduction']", manuscript_code)
+        self.assertIn("report_draft.get('question')", manuscript_code)
         self.assertIn("'rrg_report_draft'", cleanup_code)
         self.assertIn("st.rerun()", manuscript_code)
 
