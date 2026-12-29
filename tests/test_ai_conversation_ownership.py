@@ -835,6 +835,8 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             "rpw_plan",
             "healing_checkins",
             "healing_reflections",
+            "latest_self_reflection",
+            "ayna_conversation_id",
             "healing_prompt_answer",
             "mood_behaviour_summary",
             "mood_behaviour_context",
