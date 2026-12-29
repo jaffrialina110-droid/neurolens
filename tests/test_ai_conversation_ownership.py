@@ -750,5 +750,18 @@ class AynaConversationOwnershipTests(unittest.TestCase):
                 self.assertIn("encode('utf-8')", code)
                 self.assertIn("st.download_button", code)
 
+
+    def test_login_password_is_cleared_from_session_state(self):
+        account_code = ast.unparse(self.functions["page_account"])
+        login_guard_code = ast.unparse(self.functions["require_login"])
+        self.assertGreaterEqual(
+            account_code.count("st.session_state.pop('account_login_password', None)"),
+            2,
+        )
+        self.assertIn(
+            "st.session_state.pop('account_login_password', None)",
+            login_guard_code,
+        )
+
 if __name__ == "__main__":
     unittest.main()
