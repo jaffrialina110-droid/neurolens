@@ -901,5 +901,35 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.assertIn(stage, self.source)
 
+
+    def test_core_research_stages_have_resolvable_page_routes(self):
+        assignments = {
+            node.targets[0].id: node.value
+            for node in self.tree.body
+            if isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        }
+        navigation = ast.literal_eval(assignments["NEUROLENS_NAVIGATION"])
+        page_map = ast.literal_eval(assignments["NEUROLENS_PAGE_FUNCTIONS"])
+        stages = (
+            "Research Planning Workspace",
+            "Literature Review Matrix",
+            "Research Gap Analyzer",
+            "Research Methodology Builder",
+            "Data Analysis & Results Workspace",
+            "Results Interpretation & Report Generator",
+            "Research Publication & Manuscript Builder",
+        )
+        for stage in stages:
+            with self.subTest(stage=stage):
+                self.assertIn(stage, navigation)
+                candidates = page_map[stage]
+                self.assertTrue(candidates)
+                self.assertTrue(
+                    any(candidate in self.functions for candidate in candidates),
+                    f"{stage} has no defined page function",
+                )
+
 if __name__ == "__main__":
     unittest.main()
