@@ -712,6 +712,7 @@ def require_login():
         st.session_state.user = None
         st.session_state.user_id = None
         st.session_state.ai_messages = []
+        st.session_state.pop("account_login_password", None)
         st.warning("Your session is invalid or expired. Please login again.")
         return False
 
@@ -782,6 +783,7 @@ def page_account():
             st.session_state.user_id = None
 
             st.session_state.ai_messages = []
+            st.session_state.pop("account_login_password", None)
 
             st.rerun()
 
@@ -820,6 +822,8 @@ def page_account():
                 st.session_state.authenticated = True
                 st.session_state.user = user
                 st.session_state.user_id = user["id"]
+                # Do not retain the plaintext password in Streamlit session state.
+                st.session_state.pop("account_login_password", None)
 
                 create_audit_log(
                     user["id"],
