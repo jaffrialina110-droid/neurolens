@@ -1006,6 +1006,16 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("st.rerun()", code)
 
 
+    def test_results_report_requires_verified_results_before_creating_draft(self):
+        code = ast.unparse(self.functions["page_results_report_generator"])
+        self.assertIn("required = [title.strip(), research_question.strip(), results.strip()]", code)
+        self.assertIn("if not all(required)", code)
+        self.assertIn("Title, research question and verified results are required", code)
+        self.assertIn("st.session_state.rrg_report_draft", code)
+        self.assertIn("results.strip()", code)
+        self.assertIn("Verify all values, citations, statistical assumptions", code)
+
+
     def test_scientific_report_can_be_imported_into_manuscript_builder(self):
         report_code = ast.unparse(self.functions["page_results_report_generator"])
         manuscript_code = ast.unparse(self.functions["page_manuscript_builder"])
