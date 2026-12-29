@@ -1022,5 +1022,34 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("missing_sections", manuscript_code)
         self.assertIn("Draft completeness check", manuscript_code)
 
+
+    def test_manuscript_markdown_export_preserves_section_order_and_checklist(self):
+        manuscript = ast.unparse(self.functions["page_manuscript_builder"])
+        headings = (
+            "## Abstract",
+            "## 1. Introduction",
+            "## 2. Methods",
+            "## 3. Results",
+            "## 4. Discussion",
+            "## 5. Conclusion",
+            "## 6. Limitations and alternative explanations",
+            "## Declarations",
+            "## References",
+            "## Supplementary materials",
+            "## Submission checklist",
+        )
+        positions = [
+            manuscript.index(repr(heading))
+            for heading in headings
+        ]
+        self.assertEqual(positions, sorted(positions))
+
+        # Export remains UTF-8 Markdown and includes the user-selected checklist.
+        self.assertIn("manuscript.encode('utf-8')", manuscript)
+        self.assertIn("file_name='neurolens_manuscript_draft.md'", manuscript)
+        self.assertIn("mime='text/markdown'", manuscript)
+        self.assertIn("f\"- [{'x' if item in completed else ' '}] {item}\"", manuscript)
+        self.assertIn("Draft not supplied.", manuscript)
+
 if __name__ == "__main__":
     unittest.main()
