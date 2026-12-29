@@ -9269,7 +9269,7 @@ def page_manuscript_builder():
     results = st.text_area("3. Results", key="mb_results", height=180)
     discussion = st.text_area("4. Discussion", key="mb_discussion", height=180)
     limitations = st.text_area(
-        "6. Limitations and alternative explanations",
+        "Limitations and alternative explanations (within Discussion)",
         key="mb_limitations",
         height=140,
     )
@@ -9352,11 +9352,11 @@ def page_manuscript_builder():
 ## 4. Discussion
 {discussion.strip() or "Draft not supplied."}
 
+### Limitations and alternative explanations
+{limitations.strip() or "Draft not supplied."}
+
 ## 5. Conclusion
 {conclusion.strip() or "Draft not supplied."}
-
-## 6. Limitations and alternative explanations
-{limitations.strip() or "Draft not supplied."}
 
 ## Declarations
 {declarations.strip() or "Not supplied."}
