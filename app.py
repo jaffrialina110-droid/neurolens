@@ -9210,7 +9210,21 @@ def page_manuscript_builder():
         st.session_state["mb_title"] = report_draft.get("title", "")
         st.session_state["mb_methods"] = report_draft.get("methods", "")
         st.session_state["mb_results"] = report_draft.get("results", "")
-        st.session_state["mb_discussion"] = report_draft.get("interpretation", "")
+        discussion_parts = [
+            report_draft.get("interpretation", ""),
+            (
+                "Comparison with previous literature:\\n"
+                + report_draft.get("comparison", "")
+            ) if report_draft.get("comparison") else "",
+            (
+                "Implications and next research steps:\\n"
+                + report_draft.get("implications", "")
+            ) if report_draft.get("implications") else "",
+        ]
+        st.session_state["mb_discussion"] = "\\n\\n".join(
+            part for part in discussion_parts if part
+        )
+        st.session_state["mb_limitations"] = report_draft.get("limitations", "")
         st.session_state["mb_conclusion"] = report_draft.get("conclusion", "")
         st.session_state["mb_references"] = report_draft.get("references", "")
         st.session_state.pop("mb_abstract", None)
@@ -9235,6 +9249,11 @@ def page_manuscript_builder():
     methods = st.text_area("2. Methods", key="mb_methods", height=180)
     results = st.text_area("3. Results", key="mb_results", height=180)
     discussion = st.text_area("4. Discussion", key="mb_discussion", height=180)
+    limitations = st.text_area(
+        "6. Limitations and alternative explanations",
+        key="mb_limitations",
+        height=140,
+    )
     conclusion = st.text_area("5. Conclusion", key="mb_conclusion", height=120)
     declarations = st.text_area(
         "Declarations: ethics approval, consent, funding, conflicts of interest, "
@@ -9294,6 +9313,9 @@ def page_manuscript_builder():
 
 ## 5. Conclusion
 {conclusion.strip() or "Draft not supplied."}
+
+## 6. Limitations and alternative explanations
+{limitations.strip() or "Draft not supplied."}
 
 ## Declarations
 {declarations.strip() or "Not supplied."}
