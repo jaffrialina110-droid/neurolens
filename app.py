@@ -9208,7 +9208,27 @@ def page_manuscript_builder():
         "Import Scientific Report Draft", key="mb_import_report"
     ):
         st.session_state["mb_title"] = report_draft.get("title", "")
-        st.session_state["mb_methods"] = report_draft.get("methods", "")
+        method_parts = [
+            (
+                "Study design and setting:\\n"
+                + report_draft.get("design", "")
+            ) if report_draft.get("design") else "",
+            (
+                "Sample / data description:\\n"
+                + report_draft.get("sample", "")
+            ) if report_draft.get("sample") else "",
+            (
+                "Analysis methods:\\n"
+                + report_draft.get("methods", "")
+            ) if report_draft.get("methods") else "",
+        ]
+        st.session_state["mb_methods"] = "\\n\\n".join(
+            part for part in method_parts if part
+        )
+        st.session_state["mb_introduction"] = (
+            "Research question:\\n" + report_draft.get("question", "")
+            if report_draft.get("question") else ""
+        )
         st.session_state["mb_results"] = report_draft.get("results", "")
         discussion_parts = [
             report_draft.get("interpretation", ""),
@@ -9228,7 +9248,6 @@ def page_manuscript_builder():
         st.session_state["mb_conclusion"] = report_draft.get("conclusion", "")
         st.session_state["mb_references"] = report_draft.get("references", "")
         st.session_state.pop("mb_abstract", None)
-        st.session_state.pop("mb_introduction", None)
         st.success(
             "Scientific report imported. Review every section and complete the manuscript."
         )
