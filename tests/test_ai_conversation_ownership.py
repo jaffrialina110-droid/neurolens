@@ -826,6 +826,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
         expected_keys = (
             "ai_messages",
+            "ai_requests",
             "private_ayna_messages",
             "neurosocial_drafts",
             "forum_notes",
