@@ -1053,5 +1053,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("Submission checklist", manuscript)
         self.assertIn("Draft not supplied.", manuscript)
 
+
+    def test_manuscript_import_maps_report_content_without_dropping_sections(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        expected_report_fields = (
+            "title", "design", "sample", "methods", "question",
+            "results", "interpretation", "comparison", "implications",
+            "limitations", "conclusion", "references",
+        )
+        for field in expected_report_fields:
+            with self.subTest(report_field=field):
+                self.assertIn(f"report_draft.get('{field}'", code)
+
+        # The import explicitly resets the abstract because the report has no
+        # abstract field; it must not silently carry over an older manuscript.
+        self.assertIn("st.session_state.pop('mb_abstract', None)", code)
+        self.assertIn("st.session_state['mb_limitations']", code)
+        self.assertIn("st.session_state['mb_references']", code)
+
 if __name__ == "__main__":
     unittest.main()
