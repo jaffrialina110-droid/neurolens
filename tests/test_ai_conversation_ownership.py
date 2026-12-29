@@ -1048,7 +1048,9 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("manuscript.encode('utf-8')", manuscript)
         self.assertIn("file_name='neurolens_manuscript_draft.md'", manuscript)
         self.assertIn("mime='text/markdown'", manuscript)
-        self.assertIn("f\"- [{'x' if item in completed else ' '}] {item}\"", manuscript)
+        self.assertIn("item in completed", manuscript)
+        self.assertIn("for item in checks", manuscript)
+        self.assertIn("Submission checklist", manuscript)
         self.assertIn("Draft not supplied.", manuscript)
 
 if __name__ == "__main__":
