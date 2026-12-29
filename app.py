@@ -349,6 +349,16 @@ def clear_private_session():
     if "private_master_key" in st.session_state:
         del st.session_state["private_master_key"]
 
+    # Clear PIN and recovery-code widget values whenever the vault locks.
+    for key in (
+        "journal_new_pin",
+        "journal_confirm_pin",
+        "journal_unlock_pin",
+        "journal_recovery_code",
+        "journal_recovery_new_pin",
+    ):
+        st.session_state.pop(key, None)
+
 
 def private_session_active(timeout_minutes=10):
     last = st.session_state.private_last_activity
