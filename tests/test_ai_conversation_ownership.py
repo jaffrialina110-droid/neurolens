@@ -881,5 +881,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn('[data-testid="stDataFrame"]', self.source)
         self.assertIn("overflow-wrap: anywhere", self.source)
 
+
+    def test_core_research_workflow_stages_remain_in_navigation_order(self):
+        stages = (
+            "Research Planning Workspace",
+            "Literature Review Matrix",
+            "Research Gap Analyzer",
+            "Research Methodology Builder",
+            "Data Analysis & Results Workspace",
+            "Results Interpretation & Report Generator",
+            "Research Publication & Manuscript Builder",
+        )
+        positions = [
+            self.source.index(f'"{stage}"')
+            for stage in stages
+        ]
+        self.assertEqual(positions, sorted(positions))
+        for stage in stages:
+            with self.subTest(stage=stage):
+                self.assertIn(stage, self.source)
+
 if __name__ == "__main__":
     unittest.main()
