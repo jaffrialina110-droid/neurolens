@@ -666,5 +666,21 @@ class AynaConversationOwnershipTests(unittest.TestCase):
                 f"{page_name} has no defined page function",
             )
 
+    def test_page_resolver_uses_first_available_callable_candidate(self):
+        code = ast.unparse(self.functions["neurolens_find_page_function"])
+        self.assertIn("NEUROLENS_PAGE_FUNCTIONS.get(page_name, ())", code)
+        self.assertIn("globals().get(function_name)", code)
+        self.assertIn("if callable(function)", code)
+        self.assertIn("return function", code)
+        self.assertIn("return None", code)
+
+    def test_page_renderer_handles_missing_page_and_isolates_page_errors(self):
+        code = ast.unparse(self.functions["neurolens_render_current_page"])
+        self.assertIn("neurolens_find_page_function(page_name)", code)
+        self.assertIn("if not callable(page_function)", code)
+        self.assertIn("st.warning", code)
+        self.assertIn("page_function()", code)
+        self.assertIn("st.session_state['last_error']", code)
+
 if __name__ == "__main__":
     unittest.main()
