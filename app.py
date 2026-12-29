@@ -763,6 +763,8 @@ def clear_account_scoped_session_data():
         "rpw_plan",
         "healing_checkins",
         "healing_reflections",
+        "latest_self_reflection",
+        "ayna_conversation_id",
         "healing_prompt_answer",
         "mood_behaviour_summary",
         "mood_behaviour_context",
