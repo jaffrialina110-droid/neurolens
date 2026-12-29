@@ -279,6 +279,51 @@ st.markdown(
     [data-testid="stSidebar"] {
         border-right: 1px solid rgba(150,150,255,.15);
     }
+
+    /* Keep wide research outputs inside the available mobile viewport. */
+    [data-testid="stDataFrame"],
+    [data-testid="stTable"] {
+        max-width: 100%;
+    }
+
+    @media (max-width: 640px) {
+        .neuro-title {
+            font-size: clamp(27px, 8vw, 38px);
+            letter-spacing: 1px;
+            overflow-wrap: anywhere;
+        }
+
+        .neuro-subtitle {
+            font-size: 14px;
+        }
+
+        .neuro-card,
+        .neuro-hero {
+            padding: 14px;
+            border-radius: 15px;
+        }
+
+        div.stButton > button {
+            width: 100%;
+            min-height: 44px;
+            white-space: normal;
+        }
+
+        [data-testid="stDataFrame"],
+        [data-testid="stTable"] {
+            overflow-x: auto;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            scroll-behavior: auto !important;
+        }
+    }
     </style>
     """,
     unsafe_allow_html=True
