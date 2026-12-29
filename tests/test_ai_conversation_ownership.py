@@ -729,5 +729,26 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("frame.duplicated().sum()", code)
         self.assertIn("Do not remove them without checking", code)
 
+
+    def test_research_csv_exports_are_utf8_and_exclude_dataframe_index(self):
+        page_names = (
+            "page_research_evidence_synthesis_workspace",
+            "page_research_reference_citation_manager",
+            "page_research_knowledge_graph",
+            "page_research_quality_appraisal_center",
+            "page_research_data_dictionary_builder",
+            "page_research_participant_followup_retention_planner",
+            "page_research_adverse_event_safety_monitoring",
+            "page_research_monitoring_evaluation_dashboard",
+            "page_research_dissemination_knowledge_translation_planner",
+            "page_research_grant_funding_proposal_builder",
+        )
+        for page_name in page_names:
+            with self.subTest(page=page_name):
+                code = ast.unparse(self.functions[page_name])
+                self.assertIn("to_csv(index=False)", code)
+                self.assertIn("encode('utf-8')", code)
+                self.assertIn("st.download_button", code)
+
 if __name__ == "__main__":
     unittest.main()
