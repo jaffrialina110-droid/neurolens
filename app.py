@@ -766,6 +766,7 @@ def clear_account_scoped_session_data():
         "healing_prompt_answer",
         "mood_behaviour_summary",
         "mood_behaviour_context",
+        "research_summary_text",
         "challenge_results",
         "pfr_records",
         "aesm_events",
