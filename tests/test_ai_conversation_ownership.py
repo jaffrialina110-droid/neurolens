@@ -47,7 +47,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         code = ast.unparse(node)
         self.assertIn("user.get('id') != user_id", code)
         self.assertIn('st.session_state.authenticated = False', code)
-        self.assertIn("clear_private_session()", code)
+        self.assertIn("clear_account_scoped_session_data()", code)
 
     def test_private_session_clear_removes_encryption_key(self):
         node = self.functions["clear_private_session"]
@@ -772,8 +772,15 @@ class AynaConversationOwnershipTests(unittest.TestCase):
     def test_private_ask_ayna_history_cleared_on_logout_and_invalid_session(self):
         account_code = ast.unparse(self.functions["page_account"])
         login_guard_code = ast.unparse(self.functions["require_login"])
-        self.assertIn("st.session_state.private_ayna_messages = []", account_code)
-        self.assertIn("st.session_state.private_ayna_messages = []", login_guard_code)
+        cleanup_code = ast.unparse(
+            self.functions["clear_account_scoped_session_data"]
+        )
+        self.assertGreaterEqual(
+            account_code.count("clear_account_scoped_session_data()"),
+            2,
+        )
+        self.assertIn("clear_account_scoped_session_data()", login_guard_code)
+        self.assertIn("'private_ayna_messages'", cleanup_code)
 
 
     def test_private_journal_clears_pin_and_recovery_inputs_when_locked(self):
@@ -802,8 +809,15 @@ class AynaConversationOwnershipTests(unittest.TestCase):
     def test_neurosocial_drafts_clear_on_logout_and_invalid_session(self):
         account_code = ast.unparse(self.functions["page_account"])
         login_guard_code = ast.unparse(self.functions["require_login"])
-        self.assertIn("st.session_state.neurosocial_drafts = []", account_code)
-        self.assertIn("st.session_state.neurosocial_drafts = []", login_guard_code)
+        cleanup_code = ast.unparse(
+            self.functions["clear_account_scoped_session_data"]
+        )
+        self.assertGreaterEqual(
+            account_code.count("clear_account_scoped_session_data()"),
+            2,
+        )
+        self.assertIn("clear_account_scoped_session_data()", login_guard_code)
+        self.assertIn("'neurosocial_drafts'", cleanup_code)
 
 
     def test_account_session_cleanup_clears_transient_personal_workspaces(self):
