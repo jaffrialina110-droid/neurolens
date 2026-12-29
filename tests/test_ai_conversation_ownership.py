@@ -763,5 +763,17 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             login_guard_code,
         )
 
+
+    def test_private_ask_ayna_requires_valid_authenticated_session(self):
+        page_code = ast.unparse(self.functions["page_private_ask_ayna"])
+        self.assertIn("require_login()", page_code)
+        self.assertNotIn('st.session_state.get("user")', page_code)
+
+    def test_private_ask_ayna_history_cleared_on_logout_and_invalid_session(self):
+        account_code = ast.unparse(self.functions["page_account"])
+        login_guard_code = ast.unparse(self.functions["require_login"])
+        self.assertIn("st.session_state.private_ayna_messages = []", account_code)
+        self.assertIn("st.session_state.private_ayna_messages = []", login_guard_code)
+
 if __name__ == "__main__":
     unittest.main()
