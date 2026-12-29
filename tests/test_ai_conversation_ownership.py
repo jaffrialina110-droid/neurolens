@@ -1022,6 +1022,8 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         cleanup_code = ast.unparse(self.functions["clear_account_scoped_session_data"])
 
         self.assertIn("st.session_state.rrg_report_draft", report_code)
+        self.assertIn("'comparison': comparison.strip()", report_code)
+        self.assertIn("'implications': implications.strip()", report_code)
         self.assertIn("st.session_state.get('rrg_report_draft')", manuscript_code)
         self.assertIn("mb_import_report", manuscript_code)
         for target in (
