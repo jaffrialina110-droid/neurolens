@@ -644,5 +644,27 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'Research Grant & Funding Proposal Builder'", code)
         self.assertIn("page_research_grant_funding_proposal_builder", code)
 
+
+    def test_navigation_has_unique_pages_and_every_page_resolves(self):
+        assignments = {
+            node.targets[0].id: node.value
+            for node in self.tree.body
+            if isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        }
+        navigation = ast.literal_eval(assignments["NEUROLENS_NAVIGATION"])
+        page_map = ast.literal_eval(assignments["NEUROLENS_PAGE_FUNCTIONS"])
+
+        self.assertEqual(len(navigation), len(set(navigation)))
+        self.assertEqual(set(navigation), set(page_map))
+
+        for page_name, candidates in page_map.items():
+            self.assertTrue(candidates, f"{page_name} has no function candidates")
+            self.assertTrue(
+                any(candidate in self.functions for candidate in candidates),
+                f"{page_name} has no defined page function",
+            )
+
 if __name__ == "__main__":
     unittest.main()
