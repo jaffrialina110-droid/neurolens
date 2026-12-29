@@ -1026,7 +1026,20 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'implications': implications.strip()", report_code)
         self.assertIn("methodology_detail_labels", report_code)
         self.assertIn("'methodology_details': methodology_details", report_code)
+        for label, field in (
+            ("Population and setting", "population"),
+            ("Sampling and recruitment", "sampling"),
+            ("Sample-size rationale", "sample"),
+            ("Inclusion criteria", "inclusion"),
+            ("Exclusion criteria", "exclusion"),
+            ("Variables and definitions", "variables"),
+            ("Measures and instruments", "measures"),
+            ("Data-collection procedure", "collection"),
+        ):
+            with self.subTest(methodology_field=field):
+                self.assertIn(f"('{label}', '{field}')", report_code)
         self.assertIn("report_draft.get('methodology_details')", manuscript_code)
+        self.assertIn("Additional methodology details:", manuscript_code)
         self.assertIn("st.session_state.get('rrg_report_draft')", manuscript_code)
         self.assertIn("mb_import_report", manuscript_code)
         for target in (
