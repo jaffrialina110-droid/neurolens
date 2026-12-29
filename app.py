@@ -6285,9 +6285,9 @@ def page_research_planning_workspace():
         for heading, key in sections:
             st.markdown(f"**{heading}**")
             st.write(plan[key] or "Not specified yet.")
-        export_text = "\n\n".join(
+        export_text = "\\n\\n".join(
             [f"# {plan['topic']}"] +
-            [f"## {heading}\n{plan[key] or 'Not specified yet.'}"
+            [f"## {heading}\\n{plan[key] or 'Not specified yet.'}"
              for heading, key in sections]
         )
         st.download_button(
@@ -6384,7 +6384,7 @@ def page_literature_review_matrix():
         })
 
     def markdown_cell(value):
-        return str(value or "Not recorded").replace("|", "\\|").replace("\n", " ")
+        return str(value or "Not recorded").replace("|", "\\|").replace("\\n", " ")
 
     headers = [
         "Publication", "Authors", "Year", "Journal", "DOI",
@@ -6406,7 +6406,7 @@ def page_literature_review_matrix():
 
     st.download_button(
         "Download literature matrix",
-        data="\n".join(lines),
+        data="\\n".join(lines),
         file_name="neurolens_literature_review_matrix.md",
         mime="text/markdown",
         key="lrm_download",
@@ -6492,7 +6492,7 @@ def page_research_gap_analyzer():
             ])
         st.download_button(
             "Download research gap notes",
-            data="\n\n".join(export_lines),
+            data="\\n\\n".join(export_lines),
             file_name="neurolens_research_gap_notes.md",
             mime="text/markdown",
             key="rga_download",
@@ -6602,7 +6602,7 @@ def page_research_methodology_builder():
             st.write(draft.get(key) or "Not specified yet.")
         st.download_button(
             "Download methodology draft",
-            data="\n".join(export),
+            data="\\n".join(export),
             file_name="neurolens_methodology_draft.md",
             mime="text/markdown",
             key="rmb_download",
@@ -7354,10 +7354,10 @@ def page_research_knowledge_graph():
     st.subheader("3. Concept map")
     if nodes:
         def _rg_dot_escape(value):
-            return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+            return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\\n", " ")
         dot_lines = ["digraph ResearchMap {", "rankdir=LR;", 'node [shape=box, style="rounded"];']
         for node in nodes:
-            label = _rg_dot_escape(node["name"] + "\n(" + node["category"] + ")")
+            label = _rg_dot_escape(node["name"] + "\\n(" + node["category"] + ")")
             dot_lines.append(f'{node["id"]} [label="{label}"];')
         node_ids = {node["id"] for node in nodes}
         for edge in edges:
@@ -7365,7 +7365,7 @@ def page_research_knowledge_graph():
                 label = _rg_dot_escape(edge["relation"])
                 dot_lines.append(f'{edge["source_id"]} -> {edge["target_id"]} [label="{label}"];')
         dot_lines.append("}")
-        st.graphviz_chart("\n".join(dot_lines), use_container_width=True)
+        st.graphviz_chart("\\n".join(dot_lines), use_container_width=True)
         st.write("**Concepts**")
         st.dataframe(pd.DataFrame(nodes), use_container_width=True)
         st.write("**Relationships**")
@@ -7861,11 +7861,11 @@ def page_research_survey_questionnaire_designer():
         st.info("No questions added yet. Add a question above to build the draft.")
     st.subheader("Pre-fieldwork quality checklist")
     st.markdown(
-        "- Check every item against the research question and study objectives.\n"
-        "- Use neutral, clear wording and avoid double-barrelled or leading questions.\n"
-        "- Check response options for balance, completeness and mutual exclusivity where relevant.\n"
-        "- Pilot the questionnaire with an appropriate group and document revisions.\n"
-        "- Confirm consent, privacy, accessibility, translation and ethics requirements before recruitment.\n"
+        "- Check every item against the research question and study objectives.\\n"
+        "- Use neutral, clear wording and avoid double-barrelled or leading questions.\\n"
+        "- Check response options for balance, completeness and mutual exclusivity where relevant.\\n"
+        "- Pilot the questionnaire with an appropriate group and document revisions.\\n"
+        "- Confirm consent, privacy, accessibility, translation and ethics requirements before recruitment.\\n"
         "- Use validated instruments where required and follow their licensing/scoring instructions."
     )
     st.caption("Questions and study details are stored in this Streamlit session only; export a copy for durable records.")
@@ -7974,10 +7974,10 @@ def page_research_instrument_scoring_documentation():
         st.info("No scale items documented yet.")
     st.subheader("Scoring documentation checklist")
     st.markdown(
-        "- Confirm the exact instrument version and permitted use.\n"
-        "- Copy scoring rules from the official manual; do not infer them.\n"
-        "- Verify reverse-coded items and missing-data rules independently.\n"
-        "- Record subscale composition and score interpretation thresholds with citations.\n"
+        "- Confirm the exact instrument version and permitted use.\\n"
+        "- Copy scoring rules from the official manual; do not infer them.\\n"
+        "- Verify reverse-coded items and missing-data rules independently.\\n"
+        "- Record subscale composition and score interpretation thresholds with citations.\\n"
         "- Check language and population validation before research use."
     )
     st.caption(
@@ -8641,11 +8641,11 @@ def page_research_monitoring_evaluation_dashboard():
     barriers = st.text_area("Delays, barriers or unintended issues", key="rme_barriers")
     actions = st.text_area("Corrective actions, owner roles and target dates", key="rme_actions")
     learning = st.text_area("Lessons learned / next review priorities", key="rme_learning")
-    milestone_lines = "\n".join(
+    milestone_lines = "\\n".join(
         f"- {item['Milestone']}: {item['Status']} (target {item['Target date']})"
         for item in milestones
     ) or "- No milestones recorded"
-    indicator_lines = "\n".join(
+    indicator_lines = "\\n".join(
         f"- {item['Indicator']}: target {item['Target'] or 'not set'}; "
         f"observed {item['Observed value'] or 'not entered'}"
         for item in indicators
@@ -8800,7 +8800,7 @@ def page_research_dissemination_knowledge_translation_planner():
     feedback_method = st.text_area("How will audience feedback be gathered?")
     success_measure = st.text_area("How will reach, understanding or use be evaluated?")
     follow_up = st.text_area("Follow-up actions / learning")
-    activity_lines = "\n".join(
+    activity_lines = "\\n".join(
         f"- {item['Audience']} | {item['Output / channel']} | "
         f"{item['Planned date']} | {item['Status']}"
         for item in activities
@@ -8820,7 +8820,7 @@ def page_research_dissemination_knowledge_translation_planner():
 {activity_lines}
 
 ## Responsible communication safeguards
-""" + "\n".join(
+""" + "\\n".join(
         f"- [{'x' if value else ' '}] {item}"
         for item, value in zip(safeguards, checked)
     ) + f"""
@@ -8980,11 +8980,11 @@ def page_research_grant_funding_proposal_builder():
     st.progress(sum(checked) / len(checklist))
     st.caption(f"{sum(checked)} of {len(checklist)} readiness checks reviewed.")
 
-    work_lines = "\n".join(
+    work_lines = "\\n".join(
         f"- {item['Work package']}: {item['Start']} to {item['End']} — {item['Deliverable']}"
         for item in work
     ) or "- No work packages recorded"
-    budget_lines = "\n".join(
+    budget_lines = "\\n".join(
         f"- {item['Category']}: {item['Cost item / justification']} — "
         f"{item['Quantity']} × {item['Unit cost']:,.2f} = {item['Line total']:,.2f} "
         f"{currency.strip()}"
@@ -9032,7 +9032,7 @@ def page_research_grant_funding_proposal_builder():
 **Draft total:** {total:,.2f} {currency.strip()}
 
 ## Application readiness
-""" + "\n".join(
+""" + "\\n".join(
         f"- [{'x' if value else ' '}] {item}"
         for item, value in zip(checklist, checked)
     ) + """
