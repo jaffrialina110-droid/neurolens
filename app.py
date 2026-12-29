@@ -6512,6 +6512,36 @@ def page_research_methodology_builder():
         "validate instruments, or grant ethics approval."
     )
 
+    plan = st.session_state.get("rpw_plan")
+    if plan:
+        if st.button("Import Research Planning Draft", key="rmb_import_plan"):
+            # Transfer only the planning fields that map directly to methodology inputs.
+            st.session_state["rmb_topic"] = plan.get("topic", "")
+            st.session_state["rmb_question"] = plan.get("question", "")
+            st.session_state["rmb_design"] = (
+                plan.get("design", "Other / undecided")
+                if plan.get("design") in {
+                    "Scoping review", "Systematic review",
+                    "Cross-sectional observational", "Longitudinal observational",
+                    "Case-control", "Cohort study",
+                    "Randomised / controlled experiment", "Qualitative",
+                    "Mixed methods", "Other / undecided",
+                } else "Other / undecided"
+            )
+            st.session_state["rmb_rationale"] = "\\n\\n".join(
+                part for part in (
+                    plan.get("background", ""),
+                    plan.get("gap", ""),
+                    plan.get("aim", ""),
+                ) if part
+            )
+            st.session_state["rmb_collection"] = plan.get("methods", "")
+            st.session_state["rmb_bias"] = plan.get("limitations", "")
+            st.session_state["rmb_ethics"] = plan.get("ethics", "")
+            st.session_state.pop("rmb_draft", None)
+            st.success("Planning draft imported. Review every field before creating the methodology.")
+            st.rerun()
+
     topic = st.text_input("Research topic", key="rmb_topic", max_chars=240)
     question = st.text_area("Research question", key="rmb_question", max_chars=1200)
     design = st.selectbox(
