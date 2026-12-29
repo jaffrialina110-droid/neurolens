@@ -1071,5 +1071,15 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("st.session_state['mb_limitations']", code)
         self.assertIn("st.session_state['mb_references']", code)
 
+
+    def test_manuscript_export_places_limitations_inside_discussion_before_conclusion(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        discussion = code.index("## 4. Discussion")
+        limitations = code.index("### Limitations and alternative explanations")
+        conclusion = code.index("## 5. Conclusion")
+        self.assertLess(discussion, limitations)
+        self.assertLess(limitations, conclusion)
+        self.assertIn("Limitations and alternative explanations (within Discussion)", code)
+
 if __name__ == "__main__":
     unittest.main()
