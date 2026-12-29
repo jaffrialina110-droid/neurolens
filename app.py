@@ -705,6 +705,28 @@ def current_user():
     }
 
 
+def clear_account_scoped_session_data():
+    """Remove transient personal drafts before another account uses this session."""
+    for key in (
+        "ai_messages",
+        "private_ayna_messages",
+        "neurosocial_drafts",
+        "forum_notes",
+        "ayna_chat_messages",
+        "rga_appraisals",
+        "pfr_records",
+        "aesm_events",
+        "rme_milestones",
+        "rme_indicators",
+        "rdkt_activities",
+        "rgfp_workpackages",
+        "rgfp_budget",
+    ):
+        st.session_state.pop(key, None)
+
+    clear_private_session()
+
+
 def require_login():
     authenticated = bool(st.session_state.get("authenticated", False))
     user = st.session_state.get("user")
@@ -717,13 +739,10 @@ def require_login():
         or not user_id
         or user.get("id") != user_id
     ):
-        clear_private_session()
+        clear_account_scoped_session_data()
         st.session_state.authenticated = False
         st.session_state.user = None
         st.session_state.user_id = None
-        st.session_state.ai_messages = []
-        st.session_state.private_ayna_messages = []
-        st.session_state.neurosocial_drafts = []
         st.session_state.pop("account_login_password", None)
         st.warning("Your session is invalid or expired. Please login again.")
         return False
@@ -788,15 +807,11 @@ def page_account():
                 "logout"
             )
 
-            clear_private_session()
+            clear_account_scoped_session_data()
 
             st.session_state.authenticated = False
             st.session_state.user = None
             st.session_state.user_id = None
-
-            st.session_state.ai_messages = []
-            st.session_state.private_ayna_messages = []
-            st.session_state.neurosocial_drafts = []
             st.session_state.pop("account_login_password", None)
 
             st.rerun()
@@ -833,6 +848,8 @@ def page_account():
             )
 
             if user:
+                # Start with a clean transient workspace when an account signs in.
+                clear_account_scoped_session_data()
                 st.session_state.authenticated = True
                 st.session_state.user = user
                 st.session_state.user_id = user["id"]
