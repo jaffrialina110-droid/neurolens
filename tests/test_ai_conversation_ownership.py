@@ -1039,7 +1039,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             "## Submission checklist",
         )
         positions = [
-            manuscript.index(repr(heading))
+            manuscript.index(heading)
             for heading in headings
         ]
         self.assertEqual(positions, sorted(positions))
