@@ -775,5 +775,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("st.session_state.private_ayna_messages = []", account_code)
         self.assertIn("st.session_state.private_ayna_messages = []", login_guard_code)
 
+
+    def test_private_journal_clears_pin_and_recovery_inputs_when_locked(self):
+        clear_code = ast.unparse(self.functions["clear_private_session"])
+        for key in (
+            "journal_new_pin",
+            "journal_confirm_pin",
+            "journal_unlock_pin",
+            "journal_recovery_code",
+            "journal_recovery_new_pin",
+        ):
+            with self.subTest(key=key):
+                self.assertIn(f"'{key}'", clear_code)
+        self.assertIn("st.session_state.pop", clear_code)
+
+    def test_private_journal_requires_authenticated_account(self):
+        page_code = ast.unparse(self.functions["page_private_journal"])
+        self.assertIn("require_login()", page_code)
+
 if __name__ == "__main__":
     unittest.main()
