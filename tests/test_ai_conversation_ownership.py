@@ -993,5 +993,26 @@ class AynaConversationOwnershipTests(unittest.TestCase):
                 self.assertIn(f"st.session_state.pop('{key}', None)", code)
         self.assertIn("st.rerun()", code)
 
+
+    def test_scientific_report_can_be_imported_into_manuscript_builder(self):
+        report_code = ast.unparse(self.functions["page_results_report_generator"])
+        manuscript_code = ast.unparse(self.functions["page_manuscript_builder"])
+        cleanup_code = ast.unparse(self.functions["clear_account_scoped_session_data"])
+
+        self.assertIn("st.session_state.rrg_report_draft", report_code)
+        self.assertIn("st.session_state.get('rrg_report_draft')", manuscript_code)
+        self.assertIn("mb_import_report", manuscript_code)
+        for target in (
+            "mb_title", "mb_methods", "mb_results",
+            "mb_discussion", "mb_conclusion", "mb_references",
+        ):
+            with self.subTest(target=target):
+                self.assertIn(f"st.session_state['{target}']", manuscript_code)
+        for key in ("mb_abstract", "mb_introduction"):
+            with self.subTest(cleared=key):
+                self.assertIn(f"st.session_state.pop('{key}', None)", manuscript_code)
+        self.assertIn("'rrg_report_draft'", cleanup_code)
+        self.assertIn("st.rerun()", manuscript_code)
+
 if __name__ == "__main__":
     unittest.main()
