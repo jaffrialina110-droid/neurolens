@@ -1024,6 +1024,9 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("st.session_state.rrg_report_draft", report_code)
         self.assertIn("'comparison': comparison.strip()", report_code)
         self.assertIn("'implications': implications.strip()", report_code)
+        self.assertIn("methodology_detail_labels", report_code)
+        self.assertIn("'methodology_details': methodology_details", report_code)
+        self.assertIn("report_draft.get('methodology_details')", manuscript_code)
         self.assertIn("st.session_state.get('rrg_report_draft')", manuscript_code)
         self.assertIn("mb_import_report", manuscript_code)
         for target in (
