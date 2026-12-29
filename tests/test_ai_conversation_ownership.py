@@ -977,7 +977,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
     def test_research_plan_import_validates_design_and_combines_rationale(self):
         code = ast.unparse(self.functions["page_research_methodology_builder"])
         self.assertIn("plan.get('design') in", code)
-        self.assertIn('"Other / undecided"', code)
+        self.assertIn("'Other / undecided'", code)
         for field in ("background", "gap", "aim"):
             with self.subTest(field=field):
                 self.assertIn(f"plan.get('{field}', '')", code)
