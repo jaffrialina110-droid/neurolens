@@ -754,6 +754,8 @@ def clear_account_scoped_session_data():
     """Remove transient personal drafts before another account uses this session."""
     for key in (
         "ai_messages",
+        "health_log",
+        "ai_requests",
         "private_ayna_messages",
         "neurosocial_drafts",
         "forum_notes",
