@@ -805,5 +805,39 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("st.session_state.neurosocial_drafts = []", account_code)
         self.assertIn("st.session_state.neurosocial_drafts = []", login_guard_code)
 
+
+    def test_account_session_cleanup_clears_transient_personal_workspaces(self):
+        cleanup_code = ast.unparse(
+            self.functions["clear_account_scoped_session_data"]
+        )
+        expected_keys = (
+            "ai_messages",
+            "private_ayna_messages",
+            "neurosocial_drafts",
+            "forum_notes",
+            "ayna_chat_messages",
+            "rga_appraisals",
+            "pfr_records",
+            "aesm_events",
+            "rme_milestones",
+            "rme_indicators",
+            "rdkt_activities",
+            "rgfp_workpackages",
+            "rgfp_budget",
+        )
+        for key in expected_keys:
+            with self.subTest(key=key):
+                self.assertIn(f"'{key}'", cleanup_code)
+        self.assertIn("clear_private_session()", cleanup_code)
+
+    def test_account_session_cleanup_runs_on_login_logout_and_invalid_session(self):
+        account_code = ast.unparse(self.functions["page_account"])
+        login_guard_code = ast.unparse(self.functions["require_login"])
+        self.assertGreaterEqual(
+            account_code.count("clear_account_scoped_session_data()"),
+            2,
+        )
+        self.assertIn("clear_account_scoped_session_data()", login_guard_code)
+
 if __name__ == "__main__":
     unittest.main()
