@@ -973,5 +973,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("st.session_state.pop('rmb_draft', None)", code)
         self.assertIn("st.rerun()", code)
 
+
+    def test_methodology_draft_can_be_imported_into_results_report(self):
+        code = ast.unparse(self.functions["page_results_report_generator"])
+        self.assertIn("st.session_state.get('rmb_draft')", code)
+        self.assertIn("rrg_import_methodology", code)
+        for target in (
+            "rrg_title", "rrg_question", "rrg_design",
+            "rrg_sample", "rrg_analysis", "rrg_limitations",
+        ):
+            with self.subTest(target=target):
+                self.assertIn(f"st.session_state['{target}']", code)
+        # Importing methods must not fabricate or retain old results/interpretations.
+        for key in (
+            "rrg_results", "rrg_interpretation", "rrg_comparison",
+            "rrg_implications", "rrg_conclusion",
+        ):
+            with self.subTest(cleared=key):
+                self.assertIn(f"st.session_state.pop('{key}', None)", code)
+        self.assertIn("st.rerun()", code)
+
 if __name__ == "__main__":
     unittest.main()
