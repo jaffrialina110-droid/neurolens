@@ -682,5 +682,28 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("page_function()", code)
         self.assertIn("st.session_state['last_error']", code)
 
+
+    def test_csv_research_workspaces_share_privacy_and_dataset_limits(self):
+        page_names = (
+            "page_data_analysis_workspace",
+            "page_research_data_visualization_studio",
+            "page_research_data_quality_validation_center",
+        )
+        for page_name in page_names:
+            with self.subTest(page=page_name):
+                code = ast.unparse(self.functions[page_name]).casefold()
+                self.assertIn("de-identified", code)
+                self.assertIn("10 * 1024 * 1024", code)
+                self.assertIn("100000", code)
+                self.assertIn("200", code)
+                self.assertIn("pd.read_csv(uploaded)", code)
+
+    def test_data_quality_report_exports_column_level_csv(self):
+        code = ast.unparse(self.functions["page_research_data_quality_validation_center"])
+        self.assertIn("quality.to_csv(index=False)", code)
+        self.assertIn("neurolens_data_quality_report.csv", code)
+        self.assertIn("mime='text/csv'", code)
+        self.assertIn("st.download_button", code)
+
 if __name__ == "__main__":
     unittest.main()
