@@ -6528,7 +6528,7 @@ def page_research_methodology_builder():
                     "Mixed methods", "Other / undecided",
                 } else "Other / undecided"
             )
-            st.session_state["rmb_rationale"] = "\\n\\n".join(
+            st.session_state["rmb_rationale"] = "\n\n".join(
                 part for part in (
                     plan.get("background", ""),
                     plan.get("gap", ""),
