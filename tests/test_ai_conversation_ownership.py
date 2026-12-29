@@ -1032,7 +1032,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             "## 3. Results",
             "## 4. Discussion",
             "## 5. Conclusion",
-            "## 6. Limitations and alternative explanations",
+            "### Limitations and alternative explanations",
             "## Declarations",
             "## References",
             "## Supplementary materials",
