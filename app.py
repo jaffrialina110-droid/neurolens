@@ -9135,7 +9135,9 @@ def page_results_report_generator():
         "methods": analysis.strip(),
         "results": results.strip(),
         "interpretation": interpretation.strip(),
+        "comparison": comparison.strip(),
         "limitations": limitations.strip(),
+        "implications": implications.strip(),
         "conclusion": conclusion.strip(),
         "references": references.strip(),
     }
