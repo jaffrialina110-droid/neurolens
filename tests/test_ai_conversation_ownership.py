@@ -705,5 +705,29 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("mime='text/csv'", code)
         self.assertIn("st.download_button", code)
 
+
+    def test_csv_upload_workspaces_do_not_store_uploaded_data_in_session_state(self):
+        page_names = (
+            "page_data_analysis_workspace",
+            "page_research_data_visualization_studio",
+            "page_research_data_quality_validation_center",
+        )
+        for page_name in page_names:
+            with self.subTest(page=page_name):
+                code = ast.unparse(self.functions[page_name])
+                self.assertNotIn("st.session_state", code)
+                self.assertIn("pd.read_csv(uploaded)", code)
+                self.assertIn("uploaded.size > 10 * 1024 * 1024", code)
+
+    def test_data_quality_export_includes_missingness_and_constant_column_flags(self):
+        code = ast.unparse(self.functions["page_research_data_quality_validation_center"])
+        for field in (
+            "Missing count", "Missing percent", "Unique non-missing",
+            "Constant column", "duplicate_count",
+        ):
+            self.assertIn(field, code)
+        self.assertIn("frame.duplicated().sum()", code)
+        self.assertIn("Do not remove them without checking", code)
+
 if __name__ == "__main__":
     unittest.main()
