@@ -787,6 +787,7 @@ def clear_account_scoped_session_data():
         "rdkt_activities",
         "rgfp_workpackages",
         "rgfp_budget",
+        "rrg_report_draft",
     ):
         st.session_state.pop(key, None)
 
