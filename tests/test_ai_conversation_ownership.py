@@ -839,5 +839,12 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
         self.assertIn("clear_account_scoped_session_data()", login_guard_code)
 
+
+    def test_mobile_layout_and_reduced_motion_styles_are_present(self):
+        self.assertIn("@media (max-width: 640px)", self.source)
+        self.assertIn("@media (prefers-reduced-motion: reduce)", self.source)
+        self.assertIn('[data-testid="stDataFrame"]', self.source)
+        self.assertIn("overflow-wrap: anywhere", self.source)
+
 if __name__ == "__main__":
     unittest.main()
