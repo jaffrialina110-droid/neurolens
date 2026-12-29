@@ -9062,6 +9062,25 @@ def page_results_report_generator():
         "Do not include identifiable participant information."
     )
 
+    methodology = st.session_state.get("rmb_draft")
+    if methodology:
+        if st.button("Import Methodology Draft", key="rrg_import_methodology"):
+            st.session_state["rrg_title"] = methodology.get("topic", "")
+            st.session_state["rrg_question"] = methodology.get("question", "")
+            st.session_state["rrg_design"] = methodology.get("design", "")
+            st.session_state["rrg_sample"] = methodology.get("population", "")
+            st.session_state["rrg_analysis"] = methodology.get("analysis", "")
+            st.session_state["rrg_limitations"] = methodology.get("bias", "")
+            st.session_state.pop("rrg_results", None)
+            st.session_state.pop("rrg_interpretation", None)
+            st.session_state.pop("rrg_comparison", None)
+            st.session_state.pop("rrg_implications", None)
+            st.session_state.pop("rrg_conclusion", None)
+            st.success(
+                "Methodology imported. Add your verified results and review all report fields."
+            )
+            st.rerun()
+
     title = st.text_input("Study / report title", key="rrg_title")
     research_question = st.text_area("Research question", key="rrg_question")
     design = st.text_input("Study design and setting", key="rrg_design")
