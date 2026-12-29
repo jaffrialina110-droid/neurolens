@@ -759,6 +759,7 @@ def clear_account_scoped_session_data():
         "forum_notes",
         "ayna_chat_messages",
         "rga_appraisals",
+        "rmb_draft",
         "pfr_records",
         "aesm_events",
         "rme_milestones",
