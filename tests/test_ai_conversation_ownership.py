@@ -1014,5 +1014,10 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("'rrg_report_draft'", cleanup_code)
         self.assertIn("st.rerun()", manuscript_code)
 
+        self.assertIn("report_draft.get('comparison')", manuscript_code)
+        self.assertIn("report_draft.get('implications')", manuscript_code)
+        self.assertIn("mb_limitations", manuscript_code)
+        self.assertIn("Limitations and alternative explanations", manuscript_code)
+
 if __name__ == "__main__":
     unittest.main()
