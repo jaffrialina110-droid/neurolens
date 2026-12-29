@@ -712,6 +712,7 @@ def require_login():
         st.session_state.user = None
         st.session_state.user_id = None
         st.session_state.ai_messages = []
+        st.session_state.private_ayna_messages = []
         st.session_state.pop("account_login_password", None)
         st.warning("Your session is invalid or expired. Please login again.")
         return False
@@ -783,6 +784,7 @@ def page_account():
             st.session_state.user_id = None
 
             st.session_state.ai_messages = []
+            st.session_state.private_ayna_messages = []
             st.session_state.pop("account_login_password", None)
 
             st.rerun()
@@ -9865,7 +9867,7 @@ def page_system_health():
 def page_private_ask_ayna():
     st.title("🔒 Private Ask Ayna")
     st.caption("A session-only AI conversation that is not saved to the chat database.")
-    if not st.session_state.get("user"):
+    if not require_login():
         st.warning("Please log in to use this private workspace.")
         return
     st.info("Messages remain in this browser session only. They may be cleared when the session ends. Avoid sharing passwords, financial details, or highly sensitive personal information.")
