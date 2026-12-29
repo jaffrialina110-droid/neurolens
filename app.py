@@ -9309,6 +9309,28 @@ def page_manuscript_builder():
         st.info("Enter a manuscript title to create the draft.")
         return
 
+    required_sections = {
+        "Abstract": abstract,
+        "Introduction": introduction,
+        "Methods": methods,
+        "Results": results,
+        "Discussion": discussion,
+        "Conclusion": conclusion,
+        "References": references,
+    }
+    missing_sections = [
+        section for section, content in required_sections.items()
+        if not content.strip()
+    ]
+    if missing_sections:
+        st.warning(
+            "Draft completeness check: these sections are still empty: "
+            + ", ".join(missing_sections)
+            + ". You can still download the draft, but review them before submission."
+        )
+    else:
+        st.success("Draft completeness check: all core manuscript sections contain text.")
+
     manuscript = f"""# {manuscript_title.strip()}
 
 **Article type:** {article_type}
