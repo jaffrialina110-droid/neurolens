@@ -2055,5 +2055,50 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("mb_pubmed_pmid", cleanup)
 
 
+    def test_metadata_reference_builder_sanitizes_fields_and_requires_complete_data(self):
+        node = self.functions["_build_reference_entry_from_metadata"]
+        module = ast.Module(body=[node], type_ignores=[])
+        namespace = {"re": __import__("re")}
+        exec(compile(module, "<reference_entry>", "exec"), namespace)
+        build = namespace["_build_reference_entry_from_metadata"]
+        metadata = {
+            "authors": "Smith AB; Jones CD",
+            "year": "2024",
+            "title": "A study\\nwith line break",
+            "journal_or_source": "Journal One",
+        }
+        entry, error = build(metadata, "PMID:12345")
+        self.assertEqual(error, "")
+        self.assertEqual(entry, "Smith AB Jones CD; 2024; A study with line break; Journal One; PMID:12345")
+        incomplete, error = build({"authors": "Smith"}, "PMID:12345")
+        self.assertEqual(incomplete, "")
+        self.assertIn("missing", error)
+
+    def test_reference_import_appends_once_with_real_newline(self):
+        node = self.functions["_append_reference_entry"]
+        module = ast.Module(body=[node], type_ignores=[])
+        namespace = {}
+        exec(compile(module, "<append_reference>", "exec"), namespace)
+        append = namespace["_append_reference_entry"]
+        entry1 = "Smith AB; 2024; Study One; Journal One; PMID:12345"
+        entry2 = "Jones CD; 2023; Study Two; Journal Two; DOI:10.1234/example"
+        result, error = append("", entry1)
+        self.assertEqual(error, "")
+        result, error = append(result, entry2)
+        self.assertEqual(error, "")
+        self.assertEqual(result.splitlines(), [entry1, entry2])
+        unchanged, error = append(result, entry1)
+        self.assertEqual(unchanged, result)
+        self.assertIn("already", error)
+
+    def test_manuscript_builder_offers_reviewed_metadata_import_for_both_sources(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("Add PubMed record to reference register", code)
+        self.assertIn("Add Crossref record to reference register", code)
+        self.assertIn("mb_reference_import_pending", code)
+        cleanup = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        self.assertIn("mb_reference_import_pending", cleanup)
+
+
 if __name__ == "__main__":
     unittest.main()
