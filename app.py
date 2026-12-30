@@ -7270,8 +7270,14 @@ def page_research_reference_citation_manager():
         if volume_text or issue_text or item.get("pages"):
             text_line += "."
         if item.get("doi"):
-            doi_value = item["doi"]
-            if doi_value.startswith("10."):
+            doi_value = str(item["doi"]).strip()
+            lower_doi = doi_value.lower()
+            for resolver in ("https://doi.org/", "http://doi.org/"):
+                if lower_doi.startswith(resolver):
+                    doi_value = doi_value[len(resolver):]
+                    break
+            doi_value = doi_value.rstrip(" .;,")
+            if doi_value.lower().startswith("10."):
                 doi_value = "https://doi.org/" + doi_value
             text_line += f" {doi_value}"
         elif item.get("url"):
