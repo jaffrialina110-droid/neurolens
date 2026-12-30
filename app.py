@@ -10291,7 +10291,9 @@ def _audit_reference_completeness(entries_text):
 def _audit_reference_quality(entries_text):
     """Flag duplicate source identifiers and records lacking DOI/PMID identifiers."""
     seen = {}
+    seen_titles = {}
     duplicate_lines = []
+    possible_title_duplicates = []
     missing_doi_pmid_lines = []
     for line_number, line in enumerate(str(entries_text or "").splitlines(), start=1):
         if not line.strip():
@@ -10299,11 +10301,17 @@ def _audit_reference_quality(entries_text):
         fields = [part.strip() for part in line.split(";")]
         if len(fields) != 5 or not all(fields):
             continue
-        identifier = _normalise_reference_identifier(fields[4])
+        authors, year, title, source, raw_identifier = fields
+        identifier = _normalise_reference_identifier(raw_identifier)
         if identifier in seen:
             duplicate_lines.append((seen[identifier], line_number))
         else:
             seen[identifier] = line_number
+        title_key = re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+        if title_key in seen_titles:
+            possible_title_duplicates.append((seen_titles[title_key], line_number))
+        else:
+            seen_titles[title_key] = line_number
         is_doi_or_pmid = (
             identifier.startswith("10.") and "/" in identifier
         ) or identifier.startswith("pmid:") or "doi.org/" in identifier
@@ -10315,9 +10323,14 @@ def _audit_reference_quality(entries_text):
             ", ".join(str(first) + "/" + str(second) for first, second in duplicate_lines)
             if duplicate_lines else "None"
         ),
+        "Possible duplicate-title line pairs (manual review required): " + (
+            ", ".join(str(first) + "/" + str(second) for first, second in possible_title_duplicates)
+            if possible_title_duplicates else "None"
+        ),
         "Records without a DOI/PMID identifier (URL-only or other): " + (
             ", ".join(map(str, missing_doi_pmid_lines)) if missing_doi_pmid_lines else "None"
         ),
+        "Title matches are only candidates; distinct works can share similar titles.",
         "Review author names, publication year, title, source, punctuation and target-journal rules manually.",
     ])
     return report, duplicate_lines, missing_doi_pmid_lines
