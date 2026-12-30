@@ -1367,6 +1367,26 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_research_gap_analyzer_captures_evidence_traceability(self):
+        code = ast.unparse(self.functions["page_research_gap_analyzer"])
+        for field in (
+            "Evidence source identifier",
+            "Proposed research-gap statement",
+            "Research question this evidence informs",
+            "Research objective linked to this evidence",
+            "Role of this source in the gap argument",
+            "source_identifier",
+            "gap_statement",
+            "linked_question",
+            "linked_objective",
+            "evidence_role",
+        ):
+            self.assertIn(field, code)
+        self.assertIn("item.get('source_identifier')", code)
+        self.assertIn("item.get('gap_statement')", code)
+        self.assertIn("item.get('linked_question')", code)
+        self.assertIn("item.get('linked_objective')", code)
+
     def test_methodology_protocol_alignment_warnings(self):
         manager_node = self.functions["page_research_methodology_builder"]
         node = next(
