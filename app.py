@@ -6549,6 +6549,29 @@ def page_research_methodology_builder():
             if not str(draft.get(key) or "").strip()
         ]
 
+    def _measurement_quality_warnings(draft):
+        """Prompt design-appropriate documentation of measurement quality."""
+        design = str(draft.get("design") or "")
+        quantitative_designs = {
+            "Cross-sectional observational", "Longitudinal observational",
+            "Case-control", "Cohort study",
+            "Randomised / controlled experiment",
+        }
+        warnings = []
+        if not str(draft.get("instrument_details") or "").strip():
+            warnings.append("Identify each instrument, construct measured, scoring approach and measurement time point.")
+        if design in quantitative_designs:
+            if not str(draft.get("validity_evidence") or "").strip():
+                warnings.append("Document relevant validity evidence for the population, language and intended interpretation.")
+            if not str(draft.get("reliability_evidence") or "").strip():
+                warnings.append("Document relevant reliability evidence (for example, internal consistency or test–retest where appropriate).")
+        elif design == "Qualitative":
+            if not str(draft.get("qualitative_quality_plan") or "").strip():
+                warnings.append("Describe how interview / observation guides and qualitative trustworthiness will be addressed.")
+        if not str(draft.get("adaptation_pilot_plan") or "").strip():
+            warnings.append("State whether translation, cultural adaptation or piloting is needed; explain if not applicable.")
+        return warnings
+
     def _missing_data_attrition_warnings(draft):
         """Prompt a prespecified missing-data and participant-retention plan."""
         quantitative_designs = {
@@ -6718,6 +6741,31 @@ def page_research_methodology_builder():
     dependent_variables = st.text_area("Dependent variables / primary outcomes", key="rmb_dependent_variables", max_chars=1200)
     covariates = st.text_area("Covariates / potential confounders (or explain none planned)", key="rmb_covariates", max_chars=1200)
     measures = st.text_area("Measures, instruments and their validation evidence", key="rmb_measures", max_chars=1600)
+    instrument_details = st.text_area(
+        "Instrument details (name, construct, scoring and time point)",
+        key="rmb_instrument_details",
+        max_chars=1200,
+    )
+    validity_evidence = st.text_area(
+        "Validity evidence and population / language fit (quantitative, if applicable)",
+        key="rmb_validity_evidence",
+        max_chars=1200,
+    )
+    reliability_evidence = st.text_area(
+        "Reliability evidence (quantitative, if applicable)",
+        key="rmb_reliability_evidence",
+        max_chars=1200,
+    )
+    qualitative_quality_plan = st.text_area(
+        "Qualitative guide quality and trustworthiness plan (if applicable)",
+        key="rmb_qualitative_quality_plan",
+        max_chars=1200,
+    )
+    adaptation_pilot_plan = st.text_area(
+        "Translation, cultural adaptation and pilot testing (or explain not applicable)",
+        key="rmb_adaptation_pilot_plan",
+        max_chars=1200,
+    )
     collection = st.text_area("Data-collection procedure and timeline", key="rmb_collection", max_chars=1600)
     missing_data_plan = st.text_area(
         "Missing-data plan (assessment, reasons, handling and sensitivity analysis where appropriate)",
@@ -6762,6 +6810,11 @@ def page_research_methodology_builder():
                 "independent_variables": independent_variables,
                 "dependent_variables": dependent_variables, "covariates": covariates,
                 "measures": measures,
+                "instrument_details": instrument_details.strip(),
+                "validity_evidence": validity_evidence.strip(),
+                "reliability_evidence": reliability_evidence.strip(),
+                "qualitative_quality_plan": qualitative_quality_plan.strip(),
+                "adaptation_pilot_plan": adaptation_pilot_plan.strip(),
                 "collection": collection,
                 "missing_data_plan": missing_data_plan.strip(),
                 "attrition_plan": attrition_plan.strip(),
@@ -6781,6 +6834,9 @@ def page_research_methodology_builder():
             st.info("Objectives are recorded. Check manually that each objective addresses the research question; hypotheses are design-dependent.")
         consistency_warnings = _analysis_plan_consistency_warnings(draft)
         variable_alignment_warnings = _analysis_variable_alignment_warnings(draft)
+        measurement_warnings = _measurement_quality_warnings(draft)
+        for warning in measurement_warnings:
+            st.warning("Measurement quality: " + warning)
         missing_data_warnings = _missing_data_attrition_warnings(draft)
         for warning in missing_data_warnings:
             st.warning("Missing data / attrition: " + warning)
