@@ -1912,6 +1912,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("_audit_reference_completeness(reference_entries)", code)
         self.assertIn("_format_reference_style(reference_entries, reference_style)", code)
         self.assertIn("mb_reference_style", code)
+        self.assertIn("Formatted reference preview", code)
 
 
 if __name__ == "__main__":
