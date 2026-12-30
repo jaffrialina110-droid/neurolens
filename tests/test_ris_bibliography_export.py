@@ -73,6 +73,37 @@ class RISExportTests(unittest.TestCase):
         self.assertIn("PB  - Publisher B", result)
         self.assertIn("T2  - Edited Book", result)
 
+    def test_book_chapter_and_conference_export_extra_metadata(self):
+        records = [
+            {
+                "source_type": "Book chapter",
+                "title": "Cognitive control",
+                "authors": "Smith AB",
+                "year": "2024",
+                "journal_publisher": "Academic Press",
+                "editor": "Jones CD",
+                "container_title": "Handbook of Cognition",
+                "publisher_place": "London",
+                "edition": "2",
+                "pages": "20-35",
+            },
+            {
+                "source_type": "Conference paper",
+                "title": "Neural systems",
+                "year": "2025",
+                "conference_name": "Annual Neuroscience Meeting",
+                "container_title": "Proceedings Volume 4",
+            },
+        ]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        self.assertIn("ED  - Jones CD", result)
+        self.assertIn("T2  - Handbook of Cognition", result)
+        self.assertIn("CY  - London", result)
+        self.assertIn("ET  - 2", result)
+        self.assertIn("T2  - Annual Neuroscience Meeting", result)
+        self.assertIn("T2  - Proceedings Volume 4", result)
+
     def test_structured_library_export_splits_common_author_separators(self):
         records = [{
             "source_type": "Journal article",
