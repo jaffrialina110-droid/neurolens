@@ -1986,5 +1986,74 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("mb_crossref_doi", cleanup)
 
 
+    def test_pubmed_lookup_rejects_non_numeric_pmid_without_network(self):
+        node = self.functions["_fetch_pubmed_metadata"]
+        module = ast.Module(body=[node], type_ignores=[])
+        namespace = {"re": __import__("re"), "Request": object, "urlopen": None, "json": __import__("json")}
+        exec(compile(module, "<pubmed_lookup>", "exec"), namespace)
+        result = namespace["_fetch_pubmed_metadata"]("PMID:abc")
+        self.assertIn("error", result)
+        self.assertIn("numeric PMID", result["error"])
+
+    def test_pubmed_lookup_parses_summary_response(self):
+        import json
+        import re
+
+        node = self.functions["_fetch_pubmed_metadata"]
+        module = ast.Module(body=[node], type_ignores=[])
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({"result": {
+                    "12345678": {
+                        "title": "A study of attention",
+                        "authors": [{"name": "A. Smith"}, {"name": "B. Jones"}],
+                        "pubdate": "2024 Mar",
+                        "fulljournalname": "Journal of Cognitive Studies",
+                        "source": "J Cogn Stud",
+                        "elocationid": "doi: 10.1234/example",
+                        "volume": "12",
+                        "issue": "3",
+                        "pages": "10-18",
+                        "pubtype": ["Journal Article"],
+                    }
+                }}).encode("utf-8")
+
+        def fake_request(url, headers):
+            captured["url"] = url
+            captured["headers"] = headers
+            return object()
+
+        namespace = {
+            "re": re,
+            "json": json,
+            "Request": fake_request,
+            "urlopen": lambda request, timeout: FakeResponse(),
+        }
+        exec(compile(module, "<pubmed_lookup>", "exec"), namespace)
+        result = namespace["_fetch_pubmed_metadata"]("PMID:12345678")
+        self.assertEqual(result["title"], "A study of attention")
+        self.assertEqual(result["authors"], "A. Smith; B. Jones")
+        self.assertEqual(result["year"], "2024")
+        self.assertEqual(result["PMID"], "12345678")
+        self.assertIn("id=12345678", captured["url"])
+        self.assertIn("verify against the publisher", result["source"])
+
+    def test_manuscript_builder_exposes_pubmed_lookup_and_account_cleanup(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("_fetch_pubmed_metadata(pubmed_pmid)", code)
+        self.assertIn("Fetch PubMed metadata", code)
+        cleanup = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        self.assertIn("mb_pubmed_metadata", cleanup)
+        self.assertIn("mb_pubmed_pmid", cleanup)
+
+
 if __name__ == "__main__":
     unittest.main()
