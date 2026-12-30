@@ -767,6 +767,14 @@ def clear_account_scoped_session_data():
         "mb_evidence_traceability",
         "daw_manuscript_results_summary",
         "daw_results_preview",
+        "mb_stat_result_type",
+        "mb_stat_test",
+        "mb_stat_estimate",
+        "mb_stat_ci",
+        "mb_stat_p",
+        "mb_stat_effect_size",
+        "mb_stat_missing_data",
+        "mb_stat_deviations",
         "rpw_plan",
         "healing_checkins",
         "healing_reflections",
@@ -9965,6 +9973,9 @@ def page_results_report_generator():
 ## References
 {references.strip() or "Not supplied."}
 
+## Statistical results reporting
+{statistical_report or "No structured statistical reporting details supplied."}
+
 ## Evidence traceability register
 {evidence_traceability.strip() or "No linked appraisal register imported."}
 
@@ -10127,6 +10138,54 @@ def page_manuscript_builder():
         height=150,
     )
     references = st.text_area("References", key="mb_references", height=160)
+    st.subheader("Statistical results reporting")
+    st.caption(
+        "Enter values only from a verified analysis. Leave fields blank when not applicable; "
+        "do not treat an empty field as a zero or a non-significant result."
+    )
+    result_type = st.selectbox(
+        "Results type",
+        ["Descriptive only", "Inferential analysis", "Both descriptive and inferential"],
+        key="mb_stat_result_type",
+    )
+    statistical_test = st.text_input(
+        "Statistical test / model (if applicable)", key="mb_stat_test"
+    )
+    estimate = st.text_input(
+        "Effect estimate and unit (e.g., mean difference, OR, RR, beta)", key="mb_stat_estimate"
+    )
+    confidence_interval = st.text_input(
+        "Confidence interval and level (e.g., 95% CI: 1.2 to 2.4)",
+        key="mb_stat_ci",
+    )
+    p_value = st.text_input(
+        "Exact p-value (if reported)", key="mb_stat_p"
+    )
+    effect_size = st.text_input(
+        "Effect size and measure (if applicable)", key="mb_stat_effect_size"
+    )
+    missing_data_handling = st.text_area(
+        "Missing-data handling and number excluded", key="mb_stat_missing_data", height=90
+    )
+    analysis_deviations = st.text_area(
+        "Deviations from prespecified analysis plan (if any)",
+        key="mb_stat_deviations", height=90,
+    )
+    statistical_parts = [
+        "Results classification: " + result_type,
+        "Statistical test / model: " + statistical_test.strip(),
+        "Effect estimate: " + estimate.strip(),
+        "Confidence interval: " + confidence_interval.strip(),
+        "P-value: " + p_value.strip(),
+        "Effect size: " + effect_size.strip(),
+        "Missing-data handling: " + missing_data_handling.strip(),
+        "Analysis-plan deviations: " + analysis_deviations.strip(),
+    ]
+    statistical_report = "\n".join(
+        part for part in statistical_parts
+        if not part.endswith(": ")
+    )
+
     evidence_traceability = st.text_area(
         "Evidence traceability register (imported from reviewed appraisals)",
         key="mb_evidence_traceability", height=180,
