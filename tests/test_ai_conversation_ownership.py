@@ -1843,9 +1843,12 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
 
     def test_citation_audit_matches_and_flags_unmatched_identifiers(self):
-        node = self.functions["_audit_manuscript_citations"]
-        module = ast.Module(body=[node], type_ignores=[])
-        namespace = {}
+        nodes = [
+            self.functions["_normalise_reference_identifier"],
+            self.functions["_audit_manuscript_citations"],
+        ]
+        module = ast.Module(body=nodes, type_ignores=[])
+        namespace = {"re": __import__("re")}
         exec(compile(module, "<citation_audit>", "exec"), namespace)
         audit = namespace["_audit_manuscript_citations"]
         refs = (
@@ -2075,9 +2078,12 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("missing", error)
 
     def test_reference_import_appends_once_with_real_newline(self):
-        node = self.functions["_append_reference_entry"]
-        module = ast.Module(body=[node], type_ignores=[])
-        namespace = {}
+        nodes = [
+            self.functions["_normalise_reference_identifier"],
+            self.functions["_append_reference_entry"],
+        ]
+        module = ast.Module(body=nodes, type_ignores=[])
+        namespace = {"re": __import__("re")}
         exec(compile(module, "<append_reference>", "exec"), namespace)
         append = namespace["_append_reference_entry"]
         entry1 = "Smith AB; 2024; Study One; Journal One; PMID:12345"
