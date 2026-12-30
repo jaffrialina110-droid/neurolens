@@ -1367,6 +1367,46 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_methodology_protocol_alignment_warnings(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_protocol_alignment_warnings"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<protocol_alignment>", "exec"), namespace)
+        check = namespace["_protocol_alignment_warnings"]
+
+        warnings = check({"design": "Randomised / controlled experiment"})
+        self.assertTrue(any("research question" in item.lower() for item in warnings))
+        self.assertTrue(any("primary outcome" in item.lower() for item in warnings))
+        self.assertTrue(any("analysis" in item.lower() for item in warnings))
+        self.assertTrue(any("sampling" in item.lower() for item in warnings))
+
+        complete_quantitative = {
+            "design": "Cohort study",
+            "question": "Is exposure associated with outcome?",
+            "objectives": "Estimate the association.",
+            "objective_variable_map": "Objective 1 -> exposure and primary outcome.",
+            "primary_outcome": "Incident outcome at 12 months.",
+            "analysis": "Adjusted regression model.",
+            "independent_variables": "Baseline exposure.",
+            "sampling": "Recruit eligible participants from defined clinics.",
+        }
+        self.assertEqual(check(complete_quantitative), [])
+
+        qualitative = check({
+            "design": "Qualitative",
+            "question": "How do participants describe access?",
+            "objectives": "Explore experiences.",
+            "objective_variable_map": "Objective 1 -> interview accounts.",
+            "analysis": "Reflexive thematic analysis.",
+            "qualitative_quality_plan": "Pilot guide and maintain reflexive notes.",
+            "sampling": "Purposive recruitment.",
+        })
+        self.assertEqual(qualitative, [])
+
     def test_methodology_ethics_and_data_governance_warnings(self):
         manager_node = self.functions["page_research_methodology_builder"]
         node = next(
