@@ -777,6 +777,10 @@ def clear_account_scoped_session_data():
         "mb_stat_deviations",
         "mb_reporting_guideline",
         "mb_guideline_checked",
+        "mb_table_title",
+        "mb_table_headers",
+        "mb_table_rows",
+        "mb_figure_legends",
         "rpw_plan",
         "healing_checkins",
         "healing_reflections",
@@ -10004,6 +10008,34 @@ submission or publication.
     st.caption("Draft content is generated in this session and is not saved to your account.")
 
 
+def _build_manuscript_table_markdown(title, headers_text, rows_text):
+    """Build a Markdown table from researcher-entered values; never calculate results."""
+    headers = [cell.strip() for cell in str(headers_text or "").split(";") if cell.strip()]
+    if not title or not str(title).strip():
+        return "", "Add a descriptive table title."
+    if len(headers) < 2:
+        return "", "Provide at least two column headings separated by semicolons."
+    rows = []
+    for line_number, line in enumerate(str(rows_text or "").splitlines(), start=1):
+        if not line.strip():
+            continue
+        cells = [cell.strip() for cell in line.split(";")]
+        if len(cells) != len(headers):
+            return "", "Row " + str(line_number) + " has " + str(len(cells)) + " cells; expected " + str(len(headers)) + "."
+        rows.append(cells)
+    if not rows:
+        return "", "Add at least one data row."
+    def safe(value):
+        return str(value).replace("|", "\\|").replace("\\n", " ")
+    output = [
+        "**" + safe(title.strip()) + "**",
+        "| " + " | ".join(safe(value) for value in headers) + " |",
+        "| " + " | ".join("---" for _ in headers) + " |",
+    ]
+    output.extend("| " + " | ".join(safe(value) for value in row) + " |" for row in rows)
+    return "\\n".join(output), ""
+
+
 def page_manuscript_builder():
     """Build a user-authored manuscript scaffold for research writing."""
     st.title("📚 Research Publication & Manuscript Builder")
@@ -10205,6 +10237,37 @@ def page_manuscript_builder():
         height=100,
     )
 
+    st.subheader("Tables and figure legends")
+    st.caption(
+        "Enter only verified values. Separate column headings and cells with semicolons; "
+        "enter one table row per line. This builder formats your entries and does not calculate statistics."
+    )
+    table_title = st.text_input("Table title", key="mb_table_title")
+    table_headers = st.text_input(
+        "Column headings (separate with semicolons)",
+        key="mb_table_headers",
+        placeholder="Characteristic; Group A; Group B",
+    )
+    table_rows = st.text_area(
+        "Table rows (one row per line; separate cells with semicolons)",
+        key="mb_table_rows",
+        height=130,
+        placeholder="Age, mean (SD); 34.2 (8.1); 35.0 (7.9)",
+    )
+    table_markdown, table_error = _build_manuscript_table_markdown(
+        table_title, table_headers, table_rows
+    )
+    if table_error:
+        st.info(table_error)
+    else:
+        st.markdown(table_markdown)
+    figure_legends = st.text_area(
+        "Figure legends and descriptions (one figure per paragraph)",
+        key="mb_figure_legends",
+        height=140,
+        help="Include figure number, what is shown, abbreviations, units and source/permissions where relevant.",
+    )
+
     st.subheader("Reporting guideline selection")
     guideline = st.selectbox(
         "Select the reporting guideline relevant to your study design",
@@ -10341,7 +10404,7 @@ def page_manuscript_builder():
 
 Official guideline checked: {"Yes" if guideline_checked else "Not confirmed"}
 
-## Supplementary materials
+## Tables\n{table_markdown or "No formatted tables supplied."}\n\n## Figure legends\n{figure_legends.strip() or "No figure legends supplied."}\n\n## Supplementary materials
 {supplements.strip() or "None supplied."}
 
 ## Submission checklist
