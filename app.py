@@ -7348,17 +7348,31 @@ def page_research_reference_citation_manager():
             mime="text/csv",
             key="reference_manager_csv",
         )
+        def _bibtex_escape(value):
+            text_value = str(value or "")
+            replacements = {
+                "\\": r"\\textbackslash{}",
+                "{": r"\\{",
+                "}": r"\\}",
+                "&": r"\\&",
+                "%": r"\\%",
+                "$": r"\\$",
+                "#": r"\\#",
+                "_": r"\\_",
+            }
+            return "".join(replacements.get(char, char) for char in text_value)
+
         bibtex_lines = []
         for index, item in enumerate(records, start=1):
             safe_key = "reference" + str(index)
             bibtex_lines.extend([
                 f"@misc{{{safe_key},",
-                f"  title = {{{item.get('title', '')}}},",
-                f"  author = {{{item.get('authors', '')}}},",
-                f"  year = {{{item.get('year', '')}}},",
-                f"  howpublished = {{{item.get('journal_publisher', '')}}},",
-                f"  doi = {{{item.get('doi', '')}}},",
-                f"  url = {{{item.get('url', '')}}}",
+                f"  title = {{{_bibtex_escape(item.get('title', ''))}}},",
+                f"  author = {{{_bibtex_escape(item.get('authors', ''))}}},",
+                f"  year = {{{_bibtex_escape(item.get('year', ''))}}},",
+                f"  howpublished = {{{_bibtex_escape(item.get('journal_publisher', ''))}}},",
+                f"  doi = {{{_bibtex_escape(item.get('doi', ''))}}},",
+                f"  url = {{{_bibtex_escape(item.get('url', ''))}}}",
                 "}",
                 "",
             ])
