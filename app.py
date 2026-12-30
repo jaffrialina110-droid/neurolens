@@ -7856,21 +7856,23 @@ def page_research_reference_citation_manager():
         notes = st.text_area("Personal notes / relevance")
         submitted = st.form_submit_button("Save reference")
     def _normalise_doi(value):
-        doi_value = str(value or "").strip().lower()
-        if doi_value.startswith("https://doi.org/"):
-            doi_value = doi_value[len("https://doi.org/"):]
-        elif doi_value.startswith("http://doi.org/"):
-            doi_value = doi_value[len("http://doi.org/"):]
+        doi_value = str(value or "").strip()
+        doi_value = re.sub(
+            r"^(?:https?://)?(?:www\\.)?doi\\.org/|^doi:\\s*",
+            "",
+            doi_value,
+            flags=re.IGNORECASE,
+        )
         return doi_value.rstrip(" .;,")
 
     if submitted:
         if not title.strip():
             st.error("A title is required.")
         elif doi.strip() and not (
-            doi.strip().startswith("10.")
-            or doi.strip().lower().startswith(("https://doi.org/", "http://doi.org/"))
+            _normalise_doi(doi).startswith("10.")
+            and "/" in _normalise_doi(doi)
         ):
-            st.error("Enter a DOI beginning with 10. or an http(s)://doi.org/ link.")
+            st.error("Enter a DOI beginning with 10. and containing a slash, or a doi.org resolver link.")
         elif url.strip() and not url.strip().lower().startswith(("http://", "https://")):
             st.error("URL must begin with http:// or https://.")
         else:
