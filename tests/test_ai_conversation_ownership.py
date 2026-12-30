@@ -1367,6 +1367,35 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_methodology_missing_data_attrition_warnings(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_missing_data_attrition_warnings"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<missing_data_attrition>", "exec"), namespace)
+        check = namespace["_missing_data_attrition_warnings"]
+
+        self.assertEqual(check({"design": "Qualitative"}), [])
+        warnings = check({"design": "Cohort study"})
+        self.assertEqual(len(warnings), 3)
+        self.assertTrue(any("missing values" in item for item in warnings))
+        self.assertTrue(any("withdrawals" in item for item in warnings))
+        self.assertTrue(any("retention" in item for item in warnings))
+        self.assertEqual(check({
+            "design": "Longitudinal observational",
+            "missing_data_plan": "Describe missingness patterns and use multiple imputation if justified; sensitivity analysis planned.",
+            "attrition_plan": "Record withdrawal date and reason; report participant flow.",
+            "retention_plan": "Offer reminder preferences and allow withdrawal without penalty.",
+        }), [])
+        self.assertEqual(check({
+            "design": "Cross-sectional observational",
+            "missing_data_plan": "Describe missingness and sensitivity analysis.",
+            "attrition_plan": "Report incomplete responses and reasons.",
+        }), [])
+
     def test_methodology_sample_size_planning_warnings(self):
         manager_node = self.functions["page_research_methodology_builder"]
         node = next(
