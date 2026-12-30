@@ -6536,6 +6536,7 @@ def page_research_methodology_builder():
             ("Sample-size rationale", "sample"),
             ("Inclusion criteria", "inclusion"),
             ("Exclusion criteria", "exclusion"),
+            ("Objective-to-variable mapping", "objective_variable_map"),
             ("Variables and operational definitions", "variables"),
             ("Measures and validation evidence", "measures"),
             ("Data collection and timeline", "collection"),
@@ -6581,6 +6582,10 @@ def page_research_methodology_builder():
     topic = st.text_input("Research topic", key="rmb_topic", max_chars=240)
     question = st.text_area("Research question", key="rmb_question", max_chars=1200)
     objectives = st.text_area("Research objectives", key="rmb_objectives", max_chars=1600)
+    objective_variable_map = st.text_area(
+        "Objective-to-variable mapping (link each objective to its construct or outcome)",
+        key="rmb_objective_variable_map", max_chars=1800,
+    )
     hypotheses = st.text_area("Hypotheses (if applicable)", key="rmb_hypotheses", max_chars=1200)
     design = st.selectbox(
         "Study design",
@@ -6611,7 +6616,9 @@ def page_research_methodology_builder():
         else:
             st.session_state.rmb_draft = {
                 "topic": topic.strip(), "question": question.strip(),
-                "objectives": objectives.strip(), "hypotheses": hypotheses.strip(),
+                "objectives": objectives.strip(),
+                "objective_variable_map": objective_variable_map.strip(),
+                "hypotheses": hypotheses.strip(),
                 "design": design, "rationale": rationale, "population": population,
                 "sampling": sampling, "sample": sample, "inclusion": inclusion,
                 "exclusion": exclusion, "variables": variables, "measures": measures,
@@ -6641,6 +6648,7 @@ def page_research_methodology_builder():
             )
         headings = [
             ("Research question", "question"), ("Research objectives", "objectives"),
+            ("Objective-to-variable mapping", "objective_variable_map"),
             ("Hypotheses (if applicable)", "hypotheses"), ("Study design", "design"),
             ("Design rationale", "rationale"), ("Population and setting", "population"),
             ("Sampling and recruitment", "sampling"), ("Sample-size rationale", "sample"),
