@@ -10471,10 +10471,18 @@ def _format_reference_library_ris(records):
             if author.strip()
         ]
         tags.extend("AU  - " + author for author in author_names)
-        for key, tag in (("year", "PY"), ("title", "TI"), ("volume", "VL"), ("issue", "IS"), ("pages", "SP")):
+        for key, tag in (("year", "PY"), ("title", "TI"), ("volume", "VL"), ("issue", "IS")):
             value = str(item.get(key, "") or "").strip()
             if value:
                 tags.append(tag + "  - " + value)
+        pages = str(item.get("pages", "") or "").strip()
+        if pages:
+            page_match = re.fullmatch(r"(.+?)\s*[-–—]\s*(.+)", pages)
+            if page_match:
+                tags.append("SP  - " + page_match.group(1).strip())
+                tags.append("EP  - " + page_match.group(2).strip())
+            else:
+                tags.append("SP  - " + pages)
         source = str(item.get("journal_publisher", "") or "").strip()
         container = str(item.get("container_title", "") or "").strip()
         conference = str(item.get("conference_name", "") or "").strip()
@@ -10489,7 +10497,16 @@ def _format_reference_library_ris(records):
         if conference:
             tags.append("T2  - " + conference)
         if editor:
-            tags.append("ED  - " + editor)
+            editor_names = [
+                re.sub(r"\s+", " ", name).strip()
+                for name in re.split(
+                    r"\s*;\s*|\s*\|\s*|\s+(?:and|&)\s+",
+                    editor,
+                    flags=re.IGNORECASE,
+                )
+                if name.strip()
+            ]
+            tags.extend("A2  - " + name for name in editor_names)
         if publisher_place:
             tags.append("CY  - " + publisher_place)
         if edition:
