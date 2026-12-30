@@ -85,7 +85,7 @@ class RISExportTests(unittest.TestCase):
                 "container_title": "Handbook of Cognition",
                 "publisher_place": "London",
                 "edition": "2",
-                "isbn_issn": "978-1-23456-789-0",
+                "isbn_issn": "978-1-23456-789-0; 1234-5678",
                 "pages": "20-35",
             },
             {
@@ -103,6 +103,7 @@ class RISExportTests(unittest.TestCase):
         self.assertIn("CY  - London", result)
         self.assertIn("ET  - 2", result)
         self.assertIn("SN  - 978-1-23456-789-0", result)
+        self.assertIn("SN  - 1234-5678", result)
         self.assertIn("SP  - 20", result)
         self.assertIn("EP  - 35", result)
         self.assertIn("T2  - Annual Neuroscience Meeting", result)
