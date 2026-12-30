@@ -1290,5 +1290,47 @@ class AynaConversationOwnershipTests(unittest.TestCase):
                 self.assertEqual(normalise(supplied), expected)
         self.assertEqual(normalise(None), "")
 
+
+    def test_methodology_builder_reports_missing_sections_and_accepts_completed_draft(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_missing_methodology_sections"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<methodology_completeness>", "exec"), namespace)
+        check = namespace["_missing_methodology_sections"]
+
+        incomplete = {
+            "rationale": " ", "population": "Adults in community settings",
+            "sampling": "", "sample": "Power analysis planned",
+            "inclusion": "Adults 18+", "exclusion": "",
+            "variables": "Exposure and outcome defined",
+            "measures": "Validated scale to be selected",
+            "collection": " ", "analysis": "Regression model",
+            "bias": "Confounding considered", "ethics": "Consent and privacy plan",
+        }
+        self.assertEqual(
+            check(incomplete),
+            [
+                "Design rationale",
+                "Sampling and recruitment",
+                "Exclusion criteria",
+                "Data collection and timeline",
+            ],
+        )
+        complete = {key: "Provided" for key in incomplete}
+        self.assertEqual(check(complete), [])
+        self.assertEqual(check({}), [
+            "Design rationale", "Target population and setting",
+            "Sampling and recruitment", "Sample-size rationale",
+            "Inclusion criteria", "Exclusion criteria",
+            "Variables and operational definitions",
+            "Measures and validation evidence",
+            "Data collection and timeline", "Analysis plan",
+            "Bias and mitigation", "Ethics and data protection",
+        ])
+
 if __name__ == "__main__":
     unittest.main()
