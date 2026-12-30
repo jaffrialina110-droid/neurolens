@@ -1121,5 +1121,17 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertLess(limitations, conclusion)
         self.assertIn("Limitations and alternative explanations (within Discussion)", code)
 
+
+    def test_manuscript_builder_warns_when_submission_checklist_is_incomplete(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("pending_checks = len(checks) - len(completed)", code)
+        self.assertIn("if pending_checks", code)
+        self.assertIn("Submission checklist:", code)
+        self.assertIn("still unchecked", code)
+        self.assertIn("Complete or explicitly review each item before submission.", code)
+        self.assertIn("all review items have been checked", code)
+        # Checklist feedback is advisory; the draft remains downloadable.
+        self.assertIn("st.download_button", code)
+
 if __name__ == "__main__":
     unittest.main()
