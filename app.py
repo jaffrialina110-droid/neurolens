@@ -1801,9 +1801,9 @@ def page_welcome():
         {
             "icon": "🌱",
             "name": "NeuroLens Rise Collective",
-            "description": "A future community for voluntary recovery stories, peer encouragement and new career journeys.",
-            "target": None,
-            "status": "In Development",
+            "description": "A consent-first preview of recovery alumni stories, peer encouragement and new career journeys.",
+            "target": "NeuroLens Rise Collective",
+            "status": "Preview",
         },
         {
             "icon": "🌍",
@@ -8492,6 +8492,96 @@ def page_advanced_stage():
 # Replace the OLD sidebar, router and footer section with this.
 # ============================================================
 
+def page_rise_collective_preview():
+    """Consent-first preview of the future NeuroLens recovery alumni community."""
+    language = ayna_active_language()
+    st.title(translate_text("🌱 NeuroLens Rise Collective", language))
+    st.caption(translate_text("From Recovery to Possibility.", language))
+
+    st.info(
+        translate_text(
+            "This is a concept preview, not an active recovery service or peer-support programme. No recovery status, health history or personal story is collected on this page.",
+            language,
+        )
+    )
+
+    st.markdown(
+        translate_text(
+            "A voluntary community concept for people who choose to celebrate their next chapter, build skills, explore career opportunities and encourage one another.",
+            language,
+        )
+    )
+
+    st.subheader(translate_text("A new journey, on your terms", language))
+    journey_areas = [
+        (
+            "My New Journey",
+            "A private space to reflect on personal goals and milestones.",
+        ),
+        (
+            "Recovery Stories",
+            "Share a story only when you choose; public visibility is never the default.",
+        ),
+        (
+            "Career Restart",
+            "Explore learning pathways, CV support and professional development.",
+        ),
+        (
+            "Peer Mentorship",
+            "A future trained-peer programme with clear boundaries and referral routes.",
+        ),
+        (
+            "Skills & Learning",
+            "Build practical skills through learning activities and community projects.",
+        ),
+        (
+            "Community Projects",
+            "Join voluntary projects that support learning, inclusion and positive change.",
+        ),
+    ]
+
+    for title, description in journey_areas:
+        with st.container(border=True):
+            st.markdown("**" + translate_text(title, language) + "**")
+            st.write(translate_text(description, language))
+
+    st.divider()
+    st.subheader(translate_text("Optional recognition badges", language))
+    st.caption(
+        translate_text(
+            "Badge names are design concepts. No badge is issued or verified by this preview.",
+            language,
+        )
+    )
+    for badge_name, description in [
+        ("NeuroLens Recovery Graduate", "For completion of an approved recovery programme."),
+        ("NeuroLens Resilience", "For a milestone the participant chooses to recognise."),
+        ("NeuroLens New Beginnings", "For celebrating a new personal or career chapter."),
+        ("NeuroLens Recovery Advocate", "For an approved advocacy contribution with appropriate training."),
+    ]:
+        st.markdown(
+            f"- **{translate_text(badge_name, language)}** — "
+            f"{translate_text(description, language)}"
+        )
+
+    st.warning(
+        translate_text(
+            "Privacy principle: recovery-related identity and badges remain private by default. Public display requires a separate, informed opt-in. Peer mentors do not replace licensed clinicians, and this community must never be presented as emergency or clinical care.",
+            language,
+        )
+    )
+
+    st.subheader(translate_text("Future development requirements", language))
+    for requirement in [
+        "Voluntary participation and user-controlled visibility.",
+        "Clear moderation, safeguarding and reporting processes.",
+        "Peer mentor training, supervision and referral boundaries.",
+        "Accessible skills, education and career pathways.",
+        "Separate clinical care records from community profiles.",
+    ]:
+        st.markdown("- " + translate_text(requirement, language))
+
+
 def page_staging_feature_status():
     language = ayna_active_language()
     st.title(translate_text("NeuroLens — Staging Feature Status", ayna_active_language()))
@@ -8554,6 +8644,7 @@ NEUROLENS_NAVIGATION = [
     "Staging Feature Status",
     "Account",
     "NeuroSocial",
+    "NeuroLens Rise Collective",
     "Lab",
     "Cognitive Challenges",
     "CSTC Circuit Learning",
@@ -8596,6 +8687,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Private Ask Ayna": ("page_private_ask_ayna",),
     "AI Mood & Behaviour": ("page_mood_behaviour",),
     "NeuroSocial": ("page_neurosocial",),
+    "NeuroLens Rise Collective": ("page_rise_collective_preview",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
