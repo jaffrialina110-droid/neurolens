@@ -1794,9 +1794,9 @@ def page_welcome():
         {
             "icon": "👩‍🔬",
             "name": "Professional World",
-            "description": "A future space for verified experts, professional learning and collaboration.",
-            "target": None,
-            "status": "In Development",
+            "description": "A preview of specialist profiles, credential checks, services and transparent fees.",
+            "target": "Professional World",
+            "status": "Preview",
         },
         {
             "icon": "🌱",
@@ -8582,6 +8582,151 @@ def page_rise_collective_preview():
         st.markdown("- " + translate_text(requirement, language))
 
 
+def page_professional_world_preview():
+    """Preview the planned professional network without collecting credentials."""
+    language = ayna_active_language()
+    st.title(translate_text("👩‍⚕️ Professional World", language))
+    st.caption(
+        translate_text(
+            "A global professional network for learning, consultation and responsible collaboration.",
+            language,
+        )
+    )
+    st.info(
+        translate_text(
+            "Development preview only. This page does not register professionals, collect identity documents, verify licences, accept payments or create patient relationships.",
+            language,
+        )
+    )
+
+    st.subheader(translate_text("Professional categories", language))
+    categories = [
+        ("Addiction Medicine Specialists", "Clinical assessment and evidence-based addiction care."),
+        ("Psychiatrists", "Mental health assessment and medical treatment within licensed scope."),
+        ("Clinical Psychologists", "Psychological assessment and therapy within professional scope."),
+        ("Neuroscientists & Researchers", "Research, education and scientific collaboration."),
+        ("Psychotherapists & Counsellors", "Therapeutic and counselling services within local regulations."),
+        ("Recovery Support Professionals", "Structured non-clinical recovery support and referral."),
+    ]
+    for category, description in categories:
+        with st.container(border=True):
+            st.markdown("**" + translate_text(category, language) + "**")
+            st.write(translate_text(description, language))
+
+    st.divider()
+    st.subheader(translate_text("Professional verification pathway", language))
+    verification_steps = [
+        "Professional creates a profile and selects their professional category.",
+        "Identity and qualification documents are submitted through a secure, access-controlled process.",
+        "The relevant licensing or registration authority is checked where applicable.",
+        "Scope of practice, country and document validity are reviewed by an authorised verifier.",
+        "Profile is marked Verified only after checks pass; otherwise it remains Pending or Not Verified.",
+        "Renewal dates, complaints, suspensions and audit history are managed through a documented process.",
+    ]
+    for index, step in enumerate(verification_steps, start=1):
+        st.markdown(f"{index}. {translate_text(step, language)}")
+
+    st.warning(
+        translate_text(
+            "A self-declared profile is not a verified professional. Verification requirements differ by country and profession. NeuroLens must not imply that it grants a licence or replaces a regulator.",
+            language,
+        )
+    )
+
+    st.divider()
+    st.subheader(translate_text("Draft fee and commission calculator", language))
+    st.caption(
+        translate_text(
+            "Illustrative figures only. Nothing is charged or saved. Subscription and consultation are separate transactions; do not apply two commissions to the same payment.",
+            language,
+        )
+    )
+    consultation_fee = st.number_input(
+        translate_text("Example consultation price (PKR)", language),
+        min_value=0,
+        max_value=10000000,
+        value=5000,
+        step=500,
+        key="professional_preview_consultation_fee",
+    )
+    consultation_share = st.slider(
+        translate_text("Draft platform share of consultation", language),
+        min_value=0,
+        max_value=50,
+        value=20,
+        step=1,
+        key="professional_preview_consultation_share",
+    )
+    subscription_fee = st.number_input(
+        translate_text("Example monthly professional subscription (PKR)", language),
+        min_value=0,
+        max_value=10000000,
+        value=1000,
+        step=100,
+        key="professional_preview_subscription_fee",
+    )
+    subscription_share = st.slider(
+        translate_text("Draft platform share of subscription", language),
+        min_value=0,
+        max_value=100,
+        value=50,
+        step=1,
+        key="professional_preview_subscription_share",
+    )
+
+    platform_consultation = round(consultation_fee * consultation_share / 100, 2)
+    professional_consultation = round(consultation_fee - platform_consultation, 2)
+    platform_subscription = round(subscription_fee * subscription_share / 100, 2)
+    professional_subscription = round(subscription_fee - platform_subscription, 2)
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.metric(
+            translate_text("Platform share — consultation", language),
+            f"PKR {platform_consultation:,.2f}",
+        )
+        st.metric(
+            translate_text("Professional receives — consultation", language),
+            f"PKR {professional_consultation:,.2f}",
+        )
+    with col2:
+        st.metric(
+            translate_text("Platform share — subscription", language),
+            f"PKR {platform_subscription:,.2f}",
+        )
+        st.metric(
+            translate_text("Professional receives — subscription", language),
+            f"PKR {professional_subscription:,.2f}",
+        )
+
+    st.caption(
+        translate_text(
+            "The 50% subscription share and 20% consultation share are draft scenarios based on earlier planning, not approved commercial terms. Taxes, payment-provider fees, refunds, chargebacks and local law are not included.",
+            language,
+        )
+    )
+
+    st.subheader(translate_text("Before launch", language))
+    launch_requirements = [
+        "Publish the professional agreement, subscription price and commission schedule before registration.",
+        "Show payout timing, taxes, payment-provider fees, refund rules and chargeback handling.",
+        "Obtain jurisdiction-specific legal and regulatory review for each service category.",
+        "Use secure credential storage, least-privilege access and verification audit logs.",
+        "Keep patient care records separate from professional directory and research data.",
+        "Do not make payment or research participation a condition of receiving care.",
+        "Keep the creator/owner account separate from professional customer subscriptions.",
+    ]
+    for requirement in launch_requirements:
+        st.markdown("- " + translate_text(requirement, language))
+
+    st.error(
+        translate_text(
+            "No live sign-up or payment is enabled in this preview. Professional verification and payment processing require a separately tested backend and authorised reviewers.",
+            language,
+        )
+    )
+
+
 def page_staging_feature_status():
     language = ayna_active_language()
     st.title(translate_text("NeuroLens — Staging Feature Status", ayna_active_language()))
@@ -8611,6 +8756,7 @@ def page_staging_feature_status():
         ("Appointments", "Code present", "Page function exists; booking/payment flow is not verified."),
         ("Owner Control Center / Staff Workspace", "Access review required", "Role checks and private-data boundaries need security testing."),
         ("NeuroSocial PostgreSQL staging integration", "Staging-gated; disabled by default", "A dedicated PostgreSQL runtime and navigation route exist. Hosted staging credentials, migrations, and account identity links are still required; no SQLite fallback is used."),
+        ("Professional World", "Preview only", "Professional categories, verification workflow and draft commission calculator are UI concepts; no credential collection, verification or payment processing is enabled."),
         ("Brain Journey / Brain Puzzle / Settings / other mapped pages", "Not implemented in app.py", "No matching page function was found in the current app source."),
         ("Phase 1 auth, storage and private-lock modules", "Isolated foundation", "Unit-tested modules are not yet safely integrated with the legacy account/database schema."),
     ]
@@ -8645,6 +8791,7 @@ NEUROLENS_NAVIGATION = [
     "Account",
     "NeuroSocial",
     "NeuroLens Rise Collective",
+    "Professional World",
     "Lab",
     "Cognitive Challenges",
     "CSTC Circuit Learning",
@@ -8688,6 +8835,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "AI Mood & Behaviour": ("page_mood_behaviour",),
     "NeuroSocial": ("page_neurosocial",),
     "NeuroLens Rise Collective": ("page_rise_collective_preview",),
+    "Professional World": ("page_professional_world_preview",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
