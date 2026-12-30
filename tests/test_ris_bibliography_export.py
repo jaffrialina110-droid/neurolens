@@ -198,6 +198,23 @@ class RISExportTests(unittest.TestCase):
         self.assertEqual(result.count("SN  - "), 2)
         self.assertEqual(result.count("SN  - 978-0-00-000000-1"), 1)
 
+    def test_structured_library_export_sanitizes_newlines_across_metadata(self):
+        newline = chr(10)
+        records = [{
+            "source_type": "Book",
+            "title": "Research methods" + newline + "TY  - JOUR",
+            "doi": "10.1234/example" + newline + "ER  - ",
+            "url": "https://example.org/page" + newline + "TY  - JOUR",
+            "access_date": "2026-12-30" + newline + "ER  - ",
+        }]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        self.assertEqual(result.count("TY  - "), 1)
+        self.assertEqual(result.count("ER  - "), 1)
+        self.assertIn("TI  - Research methods TY  - JOUR", result)
+        self.assertIn("DO  - 10.1234/example ER  -", result)
+        self.assertIn("UR  - https://example.org/page TY  - JOUR", result)
+
     def test_structured_library_export_handles_empty_records(self):
         result, error = self.export_library_ris([])
         self.assertEqual(result, "")
