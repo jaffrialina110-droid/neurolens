@@ -215,6 +215,17 @@ class RISExportTests(unittest.TestCase):
         self.assertIn("DO  - 10.1234/example ER -", result)
         self.assertIn("UR  - https://example.org/page TY - JOUR", result)
 
+    def test_structured_library_export_deduplicates_serial_identifiers_case_insensitively(self):
+        records = [{
+            "source_type": "Book",
+            "title": "Neuroscience",
+            "isbn_issn": "ABC-123; abc-123; 978-0-00-000000-1",
+        }]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        self.assertEqual(result.count("SN  - "), 2)
+        self.assertIn("SN  - ABC-123", result)
+
     def test_structured_library_export_omits_blank_access_date(self):
         records = [{
             "source_type": "Book",
