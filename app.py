@@ -6267,29 +6267,6 @@ def page_research_planning_workspace():
                 "ethics": ethics.strip(),
             }
 
-    def _analysis_plan_consistency_warnings(draft):
-        """Flag obvious design/analysis mismatches for researcher review."""
-        design = str(draft.get("design") or "").lower()
-        analysis = str(draft.get("analysis") or "").lower()
-        warnings = []
-        qualitative_terms = ("thematic", "content analysis", "framework analysis", "phenomenolog", "narrative analysis", "coding")
-        quantitative_terms = ("regression", "t-test", "anova", "chi-square", "correlation", "descriptive statistics", "statistical")
-        has_qualitative = any(term in analysis for term in qualitative_terms)
-        has_quantitative = any(term in analysis for term in quantitative_terms)
-        if not analysis.strip():
-            return warnings
-        if design == "qualitative" and has_quantitative and not has_qualitative:
-            warnings.append("The design is qualitative, but the analysis plan appears mainly quantitative. Confirm that this is intentional.")
-        elif design in {
-            "cross-sectional observational", "longitudinal observational",
-            "case-control", "cohort study",
-            "randomised / controlled experiment",
-        } and has_qualitative and not has_quantitative:
-            warnings.append("The design is quantitative, but the analysis plan appears mainly qualitative. Confirm that this is intentional.")
-        elif design == "mixed methods" and not (has_qualitative and has_quantitative):
-            warnings.append("A mixed-methods design normally needs both qualitative and quantitative analysis components. Specify how both strands will be analysed.")
-        return warnings
-
     plan = st.session_state.get("rpw_plan")
     if plan:
         st.divider()
@@ -6590,6 +6567,30 @@ def page_research_methodology_builder():
         if not str(draft.get("covariates") or "").strip():
             warnings.append("State planned covariates/confounders, or explicitly record that none are planned and why.")
         return warnings
+
+    def _analysis_plan_consistency_warnings(draft):
+        """Flag obvious design/analysis mismatches for researcher review."""
+        design = str(draft.get("design") or "").lower()
+        analysis = str(draft.get("analysis") or "").lower()
+        warnings = []
+        qualitative_terms = ("thematic", "content analysis", "framework analysis", "phenomenolog", "narrative analysis", "coding")
+        quantitative_terms = ("regression", "t-test", "anova", "chi-square", "correlation", "descriptive statistics", "statistical")
+        has_qualitative = any(term in analysis for term in qualitative_terms)
+        has_quantitative = any(term in analysis for term in quantitative_terms)
+        if not analysis.strip():
+            return warnings
+        if design == "qualitative" and has_quantitative and not has_qualitative:
+            warnings.append("The design is qualitative, but the analysis plan appears mainly quantitative. Confirm that this is intentional.")
+        elif design in {
+            "cross-sectional observational", "longitudinal observational",
+            "case-control", "cohort study",
+            "randomised / controlled experiment",
+        } and has_qualitative and not has_quantitative:
+            warnings.append("The design is quantitative, but the analysis plan appears mainly qualitative. Confirm that this is intentional.")
+        elif design == "mixed methods" and not (has_qualitative and has_quantitative):
+            warnings.append("A mixed-methods design normally needs both qualitative and quantitative analysis components. Specify how both strands will be analysed.")
+        return warnings
+
 
     plan = st.session_state.get("rpw_plan")
     if plan:
