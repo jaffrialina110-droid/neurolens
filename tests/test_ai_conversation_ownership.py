@@ -1896,7 +1896,10 @@ class AynaConversationOwnershipTests(unittest.TestCase):
     def test_reference_style_formatter_supports_simplified_apa_and_vancouver(self):
         node = self.functions["_format_reference_style"]
         module = ast.Module(body=[node], type_ignores=[])
-        namespace = {}
+        display_node = self.functions["_display_reference_identifier"]
+        normalise_node = self.functions["_normalise_reference_identifier"]
+        module = ast.Module(body=[normalise_node, display_node, node], type_ignores=[])
+        namespace = {"re": re}
         exec(compile(module, "<reference_style>", "exec"), namespace)
         format_refs = namespace["_format_reference_style"]
         entry = "Smith AB; 2024; Example title; Journal One; PMID:12345"
