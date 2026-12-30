@@ -66,7 +66,7 @@ class ReferenceLibraryRISTypeTests(unittest.TestCase):
         for expected in (
             "TY  - CHAP", "AU  - Smith, A.", "AU  - Jones, B.",
             "PY  - 2024", "TI  - Cognitive control", "VL  - 2",
-            "IS  - 3", "SP  - 20-35", "T2  - Neuroscience Handbook",
+            "IS  - 3", "SP  - 20", "EP  - 35", "T2  - Neuroscience Handbook",
             "DO  - 10.1000/example", "UR  - https://example.org/chapter",
             "Y2  - 2026-12-30", "ER  - ",
         ):
