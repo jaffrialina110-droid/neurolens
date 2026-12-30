@@ -1367,6 +1367,33 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_methodology_measurement_quality_warnings(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_measurement_quality_warnings"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<measurement_quality>", "exec"), namespace)
+        check = namespace["_measurement_quality_warnings"]
+
+        self.assertEqual(len(check({"design": "Cross-sectional observational"})), 4)
+        self.assertEqual(len(check({"design": "Qualitative"})), 3)
+        self.assertEqual(check({
+            "design": "Cross-sectional observational",
+            "instrument_details": "Validated questionnaire; scoring manual; baseline.",
+            "validity_evidence": "Content and construct validity evidence in target-language population.",
+            "reliability_evidence": "Published test-retest reliability in comparable population.",
+            "adaptation_pilot_plan": "No translation needed; pilot tested for comprehension.",
+        }), [])
+        self.assertEqual(check({
+            "design": "Qualitative",
+            "instrument_details": "Semi-structured interview guide and recording protocol.",
+            "qualitative_quality_plan": "Peer debriefing, reflexive notes and audit trail.",
+            "adaptation_pilot_plan": "Guide piloted with two volunteers; revisions documented.",
+        }), [])
+
     def test_methodology_missing_data_attrition_warnings(self):
         manager_node = self.functions["page_research_methodology_builder"]
         node = next(
