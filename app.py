@@ -10540,8 +10540,9 @@ def _format_reference_library_ris(records):
         url = clean(item.get("url", ""))
         if url:
             tags.append("UR  - " + url)
-        if item.get("access_date"):
-            tags.append("Y2  - " + clean(item["access_date"]))
+        access_date = clean(item.get("access_date", ""))
+        if access_date:
+            tags.append("Y2  - " + access_date)
         tags.append("ER  - ")
         output.extend(tags)
         output.append("")
