@@ -6455,6 +6455,30 @@ def page_research_gap_analyzer():
     population = st.text_area("Population, context or setting that may be under-represented", key=f"rga_population_{selected}", max_chars=1200)
     methods = st.text_area("Methodological issue or alternative method to investigate", key=f"rga_methods_{selected}", max_chars=1200)
     contradiction = st.text_area("Contradictions with other papers (add citations in your notes)", key=f"rga_contradiction_{selected}", max_chars=1500)
+    source_identifier = st.text_input(
+        "Evidence source identifier (DOI, PMID or stable publication URL)",
+        value=str(article.get("doi") or article.get("id") or ""),
+        key=f"rga_source_identifier_{selected}",
+        max_chars=300,
+    )
+    gap_statement = st.text_area(
+        "Proposed research-gap statement (specific and evidence-based)",
+        key=f"rga_gap_statement_{selected}", max_chars=1600,
+    )
+    linked_question = st.text_area(
+        "Research question this evidence informs",
+        key=f"rga_linked_question_{selected}", max_chars=1200,
+    )
+    linked_objective = st.text_area(
+        "Research objective linked to this evidence",
+        key=f"rga_linked_objective_{selected}", max_chars=1200,
+    )
+    evidence_role = st.selectbox(
+        "Role of this source in the gap argument",
+        ["Not classified", "Supports the gap", "Contradicts the gap", "Provides context", "Shows an existing solution"],
+        key=f"rga_evidence_role_{selected}",
+    )
+
     confidence = st.selectbox(
         "How confident are you that this is a genuine gap?",
         ["Not assessed", "Low — needs more searching", "Moderate — some supporting evidence", "High — checked across multiple full-text sources"],
@@ -6470,6 +6494,11 @@ def page_research_gap_analyzer():
             "population": population.strip(), "methods": methods.strip(),
             "contradiction": contradiction.strip(), "confidence": confidence,
             "next_step": next_step.strip(),
+            "source_identifier": source_identifier.strip(),
+            "gap_statement": gap_statement.strip(),
+            "linked_question": linked_question.strip(),
+            "linked_objective": linked_objective.strip(),
+            "evidence_role": evidence_role,
         }
         st.success("Appraisal saved in this session.")
 
@@ -6488,7 +6517,12 @@ def page_research_gap_analyzer():
                 f"**Population / context:** {item['population'] or 'Not recorded'}",
                 f"**Methods:** {item['methods'] or 'Not recorded'}",
                 f"**Contradictions:** {item['contradiction'] or 'Not recorded'}",
-                f"**Next step:** {item['next_step'] or 'Not recorded'}", "",
+                f"**Next step:** {item['next_step'] or 'Not recorded'}",
+                f"**Source identifier:** {item.get('source_identifier') or 'Not recorded'}",
+                f"**Proposed gap:** {item.get('gap_statement') or 'Not recorded'}",
+                f"**Linked research question:** {item.get('linked_question') or 'Not recorded'}",
+                f"**Linked objective:** {item.get('linked_objective') or 'Not recorded'}",
+                f"**Evidence role:** {item.get('evidence_role') or 'Not classified'}", "",
             ])
         st.download_button(
             "Download research gap notes",
