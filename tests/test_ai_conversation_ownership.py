@@ -1367,6 +1367,39 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_methodology_ethics_and_data_governance_warnings(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_ethics_data_governance_warnings"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<ethics_data_governance>", "exec"), namespace)
+        check = namespace["_ethics_data_governance_warnings"]
+
+        warnings = check({"design": "Cohort study"})
+        self.assertEqual(len(warnings), 6)
+        self.assertTrue(any("ethics review body" in item for item in warnings))
+        self.assertTrue(any("consent process" in item for item in warnings))
+        self.assertTrue(any("participant risks" in item for item in warnings))
+        self.assertTrue(any("data-retention period" in item for item in warnings))
+        self.assertEqual(check({
+            "design": "Cohort study",
+            "ethics_approval_plan": "Submitted to institutional ethics committee; approval pending.",
+            "consent_plan": "Written informed consent; voluntary withdrawal without penalty.",
+            "risk_safeguarding_plan": "Minimal risk; distress protocol and referral pathway.",
+            "privacy_security_plan": "Collect minimum data; pseudonymise; role-based access; encrypted storage.",
+            "retention_deletion_plan": "Retain for five years under institutional policy, then securely delete.",
+            "vulnerable_groups_plan": "Adults with capacity only; additional protections documented if eligibility changes.",
+        }), [])
+        self.assertEqual(len(check({
+            "design": "Systematic review",
+            "privacy_security_plan": "Public literature only.",
+            "retention_deletion_plan": "Store screening log under project policy.",
+            "vulnerable_groups_plan": "No direct participant contact; not applicable.",
+        })), 0)
+
     def test_methodology_measurement_quality_warnings(self):
         manager_node = self.functions["page_research_methodology_builder"]
         node = next(
