@@ -39,7 +39,7 @@ class RISExportTests(unittest.TestCase):
             "Smith AB and Jones CD | Lee EF; 2024; Brain networks; Journal; 10.1000/test"
         )
         self.assertEqual(error, "")
-        self.assertIn("AU  - Smith AB\\nAU  - Jones CD\\nAU  - Lee EF", result)
+        self.assertIn(chr(10).join(["AU  - Smith AB", "AU  - Jones CD", "AU  - Lee EF"]), result)
 
     def test_rejects_incomplete_reference(self):
         result, error = self.export_ris("Smith AB; 2024; Missing fields")
