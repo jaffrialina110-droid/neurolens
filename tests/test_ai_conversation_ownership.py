@@ -1307,7 +1307,6 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             "sampling": "", "sample": "Power analysis planned",
             "inclusion": "Adults 18+", "exclusion": "",
             "objective_variable_map": "Objective 1 maps to exposure and outcome",
-            "objective_variable_map": "Objective 1 maps to exposure and outcome",
             "variables": "Exposure and outcome defined",
             "measures": "Validated scale to be selected",
             "collection": " ", "analysis": "Regression model",
@@ -1367,6 +1366,35 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             [],
         )
 
+
+    def test_methodology_analysis_plan_consistency_warnings(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_analysis_plan_consistency_warnings"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<analysis_plan_consistency>", "exec"), namespace)
+        check = namespace["_analysis_plan_consistency_warnings"]
+
+        self.assertEqual(check({
+            "design": "Qualitative", "analysis": "Thematic analysis with iterative coding",
+        }), [])
+        self.assertTrue(check({
+            "design": "Qualitative", "analysis": "Regression and correlation analysis",
+        }))
+        self.assertTrue(check({
+            "design": "Cohort study", "analysis": "Thematic analysis and coding",
+        }))
+        self.assertTrue(check({
+            "design": "Mixed methods", "analysis": "Thematic analysis",
+        }))
+        self.assertEqual(check({
+            "design": "Mixed methods",
+            "analysis": "Thematic analysis and regression statistics",
+        }), [])
+        self.assertEqual(check({"design": "Qualitative", "analysis": ""}), [])
 
     def test_methodology_builder_requires_explicit_objective_variable_mapping(self):
         manager_node = self.functions["page_research_methodology_builder"]
