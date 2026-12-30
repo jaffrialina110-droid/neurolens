@@ -49,6 +49,12 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn('st.session_state.authenticated = False', code)
         self.assertIn("clear_account_scoped_session_data()", code)
 
+    def test_account_cleanup_removes_methodology_evidence_state(self):
+        code = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        self.assertIn("rmb_evidence_records", code)
+        self.assertIn("rmb_evidence_base", code)
+        self.assertIn("rmb_draft", code)
+
     def test_private_session_clear_removes_encryption_key(self):
         node = self.functions["clear_private_session"]
         code = ast.unparse(node)
