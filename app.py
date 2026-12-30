@@ -10529,9 +10529,10 @@ def _format_reference_library_ris(records):
                 flags=re.IGNORECASE,
             ):
                 identifier = re.sub(r"\s+", " ", value).strip()
-                if identifier and identifier not in seen_serial_identifiers:
+                identifier_key = identifier.casefold()
+                if identifier and identifier_key not in seen_serial_identifiers:
                     serial_identifiers.append(identifier)
-                    seen_serial_identifiers.add(identifier)
+                    seen_serial_identifiers.add(identifier_key)
             tags.extend("SN  - " + value for value in serial_identifiers)
         doi = clean(item.get("doi", ""))
         if doi:
