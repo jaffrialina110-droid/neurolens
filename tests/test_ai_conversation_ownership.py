@@ -1367,6 +1367,39 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_methodology_variable_alignment_warnings(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_analysis_variable_alignment_warnings"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<analysis_variable_alignment>", "exec"), namespace)
+        check = namespace["_analysis_variable_alignment_warnings"]
+
+        self.assertEqual(check({
+            "design": "Qualitative",
+            "independent_variables": "", "dependent_variables": "", "covariates": "",
+        }), [])
+        warnings = check({"design": "Cohort study"})
+        self.assertEqual(len(warnings), 3)
+        self.assertTrue(any("independent variable" in item for item in warnings))
+        self.assertTrue(any("dependent variable" in item for item in warnings))
+        self.assertTrue(any("covariates" in item for item in warnings))
+        self.assertEqual(check({
+            "design": "Cross-sectional observational",
+            "independent_variables": "Sleep duration",
+            "dependent_variables": "Attention score",
+            "covariates": "Age and education; no other covariates planned",
+        }), [])
+        self.assertEqual(check({
+            "design": "Randomised / controlled experiment",
+            "independent_variables": "Intervention group",
+            "dependent_variables": "Memory score",
+            "covariates": "None planned; randomisation addresses baseline confounding",
+        }), [])
+
     def test_methodology_analysis_plan_consistency_warnings(self):
         manager_node = self.functions["page_research_methodology_builder"]
         node = next(
