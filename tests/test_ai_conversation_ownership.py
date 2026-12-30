@@ -1332,5 +1332,38 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             "Bias and mitigation", "Ethics and data protection",
         ])
 
+
+    def test_methodology_objectives_and_hypotheses_are_design_aware(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_missing_question_components"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<methodology_question_components>", "exec"), namespace)
+        check = namespace["_missing_question_components"]
+
+        self.assertEqual(
+            check({"design": "Qualitative", "objectives": "", "hypotheses": ""}),
+            ["Research objectives"],
+        )
+        self.assertEqual(
+            check({
+                "design": "Cross-sectional observational",
+                "objectives": "Estimate association",
+                "hypotheses": "",
+            }),
+            ["Hypotheses (consider whether a formal hypothesis is appropriate)"],
+        )
+        self.assertEqual(
+            check({
+                "design": "Qualitative",
+                "objectives": "Explore lived experiences",
+                "hypotheses": "",
+            }),
+            [],
+        )
+
 if __name__ == "__main__":
     unittest.main()
