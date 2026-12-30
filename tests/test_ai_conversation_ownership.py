@@ -2119,6 +2119,25 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertEqual(unchanged, pmid_existing)
         self.assertIn("already", error)
 
+    def test_bibliography_quality_flags_normalized_duplicates_and_url_only_ids(self):
+        nodes = [
+            self.functions["_normalise_reference_identifier"],
+            self.functions["_audit_reference_quality"],
+        ]
+        module = ast.Module(body=nodes, type_ignores=[])
+        namespace = {"re": __import__("re")}
+        exec(compile(module, "<bibliography_quality>", "exec"), namespace)
+        audit = namespace["_audit_reference_quality"]
+        report, duplicates, missing_ids = audit("\\n".join([
+            "Smith AB; 2024; Study One; Journal One; https://doi.org/10.1234/ABC",
+            "Jones CD; 2023; Study Two; Journal Two; DOI:10.1234/abc",
+            "Lee EF; 2022; Study Three; Journal Three; https://publisher.example/article",
+        ]))
+        self.assertEqual(duplicates, [(1, 2)])
+        self.assertEqual(missing_ids, [3])
+        self.assertIn("1/2", report)
+        self.assertIn("3", report)
+
     def test_manuscript_builder_offers_reviewed_metadata_import_for_both_sources(self):
         code = ast.unparse(self.functions["page_manuscript_builder"])
         self.assertIn("Add PubMed record to reference register", code)
