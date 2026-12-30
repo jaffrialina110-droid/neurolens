@@ -782,6 +782,8 @@ def clear_account_scoped_session_data():
         "mb_table_rows",
         "mb_figure_legends",
         "mb_reference_entries",
+        "mb_crossref_metadata",
+        "mb_crossref_doi",
         "mb_in_text_identifiers",
         "rpw_plan",
         "healing_checkins",
@@ -10099,6 +10101,59 @@ def _audit_manuscript_citations(reference_entries, in_text_identifiers):
     return "\n".join(report), unmatched, uncited
 
 
+def _fetch_crossref_metadata(doi):
+    """Retrieve a Crossref-deposited metadata preview for a DOI; never edits user records."""
+    from urllib.parse import quote
+
+    value = str(doi or "").strip()
+    value = re.sub(r"^https?://(dx\\.)?doi\\.org/", "", value, flags=re.IGNORECASE)
+    if not (value.lower().startswith("10.") and "/" in value):
+        return {"error": "Enter a DOI in the form 10.xxxx/xxxxx."}
+    request_url = "https://api.crossref.org/works/" + quote(value, safe="")
+    request = Request(
+        request_url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "NeuroLens/1.0 (bibliographic metadata preview)",
+        },
+    )
+    try:
+        with urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        message = payload["message"]
+    except Exception as exc:
+        return {"error": "Crossref lookup failed: " + str(exc)[:200]}
+
+    def first(item):
+        return item[0] if isinstance(item, list) and item else ""
+
+    authors = []
+    for author in message.get("author", []):
+        name = " ".join(
+            part for part in [author.get("given", ""), author.get("family", "")]
+            if part
+        ).strip()
+        if name:
+            authors.append(name)
+    year = ""
+    for key in ["published-print", "published-online", "issued", "created"]:
+        date_parts = message.get(key, {}).get("date-parts", [])
+        if date_parts and date_parts[0]:
+            year = str(date_parts[0][0])
+            break
+    return {
+        "title": first(message.get("title")),
+        "authors": "; ".join(authors),
+        "year": year,
+        "journal_or_source": first(message.get("container-title")),
+        "DOI": message.get("DOI", value),
+        "type": message.get("type", ""),
+        "publisher": message.get("publisher", ""),
+        "landing_page": message.get("URL", ""),
+        "source": "Crossref-deposited metadata; verify against the publisher record.",
+    }
+
+
 def _audit_reference_completeness(entries_text):
     """Check manually entered reference fields and identifier shapes without fetching metadata."""
     incomplete = []
@@ -10303,6 +10358,17 @@ def page_manuscript_builder():
         height=130,
         placeholder="Smith AB; 2024; Example study title; Journal Name; https://doi.org/xxxxx",
     )
+    st.markdown("**DOI metadata lookup (Crossref)**")
+    crossref_doi = st.text_input("DOI to look up", key="mb_crossref_doi", placeholder="10.xxxx/xxxxx")
+    if st.button("Fetch Crossref metadata", key="mb_fetch_crossref_metadata"):
+        st.session_state["mb_crossref_metadata"] = _fetch_crossref_metadata(crossref_doi)
+    crossref_metadata = st.session_state.get("mb_crossref_metadata")
+    if crossref_metadata:
+        if crossref_metadata.get("error"):
+            st.warning(crossref_metadata["error"])
+        else:
+            st.json(crossref_metadata)
+            st.caption("Metadata is a preview only. Crossref records may be incomplete or differ from the publisher's version; verify every field before adding it to your reference list.")
     reference_register, reference_error = _build_reference_manager_markdown(reference_entries)
     if reference_error:
         st.info(reference_error)
