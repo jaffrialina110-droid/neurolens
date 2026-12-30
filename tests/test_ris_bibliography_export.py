@@ -185,7 +185,7 @@ class RISExportTests(unittest.TestCase):
         result, error = self.export_library_ris(records)
         self.assertEqual(error, "")
         self.assertEqual(result.count("TY  - "), 1)
-        self.assertIn("SN  - 978-0-00-000000-1 TY  - JOUR", result)
+        self.assertIn("SN  - 978-0-00-000000-1 TY - JOUR", result)
 
     def test_structured_library_export_deduplicates_repeated_serial_identifiers(self):
         records = [{
