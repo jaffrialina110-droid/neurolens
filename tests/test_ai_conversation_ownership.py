@@ -1,6 +1,7 @@
 """Regression checks for Ayna AI conversation ownership scoping."""
 
 import ast
+import re
 import unittest
 from pathlib import Path
 
