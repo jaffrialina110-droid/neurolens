@@ -247,6 +247,19 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         ):
             self.assertIn(key, cleanup_code)
 
+    def test_manuscript_exports_statistical_results_and_reporting_guideline(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("statistical_report", code)
+        self.assertIn("Statistical results reporting", code)
+        self.assertIn("mb_reporting_guideline", code)
+        self.assertIn("mb_guideline_checked", code)
+        self.assertIn("CONSORT", code)
+        self.assertIn("STROBE", code)
+        self.assertIn("PRISMA", code)
+        cleanup = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        self.assertIn("mb_reporting_guideline", cleanup)
+        self.assertIn("mb_guideline_checked", cleanup)
+
     def test_data_analysis_exports_descriptive_summary_to_manuscript(self):
         analysis_code = ast.unparse(self.functions["page_data_analysis_workspace"])
         manuscript_code = ast.unparse(self.functions["page_manuscript_builder"])
