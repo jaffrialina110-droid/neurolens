@@ -255,7 +255,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         markdown, error = build(
             "Table 1. Sample characteristics",
             "Characteristic; Group A; Group B",
-            "Age; 34; 35\\nFemale, n (%); 24 (60); 22 (55)",
+            "Age; 34; 35\nFemale, n (%); 24 (60); 22 (55)",
         )
         self.assertEqual(error, "")
         self.assertIn("| Characteristic | Group A | Group B |", markdown)
