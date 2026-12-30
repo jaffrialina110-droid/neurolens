@@ -10519,8 +10519,7 @@ def _format_reference_library_ris(records):
         if isbn_issn:
             serial_identifiers = [
                 re.sub(r"\s+", " ", value).strip()
-                for value in re.split(
-                    r"\s*;\\s*|\\s*\\|\\s*|\\s+(?:and|&)\\s+",
+                    r"\s*;\s*|\s*\|\s*|\s+(?:and|&)\s+",
                     isbn_issn,
                     flags=re.IGNORECASE,
                 )
