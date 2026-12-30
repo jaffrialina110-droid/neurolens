@@ -10091,9 +10091,14 @@ def _audit_manuscript_citations(reference_entries, in_text_identifiers):
         identifier = line.strip().lower().rstrip("/")
         if identifier and identifier not in citations:
             citations.append(identifier)
-    matched = [identifier for identifier in citations if identifier in references]
-    unmatched = [identifier for identifier in citations if identifier not in references]
-    uncited = [identifier for identifier in references if identifier not in citations]
+    normalized_citations = {
+        identifier: _normalise_reference_identifier(identifier)
+        for identifier in citations
+    }
+    matched = [identifier for identifier in citations if normalized_citations[identifier] in references]
+    unmatched = [identifier for identifier in citations if normalized_citations[identifier] not in references]
+    cited_reference_ids = set(normalized_citations.values())
+    uncited = [identifier for identifier in references if identifier not in cited_reference_ids]
     report = [
         "Citation identifier audit (manual identifier comparison only)",
         "Matched in-text identifiers: " + (", ".join(matched) if matched else "None"),
@@ -10139,7 +10144,7 @@ def _append_reference_entry(entries_text, entry):
     fields = [part.strip() for part in str(entry or "").split(";")]
     if len(fields) != 5 or not all(fields):
         return str(entries_text or ""), "Reference import requires five non-empty fields."
-    identifier = fields[4].lower().rstrip("/")
+    identifier = _normalise_reference_identifier(fields[4])
     for line in str(entries_text or "").splitlines():
         existing = [part.strip() for part in line.split(";")]
         if len(existing) == 5 and _normalise_reference_identifier(existing[4]) == identifier:
