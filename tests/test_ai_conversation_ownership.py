@@ -223,6 +223,17 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("mb_evidence_traceability", code)
         self.assertIn("Evidence traceability register", code)
 
+    def test_data_analysis_exports_descriptive_summary_to_manuscript(self):
+        analysis_code = ast.unparse(self.functions["page_data_analysis_workspace"])
+        manuscript_code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("daw_manuscript_results_summary", analysis_code)
+        self.assertIn("Prepare descriptive results summary for manuscript", analysis_code)
+        self.assertIn("numeric.describe()", analysis_code)
+        self.assertIn("Import descriptive results from Data Analysis Workspace", manuscript_code)
+        self.assertIn("mb_results", manuscript_code)
+        cleanup_code = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        self.assertIn("daw_manuscript_results_summary", cleanup_code)
+
     def test_methodology_builder_is_routed_in_navigation(self):
         code = ast.unparse(self.tree)
         self.assertIn("'Research Methodology Builder'", code)
