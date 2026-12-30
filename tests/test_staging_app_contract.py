@@ -52,6 +52,28 @@ class StagingAppContractTests(unittest.TestCase):
         )
         self.assertIn("page_staging_feature_status", self.functions)
 
+    def test_professional_world_preview_keeps_verification_and_payments_non_live(self):
+        source = self._function_source("page_professional_world_preview")
+        for marker in (
+            "does not register professionals",
+            "does not",
+            "marked Verified only after checks pass",
+            "A self-declared profile is not a verified professional",
+            "Draft fee and commission calculator",
+            "Illustrative figures only",
+            "do not apply two commissions to the same payment",
+            "not approved commercial terms",
+            "No live sign-up or payment is enabled",
+            "creator/owner account separate",
+        ):
+            self.assertIn(marker, source)
+
+        self.assertIn(
+            '"Professional World": ("page_professional_world_preview",)',
+            self.source,
+        )
+        self.assertIn('"Professional World"', self.assignments["NEUROLENS_NAVIGATION"])
+
     def test_rise_collective_preview_is_consent_first_and_not_claimed_as_live_care(self):
         source = self._function_source("page_rise_collective_preview")
         for marker in (
