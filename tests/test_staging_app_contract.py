@@ -52,6 +52,35 @@ class StagingAppContractTests(unittest.TestCase):
         )
         self.assertIn("page_staging_feature_status", self.functions)
 
+    def test_welcome_dashboard_exposes_neurolens_world_portals(self):
+        source = self._function_source("page_welcome")
+        expected_portals = (
+            "Brain & Lab World",
+            "NeuroSocial World",
+            "Healing World",
+            "Research World",
+            "Professional World",
+            "NeuroLens Rise Collective",
+            "Global Recovery Network",
+            "Ayna AI Assistant",
+            "AI & Human Challenges",
+        )
+        for portal in expected_portals:
+            self.assertIn(portal, source)
+
+        for route in (
+            "Explore Brain",
+            "NeuroSocial",
+            "Personal Healing",
+            "Research Library",
+            "Ayna AI",
+        ):
+            self.assertIn(f'"{route}"', source)
+
+        self.assertIn('"In Development"', source)
+        self.assertIn('"Planned"', source)
+        self.assertIn('disabled=True', source)
+
     def test_local_database_connections_enable_foreign_key_enforcement(self):
         source = self._function_source("get_local_db")
         self.assertIn('connection.execute("PRAGMA foreign_keys = ON")', source)
