@@ -215,6 +215,14 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("Linked evidence appraisal register", code)
         self.assertIn("Evidence traceability review", code)
 
+    def test_manuscript_builder_imports_methodology_and_evidence_register(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("rmb_draft", code)
+        self.assertIn("Import Methodology Builder Draft", code)
+        self.assertIn("evidence_records", code)
+        self.assertIn("mb_evidence_traceability", code)
+        self.assertIn("Evidence traceability register", code)
+
     def test_methodology_builder_is_routed_in_navigation(self):
         code = ast.unparse(self.tree)
         self.assertIn("'Research Methodology Builder'", code)
