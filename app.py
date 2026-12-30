@@ -782,6 +782,7 @@ def clear_account_scoped_session_data():
         "mb_table_rows",
         "mb_figure_legends",
         "mb_reference_entries",
+        "mb_in_text_identifiers",
         "rpw_plan",
         "healing_checkins",
         "healing_reflections",
@@ -9989,6 +9990,9 @@ def page_results_report_generator():
 ## Structured reference register
 {reference_register or "No structured references supplied."}
 
+## Citation cross-check
+{citation_audit}
+
 ## Statistical results reporting
 {statistical_report or "No structured statistical reporting details supplied."}
 
@@ -10062,6 +10066,34 @@ def _build_reference_manager_markdown(entries_text):
     if not records:
         return "", "Add at least one reference record to create the formatted register."
     return "\\n".join(records), ""
+
+
+def _audit_manuscript_citations(reference_entries, in_text_identifiers):
+    """Compare manually supplied citation identifiers with the structured reference register."""
+    references = {}
+    for line in str(reference_entries or "").splitlines():
+        if not line.strip():
+            continue
+        fields = [part.strip() for part in line.split(";")]
+        if len(fields) == 5 and all(fields):
+            identifier = fields[4].lower().rstrip("/")
+            references[identifier] = fields[2]
+    citations = []
+    for line in str(in_text_identifiers or "").splitlines():
+        identifier = line.strip().lower().rstrip("/")
+        if identifier and identifier not in citations:
+            citations.append(identifier)
+    matched = [identifier for identifier in citations if identifier in references]
+    unmatched = [identifier for identifier in citations if identifier not in references]
+    uncited = [identifier for identifier in references if identifier not in citations]
+    report = [
+        "Citation identifier audit (manual identifier comparison only)",
+        "Matched in-text identifiers: " + (", ".join(matched) if matched else "None"),
+        "Unmatched in-text identifiers: " + (", ".join(unmatched) if unmatched else "None"),
+        "Reference records not listed among in-text identifiers: " + (", ".join(uncited) if uncited else "None"),
+        "This check does not parse citation styles, verify source metadata, or establish that a citation supports a claim.",
+    ]
+    return "\\n".join(report), unmatched, uncited
 
 
 def page_manuscript_builder():
@@ -10222,6 +10254,17 @@ def page_manuscript_builder():
         st.info(reference_error)
     else:
         st.markdown(reference_register)
+    in_text_identifiers = st.text_area(
+        "In-text citation identifiers (one DOI, PMID or stable URL per line)",
+        key="mb_in_text_identifiers",
+        height=110,
+        help="List the source identifiers used in your manuscript. This is a manual cross-check, not automatic citation-style parsing.",
+    )
+    citation_audit, unmatched_citations, uncited_references = _audit_manuscript_citations(
+        reference_entries, in_text_identifiers
+    )
+    st.markdown("**Citation cross-check**")
+    st.text(citation_audit)
     st.subheader("Statistical results reporting")
     st.caption(
         "Enter values only from a verified analysis. Leave fields blank when not applicable; "
