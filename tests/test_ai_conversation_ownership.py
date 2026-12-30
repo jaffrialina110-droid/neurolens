@@ -250,7 +250,10 @@ class AynaConversationOwnershipTests(unittest.TestCase):
     def test_data_analysis_exports_descriptive_summary_to_manuscript(self):
         analysis_code = ast.unparse(self.functions["page_data_analysis_workspace"])
         manuscript_code = ast.unparse(self.functions["page_manuscript_builder"])
-        self.assertIn("daw_manuscript_results_summary", analysis_code)
+        helper_code = ast.unparse(self.functions["_store_descriptive_results_for_manuscript"])
+        self.assertIn("_store_descriptive_results_for_manuscript", analysis_code)
+        self.assertNotIn("st.session_state", analysis_code)
+        self.assertIn("daw_manuscript_results_summary", helper_code)
         self.assertIn("Prepare descriptive results summary for manuscript", analysis_code)
         self.assertIn("numeric.describe()", analysis_code)
         self.assertIn("Import descriptive results from Data Analysis Workspace", manuscript_code)
