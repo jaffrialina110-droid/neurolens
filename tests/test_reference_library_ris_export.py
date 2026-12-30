@@ -80,5 +80,19 @@ class ReferenceLibraryRISTypeTests(unittest.TestCase):
         )
 
 
+    def test_doi_prefix_normalisation_is_case_insensitive_and_trims_punctuation(self):
+        records = [
+            {"title": "Uppercase resolver", "doi": "HTTPS://DOI.ORG/10.1234/ABC"},
+            {"title": "Uppercase label", "doi": "DOI: 10.1234/DEF;"},
+            {"title": "Bare DOI", "doi": "10.1234/GHI."},
+        ]
+        result, error = self.export(records)
+        self.assertEqual(error, "")
+        for identifier in ("10.1234/ABC", "10.1234/DEF", "10.1234/GHI"):
+            self.assertIn("DO  - " + identifier, result)
+        self.assertNotIn("doi.org/", result.lower())
+        self.assertNotIn("doi: ", result.lower())
+
+
 if __name__ == "__main__":
     unittest.main()
