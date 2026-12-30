@@ -1872,5 +1872,47 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("mb_in_text_identifiers", cleanup)
 
 
+    def test_reference_completeness_audit_flags_missing_fields_and_bad_identifiers(self):
+        node = self.functions["_audit_reference_completeness"]
+        module = ast.Module(body=[node], type_ignores=[])
+        namespace = {}
+        exec(compile(module, "<reference_completeness>", "exec"), namespace)
+        audit = namespace["_audit_reference_completeness"]
+        entries = (
+            "Smith AB; 2024; Complete; Journal; https://doi.org/10.1/example"
+            + chr(10)
+            + "Jones CD; 20X3; Incomplete year; Journal; bad-id"
+            + chr(10)
+            + "Missing fields; 2022; Short"
+        )
+        report, incomplete, invalid = audit(entries)
+        self.assertEqual(incomplete, [2, 3])
+        self.assertEqual(invalid, [2])
+        self.assertIn("does not retrieve or verify", report)
+
+    def test_reference_style_formatter_supports_simplified_apa_and_vancouver(self):
+        node = self.functions["_format_reference_style"]
+        module = ast.Module(body=[node], type_ignores=[])
+        namespace = {}
+        exec(compile(module, "<reference_style>", "exec"), namespace)
+        format_refs = namespace["_format_reference_style"]
+        entry = "Smith AB; 2024; Example title; Journal One; PMID:12345"
+        apa, error = format_refs(entry, "APA-like")
+        self.assertEqual(error, "")
+        self.assertIn("Smith AB (2024). Example title.", apa)
+        vancouver, error = format_refs(entry, "Vancouver-like")
+        self.assertEqual(error, "")
+        self.assertTrue(vancouver.startswith("1. Smith AB. Example title."))
+        malformed, error = format_refs("Smith; 2024; Missing", "APA-like")
+        self.assertEqual(malformed, "")
+        self.assertIn("incomplete", error)
+
+    def test_manuscript_builder_exposes_reference_audit_and_style_selection(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("_audit_reference_completeness(reference_entries)", code)
+        self.assertIn("_format_reference_style(reference_entries, reference_style)", code)
+        self.assertIn("mb_reference_style", code)
+
+
 if __name__ == "__main__":
     unittest.main()
