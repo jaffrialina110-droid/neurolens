@@ -10106,7 +10106,7 @@ def _fetch_crossref_metadata(doi):
     from urllib.parse import quote
 
     value = str(doi or "").strip()
-    value = re.sub(r"^https?://(dx\\.)?doi\\.org/", "", value, flags=re.IGNORECASE)
+    value = re.sub(r"^https?://(dx\.)?doi\.org/", "", value, flags=re.IGNORECASE)
     if not (value.lower().startswith("10.") and "/" in value):
         return {"error": "Enter a DOI in the form 10.xxxx/xxxxx."}
     request_url = "https://api.crossref.org/works/" + quote(value, safe="")
