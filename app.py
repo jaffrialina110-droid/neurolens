@@ -9353,6 +9353,15 @@ def page_manuscript_builder():
     else:
         st.success("Draft completeness check: all core manuscript sections contain text.")
 
+    pending_checks = len(checks) - len(completed)
+    if pending_checks:
+        st.info(
+            f"Submission checklist: {pending_checks} of {len(checks)} review items "
+            "are still unchecked. Complete or explicitly review each item before submission."
+        )
+    else:
+        st.success("Submission checklist: all review items have been checked.")
+
     manuscript = f"""# {manuscript_title.strip()}
 
 **Article type:** {article_type}
