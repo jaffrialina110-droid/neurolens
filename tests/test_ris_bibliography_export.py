@@ -165,6 +165,28 @@ class RISExportTests(unittest.TestCase):
             self.assertIn("SN  - " + identifier, result)
         self.assertEqual(result.count("SN  - "), 4)
 
+    def test_structured_library_export_keeps_single_serial_identifier_as_one_tag(self):
+        records = [{
+            "source_type": "Journal article",
+            "title": "Attention and learning",
+            "isbn_issn": "2049-3630",
+        }]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        self.assertEqual(result.count("SN  - "), 1)
+        self.assertIn("SN  - 2049-3630", result)
+
+    def test_structured_library_export_normalises_newlines_in_serial_identifiers(self):
+        records = [{
+            "source_type": "Book",
+            "title": "Research methods",
+            "isbn_issn": "978-0-00-000000-1\\nTY  - JOUR",
+        }]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        self.assertEqual(result.count("TY  - "), 1)
+        self.assertIn("SN  - 978-0-00-000000-1 TY  - JOUR", result)
+
     def test_structured_library_export_handles_empty_records(self):
         result, error = self.export_library_ris([])
         self.assertEqual(result, "")
