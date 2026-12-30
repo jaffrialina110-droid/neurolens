@@ -10440,11 +10440,16 @@ def _format_reference_library_ris(records):
         ris_type = type_map.get(source_type, "GEN")
         tags = ["TY  - " + ris_type]
         authors = str(item.get("authors", "") or "")
-        tags.extend(
-            "AU  - " + author.strip()
-            for author in re.split(r"\s*;\s*", authors)
+        author_names = [
+            re.sub(r"\s+", " ", author).strip()
+            for author in re.split(
+                r"\s*;\s*|\s*\|\s*|\s+(?:and|&)\s+",
+                authors,
+                flags=re.IGNORECASE,
+            )
             if author.strip()
-        )
+        ]
+        tags.extend("AU  - " + author for author in author_names)
         for key, tag in (("year", "PY"), ("title", "TI"), ("volume", "VL"), ("issue", "IS"), ("pages", "SP")):
             value = str(item.get(key, "") or "").strip()
             if value:
