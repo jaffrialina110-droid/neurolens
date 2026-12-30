@@ -6267,6 +6267,26 @@ def page_research_planning_workspace():
                 "ethics": ethics.strip(),
             }
 
+    def _missing_methodology_sections(draft):
+        required_sections = (
+            ("Design rationale", "rationale"),
+            ("Target population and setting", "population"),
+            ("Sampling and recruitment", "sampling"),
+            ("Sample-size rationale", "sample"),
+            ("Inclusion criteria", "inclusion"),
+            ("Exclusion criteria", "exclusion"),
+            ("Variables and operational definitions", "variables"),
+            ("Measures and validation evidence", "measures"),
+            ("Data collection and timeline", "collection"),
+            ("Analysis plan", "analysis"),
+            ("Bias and mitigation", "bias"),
+            ("Ethics and data protection", "ethics"),
+        )
+        return [
+            label for label, key in required_sections
+            if not str(draft.get(key) or "").strip()
+        ]
+
     plan = st.session_state.get("rpw_plan")
     if plan:
         st.divider()
