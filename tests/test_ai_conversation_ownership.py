@@ -1190,5 +1190,13 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("_bibtex_escape(item.get('doi', ''))", code)
         self.assertIn("reference_manager_bib", code)
 
+
+    def test_reference_manager_accepts_http_and_https_doi_resolvers(self):
+        node = self.functions["page_research_reference_citation_manager"]
+        code = ast.unparse(node)
+        self.assertIn("https://doi.org/", code)
+        self.assertIn("http://doi.org/", code)
+        self.assertIn("http(s)://doi.org/ link", code)
+
 if __name__ == "__main__":
     unittest.main()
