@@ -97,10 +97,12 @@ class RISExportTests(unittest.TestCase):
         ]
         result, error = self.export_library_ris(records)
         self.assertEqual(error, "")
-        self.assertIn("ED  - Jones CD", result)
+        self.assertIn("A2  - Jones CD", result)
         self.assertIn("T2  - Handbook of Cognition", result)
         self.assertIn("CY  - London", result)
         self.assertIn("ET  - 2", result)
+        self.assertIn("SP  - 20", result)
+        self.assertIn("EP  - 35", result)
         self.assertIn("T2  - Annual Neuroscience Meeting", result)
         self.assertIn("T2  - Proceedings Volume 4", result)
 
