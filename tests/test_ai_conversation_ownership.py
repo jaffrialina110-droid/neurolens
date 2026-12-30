@@ -2064,7 +2064,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         metadata = {
             "authors": "Smith AB; Jones CD",
             "year": "2024",
-            "title": "A study\\nwith line break",
+            "title": "A study\nwith line break",
             "journal_or_source": "Journal One",
         }
         entry, error = build(metadata, "PMID:12345")
