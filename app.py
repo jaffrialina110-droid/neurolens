@@ -6549,6 +6549,30 @@ def page_research_methodology_builder():
             if not str(draft.get(key) or "").strip()
         ]
 
+    def _ethics_data_governance_warnings(draft):
+        """Prompt explicit ethics, consent, risk and data-governance planning."""
+        design = str(draft.get("design") or "")
+        review_designs = {
+            "Cross-sectional observational", "Longitudinal observational",
+            "Case-control", "Cohort study",
+            "Randomised / controlled experiment", "Qualitative", "Mixed methods",
+        }
+        warnings = []
+        if design in review_designs:
+            if not str(draft.get("ethics_approval_plan") or "").strip():
+                warnings.append("Record the responsible ethics review body, submission/approval status, or a documented determination that review is not required.")
+            if not str(draft.get("consent_plan") or "").strip():
+                warnings.append("Describe the consent process, including capacity, voluntariness, withdrawal and any applicable waiver rationale.")
+            if not str(draft.get("risk_safeguarding_plan") or "").strip():
+                warnings.append("Assess foreseeable participant risks and describe proportionate mitigation, referral and safeguarding procedures.")
+        if not str(draft.get("privacy_security_plan") or "").strip():
+            warnings.append("Specify data minimisation, de-identification, access controls, secure storage and any transfer arrangements.")
+        if not str(draft.get("retention_deletion_plan") or "").strip():
+            warnings.append("State the data-retention period, responsible custodian and secure deletion or archival process.")
+        if not str(draft.get("vulnerable_groups_plan") or "").strip():
+            warnings.append("Consider whether participants may be vulnerable or have reduced autonomy; document additional protections or why this is not applicable.")
+        return warnings
+
     def _measurement_quality_warnings(draft):
         """Prompt design-appropriate documentation of measurement quality."""
         design = str(draft.get("design") or "")
@@ -6792,6 +6816,30 @@ def page_research_methodology_builder():
     )
     bias = st.text_area("Potential bias, confounding and mitigation", key="rmb_bias", max_chars=1400)
     ethics = st.text_area("Ethics, consent, privacy, security and data retention", key="rmb_ethics", max_chars=1800)
+    ethics_approval_plan = st.text_area(
+        "Ethics review / approval (committee, submission status or documented exemption)",
+        key="rmb_ethics_approval_plan", max_chars=1200,
+    )
+    consent_plan = st.text_area(
+        "Informed consent (process, capacity, voluntariness, withdrawal and waiver if relevant)",
+        key="rmb_consent_plan", max_chars=1400,
+    )
+    risk_safeguarding_plan = st.text_area(
+        "Participant risks, mitigation, distress response and safeguarding / referral plan",
+        key="rmb_risk_safeguarding_plan", max_chars=1400,
+    )
+    privacy_security_plan = st.text_area(
+        "Privacy and security (data minimisation, de-identification, access, storage and transfers)",
+        key="rmb_privacy_security_plan", max_chars=1400,
+    )
+    retention_deletion_plan = st.text_area(
+        "Data retention, custodianship, archival and secure deletion",
+        key="rmb_retention_deletion_plan", max_chars=1200,
+    )
+    vulnerable_groups_plan = st.text_area(
+        "Additional protections for vulnerable groups / reduced autonomy, or why not applicable",
+        key="rmb_vulnerable_groups_plan", max_chars=1200,
+    )
 
     if st.button("Create methodology draft", key="rmb_create"):
         if not topic.strip() or not question.strip():
@@ -6823,6 +6871,12 @@ def page_research_methodology_builder():
                 "primary_outcome": primary_outcome, "secondary_outcomes": secondary_outcomes,
                 "analysis_intent": analysis_intent, "bias": bias,
                 "ethics": ethics,
+                "ethics_approval_plan": ethics_approval_plan.strip(),
+                "consent_plan": consent_plan.strip(),
+                "risk_safeguarding_plan": risk_safeguarding_plan.strip(),
+                "privacy_security_plan": privacy_security_plan.strip(),
+                "retention_deletion_plan": retention_deletion_plan.strip(),
+                "vulnerable_groups_plan": vulnerable_groups_plan.strip(),
             }
 
     draft = st.session_state.get("rmb_draft")
@@ -6834,6 +6888,9 @@ def page_research_methodology_builder():
             st.info("Objectives are recorded. Check manually that each objective addresses the research question; hypotheses are design-dependent.")
         consistency_warnings = _analysis_plan_consistency_warnings(draft)
         variable_alignment_warnings = _analysis_variable_alignment_warnings(draft)
+        ethics_warnings = _ethics_data_governance_warnings(draft)
+        for warning in ethics_warnings:
+            st.warning("Ethics / data governance: " + warning)
         measurement_warnings = _measurement_quality_warnings(draft)
         for warning in measurement_warnings:
             st.warning("Measurement quality: " + warning)
