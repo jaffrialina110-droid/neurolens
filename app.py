@@ -10288,6 +10288,41 @@ def _audit_reference_completeness(entries_text):
     return "\n".join(messages), incomplete, invalid_identifiers
 
 
+def _audit_reference_quality(entries_text):
+    """Flag duplicate source identifiers and records lacking DOI/PMID identifiers."""
+    seen = {}
+    duplicate_lines = []
+    missing_doi_pmid_lines = []
+    for line_number, line in enumerate(str(entries_text or "").splitlines(), start=1):
+        if not line.strip():
+            continue
+        fields = [part.strip() for part in line.split(";")]
+        if len(fields) != 5 or not all(fields):
+            continue
+        identifier = _normalise_reference_identifier(fields[4])
+        if identifier in seen:
+            duplicate_lines.append((seen[identifier], line_number))
+        else:
+            seen[identifier] = line_number
+        is_doi_or_pmid = (
+            identifier.startswith("10.") and "/" in identifier
+        ) or identifier.startswith("pmid:") or "doi.org/" in identifier
+        if not is_doi_or_pmid:
+            missing_doi_pmid_lines.append(line_number)
+    report = "\\n".join([
+        "Bibliography quality checks (advisory; no external metadata verification)",
+        "Duplicate source-identifier line pairs: " + (
+            ", ".join(str(first) + "/" + str(second) for first, second in duplicate_lines)
+            if duplicate_lines else "None"
+        ),
+        "Records without a DOI/PMID identifier (URL-only or other): " + (
+            ", ".join(map(str, missing_doi_pmid_lines)) if missing_doi_pmid_lines else "None"
+        ),
+        "Review author names, publication year, title, source, punctuation and target-journal rules manually.",
+    ])
+    return report, duplicate_lines, missing_doi_pmid_lines
+
+
 def _format_reference_style(entries_text, style):
     """Create simplified APA-like or Vancouver-like references from user-supplied fields."""
     records = []
@@ -10517,6 +10552,9 @@ def page_manuscript_builder():
     completeness_report, incomplete_reference_lines, invalid_reference_identifiers = _audit_reference_completeness(reference_entries)
     st.markdown("**Reference completeness audit**")
     st.text(completeness_report)
+    quality_report, duplicate_reference_pairs, missing_doi_pmid_lines = _audit_reference_quality(reference_entries)
+    st.markdown("**Bibliography quality checks**")
+    st.text(quality_report)
     reference_style = st.selectbox("Reference output style (simplified)", ["APA-like", "Vancouver-like"], key="mb_reference_style")
     styled_references, style_error = _format_reference_style(reference_entries, reference_style)
     if style_error:
