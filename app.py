@@ -10288,6 +10288,41 @@ def _audit_reference_completeness(entries_text):
     return "\n".join(messages), incomplete, invalid_identifiers
 
 
+def _audit_reference_metadata_consistency(entries_text):
+    """Flag suspicious author-list formatting and implausible publication years."""
+    author_format_lines = []
+    implausible_year_lines = []
+    for line_number, line in enumerate(str(entries_text or "").splitlines(), start=1):
+        if not line.strip():
+            continue
+        fields = [part.strip() for part in line.split(";")]
+        if len(fields) != 5 or not all(fields):
+            continue
+        authors, year, title, source, identifier = fields
+        author_text = authors.strip()
+        if (
+            re.search(r"  +", author_text)
+            or re.search(r"[,;]\\s*[,;]", author_text)
+            or author_text.startswith((",", ";"))
+            or author_text.endswith((",", ";"))
+            or (";" in author_text and re.search(r"\\s(?:and|&)\\s", author_text, re.I))
+        ):
+            author_format_lines.append(line_number)
+        if year.isdigit() and (int(year) < 1500 or int(year) > 2027):
+            implausible_year_lines.append(line_number)
+    report = "\\n".join([
+        "Author and publication-year consistency checks (advisory)",
+        "Author-list formatting needs review (spacing/separator patterns): " + (
+            ", ".join(map(str, author_format_lines)) if author_format_lines else "None"
+        ),
+        "Publication years outside the broad 1500–2027 range: " + (
+            ", ".join(map(str, implausible_year_lines)) if implausible_year_lines else "None"
+        ),
+        "These pattern checks cannot determine whether author names or publication dates are factually correct.",
+    ])
+    return report, author_format_lines, implausible_year_lines
+
+
 def _audit_reference_quality(entries_text):
     """Flag duplicate source identifiers and records lacking DOI/PMID identifiers."""
     seen = {}
@@ -10568,6 +10603,9 @@ def page_manuscript_builder():
     quality_report, duplicate_reference_pairs, missing_doi_pmid_lines = _audit_reference_quality(reference_entries)
     st.markdown("**Bibliography quality checks**")
     st.text(quality_report)
+    consistency_report, author_format_lines, implausible_year_lines = _audit_reference_metadata_consistency(reference_entries)
+    st.markdown("**Author and publication-year consistency**")
+    st.text(consistency_report)
     reference_style = st.selectbox("Reference output style (simplified)", ["APA-like", "Vancouver-like"], key="mb_reference_style")
     styled_references, style_error = _format_reference_style(reference_entries, reference_style)
     if style_error:
