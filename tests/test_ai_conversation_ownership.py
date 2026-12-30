@@ -1224,5 +1224,21 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("doi_value.rstrip(' .;,')", code)
         self.assertIn("text_line += f' {doi_value}'", code)
 
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<apa_reference_formatter>", "exec"), namespace)
+        formatter = namespace["_reference_apa_text"]
+        base = {"authors": "A. Author", "year": "2024", "title": "A study"}
+
+        for supplied_doi in (
+            "10.1234/example.",
+            "https://doi.org/10.1234/example.",
+            "http://doi.org/10.1234/example;",
+        ):
+            with self.subTest(doi=supplied_doi):
+                result = formatter({**base, "doi": supplied_doi})
+                self.assertTrue(result.endswith("https://doi.org/10.1234/example"))
+                self.assertNotIn("http://doi.org/", result)
+
 if __name__ == "__main__":
     unittest.main()
