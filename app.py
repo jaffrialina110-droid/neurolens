@@ -775,6 +775,8 @@ def clear_account_scoped_session_data():
         "mb_stat_effect_size",
         "mb_stat_missing_data",
         "mb_stat_deviations",
+        "mb_reporting_guideline",
+        "mb_guideline_checked",
         "rpw_plan",
         "healing_checkins",
         "healing_reflections",
@@ -10203,6 +10205,33 @@ def page_manuscript_builder():
         height=100,
     )
 
+    st.subheader("Reporting guideline selection")
+    guideline = st.selectbox(
+        "Select the reporting guideline relevant to your study design",
+        [
+            "Not selected / determine with journal",
+            "CONSORT — randomized trials",
+            "STROBE — observational studies",
+            "PRISMA — systematic reviews and meta-analyses",
+            "PRISMA-ScR — scoping reviews",
+            "CARE — case reports",
+            "COREQ — qualitative interviews and focus groups",
+            "SRQR — qualitative research",
+            "STARD — diagnostic accuracy studies",
+            "TRIPOD — prediction models",
+            "ARRIVE — animal research",
+            "SQUIRE — quality improvement",
+            "CHEERS — health economic evaluations",
+            "Other — verify journal requirements",
+        ],
+        key="mb_reporting_guideline",
+        help="Selection is a prompt only; consult the official current checklist and journal instructions.",
+    )
+    guideline_checked = st.checkbox(
+        "I have checked the current official guideline and target-journal instructions",
+        key="mb_guideline_checked",
+    )
+
     st.subheader("Submission-readiness checklist")
     checks = [
         "Research question and article type match",
@@ -10303,6 +10332,14 @@ def page_manuscript_builder():
 
 ## References
 {references.strip() or "Not supplied."}
+
+## Statistical results reporting
+{statistical_report or "No structured statistical reporting details supplied."}
+
+## Reporting guideline
+{guideline}
+
+Official guideline checked: {"Yes" if guideline_checked else "Not confirmed"}
 
 ## Supplementary materials
 {supplements.strip() or "None supplied."}
