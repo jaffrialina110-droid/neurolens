@@ -7841,6 +7841,11 @@ def page_research_reference_citation_manager():
         authors = st.text_input("Authors (e.g., Surname, A. B.; Surname, C.)")
         year = st.text_input("Publication year")
         journal = st.text_input("Journal / publisher / website")
+        editor = st.text_input("Editor(s) (for edited books / chapters)")
+        container_title = st.text_input("Book title / proceedings title")
+        conference_name = st.text_input("Conference name")
+        publisher_place = st.text_input("Publisher location")
+        edition = st.text_input("Edition")
         volume = st.text_input("Volume")
         issue = st.text_input("Issue")
         pages = st.text_input("Pages")
@@ -7874,6 +7879,11 @@ def page_research_reference_citation_manager():
                 "authors": authors.strip(),
                 "year": year.strip(),
                 "journal_publisher": journal.strip(),
+                "editor": editor.strip(),
+                "container_title": container_title.strip(),
+                "conference_name": conference_name.strip(),
+                "publisher_place": publisher_place.strip(),
+                "edition": edition.strip(),
                 "volume": volume.strip(),
                 "issue": issue.strip(),
                 "pages": pages.strip(),
@@ -7987,6 +7997,11 @@ def page_research_reference_citation_manager():
                     edit_authors = st.text_input("Authors", value=item.get("authors", ""), key=f"edit_ref_authors_{original_index}")
                     edit_year = st.text_input("Publication year", value=item.get("year", ""), key=f"edit_ref_year_{original_index}")
                     edit_journal = st.text_input("Journal / publisher / website", value=item.get("journal_publisher", ""), key=f"edit_ref_journal_{original_index}")
+                    edit_editor = st.text_input("Editor(s)", value=item.get("editor", ""), key=f"edit_ref_editor_{original_index}")
+                    edit_container_title = st.text_input("Book title / proceedings title", value=item.get("container_title", ""), key=f"edit_ref_container_title_{original_index}")
+                    edit_conference_name = st.text_input("Conference name", value=item.get("conference_name", ""), key=f"edit_ref_conference_name_{original_index}")
+                    edit_publisher_place = st.text_input("Publisher location", value=item.get("publisher_place", ""), key=f"edit_ref_publisher_place_{original_index}")
+                    edit_edition = st.text_input("Edition", value=item.get("edition", ""), key=f"edit_ref_edition_{original_index}")
                     edit_volume = st.text_input("Volume", value=item.get("volume", ""), key=f"edit_ref_volume_{original_index}")
                     edit_issue = st.text_input("Issue", value=item.get("issue", ""), key=f"edit_ref_issue_{original_index}")
                     edit_pages = st.text_input("Pages", value=item.get("pages", ""), key=f"edit_ref_pages_{original_index}")
@@ -7999,7 +8014,13 @@ def page_research_reference_citation_manager():
                     updated_record = {
                         "source_type": edit_type, "title": edit_title.strip(),
                         "authors": edit_authors.strip(), "year": edit_year.strip(),
-                        "journal_publisher": edit_journal.strip(), "volume": edit_volume.strip(),
+                        "journal_publisher": edit_journal.strip(),
+                        "editor": edit_editor.strip(),
+                        "container_title": edit_container_title.strip(),
+                        "conference_name": edit_conference_name.strip(),
+                        "publisher_place": edit_publisher_place.strip(),
+                        "edition": edit_edition.strip(),
+                        "volume": edit_volume.strip(),
                         "issue": edit_issue.strip(), "pages": edit_pages.strip(),
                         "doi": edit_doi.strip(), "url": edit_url.strip(),
                         "access_date": edit_accessed.strip(), "notes": edit_notes.strip(),
@@ -10455,9 +10476,24 @@ def _format_reference_library_ris(records):
             if value:
                 tags.append(tag + "  - " + value)
         source = str(item.get("journal_publisher", "") or "").strip()
+        container = str(item.get("container_title", "") or "").strip()
+        conference = str(item.get("conference_name", "") or "").strip()
+        editor = str(item.get("editor", "") or "").strip()
+        publisher_place = str(item.get("publisher_place", "") or "").strip()
+        edition = str(item.get("edition", "") or "").strip()
         if source:
-            source_tag = "JO" if ris_type == "JOUR" else ("T2" if ris_type in {"CHAP", "CPAPER"} else "PB")
+            source_tag = "JO" if ris_type == "JOUR" else ("PB" if ris_type in {"BOOK", "RPRT", "THES"} else "T2")
             tags.append(source_tag + "  - " + source)
+        if container:
+            tags.append("T2  - " + container)
+        if conference:
+            tags.append("T2  - " + conference)
+        if editor:
+            tags.append("ED  - " + editor)
+        if publisher_place:
+            tags.append("CY  - " + publisher_place)
+        if edition:
+            tags.append("ET  - " + edition)
         doi = str(item.get("doi", "") or "").strip()
         if doi:
             doi = re.sub(r"^https?://doi\.org/", "", doi, flags=re.IGNORECASE).rstrip(" .;,")
