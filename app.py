@@ -1754,6 +1754,110 @@ def page_welcome():
 
     st.divider()
 
+    st.markdown("## " + translate_text("Enter the NeuroLens Worlds", language))
+    st.caption(
+        translate_text(
+            "One connected platform for discovery, community, learning, recovery and research.",
+            language,
+        )
+    )
+
+    world_portals = [
+        {
+            "icon": "🧠",
+            "name": "Brain & Lab World",
+            "description": "Explore brain regions, neural circuits and interactive cognitive learning.",
+            "target": "Explore Brain",
+            "status": "Available",
+        },
+        {
+            "icon": "🌐",
+            "name": "NeuroSocial World",
+            "description": "Connect with the NeuroLens community, discover activities and share interests.",
+            "target": "NeuroSocial",
+            "status": "Staging",
+        },
+        {
+            "icon": "💙",
+            "name": "Healing World",
+            "description": "Explore private reflection, personal growth and recovery-support pathways.",
+            "target": "Personal Healing",
+            "status": "Available",
+        },
+        {
+            "icon": "🔬",
+            "name": "Research World",
+            "description": "Explore scientific literature and build your research knowledge.",
+            "target": "Research Library",
+            "status": "Available",
+        },
+        {
+            "icon": "👩‍🔬",
+            "name": "Professional World",
+            "description": "A future space for verified experts, professional learning and collaboration.",
+            "target": None,
+            "status": "In Development",
+        },
+        {
+            "icon": "🌱",
+            "name": "NeuroLens Rise Collective",
+            "description": "A future community for voluntary recovery stories, peer encouragement and new career journeys.",
+            "target": None,
+            "status": "In Development",
+        },
+        {
+            "icon": "🌍",
+            "name": "Global Recovery Network",
+            "description": "A planned international pathway connecting people with appropriately verified support professionals.",
+            "target": None,
+            "status": "Planned",
+        },
+        {
+            "icon": "✨",
+            "name": "Ayna AI Assistant",
+            "description": "Meet the NeuroLens AI assistant for learning, research guidance and platform navigation.",
+            "target": "Ayna AI",
+            "status": "Available",
+        },
+        {
+            "icon": "🤝",
+            "name": "AI & Human Challenges",
+            "description": "A planned space for fair, transparent creativity, reasoning and problem-solving comparisons.",
+            "target": None,
+            "status": "Planned",
+        },
+    ]
+
+    portal_columns = st.columns(3)
+    for portal_index, portal in enumerate(world_portals):
+        with portal_columns[portal_index % 3]:
+            with st.container(border=True):
+                st.markdown(
+                    f"<div style='font-size:30px;margin-bottom:6px'>{portal['icon']}</div>",
+                    unsafe_allow_html=True,
+                )
+                st.markdown("### " + translate_text(portal["name"], language))
+                st.caption(translate_text(portal["description"], language))
+                st.caption(
+                    translate_text("Status:", language)
+                    + " "
+                    + translate_text(portal["status"], language)
+                )
+                if portal["target"]:
+                    if st.button(
+                        translate_text("Enter World", language),
+                        key=f"world_portal_{portal_index}",
+                        use_container_width=True,
+                    ):
+                        navigate_to(portal["target"])
+                else:
+                    st.button(
+                        translate_text("Coming Soon", language),
+                        key=f"world_portal_{portal_index}",
+                        use_container_width=True,
+                        disabled=True,
+                    )
+
     st.markdown("## " + translate_text("Explore NeuroLens", language))
 
     feature_data = [
