@@ -7858,7 +7858,7 @@ def page_research_reference_citation_manager():
     def _normalise_doi(value):
         doi_value = str(value or "").strip()
         doi_value = re.sub(
-            r"^(?:https?://)?(?:www\\.)?doi\\.org/|^doi:\\s*",
+            r"^(?:https?://)?(?:www\.)?doi\.org/|^doi:\s*",
             "",
             doi_value,
             flags=re.IGNORECASE,
