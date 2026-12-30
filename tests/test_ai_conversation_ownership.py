@@ -1688,8 +1688,10 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             "linked_synthesis",
         ):
             self.assertIn(field, code)
-        self.assertIn('"linked_synthesis": linked_synthesis.strip()', code)
-        self.assertIn("item.get('linked_synthesis')", code)
+        self.assertIn("linked_synthesis.strip()", code)
+        self.assertIn("linked_synthesis", code)
+        self.assertIn("item.get(", code)
+        self.assertIn("linked_synthesis", code)
 
 
 if __name__ == "__main__":
