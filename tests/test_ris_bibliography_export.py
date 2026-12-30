@@ -128,6 +128,28 @@ class RISExportTests(unittest.TestCase):
             result,
         )
 
+    def test_structured_library_export_splits_multiple_editors_and_page_dash_variants(self):
+        records = [
+            {
+                "source_type": "Book chapter",
+                "title": "Learning and memory",
+                "editor": "Jones, C.; Lee, E. and Khan, F.",
+                "pages": "41–58",
+            },
+            {
+                "source_type": "Book chapter",
+                "title": "Attention",
+                "editor": "Smith, A. & Brown, B.",
+                "pages": "73—89",
+            },
+        ]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        for editor in ("Jones, C.", "Lee, E.", "Khan, F.", "Smith, A.", "Brown, B."):
+            self.assertIn("A2  - " + editor, result)
+        self.assertIn("SP  - 41" + chr(10) + "EP  - 58", result)
+        self.assertIn("SP  - 73" + chr(10) + "EP  - 89", result)
+
     def test_structured_library_export_handles_empty_records(self):
         result, error = self.export_library_ris([])
         self.assertEqual(result, "")
