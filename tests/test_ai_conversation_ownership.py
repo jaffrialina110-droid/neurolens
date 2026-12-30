@@ -1213,7 +1213,11 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
 
     def test_apa_reference_formatter_canonicalizes_doi_resolver_links(self):
-        node = self.functions["_reference_apa_text"]
+        manager_node = self.functions["page_research_reference_citation_manager"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_reference_apa_text"
+        )
         code = ast.unparse(node)
         self.assertIn("https://doi.org/", code)
         self.assertIn("http://doi.org/", code)
