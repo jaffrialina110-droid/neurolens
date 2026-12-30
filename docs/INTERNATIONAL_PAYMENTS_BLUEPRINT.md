@@ -32,6 +32,29 @@ Potential acquiring partners to assess with direct merchant onboarding:
 
 These are evaluation candidates only. Public feature pages do not prove that NeuroLens's business model, clinical-service category, platform commissions, or multi-party payouts will be approved.
 
+
+## Current public-feature comparison (reviewed 2026-12-30)
+This is a preliminary desk review of public product pages, not an underwriting decision or endorsement.
+
+| Provider | Publicly described capabilities | Important limitations / questions |
+|---|---|---|
+| Faysal Bank IPG | International and local cards; customer-selected multi-currency acceptance including PKR, USD, GBP, EUR, CAD, SAR, SGD, AED; recurring transactions/tokenization; refunds; merchant portal and API. | FAQ says multi-currency customer charges are settled to the merchant in PKR. Requires a Faysal business account and valid NTN / Pakistan registration. Confirm NeuroLens category acceptance, fees, chargeback rules, and whether professional split payouts are supported. |
+| UBL IPG | International Visa/Mastercard acceptance; API for PCI DSS-compliant merchants. | Public FAQ says multi-currency processing is not yet available and settlement is only to the merchant's UBL business account in PKR. Confirm recurring billing and marketplace payout capability. |
+| Bank Alfalah IPG | International schemes; PKR and USD transaction support; recurring payments/tokenization; merchant portal and fraud controls. | Confirm merchant eligibility, exact currency/settlement flows, fees, clinical-services category acceptance, and third-party professional payouts. |
+
+### Preliminary integration direction
+- **First bank to approach for a detailed technical/merchant proposal: Faysal Bank**, because its public page currently describes the broadest multi-currency customer acceptance and recurring-payment feature set among this shortlist. This is a research-based shortlist, not a final selection.
+- **Parallel alternative: Bank Alfalah**, especially if USD/PKR payment flows and recurring tokenization meet the business requirements.
+- **UBL as another international-card option**, but its current public FAQ says no multi-currency processing and PKR-only merchant settlement.
+- None of these public pages confirms marketplace split settlement to multiple independent professionals. Treat this as a separate mandatory approval question; do not build payout assumptions around ordinary gateway settlement.
+- Payoneer is a possible eligible-business collection/receiving-account route for overseas business-client payments, not a substitute for website consumer card acquiring or a confirmed NeuroLens marketplace payout rail.
+
+Public references reviewed:
+- Faysal Bank: https://www.faysalbank.com/digital-solutions/internet-payment-gateway
+- UBL: https://www.ubldigital.com/ublpay/InternetPaymentGateway and https://www.ubldigital.com/UBL-Digital/UBL-Netbanking/e-commerce-payment-gateway/FAQs
+- Bank Alfalah: https://www.bankalfalah.com/business-banking/retail-payment-solution/point-of-sale-internet-payment-gateway/
+- Payoneer Pakistan business guidance: https://www.payoneer.com/resources/country-guides/merchant-accounts-pakistan/
+
 ## International collections and payouts
 - Distinguish a merchant acquiring gateway (customer card checkout) from a receiving account (business collections) and from a marketplace payout product (paying multiple independent professionals).
 - Payoneer public material describes international business payment requests/receiving accounts for eligible Pakistani businesses; this is not proof that Payoneer Checkout or platform split payouts are available to NeuroLens. Obtain written eligibility and product confirmation.
