@@ -10405,6 +10405,44 @@ def _format_reference_style(entries_text, style):
     return "\n".join(records), ""
 
 
+def _format_references_ris(entries_text):
+    """Export structured references as conservative RIS records."""
+    records = []
+
+    def clean(value):
+        return re.sub(r"\\s+", " ", str(value or "")).strip()
+
+    for line_number, line in enumerate(str(entries_text or "").splitlines(), start=1):
+        if not line.strip():
+            continue
+        fields = [part.strip() for part in line.split(";")]
+        if len(fields) != 5 or not all(fields):
+            return "", "Reference line " + str(line_number) + " must contain five non-empty fields."
+        authors, year, title, source, identifier = [clean(value) for value in fields]
+        normalised = _normalise_reference_identifier(identifier)
+        tags = [
+            "TY  - JOUR",
+            "AU  - " + authors,
+            "PY  - " + year,
+            "TI  - " + title,
+            "JO  - " + source,
+        ]
+        if normalised.startswith("10.") and "/" in normalised:
+            tags.append("DO  - " + normalised)
+        elif normalised.startswith("pmid:") and normalised[5:].isdigit():
+            tags.append("AN  - " + normalised[5:])
+            tags.append("N1  - PubMed PMID")
+        elif identifier.lower().startswith(("http://", "https://")):
+            tags.append("UR  - " + identifier)
+        else:
+            tags.append("N1  - Identifier: " + identifier)
+        tags.append("ER  - ")
+        records.append("\\n".join(tags))
+    if not records:
+        return "", "Add structured reference records before RIS export."
+    return "\\n".join(records) + "\\n", ""
+
+
 def page_manuscript_builder():
     """Build a user-authored manuscript scaffold for research writing."""
     st.title("📚 Research Publication & Manuscript Builder")
@@ -10633,7 +10671,19 @@ def page_manuscript_builder():
             "capitalisation, DOI details and journal-specific rules before submission."
         )
         reference_export_markdown = "# " + reference_style + " bibliography\\n\\n" + styled_references + "\\n"
-        export_col_md, export_col_txt = st.columns(2)
+        ris_data, ris_error = _format_references_ris(reference_entries)
+        export_col_md, export_col_txt, export_col_ris = st.columns(3)
+        with export_col_ris:
+            if ris_error:
+                st.caption(ris_error)
+            else:
+                st.download_button(
+                    "Download references (.ris)",
+                    data=ris_data,
+                    file_name="neurolens_references.ris",
+                    mime="application/x-research-info-systems",
+                    key="mb_download_bibliography_ris",
+                )
         with export_col_md:
             st.download_button(
                 "Download bibliography (.md)",
