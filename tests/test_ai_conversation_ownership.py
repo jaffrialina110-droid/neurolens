@@ -1145,5 +1145,16 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("primary and secondary outcomes, missing data", code)
         self.assertIn("statistical estimates and uncertainty", code)
 
+
+    def test_reference_manager_reports_missing_bibliographic_metadata(self):
+        code = ast.unparse(self.functions["page_research_reference_citation_manager"])
+        self.assertIn("Reference metadata quality review", code)
+        self.assertIn("incomplete_records", code)
+        self.assertIn("Authors", code)
+        self.assertIn("Publication year", code)
+        self.assertIn("Journal / publisher / website", code)
+        self.assertIn("DOI or stable URL", code)
+        self.assertIn("does not verify citation accuracy or DOI ownership", code)
+
 if __name__ == "__main__":
     unittest.main()
