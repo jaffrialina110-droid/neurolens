@@ -764,6 +764,7 @@ def clear_account_scoped_session_data():
         "rmb_draft",
         "rmb_evidence_records",
         "rmb_evidence_base",
+        "mb_evidence_traceability",
         "rpw_plan",
         "healing_checkins",
         "healing_reflections",
@@ -9930,6 +9931,9 @@ def page_results_report_generator():
 ## References
 {references.strip() or "Not supplied."}
 
+## Evidence traceability register
+{evidence_traceability.strip() or "No linked appraisal register imported."}
+
 ---
 Draft prepared in NeuroLens. Verify all values, citations, statistical assumptions,
 and interpretations against the original dataset and full-text sources before
@@ -10012,6 +10016,46 @@ def page_manuscript_builder():
         )
         st.rerun()
 
+    methodology_draft = st.session_state.get("rmb_draft")
+    if methodology_draft and st.button(
+        "Import Methodology Builder Draft", key="mb_import_methodology"
+    ):
+        st.session_state["mb_title"] = methodology_draft.get("topic", "")
+        method_fields = [
+            ("Research question", "question"),
+            ("Research objectives", "objectives"),
+            ("Study design", "design"),
+            ("Design rationale", "rationale"),
+            ("Population and setting", "population"),
+            ("Sampling and recruitment", "sampling"),
+            ("Sample-size rationale", "sample"),
+            ("Variables and definitions", "variables"),
+            ("Measures and instruments", "measures"),
+            ("Data collection", "collection"),
+            ("Missing-data plan", "missing_data_plan"),
+            ("Analysis plan", "analysis"),
+            ("Bias and mitigation", "bias"),
+            ("Ethics and data protection", "ethics"),
+        ]
+        method_text = [
+            heading + ":\n" + str(methodology_draft.get(key) or "")
+            for heading, key in method_fields
+            if str(methodology_draft.get(key) or "").strip()
+        ]
+        st.session_state["mb_methods"] = "\n\n".join(method_text)
+        st.session_state["mb_evidence_traceability"] = "\n\n".join(
+            [
+                "Source: " + str(record.get("title") or "Title unavailable")
+                + "\nIdentifier: " + str(record.get("source_identifier") or "Not recorded")
+                + "\nEvidence role: " + str(record.get("evidence_role") or "Not classified")
+                + "\nProposed gap: " + str(record.get("gap_statement") or "Not recorded")
+                + "\nCross-study synthesis: " + str(record.get("linked_synthesis") or "Not recorded")
+                for record in methodology_draft.get("evidence_records") or []
+            ]
+        )
+        st.success("Methodology and linked evidence imported. Check details and source citations.")
+        st.rerun()
+
     manuscript_title = st.text_input("Manuscript title", key="mb_title")
     article_type = st.selectbox(
         "Article type",
@@ -10040,6 +10084,11 @@ def page_manuscript_builder():
         height=150,
     )
     references = st.text_area("References", key="mb_references", height=160)
+    evidence_traceability = st.text_area(
+        "Evidence traceability register (imported from reviewed appraisals)",
+        key="mb_evidence_traceability", height=180,
+        help="Verify each source identifier and claim against the original publication.",
+    )
     supplements = st.text_area(
         "Supplementary materials / appendices (optional)",
         key="mb_supplements",
