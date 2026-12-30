@@ -52,6 +52,24 @@ class StagingAppContractTests(unittest.TestCase):
         )
         self.assertIn("page_staging_feature_status", self.functions)
 
+    def test_rise_collective_preview_is_consent_first_and_not_claimed_as_live_care(self):
+        source = self._function_source("page_rise_collective_preview")
+        for marker in (
+            "not an active recovery service",
+            "No recovery status, health history or personal story is collected",
+            "public visibility is never the default",
+            "Peer mentors do not replace licensed clinicians",
+            "separate, informed opt-in",
+            "moderation, safeguarding and reporting",
+        ):
+            self.assertIn(marker, source)
+
+        self.assertIn(
+            '"NeuroLens Rise Collective": ("page_rise_collective_preview",)',
+            self.source,
+        )
+        self.assertIn('"NeuroLens Rise Collective"', self.assignments["NEUROLENS_NAVIGATION"])
+
     def test_welcome_dashboard_exposes_neurolens_world_portals(self):
         source = self._function_source("page_welcome")
         expected_portals = (
