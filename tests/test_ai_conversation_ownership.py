@@ -1836,7 +1836,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         code = ast.unparse(self.functions["page_manuscript_builder"])
         self.assertIn("_build_reference_manager_markdown(reference_entries)", code)
         self.assertIn("mb_reference_entries", code)
-        self.assertIn("Structured reference register", code)
+        self.assertIn("Structured reference records", code)
         cleanup = ast.unparse(self.functions["clear_account_scoped_session_data"])
         self.assertIn("mb_reference_entries", cleanup)
 
