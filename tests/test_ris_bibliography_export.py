@@ -215,6 +215,17 @@ class RISExportTests(unittest.TestCase):
         self.assertIn("DO  - 10.1234/example ER -", result)
         self.assertIn("UR  - https://example.org/page TY - JOUR", result)
 
+    def test_structured_library_export_omits_blank_access_date(self):
+        records = [{
+            "source_type": "Book",
+            "title": "Neuroscience",
+            "access_date": "   " + chr(9) + "  ",
+        }]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        self.assertNotIn("Y2  -", result)
+        self.assertIn("ER  -", result)
+
     def test_structured_library_export_removes_control_characters(self):
         records = [{
             "source_type": "Book",
