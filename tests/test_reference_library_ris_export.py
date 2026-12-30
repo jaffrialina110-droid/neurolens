@@ -72,6 +72,22 @@ class ReferenceLibraryRISTypeTests(unittest.TestCase):
         ):
             self.assertIn(expected, result)
 
+    def test_source_type_matching_ignores_case_and_surrounding_whitespace(self):
+        records = [
+            {"source_type": "  jOuRnAl ArTiClE  ", "title": "Mixed case"},
+            {"source_type": "BOOK CHAPTER", "title": "Upper case"},
+            {"source_type": "Unknown source", "title": "Fallback"},
+        ]
+        result, error = self.export(records)
+        self.assertEqual(error, "")
+        actual_types = [
+            line for line in result.splitlines()
+            if line.startswith("TY  - ")
+        ]
+        self.assertEqual(actual_types, [
+            "TY  - JOUR", "TY  - CHAP", "TY  - GEN",
+        ])
+
     def test_empty_and_titleless_records_are_handled(self):
         self.assertEqual(self.export([])[1], "The reference library is empty.")
         self.assertEqual(
