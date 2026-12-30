@@ -9990,6 +9990,9 @@ def page_results_report_generator():
 ## Structured reference register
 {reference_register or "No structured references supplied."}
 
+## Formatted reference preview ({reference_style})
+{styled_references or "No formatted references supplied."}
+
 ## Citation cross-check
 {citation_audit}
 
