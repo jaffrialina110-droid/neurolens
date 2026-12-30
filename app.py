@@ -6543,6 +6543,30 @@ def page_research_gap_analyzer():
         key=f"rga_evidence_role_{selected}",
     )
 
+    synthesis_parts = [
+        ("Overall pattern", st.session_state.get("lrm_synthesis_consistency", "")),
+        ("Study/context differences", st.session_state.get("lrm_synthesis_heterogeneity", "")),
+        ("Evidence limitations / coverage", st.session_state.get("lrm_synthesis_gaps", "")),
+        ("Provisional synthesis", st.session_state.get("lrm_synthesis_conclusion", "")),
+    ]
+    synthesis_context = "\n".join(
+        f"{label}: {value.strip()}"
+        for label, value in synthesis_parts
+        if str(value or "").strip()
+    )
+    if synthesis_context:
+        st.markdown("**Cross-study synthesis available from Literature Review Matrix**")
+        st.caption(
+            "Use this as researcher-authored context only. Re-check the underlying "
+            "papers and do not treat synthesis notes as proof of a research gap."
+        )
+    linked_synthesis = st.text_area(
+        "Cross-study synthesis relevant to this proposed gap",
+        value=synthesis_context,
+        key=f"rga_linked_synthesis_{selected}",
+        max_chars=5000,
+    )
+
     confidence = st.selectbox(
         "How confident are you that this is a genuine gap?",
         ["Not assessed", "Low — needs more searching", "Moderate — some supporting evidence", "High — checked across multiple full-text sources"],
@@ -6563,6 +6587,7 @@ def page_research_gap_analyzer():
             "linked_question": linked_question.strip(),
             "linked_objective": linked_objective.strip(),
             "methodology_topic": plan_topic,
+            "linked_synthesis": linked_synthesis.strip(),
             "evidence_role": evidence_role,
         }
         st.success("Appraisal saved in this session.")
@@ -6588,6 +6613,7 @@ def page_research_gap_analyzer():
                 f"**Linked research question:** {item.get('linked_question') or 'Not recorded'}",
                 f"**Linked objective:** {item.get('linked_objective') or 'Not recorded'}",
                 f"**Methodology topic:** {item.get('methodology_topic') or 'Not linked'}",
+                f"**Cross-study synthesis:** {item.get('linked_synthesis') or 'Not recorded'}",
                 f"**Evidence role:** {item.get('evidence_role') or 'Not classified'}", "",
             ])
         st.download_button(
