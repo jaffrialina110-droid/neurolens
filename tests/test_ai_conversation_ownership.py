@@ -1198,10 +1198,10 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             ast.literal_eval(key): ast.literal_eval(value)
             for key, value in zip(escape_mapping.keys, escape_mapping.values)
         }
-        self.assertEqual(replacements["&"], r"\\&")
-        self.assertEqual(replacements["%"], r"\\%")
-        self.assertEqual(replacements["_"], r"\\_")
-        self.assertEqual(replacements["\\"], r"\\textbackslash{}")
+        self.assertEqual(replacements["&"], r"\&")
+        self.assertEqual(replacements["%"], r"\%")
+        self.assertEqual(replacements["_"], r"\_")
+        self.assertEqual(replacements["\\"], r"\textbackslash{}")
 
 
     def test_reference_manager_accepts_http_and_https_doi_resolvers(self):
