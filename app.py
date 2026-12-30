@@ -9353,6 +9353,21 @@ def page_manuscript_builder():
     else:
         st.success("Draft completeness check: all core manuscript sections contain text.")
 
+    st.subheader("Methods and Results content review")
+    st.caption(
+        "This is a manual review guide, not an automatic scientific validation."
+    )
+    st.info(
+        "Methods: verify that the study design, setting, population, sampling, "
+        "sample-size rationale, eligibility criteria, measures, data-collection "
+        "procedures and analysis methods are described where applicable."
+    )
+    st.info(
+        "Results: verify participant or record flow, sample characteristics, "
+        "primary and secondary outcomes, missing data, statistical estimates "
+        "and uncertainty, and referenced tables or figures where applicable."
+    )
+
     pending_checks = len(checks) - len(completed)
     if pending_checks:
         st.info(
