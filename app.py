@@ -10536,7 +10536,7 @@ def _format_reference_library_ris(records):
             tags.extend("SN  - " + value for value in serial_identifiers)
         doi = clean(item.get("doi", ""))
         if doi:
-            doi = re.sub(r"^https?://doi\.org/", "", doi, flags=re.IGNORECASE).rstrip(" .;,")
+            doi = re.sub(r"^(?:https?://)?(?:www\\.)?doi\\.org/|^doi:\\s*", "", doi, flags=re.IGNORECASE).rstrip(" .;,")
             tags.append("DO  - " + doi)
         url = clean(item.get("url", ""))
         if url:
