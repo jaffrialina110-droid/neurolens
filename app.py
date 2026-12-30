@@ -10517,15 +10517,17 @@ def _format_reference_library_ris(records):
             tags.append("ET  - " + edition)
         isbn_issn = str(item.get("isbn_issn", "") or "").strip()
         if isbn_issn:
-            serial_identifiers = [
-                re.sub(r"\s+", " ", value).strip()
-                for value in re.split(
-                    r"\s*;\s*|\s*\|\s*|\s+(?:and|&)\s+",
-                    isbn_issn,
-                    flags=re.IGNORECASE,
-                )
-                if value.strip()
-            ]
+            serial_identifiers = []
+            seen_serial_identifiers = set()
+            for value in re.split(
+                r"\s*;\s*|\s*\|\s*|\s+(?:and|&)\s+",
+                isbn_issn,
+                flags=re.IGNORECASE,
+            ):
+                identifier = re.sub(r"\s+", " ", value).strip()
+                if identifier and identifier not in seen_serial_identifiers:
+                    serial_identifiers.append(identifier)
+                    seen_serial_identifiers.add(identifier)
             tags.extend("SN  - " + value for value in serial_identifiers)
         doi = str(item.get("doi", "") or "").strip()
         if doi:
