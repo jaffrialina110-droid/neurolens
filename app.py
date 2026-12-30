@@ -781,6 +781,7 @@ def clear_account_scoped_session_data():
         "mb_table_headers",
         "mb_table_rows",
         "mb_figure_legends",
+        "mb_reference_entries",
         "rpw_plan",
         "healing_checkins",
         "healing_reflections",
@@ -9985,6 +9986,9 @@ def page_results_report_generator():
 ## References
 {references.strip() or "Not supplied."}
 
+## Structured reference register
+{reference_register or "No structured references supplied."}
+
 ## Statistical results reporting
 {statistical_report or "No structured statistical reporting details supplied."}
 
@@ -10034,6 +10038,30 @@ def _build_manuscript_table_markdown(title, headers_text, rows_text):
     ]
     output.extend("| " + " | ".join(safe(value) for value in row) + " |" for row in rows)
     return "\n".join(output), ""
+
+
+def _build_reference_manager_markdown(entries_text):
+    """Format researcher-entered references and flag duplicate identifiers."""
+    records = []
+    seen = set()
+    for line_number, line in enumerate(str(entries_text or "").splitlines(), start=1):
+        if not line.strip():
+            continue
+        fields = [part.strip() for part in line.split(";")]
+        if len(fields) != 5 or not all(fields):
+            return "", "Reference line " + str(line_number) + " must contain exactly five non-empty fields: authors; year; title; journal/source; DOI/PMID/URL."
+        authors, year, title, source, identifier = fields
+        normalized = identifier.lower().rstrip("/")
+        if normalized in seen:
+            return "", "Duplicate source identifier on line " + str(line_number) + ": " + identifier
+        seen.add(normalized)
+        records.append(
+            "- " + authors + " (" + year + "). " + title + ". "
+            + source + ". Identifier: " + identifier
+        )
+    if not records:
+        return "", "Add at least one reference record to create the formatted register."
+    return "\\n".join(records), ""
 
 
 def page_manuscript_builder():
@@ -10178,6 +10206,22 @@ def page_manuscript_builder():
         height=150,
     )
     references = st.text_area("References", key="mb_references", height=160)
+    st.subheader("Reference manager")
+    st.caption(
+        "One source per line. Use five semicolon-separated fields: authors; year; "
+        "title; journal/source; DOI, PMID or stable URL. Check every detail against the original source."
+    )
+    reference_entries = st.text_area(
+        "Structured reference records",
+        key="mb_reference_entries",
+        height=130,
+        placeholder="Smith AB; 2024; Example study title; Journal Name; https://doi.org/xxxxx",
+    )
+    reference_register, reference_error = _build_reference_manager_markdown(reference_entries)
+    if reference_error:
+        st.info(reference_error)
+    else:
+        st.markdown(reference_register)
     st.subheader("Statistical results reporting")
     st.caption(
         "Enter values only from a verified analysis. Leave fields blank when not applicable; "
