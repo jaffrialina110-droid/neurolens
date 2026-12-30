@@ -1924,6 +1924,54 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("error", result)
         self.assertIn("10.xxxx/xxxxx", result["error"])
 
+    def test_crossref_lookup_parses_deposited_metadata_without_overwriting_records(self):
+        import json
+        import re
+
+        node = self.functions["_fetch_crossref_metadata"]
+        module = ast.Module(body=[node], type_ignores=[])
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({"message": {
+                    "title": ["A cognitive study"],
+                    "author": [{"given": "A.", "family": "Smith"}],
+                    "published-print": {"date-parts": [[2024, 3, 1]]},
+                    "container-title": ["Journal of Example Studies"],
+                    "DOI": "10.1234/example",
+                    "type": "journal-article",
+                    "publisher": "Example Press",
+                    "URL": "https://doi.org/10.1234/example",
+                }}).encode("utf-8")
+
+        def fake_request(url, headers):
+            captured["url"] = url
+            captured["headers"] = headers
+            return object()
+
+        namespace = {
+            "re": re,
+            "json": json,
+            "Request": fake_request,
+            "urlopen": lambda request, timeout: FakeResponse(),
+        }
+        exec(compile(module, "<crossref_lookup>", "exec"), namespace)
+        result = namespace["_fetch_crossref_metadata"]("https://doi.org/10.1234/example")
+        self.assertEqual(result["title"], "A cognitive study")
+        self.assertEqual(result["authors"], "A. Smith")
+        self.assertEqual(result["year"], "2024")
+        self.assertEqual(result["journal_or_source"], "Journal of Example Studies")
+        self.assertIn("10.1234%2Fexample", captured["url"])
+        self.assertEqual(captured["headers"]["Accept"], "application/json")
+        self.assertIn("verify against the publisher", result["source"])
+
     def test_crossref_lookup_normalizes_doi_urls_and_exposes_metadata_preview(self):
         node = self.functions["_fetch_crossref_metadata"]
         code = ast.unparse(node)
