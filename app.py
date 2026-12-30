@@ -7197,8 +7197,22 @@ def page_research_reference_citation_manager():
                 and item.get("authors", "").casefold() == record["authors"].casefold()
                 for item in existing
             )
+            def _normalise_doi(value):
+                doi_value = str(value or "").strip().lower()
+                if doi_value.startswith("https://doi.org/"):
+                    doi_value = doi_value[len("https://doi.org/"):]
+                elif doi_value.startswith("http://doi.org/"):
+                    doi_value = doi_value[len("http://doi.org/"):]
+                return doi_value.rstrip(" .;,")
+            entered_doi = _normalise_doi(record["doi"])
+            duplicate_doi = bool(entered_doi) and any(
+                _normalise_doi(item.get("doi")) == entered_doi
+                for item in existing
+            )
             if duplicate:
                 st.warning("A reference with the same title, authors and year is already saved.")
+            elif duplicate_doi:
+                st.warning("This DOI is already assigned to a saved reference. Check whether the new record is a duplicate.")
             else:
                 existing.append(record)
                 st.success("Reference saved in this session.")
