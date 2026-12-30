@@ -1179,5 +1179,16 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("def _normalise_doi(value)", code)
         self.assertIn("st.rerun()", code)
 
+
+    def test_reference_manager_escapes_bibtex_special_characters(self):
+        node = self.functions["page_research_reference_citation_manager"]
+        code = ast.unparse(node)
+        self.assertIn("def _bibtex_escape(value)", code)
+        self.assertIn("replacements.get(char, char)", code)
+        self.assertIn("_bibtex_escape(item.get('title', ''))", code)
+        self.assertIn("_bibtex_escape(item.get('authors', ''))", code)
+        self.assertIn("_bibtex_escape(item.get('doi', ''))", code)
+        self.assertIn("reference_manager_bib", code)
+
 if __name__ == "__main__":
     unittest.main()
