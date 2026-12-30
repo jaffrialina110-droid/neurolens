@@ -784,6 +784,7 @@ def clear_account_scoped_session_data():
         "mb_reference_entries",
         "mb_crossref_metadata",
         "mb_pubmed_metadata",
+        "mb_reference_import_pending",
         "mb_pubmed_pmid",
         "mb_crossref_doi",
         "mb_in_text_identifiers",
@@ -10103,6 +10104,40 @@ def _audit_manuscript_citations(reference_entries, in_text_identifiers):
     return "\n".join(report), unmatched, uncited
 
 
+def _build_reference_entry_from_metadata(metadata, identifier):
+    """Build one safe five-field reference line from a reviewed metadata preview."""
+    if not isinstance(metadata, dict) or metadata.get("error"):
+        return "", "Fetch a valid metadata preview first."
+    fields = [
+        metadata.get("authors", ""),
+        metadata.get("year", ""),
+        metadata.get("title", ""),
+        metadata.get("journal_or_source", ""),
+        identifier,
+    ]
+    cleaned = []
+    for field in fields:
+        value = re.sub(r"[\\r\\n;]+", " ", str(field or "")).strip()
+        cleaned.append(value)
+    if not all(cleaned):
+        return "", "The metadata preview is missing one or more required fields. Complete them manually before importing."
+    return "; ".join(cleaned), ""
+
+
+def _append_reference_entry(entries_text, entry):
+    """Append a metadata-derived reference unless its source identifier already exists."""
+    fields = [part.strip() for part in str(entry or "").split(";")]
+    if len(fields) != 5 or not all(fields):
+        return str(entries_text or ""), "Reference import requires five non-empty fields."
+    identifier = fields[4].lower().rstrip("/")
+    for line in str(entries_text or "").splitlines():
+        existing = [part.strip() for part in line.split(";")]
+        if len(existing) == 5 and existing[4].lower().rstrip("/") == identifier:
+            return str(entries_text or ""), "This source identifier is already in the reference register."
+    current = str(entries_text or "").rstrip()
+    return (current + "\\n" if current else "") + "; ".join(fields), ""
+
+
 def _fetch_pubmed_metadata(pmid):
     """Retrieve a PubMed summary preview for a numeric PMID; never edits user records."""
     from urllib.parse import urlencode
@@ -10404,6 +10439,17 @@ def page_manuscript_builder():
         "One source per line. Use five semicolon-separated fields: authors; year; "
         "title; journal/source; DOI, PMID or stable URL. Check every detail against the original source."
     )
+    pending_reference_import = st.session_state.pop("mb_reference_import_pending", "")
+    if pending_reference_import:
+        updated_entries, import_error = _append_reference_entry(
+            st.session_state.get("mb_reference_entries", ""),
+            pending_reference_import,
+        )
+        if import_error:
+            st.warning(import_error)
+        else:
+            st.session_state["mb_reference_entries"] = updated_entries
+            st.success("Reference added. Review its fields and identifier before submission.")
     reference_entries = st.text_area(
         "Structured reference records",
         key="mb_reference_entries",
@@ -10421,6 +10467,14 @@ def page_manuscript_builder():
         else:
             st.json(pubmed_metadata)
             st.caption("PubMed metadata is a preview only. Verify names, dates, journal details and DOI against the publisher record before using it.")
+            if st.button("Add PubMed record to reference register", key="mb_import_pubmed_reference"):
+                identifier = "PMID:" + str(pubmed_metadata.get("PMID", ""))
+                entry, entry_error = _build_reference_entry_from_metadata(pubmed_metadata, identifier)
+                if entry_error:
+                    st.warning(entry_error)
+                else:
+                    st.session_state["mb_reference_import_pending"] = entry
+                    st.rerun()
     st.markdown("**DOI metadata lookup (Crossref)**")
     crossref_doi = st.text_input("DOI to look up", key="mb_crossref_doi", placeholder="10.xxxx/xxxxx")
     if st.button("Fetch Crossref metadata", key="mb_fetch_crossref_metadata"):
@@ -10432,6 +10486,14 @@ def page_manuscript_builder():
         else:
             st.json(crossref_metadata)
             st.caption("Metadata is a preview only. Crossref records may be incomplete or differ from the publisher's version; verify every field before adding it to your reference list.")
+            if st.button("Add Crossref record to reference register", key="mb_import_crossref_reference"):
+                identifier = "DOI:" + str(crossref_metadata.get("DOI", ""))
+                entry, entry_error = _build_reference_entry_from_metadata(crossref_metadata, identifier)
+                if entry_error:
+                    st.warning(entry_error)
+                else:
+                    st.session_state["mb_reference_import_pending"] = entry
+                    st.rerun()
     reference_register, reference_error = _build_reference_manager_markdown(reference_entries)
     if reference_error:
         st.info(reference_error)
