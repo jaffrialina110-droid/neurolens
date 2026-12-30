@@ -7354,14 +7354,14 @@ def page_research_reference_citation_manager():
         def _bibtex_escape(value):
             text_value = str(value or "")
             replacements = {
-                "\\": r"\\textbackslash{}",
-                "{": r"\\{",
-                "}": r"\\}",
-                "&": r"\\&",
-                "%": r"\\%",
-                "$": r"\\$",
-                "#": r"\\#",
-                "_": r"\\_",
+                "\\": r"\textbackslash{}",
+                "{": r"\{",
+                "}": r"\}",
+                "&": r"\&",
+                "%": r"\%",
+                "$": r"\$",
+                "#": r"\#",
+                "_": r"\_",
             }
             return "".join(replacements.get(char, char) for char in text_value)
 
