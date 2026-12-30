@@ -1189,6 +1189,19 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("_bibtex_escape(item.get('authors', ''))", code)
         self.assertIn("_bibtex_escape(item.get('doi', ''))", code)
         self.assertIn("reference_manager_bib", code)
+        escape_function = next(
+            item for item in ast.walk(node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_bibtex_escape"
+        )
+        escape_mapping = next(item for item in ast.walk(escape_function) if isinstance(item, ast.Dict))
+        replacements = {
+            ast.literal_eval(key): ast.literal_eval(value)
+            for key, value in zip(escape_mapping.keys, escape_mapping.values)
+        }
+        self.assertEqual(replacements["&"], r"\\&")
+        self.assertEqual(replacements["%"], r"\\%")
+        self.assertEqual(replacements["_"], r"\\_")
+        self.assertEqual(replacements["\\"], r"\\textbackslash{}")
 
 
     def test_reference_manager_accepts_http_and_https_doi_resolvers(self):
