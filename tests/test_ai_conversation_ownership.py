@@ -247,6 +247,32 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         ):
             self.assertIn(key, cleanup_code)
 
+    def test_manuscript_table_builder_validates_and_formats_rows(self):
+        node = self.functions["_build_manuscript_table_markdown"]
+        namespace = {}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "<table-helper>", "exec"), namespace)
+        build = namespace["_build_manuscript_table_markdown"]
+        markdown, error = build(
+            "Table 1. Sample characteristics",
+            "Characteristic; Group A; Group B",
+            "Age; 34; 35\\nFemale, n (%); 24 (60); 22 (55)",
+        )
+        self.assertEqual(error, "")
+        self.assertIn("| Characteristic | Group A | Group B |", markdown)
+        self.assertIn("| Age | 34 | 35 |", markdown)
+        invalid, message = build("Table 1", "A; B", "one;two;three")
+        self.assertEqual(invalid, "")
+        self.assertIn("expected 2", message)
+
+    def test_manuscript_tables_and_figure_legends_are_exported_and_cleared(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        cleanup = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        self.assertIn("_build_manuscript_table_markdown", code)
+        self.assertIn("## Tables", code)
+        self.assertIn("## Figure legends", code)
+        for key in ("mb_table_title", "mb_table_headers", "mb_table_rows", "mb_figure_legends"):
+            self.assertIn(key, cleanup)
+
     def test_manuscript_exports_statistical_results_and_reporting_guideline(self):
         code = ast.unparse(self.functions["page_manuscript_builder"])
         self.assertIn("statistical_report", code)
