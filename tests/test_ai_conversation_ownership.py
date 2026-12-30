@@ -1211,5 +1211,14 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("http://doi.org/", code)
         self.assertIn("http(s)://doi.org/ link", code)
 
+
+    def test_apa_reference_formatter_canonicalizes_doi_resolver_links(self):
+        node = self.functions["_reference_apa_text"]
+        code = ast.unparse(node)
+        self.assertIn("https://doi.org/", code)
+        self.assertIn("http://doi.org/", code)
+        self.assertIn("doi_value.rstrip(' .;,')", code)
+        self.assertIn('text_line += f" {doi_value}"', code)
+
 if __name__ == "__main__":
     unittest.main()
