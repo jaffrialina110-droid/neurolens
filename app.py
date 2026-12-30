@@ -765,6 +765,8 @@ def clear_account_scoped_session_data():
         "rmb_evidence_records",
         "rmb_evidence_base",
         "mb_evidence_traceability",
+        "daw_manuscript_results_summary",
+        "daw_results_preview",
         "rpw_plan",
         "healing_checkins",
         "healing_reflections",
@@ -7319,6 +7321,38 @@ def page_data_analysis_workspace():
         counts = frame[column].fillna("[Missing]").astype(str).value_counts().head(20)
         st.dataframe(counts.rename("Count").to_frame(), use_container_width=True)
 
+    if st.button("Prepare descriptive results summary for manuscript", key="daw_prepare_manuscript_results"):
+        result_lines = [
+            "Exploratory descriptive summary (generated from the uploaded session-only CSV)",
+            "Dataset rows: " + str(len(frame)),
+            "Dataset columns: " + str(len(frame.columns)),
+            "Duplicate rows: " + str(int(frame.duplicated().sum())),
+            "",
+            "Missingness by variable:",
+        ]
+        for column in frame.columns:
+            missing_count = int(frame[column].isna().sum())
+            result_lines.append(
+                str(column) + ": " + str(missing_count) + " missing ("
+                + str(round(float(frame[column].isna().mean() * 100), 2)) + "%)"
+            )
+        if not numeric.empty:
+            result_lines.extend(["", "Numeric descriptive statistics (mean, SD, min, quartiles, max):"])
+            result_lines.append(numeric.describe().T.round(3).to_string())
+        result_lines.extend([
+            "",
+            "Interpretation note: descriptive output only; no causal or inferential conclusion is implied.",
+            "Verify variable definitions, units, exclusions, assumptions and analysis-plan alignment before reporting.",
+        ])
+        st.session_state["daw_manuscript_results_summary"] = "\n".join(result_lines)
+        st.success("Descriptive summary prepared. Import it into the Manuscript Builder when ready.")
+        st.text_area(
+            "Prepared manuscript results summary",
+            value=st.session_state["daw_manuscript_results_summary"],
+            height=220,
+            key="daw_results_preview",
+        )
+
     st.info(
         "Before reporting: inspect outliers and assumptions, document exclusions "
         "and missing-data handling, use suitable inferential methods, and report "
@@ -10054,6 +10088,15 @@ def page_manuscript_builder():
             ]
         )
         st.success("Methodology and linked evidence imported. Check details and source citations.")
+        st.rerun()
+
+    analysis_results = st.session_state.get("daw_manuscript_results_summary")
+    if analysis_results and st.button(
+        "Import descriptive results from Data Analysis Workspace",
+        key="mb_import_analysis_results",
+    ):
+        st.session_state["mb_results"] = analysis_results
+        st.success("Descriptive summary imported. Check values, units and analysis-plan alignment.")
         st.rerun()
 
     manuscript_title = st.text_input("Manuscript title", key="mb_title")
