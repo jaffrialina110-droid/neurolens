@@ -10517,7 +10517,16 @@ def _format_reference_library_ris(records):
             tags.append("ET  - " + edition)
         isbn_issn = str(item.get("isbn_issn", "") or "").strip()
         if isbn_issn:
-            tags.append("SN  - " + isbn_issn)
+            serial_identifiers = [
+                re.sub(r"\\s+", " ", value).strip()
+                for value in re.split(
+                    r"\\s*;\\s*|\\s*\\|\\s*|\\s+(?:and|&)\\s+",
+                    isbn_issn,
+                    flags=re.IGNORECASE,
+                )
+                if value.strip()
+            ]
+            tags.extend("SN  - " + value for value in serial_identifiers)
         doi = str(item.get("doi", "") or "").strip()
         if doi:
             doi = re.sub(r"^https?://doi\.org/", "", doi, flags=re.IGNORECASE).rstrip(" .;,")
