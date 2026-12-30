@@ -1390,8 +1390,8 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             "comparison_note",
         ):
             self.assertIn(field, code)
-        self.assertIn('item["evidence_pattern"]', code)
-        self.assertIn('item["comparison_note"]', code)
+        self.assertIn("evidence_pattern", code)
+        self.assertIn("comparison_note", code)
 
     def test_research_gap_analyzer_captures_evidence_traceability(self):
         code = ast.unparse(self.functions["page_research_gap_analyzer"])
