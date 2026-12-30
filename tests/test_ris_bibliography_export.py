@@ -211,9 +211,9 @@ class RISExportTests(unittest.TestCase):
         self.assertEqual(error, "")
         self.assertEqual(result.count("TY  - "), 1)
         self.assertEqual(result.count("ER  - "), 1)
-        self.assertIn("TI  - Research methods TY  - JOUR", result)
-        self.assertIn("DO  - 10.1234/example ER  -", result)
-        self.assertIn("UR  - https://example.org/page TY  - JOUR", result)
+        self.assertIn("TI  - Research methods TY - JOUR", result)
+        self.assertIn("DO  - 10.1234/example ER -", result)
+        self.assertIn("UR  - https://example.org/page TY - JOUR", result)
 
     def test_structured_library_export_removes_control_characters(self):
         records = [{
