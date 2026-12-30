@@ -6479,12 +6479,30 @@ def page_research_gap_analyzer():
         "Proposed research-gap statement (specific and evidence-based)",
         key=f"rga_gap_statement_{selected}", max_chars=1600,
     )
+    research_plan = st.session_state.get("rmb_draft", {})
+    plan_question = str(research_plan.get("question") or "").strip()
+    plan_objectives = str(research_plan.get("objectives") or "").strip()
+    plan_topic = str(research_plan.get("topic") or "").strip()
+    if plan_question or plan_objectives:
+        st.info(
+            "Connected methodology draft"
+            + (f" — {plan_topic}" if plan_topic else "")
+            + ". Check that this paper's evidence genuinely informs the plan."
+        )
+    else:
+        st.caption(
+            "Tip: create a Research Methodology Builder draft to connect "
+            "your evidence appraisal with a planned question and objectives."
+        )
+
     linked_question = st.text_area(
         "Research question this evidence informs",
+        value=plan_question,
         key=f"rga_linked_question_{selected}", max_chars=1200,
     )
     linked_objective = st.text_area(
         "Research objective linked to this evidence",
+        value=plan_objectives,
         key=f"rga_linked_objective_{selected}", max_chars=1200,
     )
     evidence_role = st.selectbox(
@@ -6512,6 +6530,7 @@ def page_research_gap_analyzer():
             "gap_statement": gap_statement.strip(),
             "linked_question": linked_question.strip(),
             "linked_objective": linked_objective.strip(),
+            "methodology_topic": plan_topic,
             "evidence_role": evidence_role,
         }
         st.success("Appraisal saved in this session.")
@@ -6536,6 +6555,7 @@ def page_research_gap_analyzer():
                 f"**Proposed gap:** {item.get('gap_statement') or 'Not recorded'}",
                 f"**Linked research question:** {item.get('linked_question') or 'Not recorded'}",
                 f"**Linked objective:** {item.get('linked_objective') or 'Not recorded'}",
+                f"**Methodology topic:** {item.get('methodology_topic') or 'Not linked'}",
                 f"**Evidence role:** {item.get('evidence_role') or 'Not classified'}", "",
             ])
         st.download_button(
