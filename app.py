@@ -10128,10 +10128,10 @@ def _build_reference_entry_from_metadata(metadata, identifier):
 def _normalise_reference_identifier(identifier):
     """Canonicalize DOI and PMID identifiers for duplicate comparison."""
     value = str(identifier or "").strip().lower()
-    value = re.sub(r"^doi\\s*:\\s*", "", value)
-    value = re.sub(r"^https?://(?:dx\\.)?doi\\.org/", "", value)
-    value = re.sub(r"^pmid\\s*:\\s*", "pmid:", value)
-    return value.rstrip(" .;,/") 
+    value = re.sub(r"^doi\s*:\s*", "", value)
+    value = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", value)
+    value = re.sub(r"^pmid\s*:\s*", "pmid:", value)
+    return value.rstrip(" .;,/")
 
 
 def _append_reference_entry(entries_text, entry):
