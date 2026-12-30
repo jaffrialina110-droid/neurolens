@@ -10445,14 +10445,14 @@ def _format_reference_style(entries_text, style):
 def _format_reference_library_ris(records):
     """Export structured reference-manager records using source-specific RIS types."""
     type_map = {
-        "Journal article": "JOUR",
-        "Book": "BOOK",
-        "Book chapter": "CHAP",
-        "Conference paper": "CPAPER",
-        "Report": "RPRT",
-        "Webpage": "ELEC",
-        "Thesis / dissertation": "THES",
-        "Other": "GEN",
+        "journal article": "JOUR",
+        "book": "BOOK",
+        "book chapter": "CHAP",
+        "conference paper": "CPAPER",
+        "report": "RPRT",
+        "webpage": "ELEC",
+        "thesis / dissertation": "THES",
+        "other": "GEN",
     }
     def clean(value):
         text_value = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", str(value or ""))
@@ -10466,7 +10466,7 @@ def _format_reference_library_ris(records):
         if not title:
             continue
         source_type = clean(item.get("source_type", "Other")) or "Other"
-        ris_type = type_map.get(source_type, "GEN")
+        ris_type = type_map.get(source_type.casefold(), "GEN")
         tags = ["TY  - " + ris_type]
         authors = clean(item.get("authors", ""))
         author_names = [
