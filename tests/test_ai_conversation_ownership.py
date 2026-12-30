@@ -1367,6 +1367,22 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_literature_matrix_records_cross_study_comparisons(self):
+        code = ast.unparse(self.functions["page_literature_review_matrix"])
+        for field in (
+            "Relationship to findings in other reviewed studies",
+            "Broadly consistent",
+            "Partially consistent",
+            "Conflicting",
+            "Not directly comparable",
+            "Cross-study comparison note",
+            "evidence_pattern",
+            "comparison_note",
+        ):
+            self.assertIn(field, code)
+        self.assertIn('item["evidence_pattern"]', code)
+        self.assertIn('item["comparison_note"]', code)
+
     def test_research_gap_analyzer_captures_evidence_traceability(self):
         code = ast.unparse(self.functions["page_research_gap_analyzer"])
         for field in (
