@@ -10612,6 +10612,10 @@ def page_manuscript_builder():
         height=130,
         placeholder="Smith AB; 2024; Example study title; Journal Name; https://doi.org/xxxxx",
     )
+    st.caption(
+        "For RIS export, separate multiple authors with ' and ', '&', or '|'. "
+        "Each author is written as an individual AU field; commas inside a name are preserved."
+    )
     st.markdown("**PMID metadata lookup (PubMed)**")
     pubmed_pmid = st.text_input("PMID to look up", key="mb_pubmed_pmid", placeholder="12345678")
     if st.button("Fetch PubMed metadata", key="mb_fetch_pubmed_metadata"):
