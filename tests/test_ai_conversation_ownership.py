@@ -1165,5 +1165,19 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("duplicate_doi", code)
         self.assertIn("This DOI is already assigned to a saved reference", code)
 
+
+    def test_reference_manager_supports_editing_and_revalidates_metadata(self):
+        node = self.functions["page_research_reference_citation_manager"]
+        code = ast.unparse(node)
+        self.assertIn("edit_reference_form_", code)
+        self.assertIn("Save reference changes", code)
+        self.assertIn('st.session_state[state_key][original_index] = updated_record', code)
+        self.assertIn("duplicate_edit_doi", code)
+        self.assertIn("duplicate_edit_record", code)
+        self.assertIn("updated_record[\"title\"]", code)
+        self.assertIn("updated_record[\"url\"]", code)
+        self.assertIn("def _normalise_doi(value)", code)
+        self.assertIn("st.rerun()", code)
+
 if __name__ == "__main__":
     unittest.main()
