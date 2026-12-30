@@ -10454,17 +10454,20 @@ def _format_reference_library_ris(records):
         "Thesis / dissertation": "THES",
         "Other": "GEN",
     }
+    def clean(value):
+        return re.sub(r"\s+", " ", str(value or "")).strip()
+
     if not records:
         return "", "The reference library is empty."
     output = []
     for item in records:
-        title = str(item.get("title", "") or "").strip()
+        title = clean(item.get("title", ""))
         if not title:
             continue
-        source_type = str(item.get("source_type", "Other") or "Other")
+        source_type = clean(item.get("source_type", "Other")) or "Other"
         ris_type = type_map.get(source_type, "GEN")
         tags = ["TY  - " + ris_type]
-        authors = str(item.get("authors", "") or "")
+        authors = clean(item.get("authors", ""))
         author_names = [
             re.sub(r"\s+", " ", author).strip()
             for author in re.split(
@@ -10476,10 +10479,10 @@ def _format_reference_library_ris(records):
         ]
         tags.extend("AU  - " + author for author in author_names)
         for key, tag in (("year", "PY"), ("title", "TI"), ("volume", "VL"), ("issue", "IS")):
-            value = str(item.get(key, "") or "").strip()
+            value = clean(item.get(key, ""))
             if value:
                 tags.append(tag + "  - " + value)
-        pages = str(item.get("pages", "") or "").strip()
+        pages = clean(item.get("pages", ""))
         if pages:
             page_match = re.fullmatch(r"(.+?)\s*[-–—]\s*(.+)", pages)
             if page_match:
@@ -10487,12 +10490,12 @@ def _format_reference_library_ris(records):
                 tags.append("EP  - " + page_match.group(2).strip())
             else:
                 tags.append("SP  - " + pages)
-        source = str(item.get("journal_publisher", "") or "").strip()
-        container = str(item.get("container_title", "") or "").strip()
-        conference = str(item.get("conference_name", "") or "").strip()
-        editor = str(item.get("editor", "") or "").strip()
-        publisher_place = str(item.get("publisher_place", "") or "").strip()
-        edition = str(item.get("edition", "") or "").strip()
+        source = clean(item.get("journal_publisher", ""))
+        container = clean(item.get("container_title", ""))
+        conference = clean(item.get("conference_name", ""))
+        editor = clean(item.get("editor", ""))
+        publisher_place = clean(item.get("publisher_place", ""))
+        edition = clean(item.get("edition", ""))
         if source:
             source_tag = "JO" if ris_type == "JOUR" else ("PB" if ris_type in {"BOOK", "RPRT", "THES"} else "T2")
             tags.append(source_tag + "  - " + source)
@@ -10515,7 +10518,7 @@ def _format_reference_library_ris(records):
             tags.append("CY  - " + publisher_place)
         if edition:
             tags.append("ET  - " + edition)
-        isbn_issn = str(item.get("isbn_issn", "") or "").strip()
+        isbn_issn = clean(item.get("isbn_issn", ""))
         if isbn_issn:
             serial_identifiers = []
             seen_serial_identifiers = set()
@@ -10529,15 +10532,15 @@ def _format_reference_library_ris(records):
                     serial_identifiers.append(identifier)
                     seen_serial_identifiers.add(identifier)
             tags.extend("SN  - " + value for value in serial_identifiers)
-        doi = str(item.get("doi", "") or "").strip()
+        doi = clean(item.get("doi", ""))
         if doi:
             doi = re.sub(r"^https?://doi\.org/", "", doi, flags=re.IGNORECASE).rstrip(" .;,")
             tags.append("DO  - " + doi)
-        url = str(item.get("url", "") or "").strip()
+        url = clean(item.get("url", ""))
         if url:
             tags.append("UR  - " + url)
         if item.get("access_date"):
-            tags.append("Y2  - " + str(item["access_date"]).strip())
+            tags.append("Y2  - " + clean(item["access_date"]))
         tags.append("ER  - ")
         output.extend(tags)
         output.append("")
