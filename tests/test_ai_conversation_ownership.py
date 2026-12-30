@@ -223,6 +223,30 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("mb_evidence_traceability", code)
         self.assertIn("Evidence traceability register", code)
 
+    def test_manuscript_builder_has_structured_statistical_reporting(self):
+        manuscript_code = ast.unparse(self.functions["page_manuscript_builder"])
+        cleanup_code = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        for fragment in (
+            "Statistical results reporting",
+            "mb_stat_result_type",
+            "mb_stat_test",
+            "mb_stat_estimate",
+            "mb_stat_ci",
+            "mb_stat_p",
+            "mb_stat_effect_size",
+            "mb_stat_missing_data",
+            "mb_stat_deviations",
+            "statistical_report",
+            "Statistical results reporting",
+        ):
+            self.assertIn(fragment, manuscript_code)
+        for key in (
+            "mb_stat_result_type", "mb_stat_test", "mb_stat_estimate",
+            "mb_stat_ci", "mb_stat_p", "mb_stat_effect_size",
+            "mb_stat_missing_data", "mb_stat_deviations",
+        ):
+            self.assertIn(key, cleanup_code)
+
     def test_data_analysis_exports_descriptive_summary_to_manuscript(self):
         analysis_code = ast.unparse(self.functions["page_data_analysis_workspace"])
         manuscript_code = ast.unparse(self.functions["page_manuscript_builder"])
