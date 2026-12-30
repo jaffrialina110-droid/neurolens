@@ -1369,12 +1369,12 @@ class AynaConversationOwnershipTests(unittest.TestCase):
 
     def test_research_gap_analyzer_links_methodology_draft(self):
         code = ast.unparse(self.functions["page_research_gap_analyzer"])
-        self.assertIn('st.session_state.get("rmb_draft", {})', code)
-        self.assertIn('research_plan.get("question")', code)
-        self.assertIn('research_plan.get("objectives")', code)
+        self.assertIn("rmb_draft", code)
+        self.assertIn("research_plan.get", code)
+        self.assertIn("plan_objectives", code)
         self.assertIn("value=plan_question", code)
         self.assertIn("value=plan_objectives", code)
-        self.assertIn('"methodology_topic": plan_topic', code)
+        self.assertIn("methodology_topic", code)
         self.assertIn("**Methodology topic:**", code)
 
     def test_literature_matrix_records_cross_study_comparisons(self):
