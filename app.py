@@ -6369,6 +6369,16 @@ def page_literature_review_matrix():
                 key=f"lrm_relevance_{index}",
                 max_chars=1000,
             )
+            evidence_pattern = st.selectbox(
+                "Relationship to findings in other reviewed studies",
+                ["Not compared", "Broadly consistent", "Partially consistent", "Conflicting", "Not directly comparable"],
+                key=f"lrm_evidence_pattern_{index}",
+            )
+            comparison_note = st.text_area(
+                "Cross-study comparison note (record the specific papers compared)",
+                key=f"lrm_comparison_{index}",
+                max_chars=1200,
+            )
 
         matrix_rows.append({
             "title": title,
@@ -6380,6 +6390,8 @@ def page_literature_review_matrix():
             "finding": finding,
             "limitation": limitation,
             "relevance": relevance,
+            "evidence_pattern": evidence_pattern,
+            "comparison_note": comparison_note,
             "url": url,
         })
 
@@ -6388,7 +6400,8 @@ def page_literature_review_matrix():
 
     headers = [
         "Publication", "Authors", "Year", "Journal", "DOI",
-        "Methods", "Findings", "Limitations", "Relevance", "Link"
+        "Methods", "Findings", "Limitations", "Relevance",
+        "Cross-study relationship", "Comparison note", "Link"
     ]
     lines = [
         "# NeuroLens Literature Review Matrix",
@@ -6400,7 +6413,8 @@ def page_literature_review_matrix():
         values = [
             item["title"], item["authors"], item["year"], item["journal"],
             item["doi"], item["method"], item["finding"], item["limitation"],
-            item["relevance"], item["url"],
+            item["relevance"], item["evidence_pattern"],
+            item["comparison_note"], item["url"],
         ]
         lines.append("| " + " | ".join(markdown_cell(v) for v in values) + " |")
 
