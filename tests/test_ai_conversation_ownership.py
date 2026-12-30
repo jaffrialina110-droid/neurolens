@@ -1222,7 +1222,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("https://doi.org/", code)
         self.assertIn("http://doi.org/", code)
         self.assertIn("doi_value.rstrip(' .;,')", code)
-        self.assertIn('text_line += f" {doi_value}"', code)
+        self.assertIn("text_line += f' {doi_value}'", code)
 
 if __name__ == "__main__":
     unittest.main()
