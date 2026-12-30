@@ -2128,7 +2128,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         namespace = {"re": __import__("re")}
         exec(compile(module, "<bibliography_quality>", "exec"), namespace)
         audit = namespace["_audit_reference_quality"]
-        report, duplicates, missing_ids = audit("\\n".join([
+        report, duplicates, missing_ids = audit("\n".join([
             "Smith AB; 2024; Study One; Journal One; https://doi.org/10.1234/ABC",
             "Jones CD; 2023; Study Two; Journal Two; DOI:10.1234/abc",
             "Lee EF; 2022; Study Three; Journal Three; https://publisher.example/article",
