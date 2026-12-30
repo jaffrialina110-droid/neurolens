@@ -10410,7 +10410,7 @@ def _format_references_ris(entries_text):
     records = []
 
     def clean(value):
-        return re.sub(r"\\s+", " ", str(value or "")).strip()
+        return re.sub(r"\s+", " ", str(value or "")).strip()
 
     for line_number, line in enumerate(str(entries_text or "").splitlines(), start=1):
         if not line.strip():
@@ -10437,10 +10437,10 @@ def _format_references_ris(entries_text):
         else:
             tags.append("N1  - Identifier: " + identifier)
         tags.append("ER  - ")
-        records.append("\\n".join(tags))
+        records.append("\n".join(tags))
     if not records:
         return "", "Add structured reference records before RIS export."
-    return "\\n".join(records) + "\\n", ""
+    return "\n".join(records) + "\n", ""
 
 
 def page_manuscript_builder():
