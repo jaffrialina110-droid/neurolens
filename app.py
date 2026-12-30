@@ -762,6 +762,8 @@ def clear_account_scoped_session_data():
         "ayna_chat_messages",
         "rga_appraisals",
         "rmb_draft",
+        "rmb_evidence_records",
+        "rmb_evidence_base",
         "rpw_plan",
         "healing_checkins",
         "healing_reflections",
