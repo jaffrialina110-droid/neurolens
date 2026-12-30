@@ -10117,8 +10117,8 @@ def _build_reference_entry_from_metadata(metadata, identifier):
     ]
     cleaned = []
     for field in fields:
-        value = re.sub(r"[\\r\\n;]+", " ", str(field or ""))
-        value = re.sub(r"\\s+", " ", value).strip()
+        value = re.sub(r"[\r\n;]+", " ", str(field or ""))
+        value = re.sub(r"\s+", " ", value).strip()
         cleaned.append(value)
     if not all(cleaned):
         return "", "The metadata preview is missing one or more required fields. Complete them manually before importing."
