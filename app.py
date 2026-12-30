@@ -7204,6 +7204,36 @@ def page_research_reference_citation_manager():
                 st.success("Reference saved in this session.")
     records = st.session_state[state_key]
 
+    if records:
+        st.subheader("Reference metadata quality review")
+        incomplete_records = []
+        for index, item in enumerate(records, start=1):
+            missing_fields = [
+                label for label, key in (
+                    ("Authors", "authors"),
+                    ("Publication year", "year"),
+                    ("Journal / publisher / website", "journal_publisher"),
+                )
+                if not str(item.get(key, "")).strip()
+            ]
+            if not str(item.get("doi", "")).strip() and not str(item.get("url", "")).strip():
+                missing_fields.append("DOI or stable URL")
+            if missing_fields:
+                incomplete_records.append((index, item.get("title", "Untitled"), missing_fields))
+
+        if incomplete_records:
+            st.warning(
+                f"{len(incomplete_records)} of {len(records)} references have "
+                "missing bibliographic details. Review the fields below."
+            )
+            for index, title_text, missing_fields in incomplete_records:
+                st.write(f"{index}. {title_text}: Missing " + ", ".join(missing_fields))
+        else:
+            st.success(
+                "All saved references contain the basic metadata fields checked here. "
+                "This does not verify citation accuracy or DOI ownership."
+            )
+
     def _reference_apa_text(item):
         author_text = item.get("authors") or "Author not entered"
         year_text = f"({item.get('year')})." if item.get("year") else "(n.d.)."
