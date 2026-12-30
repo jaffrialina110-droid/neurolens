@@ -1133,5 +1133,17 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         # Checklist feedback is advisory; the draft remains downloadable.
         self.assertIn("st.download_button", code)
 
+
+    def test_manuscript_builder_includes_methods_and_results_manual_review_guidance(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("Methods and Results content review", code)
+        self.assertIn("manual review guide, not an automatic scientific validation", code)
+        self.assertIn("study design, setting, population, sampling", code)
+        self.assertIn("sample-size rationale, eligibility criteria, measures", code)
+        self.assertIn("data-collection procedures and analysis methods", code)
+        self.assertIn("participant or record flow, sample characteristics", code)
+        self.assertIn("primary and secondary outcomes, missing data", code)
+        self.assertIn("statistical estimates and uncertainty", code)
+
 if __name__ == "__main__":
     unittest.main()
