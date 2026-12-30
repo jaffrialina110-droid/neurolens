@@ -6549,6 +6549,25 @@ def page_research_methodology_builder():
             if not str(draft.get(key) or "").strip()
         ]
 
+    def _sample_size_planning_warnings(draft):
+        """Check whether quantitative sample-size assumptions are documented."""
+        quantitative_designs = {
+            "Cross-sectional observational", "Longitudinal observational",
+            "Case-control", "Cohort study",
+            "Randomised / controlled experiment",
+        }
+        if draft.get("design") not in quantitative_designs:
+            return []
+        warnings = []
+        if not str(draft.get("sample_size_target") or "").strip():
+            warnings.append("Record the planned sample-size target, or explain why it cannot yet be estimated.")
+        assumptions = str(draft.get("power_assumptions") or "").strip().lower()
+        if not assumptions:
+            warnings.append("Document the sample-size method and relevant assumptions (for example effect size, alpha, power, allocation and attrition where applicable).")
+        if assumptions and not any(term in assumptions for term in ("power", "precision", "confidence", "effect size", "feasibility", "census", "saturation")):
+            warnings.append("Clarify the statistical or feasibility basis for the sample-size estimate.")
+        return warnings
+
     def _outcome_analysis_intent_warnings(draft):
         """Prompt explicit outcome prioritisation and analysis intent in quantitative plans."""
         quantitative_designs = {
@@ -6667,6 +6686,12 @@ def page_research_methodology_builder():
     population = st.text_area("Target population and setting", key="rmb_population", max_chars=1200)
     sampling = st.text_area("Sampling strategy and recruitment", key="rmb_sampling", max_chars=1400)
     sample = st.text_area("Sample-size rationale (include assumptions or calculation source)", key="rmb_sample", max_chars=1400)
+    sample_size_target = st.text_input("Planned sample-size target (N)", key="rmb_sample_size_target", max_chars=80)
+    power_assumptions = st.text_area(
+        "Sample-size method and assumptions (effect size, alpha, power, precision, attrition, or feasibility basis)",
+        key="rmb_power_assumptions",
+        max_chars=1400,
+    )
     inclusion = st.text_area("Inclusion criteria", key="rmb_inclusion", max_chars=1000)
     exclusion = st.text_area("Exclusion criteria", key="rmb_exclusion", max_chars=1000)
     variables = st.text_area("Key constructs / variables and operational definitions", key="rmb_variables", max_chars=1800)
@@ -6696,7 +6721,9 @@ def page_research_methodology_builder():
                 "objective_variable_map": objective_variable_map.strip(),
                 "hypotheses": hypotheses.strip(),
                 "design": design, "rationale": rationale, "population": population,
-                "sampling": sampling, "sample": sample, "inclusion": inclusion,
+                "sampling": sampling, "sample": sample,
+                "sample_size_target": sample_size_target.strip(),
+                "power_assumptions": power_assumptions.strip(), "inclusion": inclusion,
                 "exclusion": exclusion, "variables": variables,
                 "independent_variables": independent_variables,
                 "dependent_variables": dependent_variables, "covariates": covariates,
@@ -6716,6 +6743,9 @@ def page_research_methodology_builder():
             st.info("Objectives are recorded. Check manually that each objective addresses the research question; hypotheses are design-dependent.")
         consistency_warnings = _analysis_plan_consistency_warnings(draft)
         variable_alignment_warnings = _analysis_variable_alignment_warnings(draft)
+        sample_size_warnings = _sample_size_planning_warnings(draft)
+        for warning in sample_size_warnings:
+            st.warning("Sample-size planning: " + warning)
         outcome_intent_warnings = _outcome_analysis_intent_warnings(draft)
         for warning in outcome_intent_warnings:
             st.warning("Outcome / analysis intent: " + warning)
@@ -6744,6 +6774,8 @@ def page_research_methodology_builder():
             ("Hypotheses (if applicable)", "hypotheses"), ("Study design", "design"),
             ("Design rationale", "rationale"), ("Population and setting", "population"),
             ("Sampling and recruitment", "sampling"), ("Sample-size rationale", "sample"),
+            ("Planned sample-size target (N)", "sample_size_target"),
+            ("Sample-size method and assumptions", "power_assumptions"),
             ("Inclusion criteria", "inclusion"), ("Exclusion criteria", "exclusion"),
             ("Variables and definitions", "variables"),
             ("Independent variables / exposures", "independent_variables"),
