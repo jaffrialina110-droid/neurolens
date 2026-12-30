@@ -10093,7 +10093,7 @@ def _audit_manuscript_citations(reference_entries, in_text_identifiers):
         "Reference records not listed among in-text identifiers: " + (", ".join(uncited) if uncited else "None"),
         "This check does not parse citation styles, verify source metadata, or establish that a citation supports a claim.",
     ]
-    return "\\n".join(report), unmatched, uncited
+    return "\n".join(report), unmatched, uncited
 
 
 def _audit_reference_completeness(entries_text):
@@ -10125,7 +10125,7 @@ def _audit_reference_completeness(entries_text):
         "Records with five populated fields: " + str(valid_records),
         "This audit does not retrieve or verify bibliographic metadata or resolve identifiers.",
     ]
-    return "\\n".join(messages), incomplete, invalid_identifiers
+    return "\n".join(messages), incomplete, invalid_identifiers
 
 
 def _format_reference_style(entries_text, style):
@@ -10144,7 +10144,7 @@ def _format_reference_style(entries_text, style):
             records.append(authors + " (" + year + "). " + title + ". " + source + ". " + identifier)
     if not records:
         return "", "Add structured reference records before formatting."
-    return "\\n".join(records), ""
+    return "\n".join(records), ""
 
 
 def page_manuscript_builder():
