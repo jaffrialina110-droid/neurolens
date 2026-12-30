@@ -1256,7 +1256,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             r"100%_safe & sound": r"100\%\_safe \& sound",
             r"Cost $5 #1": r"Cost \$5 \#1",
             r"{nested}": r"\{nested\}",
-            r"A\\B": r"A\textbackslash{}B",
+            r"A\B": r"A\textbackslash{}B",
             "": "",
         }
         for supplied, expected in cases.items():
