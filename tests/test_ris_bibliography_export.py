@@ -180,7 +180,7 @@ class RISExportTests(unittest.TestCase):
         records = [{
             "source_type": "Book",
             "title": "Research methods",
-            "isbn_issn": "978-0-00-000000-1\\nTY  - JOUR",
+            "isbn_issn": "978-0-00-000000-1" + chr(10) + "TY  - JOUR",
         }]
         result, error = self.export_library_ris(records)
         self.assertEqual(error, "")
