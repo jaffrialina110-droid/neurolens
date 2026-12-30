@@ -151,6 +151,20 @@ class RISExportTests(unittest.TestCase):
         self.assertIn("SP  - 41" + chr(10) + "EP  - 58", result)
         self.assertIn("SP  - 73" + chr(10) + "EP  - 89", result)
 
+    def test_structured_library_export_accepts_serial_identifier_separators(self):
+        records = [{
+            "source_type": "Book",
+            "title": "Research methods",
+            "isbn_issn": "978-0-00-000000-1 | 2049-3630 and 1476-4687 & 0028-0836",
+        }]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        for identifier in (
+            "978-0-00-000000-1", "2049-3630", "1476-4687", "0028-0836",
+        ):
+            self.assertIn("SN  - " + identifier, result)
+        self.assertEqual(result.count("SN  - "), 4)
+
     def test_structured_library_export_handles_empty_records(self):
         result, error = self.export_library_ris([])
         self.assertEqual(result, "")
