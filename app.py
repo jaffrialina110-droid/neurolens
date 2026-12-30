@@ -10096,6 +10096,57 @@ def _audit_manuscript_citations(reference_entries, in_text_identifiers):
     return "\\n".join(report), unmatched, uncited
 
 
+def _audit_reference_completeness(entries_text):
+    """Check manually entered reference fields and identifier shapes without fetching metadata."""
+    incomplete = []
+    invalid_identifiers = []
+    valid_records = 0
+    for line_number, line in enumerate(str(entries_text or "").splitlines(), start=1):
+        if not line.strip():
+            continue
+        fields = [part.strip() for part in line.split(";")]
+        if len(fields) != 5 or not all(fields):
+            incomplete.append(line_number)
+            continue
+        authors, year, title, source, identifier = fields
+        if not (len(year) == 4 and year.isdigit()):
+            incomplete.append(line_number)
+        value = identifier.lower()
+        is_doi = (value.startswith("10.") and "/" in value) or value.startswith("https://doi.org/") or value.startswith("http://doi.org/")
+        is_pmid = value.startswith("pmid:") and value[5:].strip().isdigit()
+        is_url = value.startswith("https://") or value.startswith("http://")
+        if not (is_doi or is_pmid or is_url):
+            invalid_identifiers.append(line_number)
+        valid_records += 1
+    messages = [
+        "Reference completeness audit (manual field and identifier-shape checks)",
+        "Records with missing fields or a non-four-digit year: " + (", ".join(map(str, incomplete)) if incomplete else "None"),
+        "Records with an unrecognised DOI/PMID/URL shape: " + (", ".join(map(str, invalid_identifiers)) if invalid_identifiers else "None"),
+        "Records with five populated fields: " + str(valid_records),
+        "This audit does not retrieve or verify bibliographic metadata or resolve identifiers.",
+    ]
+    return "\\n".join(messages), incomplete, invalid_identifiers
+
+
+def _format_reference_style(entries_text, style):
+    """Create simplified APA-like or Vancouver-like references from user-supplied fields."""
+    records = []
+    for line in str(entries_text or "").splitlines():
+        if not line.strip():
+            continue
+        fields = [part.strip() for part in line.split(";")]
+        if len(fields) != 5 or not all(fields):
+            return "", "Correct incomplete reference records before formatting."
+        authors, year, title, source, identifier = fields
+        if str(style).lower().startswith("vancouver"):
+            records.append(str(len(records) + 1) + ". " + authors + ". " + title + ". " + source + ". " + year + ". " + identifier)
+        else:
+            records.append(authors + " (" + year + "). " + title + ". " + source + ". " + identifier)
+    if not records:
+        return "", "Add structured reference records before formatting."
+    return "\\n".join(records), ""
+
+
 def page_manuscript_builder():
     """Build a user-authored manuscript scaffold for research writing."""
     st.title("📚 Research Publication & Manuscript Builder")
@@ -10254,6 +10305,16 @@ def page_manuscript_builder():
         st.info(reference_error)
     else:
         st.markdown(reference_register)
+    completeness_report, incomplete_reference_lines, invalid_reference_identifiers = _audit_reference_completeness(reference_entries)
+    st.markdown("**Reference completeness audit**")
+    st.text(completeness_report)
+    reference_style = st.selectbox("Reference output style (simplified)", ["APA-like", "Vancouver-like"], key="mb_reference_style")
+    styled_references, style_error = _format_reference_style(reference_entries, reference_style)
+    if style_error:
+        st.info(style_error)
+    else:
+        st.markdown("**Formatted reference preview**")
+        st.text(styled_references)
     in_text_identifiers = st.text_area(
         "In-text citation identifiers (one DOI, PMID or stable URL per line)",
         key="mb_in_text_identifiers",
