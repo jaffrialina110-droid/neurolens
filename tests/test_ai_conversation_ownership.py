@@ -1307,6 +1307,7 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             "sampling": "", "sample": "Power analysis planned",
             "inclusion": "Adults 18+", "exclusion": "",
             "objective_variable_map": "Objective 1 maps to exposure and outcome",
+            "objective_variable_map": "Objective 1 maps to exposure and outcome",
             "variables": "Exposure and outcome defined",
             "measures": "Validated scale to be selected",
             "collection": " ", "analysis": "Regression model",
