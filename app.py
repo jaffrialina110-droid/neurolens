@@ -10117,7 +10117,7 @@ def _build_reference_entry_from_metadata(metadata, identifier):
     ]
     cleaned = []
     for field in fields:
-        value = re.sub(r"[\\r\\n;]+", " ", str(field or "")).strip()
+        value = re.sub(r"[\r\n;]+", " ", str(field or "")).strip()
         cleaned.append(value)
     if not all(cleaned):
         return "", "The metadata preview is missing one or more required fields. Complete them manually before importing."
@@ -10135,7 +10135,7 @@ def _append_reference_entry(entries_text, entry):
         if len(existing) == 5 and existing[4].lower().rstrip("/") == identifier:
             return str(entries_text or ""), "This source identifier is already in the reference register."
     current = str(entries_text or "").rstrip()
-    return (current + "\\n" if current else "") + "; ".join(fields), ""
+    return (current + "\n" if current else "") + "; ".join(fields), ""
 
 
 def _fetch_pubmed_metadata(pmid):
