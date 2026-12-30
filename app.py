@@ -10455,8 +10455,8 @@ def _format_reference_library_ris(records):
         "Other": "GEN",
     }
     def clean(value):
-        text_value = re.sub(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]", " ", str(value or ""))
-        return re.sub(r"\\s+", " ", text_value).strip()
+        text_value = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", str(value or ""))
+        return re.sub(r"\s+", " ", text_value).strip()
 
     if not records:
         return "", "The reference library is empty."
