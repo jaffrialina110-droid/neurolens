@@ -1839,5 +1839,32 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("mb_reference_entries", cleanup)
 
 
+
+    def test_citation_audit_matches_and_flags_unmatched_identifiers(self):
+        node = self.functions["_audit_manuscript_citations"]
+        module = ast.Module(body=[node], type_ignores=[])
+        namespace = {}
+        exec(compile(module, "<citation_audit>", "exec"), namespace)
+        audit = namespace["_audit_manuscript_citations"]
+        refs = (
+            "Smith AB; 2024; Example study; Journal One; https://doi.org/10.1/a\\n"
+            "Jones CD; 2023; Another study; Journal Two; PMID:12345"
+        )
+        report, unmatched, uncited = audit(
+            refs, "https://doi.org/10.1/a/\\nhttps://doi.org/10.1/missing"
+        )
+        self.assertIn("Matched in-text identifiers", report)
+        self.assertEqual(unmatched, ["https://doi.org/10.1/missing"])
+        self.assertEqual(uncited, ["pmid:12345"])
+        self.assertIn("does not parse citation styles", report)
+
+    def test_manuscript_exports_citation_cross_check_and_clears_input(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("_audit_manuscript_citations", code)
+        self.assertIn("Citation cross-check", code)
+        cleanup = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        self.assertIn("mb_in_text_identifiers", cleanup)
+
+
 if __name__ == "__main__":
     unittest.main()
