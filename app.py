@@ -6944,7 +6944,14 @@ def page_research_methodology_builder():
             ("Primary outcome", "primary_outcome"),
             ("Secondary outcomes", "secondary_outcomes"),
             ("Analysis intent", "analysis_intent"),
-            ("Bias and mitigation", "bias"), ("Ethics and data protection", "ethics"),
+            ("Bias and mitigation", "bias"),
+            ("Ethics and data protection", "ethics"),
+            ("Ethics review / approval", "ethics_approval_plan"),
+            ("Informed consent", "consent_plan"),
+            ("Participant risk and safeguarding", "risk_safeguarding_plan"),
+            ("Privacy and security", "privacy_security_plan"),
+            ("Retention and secure deletion", "retention_deletion_plan"),
+            ("Vulnerable groups and additional protections", "vulnerable_groups_plan"),
         ]
         export = [f"# Methodology draft: {draft['topic']}", ""]
         for heading, key in headings:
