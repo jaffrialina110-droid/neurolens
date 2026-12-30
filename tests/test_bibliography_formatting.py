@@ -34,14 +34,14 @@ class BibliographyFormattingTests(unittest.TestCase):
         self.assertTrue(preview.startswith("Smith, J. (2024)."))
 
     def test_vancouver_preview_numbers_entries(self):
-        entries = "\\n".join([
+        entries = "\n".join([
             "Smith, J.; 2024; Brain networks; Journal; PMID: 12345",
             "Jones, A.; 2022; Memory systems; Review; https://example.org/paper",
         ])
         preview, error = self.format_references(entries, "Vancouver-like")
         self.assertEqual(error, "")
         self.assertTrue(preview.startswith("1. Smith, J."))
-        self.assertIn("\\n2. Jones, A.", preview)
+        self.assertIn("\n2. Jones, A.", preview)
         self.assertIn("https://pubmed.ncbi.nlm.nih.gov/12345/", preview)
 
     def test_incomplete_record_returns_actionable_error(self):
