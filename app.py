@@ -10420,13 +10420,18 @@ def _format_references_ris(entries_text):
             return "", "Reference line " + str(line_number) + " must contain five non-empty fields."
         authors, year, title, source, identifier = [clean(value) for value in fields]
         normalised = _normalise_reference_identifier(identifier)
-        tags = [
-            "TY  - JOUR",
-            "AU  - " + authors,
+        author_names = [
+            clean(name)
+            for name in re.split(r"\\s+(?:and|&)\\s+|\\s*\\|\\s*", authors, flags=re.IGNORECASE)
+            if clean(name)
+        ]
+        tags = ["TY  - JOUR"]
+        tags.extend("AU  - " + name for name in author_names)
+        tags.extend([
             "PY  - " + year,
             "TI  - " + title,
             "JO  - " + source,
-        ]
+        ])
         if normalised.startswith("10.") and "/" in normalised:
             tags.append("DO  - " + normalised)
         elif normalised.startswith("pmid:") and normalised[5:].isdigit():
