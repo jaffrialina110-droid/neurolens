@@ -7179,8 +7179,11 @@ def page_research_reference_citation_manager():
     if submitted:
         if not title.strip():
             st.error("A title is required.")
-        elif doi.strip() and not (doi.strip().startswith("10.") or doi.strip().lower().startswith("https://doi.org/")):
-            st.error("Enter a DOI beginning with 10. or a https://doi.org/ link.")
+        elif doi.strip() and not (
+            doi.strip().startswith("10.")
+            or doi.strip().lower().startswith(("https://doi.org/", "http://doi.org/"))
+        ):
+            st.error("Enter a DOI beginning with 10. or an http(s)://doi.org/ link.")
         elif url.strip() and not url.strip().lower().startswith(("http://", "https://")):
             st.error("URL must begin with http:// or https://.")
         else:
