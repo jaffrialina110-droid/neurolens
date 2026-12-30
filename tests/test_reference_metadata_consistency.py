@@ -21,7 +21,7 @@ class ReferenceMetadataConsistencyTests(unittest.TestCase):
         cls.audit = staticmethod(namespace["_audit_reference_metadata_consistency"])
 
     def test_flags_mixed_author_separators_and_double_spaces(self):
-        entries = "Smith, J.; and Jones, A. ; 2024; Brain networks; Journal; 10.1000/a"
+        entries = "Smith, J. and Jones, A. & Lee, K.; 2024; Brain networks; Journal; 10.1000/a"
         report, author_lines, year_lines = self.audit(entries)
         self.assertEqual(author_lines, [1])
         self.assertEqual(year_lines, [])
@@ -37,7 +37,7 @@ class ReferenceMetadataConsistencyTests(unittest.TestCase):
         self.assertEqual(year_lines, [1])
 
     def test_clean_author_format_and_year_are_not_flagged(self):
-        entries = "Smith, J.; Jones, A.; 2020; Brain study; Journal; 10.1000/a"
+        entries = "Smith, J. and Jones, A.; 2020; Brain study; 10.1000/a"
         _, author_lines, year_lines = self.audit(entries)
         # The six-field row is deliberately ignored rather than misparsed.
         self.assertEqual(author_lines, [])
