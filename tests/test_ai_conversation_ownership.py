@@ -1915,5 +1915,28 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("Formatted reference preview", code)
 
 
+    def test_crossref_lookup_rejects_non_doi_without_network_access(self):
+        node = self.functions["_fetch_crossref_metadata"]
+        module = ast.Module(body=[node], type_ignores=[])
+        namespace = {"re": __import__("re"), "Request": object, "urlopen": None, "json": __import__("json")}
+        exec(compile(module, "<crossref_lookup>", "exec"), namespace)
+        result = namespace["_fetch_crossref_metadata"]("not-a-doi")
+        self.assertIn("error", result)
+        self.assertIn("10.xxxx/xxxxx", result["error"])
+
+    def test_crossref_lookup_normalizes_doi_urls_and_exposes_metadata_preview(self):
+        node = self.functions["_fetch_crossref_metadata"]
+        code = ast.unparse(node)
+        self.assertIn("quote(value, safe='')", code)
+        self.assertIn("Crossref-deposited metadata", code)
+        self.assertIn("publisher record", code)
+        self.assertIn("urlopen(request, timeout=8)", code)
+        page = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("_fetch_crossref_metadata(crossref_doi)", page)
+        cleanup = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        self.assertIn("mb_crossref_metadata", cleanup)
+        self.assertIn("mb_crossref_doi", cleanup)
+
+
 if __name__ == "__main__":
     unittest.main()
