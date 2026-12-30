@@ -1367,6 +1367,34 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_methodology_sample_size_planning_warnings(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_sample_size_planning_warnings"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<sample_size_planning>", "exec"), namespace)
+        check = namespace["_sample_size_planning_warnings"]
+
+        self.assertEqual(check({"design": "Qualitative"}), [])
+        warnings = check({"design": "Cohort study"})
+        self.assertEqual(len(warnings), 2)
+        self.assertTrue(any("sample-size target" in item for item in warnings))
+        self.assertTrue(any("effect size" in item for item in warnings))
+        self.assertEqual(check({
+            "design": "Randomised / controlled experiment",
+            "sample_size_target": "120",
+            "power_assumptions": "Power 80%, alpha 0.05, effect size 0.3, allow 15% attrition",
+        }), [])
+        unclear = check({
+            "design": "Cross-sectional observational",
+            "sample_size_target": "200",
+            "power_assumptions": "Conveniently selected",
+        })
+        self.assertTrue(any("Clarify" in item for item in unclear))
+
     def test_methodology_outcome_analysis_intent_warnings(self):
         manager_node = self.functions["page_research_methodology_builder"]
         node = next(
