@@ -1367,6 +1367,23 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
+    def test_literature_matrix_includes_researcher_authored_synthesis(self):
+        code = ast.unparse(self.functions["page_literature_review_matrix"])
+        for field in (
+            "Cross-study evidence synthesis",
+            "Overall pattern across findings",
+            "Differences in populations, settings, measures or study designs",
+            "Evidence limitations and under-represented populations or contexts",
+            "Provisional synthesis and what still needs verification",
+            "lrm_synthesis_consistency",
+            "lrm_synthesis_heterogeneity",
+            "lrm_synthesis_gaps",
+            "lrm_synthesis_conclusion",
+        ):
+            self.assertIn(field, code)
+        self.assertIn("synthesis_consistency", code)
+        self.assertIn("synthesis_conclusion", code)
+
     def test_research_gap_analyzer_links_methodology_draft(self):
         code = ast.unparse(self.functions["page_research_gap_analyzer"])
         self.assertIn("rmb_draft", code)
