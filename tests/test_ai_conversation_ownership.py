@@ -189,6 +189,16 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("st.download_button", code)
         self.assertIn("does not determine the correct design automatically", code)
 
+    def test_methodology_builder_imports_saved_gap_evidence_and_exports_it(self):
+        code = ast.unparse(self.functions["page_research_methodology_builder"])
+        self.assertIn("st.session_state.get('rga_appraisals', {})", code)
+        self.assertIn("Import saved research-gap evidence", code)
+        self.assertIn("rmb_evidence_base", code)
+        self.assertIn("evidence_base", code)
+        self.assertIn("Evidence base and research-gap rationale", code)
+        self.assertIn("linked_questions", code)
+        self.assertIn("linked_objectives", code)
+
     def test_methodology_builder_is_routed_in_navigation(self):
         code = ast.unparse(self.tree)
         self.assertIn("'Research Methodology Builder'", code)
