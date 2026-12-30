@@ -10065,7 +10065,7 @@ def _build_reference_manager_markdown(entries_text):
         )
     if not records:
         return "", "Add at least one reference record to create the formatted register."
-    return "\\n".join(records), ""
+    return "\n".join(records), ""
 
 
 def _audit_manuscript_citations(reference_entries, in_text_identifiers):
