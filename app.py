@@ -10487,7 +10487,7 @@ def page_manuscript_builder():
             st.json(crossref_metadata)
             st.caption("Metadata is a preview only. Crossref records may be incomplete or differ from the publisher's version; verify every field before adding it to your reference list.")
             if st.button("Add Crossref record to reference register", key="mb_import_crossref_reference"):
-                identifier = "DOI:" + str(crossref_metadata.get("DOI", ""))
+                identifier = str(crossref_metadata.get("DOI", ""))
                 entry, entry_error = _build_reference_entry_from_metadata(crossref_metadata, identifier)
                 if entry_error:
                     st.warning(entry_error)
