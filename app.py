@@ -6603,6 +6603,19 @@ def page_research_methodology_builder():
 
     draft = st.session_state.get("rmb_draft")
     if draft:
+        missing_sections = _missing_methodology_sections(draft)
+        if missing_sections:
+            st.warning(
+                f"Methodology draft has {len(missing_sections)} sections to review "
+                "before it is ready for supervisor feedback."
+            )
+            for section in missing_sections:
+                st.write(f"• {section}: not specified yet.")
+        else:
+            st.success(
+                "All methodology planning sections contain text. "
+                "This is a completeness check, not scientific or ethics validation."
+            )
         headings = [
             ("Research question", "question"), ("Study design", "design"),
             ("Design rationale", "rationale"), ("Population and setting", "population"),
