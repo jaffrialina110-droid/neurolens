@@ -6513,6 +6513,21 @@ def page_research_methodology_builder():
         "validate instruments, or grant ethics approval."
     )
 
+    def _missing_question_components(draft):
+        missing = []
+        if not str(draft.get("objectives") or "").strip():
+            missing.append("Research objectives")
+        quantitative_designs = {
+            "Cross-sectional observational", "Longitudinal observational",
+            "Case-control", "Cohort study",
+            "Randomised / controlled experiment",
+        }
+        if draft.get("design") in quantitative_designs and not str(
+            draft.get("hypotheses") or ""
+        ).strip():
+            missing.append("Hypotheses (consider whether a formal hypothesis is appropriate)")
+        return missing
+
     def _missing_methodology_sections(draft):
         required_sections = (
             ("Design rationale", "rationale"),
@@ -6565,6 +6580,8 @@ def page_research_methodology_builder():
 
     topic = st.text_input("Research topic", key="rmb_topic", max_chars=240)
     question = st.text_area("Research question", key="rmb_question", max_chars=1200)
+    objectives = st.text_area("Research objectives", key="rmb_objectives", max_chars=1600)
+    hypotheses = st.text_area("Hypotheses (if applicable)", key="rmb_hypotheses", max_chars=1200)
     design = st.selectbox(
         "Study design",
         [
@@ -6594,6 +6611,7 @@ def page_research_methodology_builder():
         else:
             st.session_state.rmb_draft = {
                 "topic": topic.strip(), "question": question.strip(),
+                "objectives": objectives.strip(), "hypotheses": hypotheses.strip(),
                 "design": design, "rationale": rationale, "population": population,
                 "sampling": sampling, "sample": sample, "inclusion": inclusion,
                 "exclusion": exclusion, "variables": variables, "measures": measures,
@@ -6603,6 +6621,11 @@ def page_research_methodology_builder():
 
     draft = st.session_state.get("rmb_draft")
     if draft:
+        question_components_missing = _missing_question_components(draft)
+        if question_components_missing:
+            st.warning("Research question alignment needs review: " + "; ".join(question_components_missing))
+        else:
+            st.info("Objectives are recorded. Check manually that each objective addresses the research question; hypotheses are design-dependent.")
         missing_sections = _missing_methodology_sections(draft)
         if missing_sections:
             st.warning(
@@ -6617,7 +6640,8 @@ def page_research_methodology_builder():
                 "This is a completeness check, not scientific or ethics validation."
             )
         headings = [
-            ("Research question", "question"), ("Study design", "design"),
+            ("Research question", "question"), ("Research objectives", "objectives"),
+            ("Hypotheses (if applicable)", "hypotheses"), ("Study design", "design"),
             ("Design rationale", "rationale"), ("Population and setting", "population"),
             ("Sampling and recruitment", "sampling"), ("Sample-size rationale", "sample"),
             ("Inclusion criteria", "inclusion"), ("Exclusion criteria", "exclusion"),
