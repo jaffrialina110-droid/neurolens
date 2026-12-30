@@ -215,6 +215,17 @@ class RISExportTests(unittest.TestCase):
         self.assertIn("DO  - 10.1234/example ER  -", result)
         self.assertIn("UR  - https://example.org/page TY  - JOUR", result)
 
+    def test_structured_library_export_removes_control_characters(self):
+        records = [{
+            "source_type": "Book",
+            "title": "Neuro" + chr(0) + "science",
+            "doi": "10.1234/" + chr(7) + "example",
+        }]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        self.assertIn("TI  - Neuro science", result)
+        self.assertIn("DO  - 10.1234/ example", result)
+
     def test_structured_library_export_handles_empty_records(self):
         result, error = self.export_library_ris([])
         self.assertEqual(result, "")
