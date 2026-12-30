@@ -1813,16 +1813,18 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         exec(compile(module, "<reference_manager>", "exec"), namespace)
         build = namespace["_build_reference_manager_markdown"]
         valid = (
-            "Smith AB; 2024; Example study; Journal One; https://doi.org/10.1/a\n"
-            "Jones CD; 2023; Another study; Journal Two; PMID:12345"
+            "Smith AB; 2024; Example study; Journal One; https://doi.org/10.1/a"
+            + chr(10)
+            + "Jones CD; 2023; Another study; Journal Two; PMID:12345"
         )
         rendered, error = build(valid)
         self.assertEqual(error, "")
         self.assertIn("Smith AB (2024). Example study.", rendered)
         self.assertIn("Jones CD (2023). Another study.", rendered)
         duplicate, duplicate_error = build(
-            "Smith AB; 2024; First; Journal; https://doi.org/10.1/a\n"
-            "Jones CD; 2023; Second; Journal; https://doi.org/10.1/a/"
+            "Smith AB; 2024; First; Journal; https://doi.org/10.1/a"
+            + chr(10)
+            + "Jones CD; 2023; Second; Journal; https://doi.org/10.1/a/"
         )
         self.assertEqual(duplicate, "")
         self.assertIn("Duplicate source identifier", duplicate_error)
@@ -1847,11 +1849,15 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         exec(compile(module, "<citation_audit>", "exec"), namespace)
         audit = namespace["_audit_manuscript_citations"]
         refs = (
-            "Smith AB; 2024; Example study; Journal One; https://doi.org/10.1/a\n"
-            "Jones CD; 2023; Another study; Journal Two; PMID:12345"
+            "Smith AB; 2024; Example study; Journal One; https://doi.org/10.1/a"
+            + chr(10)
+            + "Jones CD; 2023; Another study; Journal Two; PMID:12345"
         )
         report, unmatched, uncited = audit(
-            refs, "https://doi.org/10.1/a/\nhttps://doi.org/10.1/missing"
+            refs,
+            "https://doi.org/10.1/a/"
+            + chr(10)
+            + "https://doi.org/10.1/missing",
         )
         self.assertIn("Matched in-text identifiers", report)
         self.assertEqual(unmatched, ["https://doi.org/10.1/missing"])
