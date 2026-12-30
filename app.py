@@ -8066,6 +8066,17 @@ def page_research_reference_citation_manager():
                 "}",
                 "",
             ])
+        ris_library_data, ris_library_error = _format_reference_library_ris(records)
+        if ris_library_error:
+            st.warning(ris_library_error)
+        else:
+            st.download_button(
+                "Download RIS file (source types preserved)",
+                data=ris_library_data.encode("utf-8"),
+                file_name="neurolens_references.ris",
+                mime="application/x-research-info-systems",
+                key="reference_manager_ris",
+            )
         st.download_button(
             "Download BibTeX file",
             data="\n".join(bibtex_lines).encode("utf-8"),
@@ -10404,6 +10415,59 @@ def _format_reference_style(entries_text, style):
         return "", "Add structured reference records before formatting."
     return "\n".join(records), ""
 
+
+
+def _format_reference_library_ris(records):
+    """Export structured reference-manager records using source-specific RIS types."""
+    type_map = {
+        "Journal article": "JOUR",
+        "Book": "BOOK",
+        "Book chapter": "CHAP",
+        "Conference paper": "CPAPER",
+        "Report": "RPRT",
+        "Webpage": "ELEC",
+        "Thesis / dissertation": "THES",
+        "Other": "GEN",
+    }
+    if not records:
+        return "", "The reference library is empty."
+    output = []
+    for item in records:
+        title = str(item.get("title", "") or "").strip()
+        if not title:
+            continue
+        source_type = str(item.get("source_type", "Other") or "Other")
+        ris_type = type_map.get(source_type, "GEN")
+        tags = ["TY  - " + ris_type]
+        authors = str(item.get("authors", "") or "")
+        tags.extend(
+            "AU  - " + author.strip()
+            for author in re.split(r"\s*;\s*", authors)
+            if author.strip()
+        )
+        for key, tag in (("year", "PY"), ("title", "TI"), ("volume", "VL"), ("issue", "IS"), ("pages", "SP")):
+            value = str(item.get(key, "") or "").strip()
+            if value:
+                tags.append(tag + "  - " + value)
+        source = str(item.get("journal_publisher", "") or "").strip()
+        if source:
+            source_tag = "JO" if ris_type == "JOUR" else ("T2" if ris_type in {"CHAP", "CPAPER"} else "PB")
+            tags.append(source_tag + "  - " + source)
+        doi = str(item.get("doi", "") or "").strip()
+        if doi:
+            doi = re.sub(r"^https?://doi\.org/", "", doi, flags=re.IGNORECASE).rstrip(" .;,")
+            tags.append("DO  - " + doi)
+        url = str(item.get("url", "") or "").strip()
+        if url:
+            tags.append("UR  - " + url)
+        if item.get("access_date"):
+            tags.append("Y2  - " + str(item["access_date"]).strip())
+        tags.append("ER  - ")
+        output.extend(tags)
+        output.append("")
+    if not output:
+        return "", "No references with titles were available to export."
+    return "\n".join(output), ""
 
 def _format_references_ris(entries_text):
     """Export structured references as conservative RIS records."""
