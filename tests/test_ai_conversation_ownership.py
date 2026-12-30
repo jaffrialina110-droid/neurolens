@@ -1265,5 +1265,30 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertEqual(escape(None), "")
         self.assertEqual(escape(2026), "2026")
 
+
+    def test_reference_manager_normalises_doi_for_duplicate_detection(self):
+        manager_node = self.functions["page_research_reference_citation_manager"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_normalise_doi"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<normalise_doi>", "exec"), namespace)
+        normalise = namespace["_normalise_doi"]
+
+        expected = "10.1234/example"
+        variants = (
+            "10.1234/example",
+            "10.1234/example.",
+            "https://doi.org/10.1234/example",
+            "http://doi.org/10.1234/example;",
+            " HTTPS://DOI.ORG/10.1234/example, ",
+        )
+        for supplied in variants:
+            with self.subTest(doi=supplied):
+                self.assertEqual(normalise(supplied), expected)
+        self.assertEqual(normalise(None), "")
+
 if __name__ == "__main__":
     unittest.main()
