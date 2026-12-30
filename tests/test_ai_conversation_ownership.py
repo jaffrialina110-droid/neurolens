@@ -1174,8 +1174,8 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn('st.session_state[state_key][original_index] = updated_record', code)
         self.assertIn("duplicate_edit_doi", code)
         self.assertIn("duplicate_edit_record", code)
-        self.assertIn("updated_record[\"title\"]", code)
-        self.assertIn("updated_record[\"url\"]", code)
+        self.assertIn("updated_record['title']", code)
+        self.assertIn("updated_record['url']", code)
         self.assertIn("def _normalise_doi(value)", code)
         self.assertIn("st.rerun()", code)
 
