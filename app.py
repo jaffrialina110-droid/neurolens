@@ -10033,7 +10033,7 @@ def _build_manuscript_table_markdown(title, headers_text, rows_text):
         "| " + " | ".join("---" for _ in headers) + " |",
     ]
     output.extend("| " + " | ".join(safe(value) for value in row) + " |" for row in rows)
-    return "\\n".join(output), ""
+    return "\n".join(output), ""
 
 
 def page_manuscript_builder():
