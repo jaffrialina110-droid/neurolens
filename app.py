@@ -10375,6 +10375,17 @@ def _audit_reference_quality(entries_text):
     return report, duplicate_lines, missing_doi_pmid_lines
 
 
+def _display_reference_identifier(identifier):
+    """Render DOI identifiers as canonical resolver links for bibliography previews."""
+    raw = str(identifier or "").strip()
+    normalised = _normalise_reference_identifier(raw)
+    if normalised.startswith("10.") and "/" in normalised:
+        return "https://doi.org/" + normalised
+    if normalised.startswith("pmid:") and normalised[5:].isdigit():
+        return "https://pubmed.ncbi.nlm.nih.gov/" + normalised[5:] + "/"
+    return raw
+
+
 def _format_reference_style(entries_text, style):
     """Create simplified APA-like or Vancouver-like references from user-supplied fields."""
     records = []
@@ -10386,9 +10397,9 @@ def _format_reference_style(entries_text, style):
             return "", "Correct incomplete reference records before formatting."
         authors, year, title, source, identifier = fields
         if str(style).lower().startswith("vancouver"):
-            records.append(str(len(records) + 1) + ". " + authors + ". " + title + ". " + source + ". " + year + ". " + identifier)
+            records.append(str(len(records) + 1) + ". " + authors + ". " + title + ". " + source + ". " + year + ". " + _display_reference_identifier(identifier))
         else:
-            records.append(authors + " (" + year + "). " + title + ". " + source + ". " + identifier)
+            records.append(authors + " (" + year + "). " + title + ". " + source + ". " + _display_reference_identifier(identifier))
     if not records:
         return "", "Add structured reference records before formatting."
     return "\n".join(records), ""
