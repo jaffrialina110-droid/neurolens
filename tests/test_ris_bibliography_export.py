@@ -34,6 +34,13 @@ class RISExportTests(unittest.TestCase):
         self.assertIn("UR  - https://example.org/article", result)
         self.assertTrue(result.endswith("ER  - " + chr(10)))
 
+    def test_writes_each_author_as_separate_ris_tag(self):
+        result, error = self.export_ris(
+            "Smith AB and Jones CD | Lee EF; 2024; Brain networks; Journal; 10.1000/test"
+        )
+        self.assertEqual(error, "")
+        self.assertIn("AU  - Smith AB\\nAU  - Jones CD\\nAU  - Lee EF", result)
+
     def test_rejects_incomplete_reference(self):
         result, error = self.export_ris("Smith AB; 2024; Missing fields")
         self.assertEqual(result, "")
