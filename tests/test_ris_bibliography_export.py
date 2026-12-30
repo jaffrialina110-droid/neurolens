@@ -73,6 +73,26 @@ class RISExportTests(unittest.TestCase):
         self.assertIn("PB  - Publisher B", result)
         self.assertIn("T2  - Edited Book", result)
 
+    def test_structured_library_export_splits_common_author_separators(self):
+        records = [{
+            "source_type": "Journal article",
+            "title": "Team study",
+            "authors": "Smith, A. B. and Jones, C. D. & Lee, E. F. | Khan, G. H.",
+            "year": "2025",
+            "journal_publisher": "Journal X",
+        }]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        self.assertIn(
+            chr(10).join([
+                "AU  - Smith, A. B.",
+                "AU  - Jones, C. D.",
+                "AU  - Lee, E. F.",
+                "AU  - Khan, G. H.",
+            ]),
+            result,
+        )
+
     def test_structured_library_export_handles_empty_records(self):
         result, error = self.export_library_ris([])
         self.assertEqual(result, "")
