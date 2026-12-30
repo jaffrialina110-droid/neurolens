@@ -11,7 +11,7 @@ class RISExportTests(unittest.TestCase):
     def setUpClass(cls):
         source = Path(__file__).resolve().parents[1] / "app.py"
         tree = ast.parse(source.read_text(encoding="utf-8"))
-        wanted = {"_normalise_reference_identifier", "_format_references_ris"}
+        wanted = {"_normalise_reference_identifier", "_format_references_ris", "_format_reference_library_ris"}
         nodes = [
             node for node in tree.body
             if isinstance(node, ast.FunctionDef) and node.name in wanted
@@ -19,6 +19,7 @@ class RISExportTests(unittest.TestCase):
         namespace = {"re": re}
         exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), namespace)
         cls.export_ris = staticmethod(namespace["_format_references_ris"])
+        cls.export_library_ris = staticmethod(namespace["_format_reference_library_ris"])
 
     def test_exports_doi_pmid_and_url_records(self):
         entries = chr(10).join([
@@ -51,6 +52,31 @@ class RISExportTests(unittest.TestCase):
         self.assertEqual(result, "")
         self.assertIn("Add structured reference records", error)
 
+
+    def test_structured_library_export_preserves_source_types(self):
+        records = [
+            {"source_type": "Journal article", "title": "Article", "authors": "Smith AB; Jones CD", "year": "2024", "journal_publisher": "Journal A"},
+            {"source_type": "Book", "title": "Book", "authors": "Lee EF", "year": "2020", "journal_publisher": "Publisher B"},
+            {"source_type": "Book chapter", "title": "Chapter", "year": "2021", "journal_publisher": "Edited Book"},
+            {"source_type": "Conference paper", "title": "Proceedings paper", "year": "2022", "journal_publisher": "Conference C"},
+            {"source_type": "Report", "title": "Report", "year": "2023", "journal_publisher": "Institute D"},
+            {"source_type": "Webpage", "title": "Web page", "url": "https://example.org"},
+            {"source_type": "Thesis / dissertation", "title": "Thesis"},
+            {"source_type": "Other", "title": "Other source"},
+        ]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        for ris_type in ("JOUR", "BOOK", "CHAP", "CPAPER", "RPRT", "ELEC", "THES", "GEN"):
+            self.assertIn("TY  - " + ris_type, result)
+        self.assertIn("AU  - Smith AB" + chr(10) + "AU  - Jones CD", result)
+        self.assertIn("JO  - Journal A", result)
+        self.assertIn("PB  - Publisher B", result)
+        self.assertIn("T2  - Edited Book", result)
+
+    def test_structured_library_export_handles_empty_records(self):
+        result, error = self.export_library_ris([])
+        self.assertEqual(result, "")
+        self.assertIn("empty", error.lower())
 
 if __name__ == "__main__":
     unittest.main()
