@@ -1675,5 +1675,22 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         draft["objective_variable_map"] = "Objective 1 -> lived experience construct"
         self.assertEqual(check(draft), [])
 
+
+    def test_research_gap_analyzer_links_cross_study_synthesis(self):
+        code = ast.unparse(self.functions["page_research_gap_analyzer"])
+        for field in (
+            "Cross-study synthesis available from Literature Review Matrix",
+            "lrm_synthesis_consistency",
+            "lrm_synthesis_heterogeneity",
+            "lrm_synthesis_gaps",
+            "lrm_synthesis_conclusion",
+            "Cross-study synthesis relevant to this proposed gap",
+            "linked_synthesis",
+        ):
+            self.assertIn(field, code)
+        self.assertIn('"linked_synthesis": linked_synthesis.strip()', code)
+        self.assertIn("item.get('linked_synthesis')", code)
+
+
 if __name__ == "__main__":
     unittest.main()
