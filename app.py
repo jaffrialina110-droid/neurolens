@@ -6639,6 +6639,27 @@ def page_research_methodology_builder():
         "validate instruments, or grant ethics approval."
     )
 
+    def _evidence_traceability_warnings(draft):
+        """Identify missing source-level links in imported gap appraisals."""
+        records = draft.get("evidence_records") or []
+        if not records:
+            return ["No saved Research Gap Analyzer appraisals are linked to this methodology draft."]
+        warnings = []
+        missing_identifiers = sum(1 for record in records if not str(record.get("source_identifier") or "").strip())
+        missing_gaps = sum(1 for record in records if not str(record.get("gap_statement") or "").strip())
+        unclassified = sum(1 for record in records if record.get("evidence_role", "Not classified") == "Not classified")
+        if missing_identifiers:
+            warnings.append(str(missing_identifiers) + " linked appraisal(s) lack a DOI, PMID or stable source URL.")
+        if missing_gaps:
+            warnings.append(str(missing_gaps) + " linked appraisal(s) lack a specific proposed research-gap statement.")
+        if unclassified:
+            warnings.append(str(unclassified) + " linked appraisal(s) still need an evidence role classification.")
+        if not str(draft.get("question") or "").strip():
+            warnings.append("The methodology research question is missing.")
+        if not str(draft.get("objectives") or "").strip():
+            warnings.append("The methodology research objectives are missing.")
+        return warnings
+
     def _missing_question_components(draft):
         missing = []
         if not str(draft.get("objectives") or "").strip():
@@ -6921,6 +6942,7 @@ def page_research_methodology_builder():
                 if appraisal.get("linked_objective"):
                     linked_objectives.append(appraisal["linked_objective"])
             st.session_state["rmb_evidence_base"] = "\\n\\n---\\n\\n".join(evidence_blocks)
+            st.session_state["rmb_evidence_records"] = list(saved_gap_appraisals.values())
             if linked_questions and not st.session_state.get("rmb_question"):
                 st.session_state["rmb_question"] = linked_questions[0]
             if linked_objectives and not st.session_state.get("rmb_objectives"):
@@ -7051,6 +7073,7 @@ def page_research_methodology_builder():
             st.session_state.rmb_draft = {
                 "topic": topic.strip(), "question": question.strip(),
                 "evidence_base": evidence_base.strip(),
+                "evidence_records": list(st.session_state.get("rmb_evidence_records", [])),
                 "objectives": objectives.strip(),
                 "objective_variable_map": objective_variable_map.strip(),
                 "hypotheses": hypotheses.strip(),
@@ -7085,6 +7108,16 @@ def page_research_methodology_builder():
 
     draft = st.session_state.get("rmb_draft")
     if draft:
+        evidence_traceability_warnings = _evidence_traceability_warnings(draft)
+        st.subheader("Evidence traceability review")
+        st.caption(
+            "Linked source appraisals: " + str(len(draft.get("evidence_records") or [])) +
+            ". This checks documentation completeness, not whether the evidence proves the proposed gap."
+        )
+        for warning in evidence_traceability_warnings:
+            st.warning("Evidence traceability: " + warning)
+        if not evidence_traceability_warnings:
+            st.success("Linked appraisals contain source identifiers, gap statements and evidence roles. Verify every claim against the original papers.")
         question_components_missing = _missing_question_components(draft)
         if question_components_missing:
             st.warning("Research question alignment needs review: " + "; ".join(question_components_missing))
@@ -7163,6 +7196,20 @@ def page_research_methodology_builder():
             ("Vulnerable groups and additional protections", "vulnerable_groups_plan"),
         ]
         export = [f"# Methodology draft: {draft['topic']}", ""]
+        evidence_records = draft.get("evidence_records") or []
+        if evidence_records:
+            export.extend(["## Linked evidence appraisal register", ""])
+            for index, record in enumerate(evidence_records, start=1):
+                export.extend([
+                    "### Source appraisal " + str(index) + ": " + str(record.get("title") or "Title unavailable"),
+                    "Source identifier: " + str(record.get("source_identifier") or "Not recorded"),
+                    "Evidence role: " + str(record.get("evidence_role") or "Not classified"),
+                    "Proposed gap: " + str(record.get("gap_statement") or "Not recorded"),
+                    "Linked question: " + str(record.get("linked_question") or "Not recorded"),
+                    "Linked objective: " + str(record.get("linked_objective") or "Not recorded"),
+                    "Cross-study synthesis: " + str(record.get("linked_synthesis") or "Not recorded"),
+                    "",
+                ])
         for heading, key in headings:
             export.extend([f"## {heading}", str(draft.get(key) or "Not specified yet."), ""])
         st.divider()
