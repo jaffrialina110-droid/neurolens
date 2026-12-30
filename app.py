@@ -7287,6 +7287,56 @@ def page_research_reference_citation_manager():
                 st.caption(f"{item.get('source_type', 'Other')} · {item.get('authors', 'Author not entered')}")
                 if item.get("notes"):
                     st.write(item["notes"])
+                original_index = next(i for i, saved in enumerate(records) if saved is item)
+                with st.form(f"edit_reference_form_{original_index}"):
+                    st.caption("Edit bibliographic metadata")
+                    source_types = ["Journal article", "Book", "Book chapter", "Conference paper", "Report", "Webpage", "Thesis / dissertation", "Other"]
+                    edit_type = st.selectbox("Source type", source_types, index=source_types.index(item.get("source_type", "Other")) if item.get("source_type", "Other") in source_types else len(source_types) - 1, key=f"edit_ref_type_{original_index}")
+                    edit_title = st.text_input("Title *", value=item.get("title", ""), key=f"edit_ref_title_{original_index}")
+                    edit_authors = st.text_input("Authors", value=item.get("authors", ""), key=f"edit_ref_authors_{original_index}")
+                    edit_year = st.text_input("Publication year", value=item.get("year", ""), key=f"edit_ref_year_{original_index}")
+                    edit_journal = st.text_input("Journal / publisher / website", value=item.get("journal_publisher", ""), key=f"edit_ref_journal_{original_index}")
+                    edit_volume = st.text_input("Volume", value=item.get("volume", ""), key=f"edit_ref_volume_{original_index}")
+                    edit_issue = st.text_input("Issue", value=item.get("issue", ""), key=f"edit_ref_issue_{original_index}")
+                    edit_pages = st.text_input("Pages", value=item.get("pages", ""), key=f"edit_ref_pages_{original_index}")
+                    edit_doi = st.text_input("DOI", value=item.get("doi", ""), key=f"edit_ref_doi_{original_index}")
+                    edit_url = st.text_input("Stable URL", value=item.get("url", ""), key=f"edit_ref_url_{original_index}")
+                    edit_accessed = st.text_input("Access date", value=item.get("access_date", ""), key=f"edit_ref_accessed_{original_index}")
+                    edit_notes = st.text_area("Personal notes / relevance", value=item.get("notes", ""), key=f"edit_ref_notes_{original_index}")
+                    update_reference = st.form_submit_button("Save reference changes")
+                if update_reference:
+                    updated_record = {
+                        "source_type": edit_type, "title": edit_title.strip(),
+                        "authors": edit_authors.strip(), "year": edit_year.strip(),
+                        "journal_publisher": edit_journal.strip(), "volume": edit_volume.strip(),
+                        "issue": edit_issue.strip(), "pages": edit_pages.strip(),
+                        "doi": edit_doi.strip(), "url": edit_url.strip(),
+                        "access_date": edit_accessed.strip(), "notes": edit_notes.strip(),
+                    }
+                    normalised_edit_doi = _normalise_doi(updated_record["doi"])
+                    duplicate_edit_doi = bool(normalised_edit_doi) and any(
+                        saved is not item and _normalise_doi(saved.get("doi")) == normalised_edit_doi
+                        for saved in records
+                    )
+                    duplicate_edit_record = any(
+                        saved is not item
+                        and saved.get("title", "").casefold() == updated_record["title"].casefold()
+                        and saved.get("year", "").casefold() == updated_record["year"].casefold()
+                        and saved.get("authors", "").casefold() == updated_record["authors"].casefold()
+                        for saved in records
+                    )
+                    if not updated_record["title"]:
+                        st.error("A title is required.")
+                    elif updated_record["doi"] and not (updated_record["doi"].startswith("10.") or updated_record["doi"].lower().startswith(("https://doi.org/", "http://doi.org/"))):
+                        st.error("Enter a DOI beginning with 10. or a DOI resolver link.")
+                    elif updated_record["url"] and not updated_record["url"].lower().startswith(("http://", "https://")):
+                        st.error("URL must begin with http:// or https://.")
+                    elif duplicate_edit_doi or duplicate_edit_record:
+                        st.warning("These details match another saved reference. Check for a duplicate.")
+                    else:
+                        st.session_state[state_key][original_index] = updated_record
+                        st.success("Reference updated in this session.")
+                        st.rerun()
                 if st.button("Delete this reference", key=f"delete_reference_{index}_{item.get('title', '')[:24]}"):
                     st.session_state[state_key] = [saved for saved in records if saved is not item]
                     st.rerun()
