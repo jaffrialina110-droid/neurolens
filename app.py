@@ -10302,15 +10302,18 @@ def _audit_reference_metadata_consistency(entries_text):
         author_text = authors.strip()
         if (
             re.search(r"  +", author_text)
-            or re.search(r"[,;]\\s*[,;]", author_text)
+            or re.search(r"[,;]\s*[,;]", author_text)
             or author_text.startswith((",", ";"))
             or author_text.endswith((",", ";"))
-            or (";" in author_text and re.search(r"\\s(?:and|&)\\s", author_text, re.I))
+            or (
+                re.search(r"\s+and\s+", author_text, re.I)
+                and re.search(r"\s+&\s+", author_text)
+            )
         ):
             author_format_lines.append(line_number)
         if year.isdigit() and (int(year) < 1500 or int(year) > 2027):
             implausible_year_lines.append(line_number)
-    report = "\\n".join([
+    report = "\n".join([
         "Author and publication-year consistency checks (advisory)",
         "Author-list formatting needs review (spacing/separator patterns): " + (
             ", ".join(map(str, author_format_lines)) if author_format_lines else "None"
@@ -10321,6 +10324,7 @@ def _audit_reference_metadata_consistency(entries_text):
         "These pattern checks cannot determine whether author names or publication dates are factually correct.",
     ])
     return report, author_format_lines, implausible_year_lines
+
 
 
 def _audit_reference_quality(entries_text):
