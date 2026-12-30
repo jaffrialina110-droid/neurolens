@@ -7168,6 +7168,14 @@ def page_research_reference_citation_manager():
         accessed = st.text_input("Access date (for webpages, if required)")
         notes = st.text_area("Personal notes / relevance")
         submitted = st.form_submit_button("Save reference")
+    def _normalise_doi(value):
+        doi_value = str(value or "").strip().lower()
+        if doi_value.startswith("https://doi.org/"):
+            doi_value = doi_value[len("https://doi.org/"):]
+        elif doi_value.startswith("http://doi.org/"):
+            doi_value = doi_value[len("http://doi.org/"):]
+        return doi_value.rstrip(" .;,")
+
     if submitted:
         if not title.strip():
             st.error("A title is required.")
@@ -7197,13 +7205,6 @@ def page_research_reference_citation_manager():
                 and item.get("authors", "").casefold() == record["authors"].casefold()
                 for item in existing
             )
-            def _normalise_doi(value):
-                doi_value = str(value or "").strip().lower()
-                if doi_value.startswith("https://doi.org/"):
-                    doi_value = doi_value[len("https://doi.org/"):]
-                elif doi_value.startswith("http://doi.org/"):
-                    doi_value = doi_value[len("http://doi.org/"):]
-                return doi_value.rstrip(" .;,")
             entered_doi = _normalise_doi(record["doi"])
             duplicate_doi = bool(entered_doi) and any(
                 _normalise_doi(item.get("doi")) == entered_doi
