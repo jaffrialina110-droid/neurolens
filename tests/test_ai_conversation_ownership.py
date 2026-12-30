@@ -2091,6 +2091,28 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertEqual(unchanged, result)
         self.assertIn("already", error)
 
+    def test_reference_import_normalizes_doi_urls_prefixes_and_pmid_labels(self):
+        nodes = [
+            self.functions["_normalise_reference_identifier"],
+            self.functions["_append_reference_entry"],
+        ]
+        module = ast.Module(body=nodes, type_ignores=[])
+        namespace = {"re": __import__("re")}
+        exec(compile(module, "<canonical_reference>", "exec"), namespace)
+        append = namespace["_append_reference_entry"]
+        existing = "Smith AB; 2024; Study One; Journal One; https://doi.org/10.1234/ABC."
+        for duplicate in [
+            "Jones CD; 2023; Study Two; Journal Two; DOI:10.1234/abc",
+            "Jones CD; 2023; Study Two; Journal Two; http://dx.doi.org/10.1234/ABC",
+        ]:
+            unchanged, error = append(existing, duplicate)
+            self.assertEqual(unchanged, existing)
+            self.assertIn("already", error)
+        pmid_existing = "Smith AB; 2024; Study One; Journal One; PMID:12345"
+        unchanged, error = append(pmid_existing, "Jones CD; 2023; Study Two; Journal Two; pmid: 12345")
+        self.assertEqual(unchanged, pmid_existing)
+        self.assertIn("already", error)
+
     def test_manuscript_builder_offers_reviewed_metadata_import_for_both_sources(self):
         code = ast.unparse(self.functions["page_manuscript_builder"])
         self.assertIn("Add PubMed record to reference register", code)
