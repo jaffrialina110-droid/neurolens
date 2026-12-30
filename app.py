@@ -6890,6 +6890,49 @@ def page_research_methodology_builder():
             st.success("Planning draft imported. Review every field before creating the methodology.")
             st.rerun()
 
+    saved_gap_appraisals = st.session_state.get("rga_appraisals", {})
+    if saved_gap_appraisals:
+        st.caption(
+            "Import saved Research Gap Analyzer appraisals. Select only evidence "
+            "you have reviewed; imported notes remain researcher-authored."
+        )
+        if st.button("Import saved research-gap evidence", key="rmb_import_gap_evidence"):
+            evidence_blocks = []
+            linked_questions = []
+            linked_objectives = []
+            for appraisal in saved_gap_appraisals.values():
+                evidence_blocks.append("\\n".join([
+                    f"Source: {appraisal.get('title') or 'Title unavailable'}",
+                    f"Source identifier: {appraisal.get('source_identifier') or 'Not recorded'}",
+                    f"Proposed gap: {appraisal.get('gap_statement') or 'Not recorded'}",
+                    f"Evidence role: {appraisal.get('evidence_role') or 'Not classified'}",
+                    f"What the paper establishes: {appraisal.get('known') or 'Not recorded'}",
+                    f"Reported limitations: {appraisal.get('limitations') or 'Not recorded'}",
+                    f"Unanswered questions: {appraisal.get('uncertainty') or 'Not recorded'}",
+                    f"Population / context: {appraisal.get('population') or 'Not recorded'}",
+                    f"Methods issue: {appraisal.get('methods') or 'Not recorded'}",
+                    f"Contradictions: {appraisal.get('contradiction') or 'Not recorded'}",
+                    f"Cross-study synthesis: {appraisal.get('linked_synthesis') or 'Not recorded'}",
+                    f"Confidence: {appraisal.get('confidence') or 'Not assessed'}",
+                    f"Next verification step: {appraisal.get('next_step') or 'Not recorded'}",
+                ]))
+                if appraisal.get("linked_question"):
+                    linked_questions.append(appraisal["linked_question"])
+                if appraisal.get("linked_objective"):
+                    linked_objectives.append(appraisal["linked_objective"])
+            st.session_state["rmb_evidence_base"] = "\\n\\n---\\n\\n".join(evidence_blocks)
+            if linked_questions and not st.session_state.get("rmb_question"):
+                st.session_state["rmb_question"] = linked_questions[0]
+            if linked_objectives and not st.session_state.get("rmb_objectives"):
+                st.session_state["rmb_objectives"] = linked_objectives[0]
+            st.session_state.pop("rmb_draft", None)
+            st.success("Saved gap evidence imported. Review and verify each source before protocol use.")
+            st.rerun()
+
+    evidence_base = st.text_area(
+        "Evidence base and research-gap rationale (imported notes; verify against source papers)",
+        key="rmb_evidence_base", max_chars=8000,
+    )
     topic = st.text_input("Research topic", key="rmb_topic", max_chars=240)
     question = st.text_area("Research question", key="rmb_question", max_chars=1200)
     objectives = st.text_area("Research objectives", key="rmb_objectives", max_chars=1600)
@@ -7007,6 +7050,7 @@ def page_research_methodology_builder():
         else:
             st.session_state.rmb_draft = {
                 "topic": topic.strip(), "question": question.strip(),
+                "evidence_base": evidence_base.strip(),
                 "objectives": objectives.strip(),
                 "objective_variable_map": objective_variable_map.strip(),
                 "hypotheses": hypotheses.strip(),
@@ -7086,6 +7130,7 @@ def page_research_methodology_builder():
                 "This is a completeness check, not scientific or ethics validation."
             )
         headings = [
+            ("Evidence base and research-gap rationale", "evidence_base"),
             ("Research question", "question"), ("Research objectives", "objectives"),
             ("Objective-to-variable mapping", "objective_variable_map"),
             ("Hypotheses (if applicable)", "hypotheses"), ("Study design", "design"),
