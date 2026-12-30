@@ -1365,5 +1365,28 @@ class AynaConversationOwnershipTests(unittest.TestCase):
             [],
         )
 
+
+    def test_methodology_builder_requires_explicit_objective_variable_mapping(self):
+        manager_node = self.functions["page_research_methodology_builder"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_missing_methodology_sections"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<methodology_mapping>", "exec"), namespace)
+        check = namespace["_missing_methodology_sections"]
+        draft = {
+            "rationale": "Design rationale", "population": "Adults",
+            "sampling": "Purposive sampling", "sample": "Rationale documented",
+            "inclusion": "Adults", "exclusion": "Under 18",
+            "variables": "Exposure and outcome", "measures": "Validated measure",
+            "collection": "Interview", "analysis": "Thematic analysis",
+            "bias": "Reflexivity", "ethics": "Consent and privacy",
+        }
+        self.assertEqual(check(draft), ["Objective-to-variable mapping"])
+        draft["objective_variable_map"] = "Objective 1 -> lived experience construct"
+        self.assertEqual(check(draft), [])
+
 if __name__ == "__main__":
     unittest.main()
