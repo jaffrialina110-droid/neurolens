@@ -10422,7 +10422,7 @@ def _format_references_ris(entries_text):
         normalised = _normalise_reference_identifier(identifier)
         author_names = [
             clean(name)
-            for name in re.split(r"\\s+(?:and|&)\\s+|\\s*\\|\\s*", authors, flags=re.IGNORECASE)
+            for name in re.split(r"\s+(?:and|&)\s+|\s*\|\s*", authors, flags=re.IGNORECASE)
             if clean(name)
         ]
         tags = ["TY  - JOUR"]
