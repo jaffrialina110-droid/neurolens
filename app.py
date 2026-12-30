@@ -783,6 +783,8 @@ def clear_account_scoped_session_data():
         "mb_figure_legends",
         "mb_reference_entries",
         "mb_crossref_metadata",
+        "mb_pubmed_metadata",
+        "mb_pubmed_pmid",
         "mb_crossref_doi",
         "mb_in_text_identifiers",
         "rpw_plan",
@@ -10101,6 +10103,56 @@ def _audit_manuscript_citations(reference_entries, in_text_identifiers):
     return "\n".join(report), unmatched, uncited
 
 
+def _fetch_pubmed_metadata(pmid):
+    """Retrieve a PubMed summary preview for a numeric PMID; never edits user records."""
+    from urllib.parse import urlencode
+
+    value = str(pmid or "").strip()
+    if value.lower().startswith("pmid:"):
+        value = value[5:].strip()
+    if not value.isdigit():
+        return {"error": "Enter a numeric PMID, for example 12345678."}
+    params = urlencode({"db": "pubmed", "id": value, "retmode": "json"})
+    request = Request(
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?" + params,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "NeuroLens/1.0 (bibliographic metadata preview)",
+        },
+    )
+    try:
+        with urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        result = payload.get("result", {})
+        record = result.get(value)
+        if not record:
+            return {"error": "PubMed did not return a record for this PMID."}
+    except Exception as exc:
+        return {"error": "PubMed lookup failed: " + str(exc)[:200]}
+
+    authors = []
+    for author in record.get("authors", []):
+        name = author.get("name", "")
+        if name:
+            authors.append(name)
+    pubdate = record.get("pubdate", "")
+    year_match = re.search(r"\\b(19|20)\\d{2}\\b", pubdate)
+    return {
+        "title": record.get("title", ""),
+        "authors": "; ".join(authors),
+        "publication_date": pubdate,
+        "year": year_match.group(0) if year_match else "",
+        "journal_or_source": record.get("fulljournalname") or record.get("source", ""),
+        "PMID": value,
+        "DOI": record.get("elocationid", ""),
+        "volume": record.get("volume", ""),
+        "issue": record.get("issue", ""),
+        "pages": record.get("pages", ""),
+        "publication_type": record.get("pubtype", []),
+        "source": "PubMed E-utilities summary; verify against the publisher record.",
+    }
+
+
 def _fetch_crossref_metadata(doi):
     """Retrieve a Crossref-deposited metadata preview for a DOI; never edits user records."""
     from urllib.parse import quote
@@ -10358,6 +10410,17 @@ def page_manuscript_builder():
         height=130,
         placeholder="Smith AB; 2024; Example study title; Journal Name; https://doi.org/xxxxx",
     )
+    st.markdown("**PMID metadata lookup (PubMed)**")
+    pubmed_pmid = st.text_input("PMID to look up", key="mb_pubmed_pmid", placeholder="12345678")
+    if st.button("Fetch PubMed metadata", key="mb_fetch_pubmed_metadata"):
+        st.session_state["mb_pubmed_metadata"] = _fetch_pubmed_metadata(pubmed_pmid)
+    pubmed_metadata = st.session_state.get("mb_pubmed_metadata")
+    if pubmed_metadata:
+        if pubmed_metadata.get("error"):
+            st.warning(pubmed_metadata["error"])
+        else:
+            st.json(pubmed_metadata)
+            st.caption("PubMed metadata is a preview only. Verify names, dates, journal details and DOI against the publisher record before using it.")
     st.markdown("**DOI metadata lookup (Crossref)**")
     crossref_doi = st.text_input("DOI to look up", key="mb_crossref_doi", placeholder="10.xxxx/xxxxx")
     if st.button("Fetch Crossref metadata", key="mb_fetch_crossref_metadata"):
