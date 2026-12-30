@@ -10628,6 +10628,28 @@ def page_manuscript_builder():
     else:
         st.markdown("**Formatted reference preview**")
         st.text(styled_references)
+        st.caption(
+            "Formatting is a simplified template. Verify author punctuation, italics, "
+            "capitalisation, DOI details and journal-specific rules before submission."
+        )
+        reference_export_markdown = "# " + reference_style + " bibliography\\n\\n" + styled_references + "\\n"
+        export_col_md, export_col_txt = st.columns(2)
+        with export_col_md:
+            st.download_button(
+                "Download bibliography (.md)",
+                data=reference_export_markdown,
+                file_name="neurolens_bibliography.md",
+                mime="text/markdown",
+                key="mb_download_bibliography_md",
+            )
+        with export_col_txt:
+            st.download_button(
+                "Download bibliography (.txt)",
+                data=styled_references + "\\n",
+                file_name="neurolens_bibliography.txt",
+                mime="text/plain",
+                key="mb_download_bibliography_txt",
+            )
     in_text_identifiers = st.text_area(
         "In-text citation identifiers (one DOI, PMID or stable URL per line)",
         key="mb_in_text_identifiers",
