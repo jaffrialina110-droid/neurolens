@@ -6549,6 +6549,25 @@ def page_research_methodology_builder():
             if not str(draft.get(key) or "").strip()
         ]
 
+    def _missing_data_attrition_warnings(draft):
+        """Prompt a prespecified missing-data and participant-retention plan."""
+        quantitative_designs = {
+            "Cross-sectional observational", "Longitudinal observational",
+            "Case-control", "Cohort study",
+            "Randomised / controlled experiment",
+        }
+        design = str(draft.get("design") or "")
+        warnings = []
+        if design in quantitative_designs:
+            if not str(draft.get("missing_data_plan") or "").strip():
+                warnings.append("Specify how missing values will be assessed and handled; do not assume data are missing at random.")
+            if not str(draft.get("attrition_plan") or "").strip():
+                warnings.append("Describe how withdrawals, loss to follow-up and incomplete assessments will be documented and reported.")
+        if design in {"Longitudinal observational", "Cohort study", "Randomised / controlled experiment"}:
+            if not str(draft.get("retention_plan") or "").strip():
+                warnings.append("Add a proportionate participant-retention and follow-up plan, including contact preferences and withdrawal rights.")
+        return warnings
+
     def _sample_size_planning_warnings(draft):
         """Check whether quantitative sample-size assumptions are documented."""
         quantitative_designs = {
@@ -6700,6 +6719,21 @@ def page_research_methodology_builder():
     covariates = st.text_area("Covariates / potential confounders (or explain none planned)", key="rmb_covariates", max_chars=1200)
     measures = st.text_area("Measures, instruments and their validation evidence", key="rmb_measures", max_chars=1600)
     collection = st.text_area("Data-collection procedure and timeline", key="rmb_collection", max_chars=1600)
+    missing_data_plan = st.text_area(
+        "Missing-data plan (assessment, reasons, handling and sensitivity analysis where appropriate)",
+        key="rmb_missing_data_plan",
+        max_chars=1400,
+    )
+    attrition_plan = st.text_area(
+        "Attrition / withdrawal plan (tracking, reasons and reporting)",
+        key="rmb_attrition_plan",
+        max_chars=1200,
+    )
+    retention_plan = st.text_area(
+        "Participant retention and follow-up plan (if applicable)",
+        key="rmb_retention_plan",
+        max_chars=1200,
+    )
     analysis = st.text_area("Analysis plan (qualitative / quantitative / mixed)", key="rmb_analysis", max_chars=1800)
     primary_outcome = st.text_area("Primary outcome and measurement time point", key="rmb_primary_outcome", max_chars=1000)
     secondary_outcomes = st.text_area("Secondary outcomes (if applicable)", key="rmb_secondary_outcomes", max_chars=1000)
@@ -6728,7 +6762,11 @@ def page_research_methodology_builder():
                 "independent_variables": independent_variables,
                 "dependent_variables": dependent_variables, "covariates": covariates,
                 "measures": measures,
-                "collection": collection, "analysis": analysis,
+                "collection": collection,
+                "missing_data_plan": missing_data_plan.strip(),
+                "attrition_plan": attrition_plan.strip(),
+                "retention_plan": retention_plan.strip(),
+                "analysis": analysis,
                 "primary_outcome": primary_outcome, "secondary_outcomes": secondary_outcomes,
                 "analysis_intent": analysis_intent, "bias": bias,
                 "ethics": ethics,
@@ -6743,6 +6781,9 @@ def page_research_methodology_builder():
             st.info("Objectives are recorded. Check manually that each objective addresses the research question; hypotheses are design-dependent.")
         consistency_warnings = _analysis_plan_consistency_warnings(draft)
         variable_alignment_warnings = _analysis_variable_alignment_warnings(draft)
+        missing_data_warnings = _missing_data_attrition_warnings(draft)
+        for warning in missing_data_warnings:
+            st.warning("Missing data / attrition: " + warning)
         sample_size_warnings = _sample_size_planning_warnings(draft)
         for warning in sample_size_warnings:
             st.warning("Sample-size planning: " + warning)
@@ -6782,7 +6823,11 @@ def page_research_methodology_builder():
             ("Dependent variables / outcomes", "dependent_variables"),
             ("Covariates / confounders", "covariates"),
             ("Measures and instruments", "measures"),
-            ("Data collection", "collection"), ("Analysis plan", "analysis"),
+            ("Data collection", "collection"),
+            ("Missing-data plan", "missing_data_plan"),
+            ("Attrition / withdrawal plan", "attrition_plan"),
+            ("Participant retention and follow-up", "retention_plan"),
+            ("Analysis plan", "analysis"),
             ("Primary outcome", "primary_outcome"),
             ("Secondary outcomes", "secondary_outcomes"),
             ("Analysis intent", "analysis_intent"),
