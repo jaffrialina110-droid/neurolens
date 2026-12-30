@@ -10136,7 +10136,7 @@ def _fetch_pubmed_metadata(pmid):
         if name:
             authors.append(name)
     pubdate = record.get("pubdate", "")
-    year_match = re.search(r"\\b(19|20)\\d{2}\\b", pubdate)
+    year_match = re.search(r"\b(19|20)\d{2}\b", pubdate)
     return {
         "title": record.get("title", ""),
         "authors": "; ".join(authors),
