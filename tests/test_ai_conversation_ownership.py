@@ -1160,8 +1160,8 @@ class AynaConversationOwnershipTests(unittest.TestCase):
     def test_reference_manager_detects_duplicate_doi_in_normalised_forms(self):
         code = ast.unparse(self.functions["page_research_reference_citation_manager"])
         self.assertIn("def _normalise_doi(value)", code)
-        self.assertIn('doi_value.startswith("https://doi.org/")', code)
-        self.assertIn('doi_value.startswith("http://doi.org/")', code)
+        self.assertIn("doi_value.startswith(\'https://doi.org/\')", code)
+        self.assertIn("doi_value.startswith(\'http://doi.org/\')", code)
         self.assertIn("duplicate_doi", code)
         self.assertIn("This DOI is already assigned to a saved reference", code)
 
