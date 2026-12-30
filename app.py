@@ -10084,7 +10084,7 @@ def _audit_manuscript_citations(reference_entries, in_text_identifiers):
             continue
         fields = [part.strip() for part in line.split(";")]
         if len(fields) == 5 and all(fields):
-            identifier = fields[4].lower().rstrip("/")
+            identifier = _normalise_reference_identifier(fields[4])
             references[identifier] = fields[2]
     citations = []
     for line in str(in_text_identifiers or "").splitlines():
@@ -10125,6 +10125,15 @@ def _build_reference_entry_from_metadata(metadata, identifier):
     return "; ".join(cleaned), ""
 
 
+def _normalise_reference_identifier(identifier):
+    """Canonicalize DOI and PMID identifiers for duplicate comparison."""
+    value = str(identifier or "").strip().lower()
+    value = re.sub(r"^doi\\s*:\\s*", "", value)
+    value = re.sub(r"^https?://(?:dx\\.)?doi\\.org/", "", value)
+    value = re.sub(r"^pmid\\s*:\\s*", "pmid:", value)
+    return value.rstrip(" .;,/") 
+
+
 def _append_reference_entry(entries_text, entry):
     """Append a metadata-derived reference unless its source identifier already exists."""
     fields = [part.strip() for part in str(entry or "").split(";")]
@@ -10133,7 +10142,7 @@ def _append_reference_entry(entries_text, entry):
     identifier = fields[4].lower().rstrip("/")
     for line in str(entries_text or "").splitlines():
         existing = [part.strip() for part in line.split(";")]
-        if len(existing) == 5 and existing[4].lower().rstrip("/") == identifier:
+        if len(existing) == 5 and _normalise_reference_identifier(existing[4]) == identifier:
             return str(entries_text or ""), "This source identifier is already in the reference register."
     current = str(entries_text or "").rstrip()
     return (current + "\n" if current else "") + "; ".join(fields), ""
