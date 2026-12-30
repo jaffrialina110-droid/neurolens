@@ -6549,6 +6549,40 @@ def page_research_methodology_builder():
             if not str(draft.get(key) or "").strip()
         ]
 
+    def _protocol_alignment_warnings(draft):
+        """Flag missing links between question, objectives, outcomes and methods."""
+        design = str(draft.get("design") or "")
+        warnings = []
+        if not str(draft.get("question") or "").strip():
+            warnings.append("State the research question before reviewing protocol alignment.")
+        if not str(draft.get("objectives") or "").strip():
+            warnings.append("Add objectives that directly address the research question.")
+        if not str(draft.get("objective_variable_map") or "").strip():
+            warnings.append("Map each objective to its construct, outcome or evidence source.")
+        quantitative_designs = {
+            "Cross-sectional observational", "Longitudinal observational",
+            "Case-control", "Cohort study",
+            "Randomised / controlled experiment",
+        }
+        if design in quantitative_designs:
+            if not str(draft.get("primary_outcome") or "").strip():
+                warnings.append("Specify a primary outcome and its measurement time point.")
+            if not str(draft.get("analysis") or "").strip():
+                warnings.append("Describe the analysis that will address the primary outcome.")
+            if not str(draft.get("independent_variables") or "").strip():
+                warnings.append("Link the main exposure / predictor to the research question, where applicable.")
+        elif design == "Qualitative":
+            if not str(draft.get("analysis") or "").strip():
+                warnings.append("Specify a qualitative analysis approach aligned with the question and data.")
+            if not str(draft.get("qualitative_quality_plan") or "").strip():
+                warnings.append("Explain how the qualitative data-collection approach supports the study objectives.")
+        elif design == "Mixed methods":
+            if not str(draft.get("analysis") or "").strip():
+                warnings.append("Specify analysis for both strands and how findings will be integrated.")
+        if not str(draft.get("sampling") or "").strip():
+            warnings.append("Explain why the sampling and recruitment strategy can reach the target population.")
+        return warnings
+
     def _ethics_data_governance_warnings(draft):
         """Prompt explicit ethics, consent, risk and data-governance planning."""
         design = str(draft.get("design") or "")
@@ -6888,6 +6922,9 @@ def page_research_methodology_builder():
             st.info("Objectives are recorded. Check manually that each objective addresses the research question; hypotheses are design-dependent.")
         consistency_warnings = _analysis_plan_consistency_warnings(draft)
         variable_alignment_warnings = _analysis_variable_alignment_warnings(draft)
+        alignment_warnings = _protocol_alignment_warnings(draft)
+        for warning in alignment_warnings:
+            st.warning("Protocol alignment: " + warning)
         ethics_warnings = _ethics_data_governance_warnings(draft)
         for warning in ethics_warnings:
             st.warning("Ethics / data governance: " + warning)
@@ -6946,6 +6983,7 @@ def page_research_methodology_builder():
             ("Analysis intent", "analysis_intent"),
             ("Bias and mitigation", "bias"),
             ("Ethics and data protection", "ethics"),
+            ("Protocol alignment review", "objective_variable_map"),
             ("Ethics review / approval", "ethics_approval_plan"),
             ("Informed consent", "consent_plan"),
             ("Participant risk and safeguarding", "risk_safeguarding_plan"),
