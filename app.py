@@ -7846,6 +7846,7 @@ def page_research_reference_citation_manager():
         conference_name = st.text_input("Conference name")
         publisher_place = st.text_input("Publisher location")
         edition = st.text_input("Edition")
+        isbn_issn = st.text_input("ISBN / ISSN")
         volume = st.text_input("Volume")
         issue = st.text_input("Issue")
         pages = st.text_input("Pages")
@@ -7884,6 +7885,7 @@ def page_research_reference_citation_manager():
                 "conference_name": conference_name.strip(),
                 "publisher_place": publisher_place.strip(),
                 "edition": edition.strip(),
+                "isbn_issn": isbn_issn.strip(),
                 "volume": volume.strip(),
                 "issue": issue.strip(),
                 "pages": pages.strip(),
@@ -8002,6 +8004,7 @@ def page_research_reference_citation_manager():
                     edit_conference_name = st.text_input("Conference name", value=item.get("conference_name", ""), key=f"edit_ref_conference_name_{original_index}")
                     edit_publisher_place = st.text_input("Publisher location", value=item.get("publisher_place", ""), key=f"edit_ref_publisher_place_{original_index}")
                     edit_edition = st.text_input("Edition", value=item.get("edition", ""), key=f"edit_ref_edition_{original_index}")
+                    edit_isbn_issn = st.text_input("ISBN / ISSN", value=item.get("isbn_issn", ""), key=f"edit_ref_isbn_issn_{original_index}")
                     edit_volume = st.text_input("Volume", value=item.get("volume", ""), key=f"edit_ref_volume_{original_index}")
                     edit_issue = st.text_input("Issue", value=item.get("issue", ""), key=f"edit_ref_issue_{original_index}")
                     edit_pages = st.text_input("Pages", value=item.get("pages", ""), key=f"edit_ref_pages_{original_index}")
@@ -8020,6 +8023,7 @@ def page_research_reference_citation_manager():
                         "conference_name": edit_conference_name.strip(),
                         "publisher_place": edit_publisher_place.strip(),
                         "edition": edit_edition.strip(),
+                        "isbn_issn": edit_isbn_issn.strip(),
                         "volume": edit_volume.strip(),
                         "issue": edit_issue.strip(), "pages": edit_pages.strip(),
                         "doi": edit_doi.strip(), "url": edit_url.strip(),
@@ -10511,6 +10515,9 @@ def _format_reference_library_ris(records):
             tags.append("CY  - " + publisher_place)
         if edition:
             tags.append("ET  - " + edition)
+        isbn_issn = str(item.get("isbn_issn", "") or "").strip()
+        if isbn_issn:
+            tags.append("SN  - " + isbn_issn)
         doi = str(item.get("doi", "") or "").strip()
         if doi:
             doi = re.sub(r"^https?://doi\.org/", "", doi, flags=re.IGNORECASE).rstrip(" .;,")
