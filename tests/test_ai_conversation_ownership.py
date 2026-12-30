@@ -1805,5 +1805,39 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         self.assertIn("linked_synthesis", code)
 
 
+
+    def test_reference_manager_formats_records_and_rejects_duplicates(self):
+        node = self.functions["_build_reference_manager_markdown"]
+        module = ast.Module(body=[node], type_ignores=[])
+        namespace = {}
+        exec(compile(module, "<reference_manager>", "exec"), namespace)
+        build = namespace["_build_reference_manager_markdown"]
+        valid = (
+            "Smith AB; 2024; Example study; Journal One; https://doi.org/10.1/a\\n"
+            "Jones CD; 2023; Another study; Journal Two; PMID:12345"
+        )
+        rendered, error = build(valid)
+        self.assertEqual(error, "")
+        self.assertIn("Smith AB (2024). Example study.", rendered)
+        self.assertIn("Jones CD (2023). Another study.", rendered)
+        duplicate, duplicate_error = build(
+            "Smith AB; 2024; First; Journal; https://doi.org/10.1/a\\n"
+            "Jones CD; 2023; Second; Journal; https://doi.org/10.1/a/"
+        )
+        self.assertEqual(duplicate, "")
+        self.assertIn("Duplicate source identifier", duplicate_error)
+        malformed, malformed_error = build("Smith AB; 2024; Missing fields")
+        self.assertEqual(malformed, "")
+        self.assertIn("exactly five non-empty fields", malformed_error)
+
+    def test_manuscript_builder_exports_structured_reference_register(self):
+        code = ast.unparse(self.functions["page_manuscript_builder"])
+        self.assertIn("_build_reference_manager_markdown(reference_entries)", code)
+        self.assertIn("mb_reference_entries", code)
+        self.assertIn("Structured reference register", code)
+        cleanup = ast.unparse(self.functions["clear_account_scoped_session_data"])
+        self.assertIn("mb_reference_entries", cleanup)
+
+
 if __name__ == "__main__":
     unittest.main()
