@@ -6572,6 +6572,25 @@ def page_research_methodology_builder():
             if not str(draft.get(key) or "").strip()
         ]
 
+    def _analysis_variable_alignment_warnings(draft):
+        """Check whether quantitative plans explicitly name predictors and outcomes."""
+        design = str(draft.get("design") or "")
+        quantitative_designs = {
+            "Cross-sectional observational", "Longitudinal observational",
+            "Case-control", "Cohort study",
+            "Randomised / controlled experiment",
+        }
+        if design not in quantitative_designs:
+            return []
+        warnings = []
+        if not str(draft.get("independent_variables") or "").strip():
+            warnings.append("Specify the independent variable(s), exposure(s), or predictor(s), where applicable.")
+        if not str(draft.get("dependent_variables") or "").strip():
+            warnings.append("Specify the dependent variable(s) or primary outcome(s).")
+        if not str(draft.get("covariates") or "").strip():
+            warnings.append("State planned covariates/confounders, or explicitly record that none are planned and why.")
+        return warnings
+
     plan = st.session_state.get("rpw_plan")
     if plan:
         if st.button("Import Research Planning Draft", key="rmb_import_plan"):
@@ -6627,6 +6646,9 @@ def page_research_methodology_builder():
     inclusion = st.text_area("Inclusion criteria", key="rmb_inclusion", max_chars=1000)
     exclusion = st.text_area("Exclusion criteria", key="rmb_exclusion", max_chars=1000)
     variables = st.text_area("Key constructs / variables and operational definitions", key="rmb_variables", max_chars=1800)
+    independent_variables = st.text_area("Independent variables / exposures / predictors (if applicable)", key="rmb_independent_variables", max_chars=1200)
+    dependent_variables = st.text_area("Dependent variables / primary outcomes", key="rmb_dependent_variables", max_chars=1200)
+    covariates = st.text_area("Covariates / potential confounders (or explain none planned)", key="rmb_covariates", max_chars=1200)
     measures = st.text_area("Measures, instruments and their validation evidence", key="rmb_measures", max_chars=1600)
     collection = st.text_area("Data-collection procedure and timeline", key="rmb_collection", max_chars=1600)
     analysis = st.text_area("Analysis plan (qualitative / quantitative / mixed)", key="rmb_analysis", max_chars=1800)
@@ -6644,7 +6666,10 @@ def page_research_methodology_builder():
                 "hypotheses": hypotheses.strip(),
                 "design": design, "rationale": rationale, "population": population,
                 "sampling": sampling, "sample": sample, "inclusion": inclusion,
-                "exclusion": exclusion, "variables": variables, "measures": measures,
+                "exclusion": exclusion, "variables": variables,
+                "independent_variables": independent_variables,
+                "dependent_variables": dependent_variables, "covariates": covariates,
+                "measures": measures,
                 "collection": collection, "analysis": analysis, "bias": bias,
                 "ethics": ethics,
             }
@@ -6657,6 +6682,9 @@ def page_research_methodology_builder():
         else:
             st.info("Objectives are recorded. Check manually that each objective addresses the research question; hypotheses are design-dependent.")
         consistency_warnings = _analysis_plan_consistency_warnings(draft)
+        variable_alignment_warnings = _analysis_variable_alignment_warnings(draft)
+        for warning in variable_alignment_warnings:
+            st.warning("Variable alignment: " + warning)
         for warning in consistency_warnings:
             st.warning("Analysis-plan consistency: " + warning)
         if not consistency_warnings and str(draft.get("analysis") or "").strip():
@@ -6681,7 +6709,11 @@ def page_research_methodology_builder():
             ("Design rationale", "rationale"), ("Population and setting", "population"),
             ("Sampling and recruitment", "sampling"), ("Sample-size rationale", "sample"),
             ("Inclusion criteria", "inclusion"), ("Exclusion criteria", "exclusion"),
-            ("Variables and definitions", "variables"), ("Measures and instruments", "measures"),
+            ("Variables and definitions", "variables"),
+            ("Independent variables / exposures", "independent_variables"),
+            ("Dependent variables / outcomes", "dependent_variables"),
+            ("Covariates / confounders", "covariates"),
+            ("Measures and instruments", "measures"),
             ("Data collection", "collection"), ("Analysis plan", "analysis"),
             ("Bias and mitigation", "bias"), ("Ethics and data protection", "ethics"),
         ]
