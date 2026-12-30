@@ -6549,6 +6549,29 @@ def page_research_methodology_builder():
             if not str(draft.get(key) or "").strip()
         ]
 
+    def _outcome_analysis_intent_warnings(draft):
+        """Prompt explicit outcome prioritisation and analysis intent in quantitative plans."""
+        quantitative_designs = {
+            "Cross-sectional observational", "Longitudinal observational",
+            "Case-control", "Cohort study",
+            "Randomised / controlled experiment",
+        }
+        if draft.get("design") not in quantitative_designs:
+            return []
+        warnings = []
+        if not str(draft.get("primary_outcome") or "").strip():
+            warnings.append("Name the primary outcome and how/when it will be measured.")
+        intent = str(draft.get("analysis_intent") or "Not specified")
+        if intent == "Not specified":
+            warnings.append("Classify the analysis as confirmatory, exploratory, or both.")
+        if intent == "Confirmatory" and not str(draft.get("hypotheses") or "").strip():
+            warnings.append("A confirmatory analysis usually needs a pre-specified hypothesis or estimand; document the rationale if no formal hypothesis applies.")
+        if intent == "Both":
+            plan = str(draft.get("analysis") or "").lower()
+            if "confirmatory" not in plan or "exploratory" not in plan:
+                warnings.append("Separate the confirmatory and exploratory components in the analysis plan.")
+        return warnings
+
     def _analysis_variable_alignment_warnings(draft):
         """Check whether quantitative plans explicitly name predictors and outcomes."""
         design = str(draft.get("design") or "")
@@ -6653,6 +6676,13 @@ def page_research_methodology_builder():
     measures = st.text_area("Measures, instruments and their validation evidence", key="rmb_measures", max_chars=1600)
     collection = st.text_area("Data-collection procedure and timeline", key="rmb_collection", max_chars=1600)
     analysis = st.text_area("Analysis plan (qualitative / quantitative / mixed)", key="rmb_analysis", max_chars=1800)
+    primary_outcome = st.text_area("Primary outcome and measurement time point", key="rmb_primary_outcome", max_chars=1000)
+    secondary_outcomes = st.text_area("Secondary outcomes (if applicable)", key="rmb_secondary_outcomes", max_chars=1000)
+    analysis_intent = st.selectbox(
+        "Analysis intent",
+        ["Not specified", "Confirmatory", "Exploratory", "Both"],
+        key="rmb_analysis_intent",
+    )
     bias = st.text_area("Potential bias, confounding and mitigation", key="rmb_bias", max_chars=1400)
     ethics = st.text_area("Ethics, consent, privacy, security and data retention", key="rmb_ethics", max_chars=1800)
 
@@ -6671,7 +6701,9 @@ def page_research_methodology_builder():
                 "independent_variables": independent_variables,
                 "dependent_variables": dependent_variables, "covariates": covariates,
                 "measures": measures,
-                "collection": collection, "analysis": analysis, "bias": bias,
+                "collection": collection, "analysis": analysis,
+                "primary_outcome": primary_outcome, "secondary_outcomes": secondary_outcomes,
+                "analysis_intent": analysis_intent, "bias": bias,
                 "ethics": ethics,
             }
 
@@ -6684,6 +6716,9 @@ def page_research_methodology_builder():
             st.info("Objectives are recorded. Check manually that each objective addresses the research question; hypotheses are design-dependent.")
         consistency_warnings = _analysis_plan_consistency_warnings(draft)
         variable_alignment_warnings = _analysis_variable_alignment_warnings(draft)
+        outcome_intent_warnings = _outcome_analysis_intent_warnings(draft)
+        for warning in outcome_intent_warnings:
+            st.warning("Outcome / analysis intent: " + warning)
         for warning in variable_alignment_warnings:
             st.warning("Variable alignment: " + warning)
         for warning in consistency_warnings:
@@ -6716,6 +6751,9 @@ def page_research_methodology_builder():
             ("Covariates / confounders", "covariates"),
             ("Measures and instruments", "measures"),
             ("Data collection", "collection"), ("Analysis plan", "analysis"),
+            ("Primary outcome", "primary_outcome"),
+            ("Secondary outcomes", "secondary_outcomes"),
+            ("Analysis intent", "analysis_intent"),
             ("Bias and mitigation", "bias"), ("Ethics and data protection", "ethics"),
         ]
         export = [f"# Methodology draft: {draft['topic']}", ""]
