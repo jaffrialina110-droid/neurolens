@@ -8593,6 +8593,17 @@ def page_currency_revenue_dashboard():
     render_revenue_dashboard(st, pd)
 
 
+def page_professional_payouts():
+    """Owner-only entry point for the global professional payout preview."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.professional_payouts import render_professional_payout_dashboard
+    render_professional_payout_dashboard(st, pd)
+
+
 def page_professional_world_preview():
     """Preview the planned professional network without collecting credentials."""
     language = ayna_active_language()
@@ -8804,6 +8815,7 @@ NEUROLENS_NAVIGATION = [
     "NeuroLens Rise Collective",
     "Professional World",
     "Currency & Revenue",
+    "Professional Payouts",
     "Lab",
     "Cognitive Challenges",
     "CSTC Circuit Learning",
@@ -8849,6 +8861,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "NeuroLens Rise Collective": ("page_rise_collective_preview",),
     "Professional World": ("page_professional_world_preview",),
     "Currency & Revenue": ("page_currency_revenue_dashboard",),
+    "Professional Payouts": ("page_professional_payouts",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
