@@ -6395,6 +6395,29 @@ def page_literature_review_matrix():
             "url": url,
         })
 
+    st.divider()
+    st.subheader("Cross-study evidence synthesis")
+    st.caption(
+        "Synthesis is researcher-authored. Compare study contexts and methods "
+        "before interpreting agreement; do not count papers as votes."
+    )
+    synthesis_consistency = st.text_area(
+        "Overall pattern across findings (agreement, disagreement or mixed evidence)",
+        key="lrm_synthesis_consistency", max_chars=1800,
+    )
+    synthesis_heterogeneity = st.text_area(
+        "Differences in populations, settings, measures or study designs",
+        key="lrm_synthesis_heterogeneity", max_chars=1800,
+    )
+    synthesis_gaps = st.text_area(
+        "Evidence limitations and under-represented populations or contexts",
+        key="lrm_synthesis_gaps", max_chars=1800,
+    )
+    synthesis_conclusion = st.text_area(
+        "Provisional synthesis and what still needs verification",
+        key="lrm_synthesis_conclusion", max_chars=1800,
+    )
+
     def markdown_cell(value):
         return str(value or "Not recorded").replace("|", "\\|").replace("\\n", " ")
 
@@ -6418,6 +6441,15 @@ def page_literature_review_matrix():
         ]
         lines.append("| " + " | ".join(markdown_cell(v) for v in values) + " |")
 
+    lines.extend([
+        "",
+        "## Cross-study evidence synthesis",
+        "",
+        f"**Overall pattern:** {markdown_cell(synthesis_consistency)}",
+        f"**Heterogeneity:** {markdown_cell(synthesis_heterogeneity)}",
+        f"**Evidence limitations / coverage:** {markdown_cell(synthesis_gaps)}",
+        f"**Provisional synthesis:** {markdown_cell(synthesis_conclusion)}",
+    ])
     st.download_button(
         "Download literature matrix",
         data="\\n".join(lines),
