@@ -1367,38 +1367,42 @@ class AynaConversationOwnershipTests(unittest.TestCase):
         )
 
 
-    def test_methodology_variable_alignment_warnings(self):
+    def test_methodology_outcome_analysis_intent_warnings(self):
         manager_node = self.functions["page_research_methodology_builder"]
         node = next(
             item for item in ast.walk(manager_node)
-            if isinstance(item, ast.FunctionDef) and item.name == "_analysis_variable_alignment_warnings"
+            if isinstance(item, ast.FunctionDef) and item.name == "_outcome_analysis_intent_warnings"
         )
         isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
         namespace = {}
-        exec(compile(isolated, "<analysis_variable_alignment>", "exec"), namespace)
-        check = namespace["_analysis_variable_alignment_warnings"]
+        exec(compile(isolated, "<outcome_analysis_intent>", "exec"), namespace)
+        check = namespace["_outcome_analysis_intent_warnings"]
 
-        self.assertEqual(check({
-            "design": "Qualitative",
-            "independent_variables": "", "dependent_variables": "", "covariates": "",
-        }), [])
+        self.assertEqual(check({"design": "Qualitative"}), [])
         warnings = check({"design": "Cohort study"})
-        self.assertEqual(len(warnings), 3)
-        self.assertTrue(any("independent variable" in item for item in warnings))
-        self.assertTrue(any("dependent variable" in item for item in warnings))
-        self.assertTrue(any("covariates" in item for item in warnings))
-        self.assertEqual(check({
-            "design": "Cross-sectional observational",
-            "independent_variables": "Sleep duration",
-            "dependent_variables": "Attention score",
-            "covariates": "Age and education; no other covariates planned",
-        }), [])
+        self.assertEqual(len(warnings), 2)
+        self.assertTrue(any("primary outcome" in item for item in warnings))
+        self.assertTrue(any("Classify" in item for item in warnings))
         self.assertEqual(check({
             "design": "Randomised / controlled experiment",
-            "independent_variables": "Intervention group",
-            "dependent_variables": "Memory score",
-            "covariates": "None planned; randomisation addresses baseline confounding",
+            "primary_outcome": "Memory score at 4 weeks",
+            "secondary_outcomes": "Attention score",
+            "analysis_intent": "Confirmatory",
+            "hypotheses": "Intervention improves memory",
         }), [])
+        both = check({
+            "design": "Cohort study",
+            "primary_outcome": "Incident diagnosis",
+            "analysis_intent": "Both",
+            "analysis": "Regression with sensitivity checks",
+        })
+        self.assertTrue(any("Separate" in item for item in both))
+        no_hypothesis = check({
+            "design": "Cross-sectional observational",
+            "primary_outcome": "Attention score",
+            "analysis_intent": "Confirmatory",
+        })
+        self.assertTrue(any("pre-specified hypothesis" in item for item in no_hypothesis))
 
     def test_methodology_analysis_plan_consistency_warnings(self):
         manager_node = self.functions["page_research_methodology_builder"]
