@@ -187,6 +187,17 @@ class RISExportTests(unittest.TestCase):
         self.assertEqual(result.count("TY  - "), 1)
         self.assertIn("SN  - 978-0-00-000000-1 TY  - JOUR", result)
 
+    def test_structured_library_export_deduplicates_repeated_serial_identifiers(self):
+        records = [{
+            "source_type": "Book",
+            "title": "Research methods",
+            "isbn_issn": "978-0-00-000000-1; 2049-3630; 978-0-00-000000-1",
+        }]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        self.assertEqual(result.count("SN  - "), 2)
+        self.assertEqual(result.count("SN  - 978-0-00-000000-1"), 1)
+
     def test_structured_library_export_handles_empty_records(self):
         result, error = self.export_library_ris([])
         self.assertEqual(result, "")
