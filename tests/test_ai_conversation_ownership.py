@@ -1240,5 +1240,30 @@ class AynaConversationOwnershipTests(unittest.TestCase):
                 self.assertTrue(result.endswith("https://doi.org/10.1234/example"))
                 self.assertNotIn("http://doi.org/", result)
 
+
+    def test_bibtex_escape_function_produces_valid_latex_escapes(self):
+        manager_node = self.functions["page_research_reference_citation_manager"]
+        node = next(
+            item for item in ast.walk(manager_node)
+            if isinstance(item, ast.FunctionDef) and item.name == "_bibtex_escape"
+        )
+        isolated = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
+        namespace = {}
+        exec(compile(isolated, "<bibtex_escape>", "exec"), namespace)
+        escape = namespace["_bibtex_escape"]
+
+        cases = {
+            r"100%_safe & sound": r"100\%\_safe \& sound",
+            r"Cost $5 #1": r"Cost \$5 \#1",
+            r"{nested}": r"\{nested\}",
+            r"A\\B": r"A\textbackslash{}B",
+            "": "",
+        }
+        for supplied, expected in cases.items():
+            with self.subTest(value=supplied):
+                self.assertEqual(escape(supplied), expected)
+        self.assertEqual(escape(None), "")
+        self.assertEqual(escape(2026), "2026")
+
 if __name__ == "__main__":
     unittest.main()
