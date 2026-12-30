@@ -7243,6 +7243,11 @@ def page_research_methodology_builder():
     )
 
 
+def _store_descriptive_results_for_manuscript(summary):
+    """Keep only aggregate descriptive text for the current signed-in session."""
+    st.session_state["daw_manuscript_results_summary"] = str(summary or "")
+
+
 def page_data_analysis_workspace():
     """Session-only exploratory analysis for a user-supplied CSV dataset."""
     st.title("📊 Data Analysis & Results Workspace")
@@ -7352,11 +7357,12 @@ def page_data_analysis_workspace():
             "Interpretation note: descriptive output only; no causal or inferential conclusion is implied.",
             "Verify variable definitions, units, exclusions, assumptions and analysis-plan alignment before reporting.",
         ])
-        st.session_state["daw_manuscript_results_summary"] = "\n".join(result_lines)
+        prepared_summary = "\n".join(result_lines)
+        _store_descriptive_results_for_manuscript(prepared_summary)
         st.success("Descriptive summary prepared. Import it into the Manuscript Builder when ready.")
         st.text_area(
             "Prepared manuscript results summary",
-            value=st.session_state["daw_manuscript_results_summary"],
+            value=prepared_summary,
             height=220,
             key="daw_results_preview",
         )
