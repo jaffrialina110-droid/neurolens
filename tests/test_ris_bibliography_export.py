@@ -226,6 +226,19 @@ class RISExportTests(unittest.TestCase):
         self.assertEqual(result.count("SN  - "), 2)
         self.assertIn("SN  - ABC-123", result)
 
+    def test_structured_library_export_normalises_doi_prefixes(self):
+        records = [
+            {"source_type": "Journal article", "title": "Resolver URL", "doi": "https://doi.org/10.1234/ABC"},
+            {"source_type": "Journal article", "title": "WWW resolver URL", "doi": "http://www.doi.org/10.1234/DEF"},
+            {"source_type": "Journal article", "title": "DOI label", "doi": "doi: 10.1234/GHI"},
+        ]
+        result, error = self.export_library_ris(records)
+        self.assertEqual(error, "")
+        for identifier in ("10.1234/ABC", "10.1234/DEF", "10.1234/GHI"):
+            self.assertIn("DO  - " + identifier, result)
+        self.assertNotIn("doi.org/", result)
+        self.assertNotIn("doi: ", result)
+
     def test_structured_library_export_omits_blank_access_date(self):
         records = [{
             "source_type": "Book",
