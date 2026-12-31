@@ -8606,6 +8606,19 @@ def page_research_data_analytics():
 
 
 
+
+
+def page_publication_authorship_studio():
+    """Owner-only preview of manuscript and authorship management."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.publication_authorship import render_publication_studio
+    render_publication_studio(st)
+
+
 def page_research_project_governance():
     """Owner-only preview of international research project governance."""
     if not require_login():
@@ -9045,6 +9058,7 @@ NEUROLENS_NAVIGATION = [
     "Participant Privacy & Data Retention",
     "Global Researcher Identity, Roles & Permissions",
     "International Research Project Governance",
+    "Global Research Publication & Authorship Studio",
     "Knowledge & Scientific Intelligence",
     "Cognitive & Behavioural Intelligence",
     "Advanced Brain & Behaviour Research",
@@ -9117,6 +9131,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Participant Privacy & Data Retention": ("page_participant_privacy_retention",),
     "Global Researcher Identity, Roles & Permissions": ("page_researcher_roles_permissions",),
     "International Research Project Governance": ("page_research_project_governance",),
+    "Global Research Publication & Authorship Studio": ("page_publication_authorship_studio",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
