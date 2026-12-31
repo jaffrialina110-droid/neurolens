@@ -8608,6 +8608,17 @@ def page_research_data_analytics():
 
 
 
+def page_funding_discovery():
+    """Owner-only preview of international grant discovery."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.funding_discovery import render_funding_discovery
+    render_funding_discovery(st)
+
+
 def page_grant_management():
     """Owner-only preview of grant and funding management."""
     if not require_login():
@@ -9083,6 +9094,7 @@ NEUROLENS_NAVIGATION = [
     "Global Research Publication & Authorship Studio",
     "Global Research Impact & Scientific Outcomes",
     "Global Research Funding & Grant Management",
+    "International Grant Discovery & Funding Marketplace",
     "Knowledge & Scientific Intelligence",
     "Cognitive & Behavioural Intelligence",
     "Advanced Brain & Behaviour Research",
@@ -9158,6 +9170,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Global Research Publication & Authorship Studio": ("page_publication_authorship_studio",),
     "Global Research Impact & Scientific Outcomes": ("page_research_impact",),
     "Global Research Funding & Grant Management": ("page_grant_management",),
+    "International Grant Discovery & Funding Marketplace": ("page_funding_discovery",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
