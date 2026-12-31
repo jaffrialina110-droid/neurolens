@@ -8608,6 +8608,17 @@ def page_research_data_analytics():
 
 
 
+def page_research_events():
+    """Owner-only preview of global research events."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.research_events import render_research_events
+    render_research_events(st)
+
+
 def page_international_partnerships():
     """Owner-only preview of international institutional partnerships."""
     if not require_login():
@@ -9107,6 +9118,7 @@ NEUROLENS_NAVIGATION = [
     "Global Research Funding & Grant Management",
     "International Grant Discovery & Funding Marketplace",
     "International Research Partnerships Hub",
+    "Global Research Events & Conferences Network",
     "Knowledge & Scientific Intelligence",
     "Cognitive & Behavioural Intelligence",
     "Advanced Brain & Behaviour Research",
@@ -9184,6 +9196,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Global Research Funding & Grant Management": ("page_grant_management",),
     "International Grant Discovery & Funding Marketplace": ("page_funding_discovery",),
     "International Research Partnerships Hub": ("page_international_partnerships",),
+    "Global Research Events & Conferences Network": ("page_research_events",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
