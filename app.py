@@ -8593,6 +8593,17 @@ def page_currency_revenue_dashboard():
     render_revenue_dashboard(st, pd)
 
 
+def page_neuroplasticity_engine():
+    """Owner-only entry point for neuroplasticity and learning preview."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.neuroplasticity_engine import render_neuroplasticity_engine
+    render_neuroplasticity_engine(st)
+
+
 def page_consciousness_framework():
     """Owner-only entry point for consciousness research framework preview."""
     if not require_login():
@@ -8921,6 +8932,7 @@ NEUROLENS_NAVIGATION = [
     "Cognitive & Behavioural Intelligence",
     "Advanced Brain & Behaviour Research",
     "Consciousness & Awareness Research",
+    "Neuroplasticity & Learning Engine",
     "Lab",
     "Cognitive Challenges",
     "CSTC Circuit Learning",
@@ -8976,6 +8988,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Cognitive & Behavioural Intelligence": ("page_cognitive_intelligence",),
     "Advanced Brain & Behaviour Research": ("page_advanced_brain_research",),
     "Consciousness & Awareness Research": ("page_consciousness_framework",),
+    "Neuroplasticity & Learning Engine": ("page_neuroplasticity_engine",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
