@@ -8604,6 +8604,17 @@ def page_research_data_analytics():
     render_research_data_analytics(st)
 
 
+def page_participant_privacy_retention():
+    """Owner-only preview of participant privacy and retention governance."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.participant_privacy_retention import render_privacy_retention
+    render_privacy_retention(st)
+
+
 def page_research_ethics_consent():
     """Owner-only preview of research ethics and participant consent governance."""
     if not require_login():
@@ -9007,6 +9018,7 @@ NEUROLENS_NAVIGATION = [
     "Global Research Workspace",
     "Research Data Access & Governance Hub",
     "International Research Ethics & Consent",
+    "Participant Privacy & Data Retention",
     "Knowledge & Scientific Intelligence",
     "Cognitive & Behavioural Intelligence",
     "Advanced Brain & Behaviour Research",
@@ -9076,6 +9088,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Research Data & Analytics Engine": ("page_research_data_analytics",),
     "Research Data Access & Governance Hub": ("page_research_data_access_governance",),
     "International Research Ethics & Consent": ("page_research_ethics_consent",),
+    "Participant Privacy & Data Retention": ("page_participant_privacy_retention",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
