@@ -8593,6 +8593,17 @@ def page_currency_revenue_dashboard():
     render_revenue_dashboard(st, pd)
 
 
+def page_cognitive_intelligence():
+    """Owner-only entry point for cognitive and behavioural intelligence preview."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.cognitive_intelligence import render_cognitive_intelligence
+    render_cognitive_intelligence(st)
+
+
 def page_knowledge_intelligence():
     """Owner-only entry point for scientific knowledge intelligence preview."""
     if not require_login():
@@ -8885,6 +8896,7 @@ NEUROLENS_NAVIGATION = [
     "International Research Collaboration",
     "Global Research Workspace",
     "Knowledge & Scientific Intelligence",
+    "Cognitive & Behavioural Intelligence",
     "Lab",
     "Cognitive Challenges",
     "CSTC Circuit Learning",
@@ -8937,6 +8949,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "International Research Collaboration": ("page_research_collaboration",),
     "Global Research Workspace": ("page_research_workspace",),
     "Knowledge & Scientific Intelligence": ("page_knowledge_intelligence",),
+    "Cognitive & Behavioural Intelligence": ("page_cognitive_intelligence",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
