@@ -8593,6 +8593,17 @@ def page_currency_revenue_dashboard():
     render_revenue_dashboard(st, pd)
 
 
+def page_research_data_analytics():
+    """Owner-only entry point for governed research data analytics."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.research_data_analytics import render_research_data_analytics
+    render_research_data_analytics(st)
+
+
 def page_assessment_protocol_builder():
     """Owner-only entry point for cognitive assessment protocol design."""
     if not require_login():
@@ -9038,6 +9049,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Attention, Memory & Executive Function": ("page_attention_memory_engine",),
     "Learning, Intelligence & Cognitive Performance": ("page_learning_intelligence_integration",),
     "Cognitive Assessment & Research Protocol Builder": ("page_assessment_protocol_builder",),
+    "Research Data & Analytics Engine": ("page_research_data_analytics",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
