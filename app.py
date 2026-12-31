@@ -8593,6 +8593,17 @@ def page_currency_revenue_dashboard():
     render_revenue_dashboard(st, pd)
 
 
+def page_country_payout_rules():
+    """Owner-only entry point for country payout rules preview."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.country_payout_rules import render_country_payout_rules
+    render_country_payout_rules(st)
+
+
 def page_professional_payouts():
     """Owner-only entry point for the global professional payout preview."""
     if not require_login():
@@ -8816,6 +8827,7 @@ NEUROLENS_NAVIGATION = [
     "Professional World",
     "Currency & Revenue",
     "Professional Payouts",
+    "Country Payout Rules",
     "Lab",
     "Cognitive Challenges",
     "CSTC Circuit Learning",
@@ -8862,6 +8874,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Professional World": ("page_professional_world_preview",),
     "Currency & Revenue": ("page_currency_revenue_dashboard",),
     "Professional Payouts": ("page_professional_payouts",),
+    "Country Payout Rules": ("page_country_payout_rules",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
