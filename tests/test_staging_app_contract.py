@@ -68,11 +68,11 @@ class StagingAppContractTests(unittest.TestCase):
         ):
             self.assertIn(marker, source)
 
-        self.assertIn(
-            '"Professional World": ("page_professional_world_preview",)',
-            self.source,
+        self.assertEqual(
+            self.assignments["NEUROLENS_PAGE_FUNCTIONS"]["Professional World"],
+            ("page_professional_world_preview",),
         )
-        self.assertIn('"Professional World"', self.assignments["NEUROLENS_NAVIGATION"])
+        self.assertIn("Professional World", self.assignments["NEUROLENS_NAVIGATION"])
 
     def test_rise_collective_preview_is_consent_first_and_not_claimed_as_live_care(self):
         source = self._function_source("page_rise_collective_preview")
@@ -86,11 +86,11 @@ class StagingAppContractTests(unittest.TestCase):
         ):
             self.assertIn(marker, source)
 
-        self.assertIn(
-            '"NeuroLens Rise Collective": ("page_rise_collective_preview",)',
-            self.source,
+        self.assertEqual(
+            self.assignments["NEUROLENS_PAGE_FUNCTIONS"]["NeuroLens Rise Collective"],
+            ("page_rise_collective_preview",),
         )
-        self.assertIn('"NeuroLens Rise Collective"', self.assignments["NEUROLENS_NAVIGATION"])
+        self.assertIn("NeuroLens Rise Collective", self.assignments["NEUROLENS_NAVIGATION"])
 
     def test_welcome_dashboard_exposes_neurolens_world_portals(self):
         source = self._function_source("page_welcome")
@@ -117,7 +117,7 @@ class StagingAppContractTests(unittest.TestCase):
         ):
             self.assertIn(f'"{route}"', source)
 
-        self.assertIn('"In Development"', source)
+        self.assertIn('"Preview"', source)
         self.assertIn('"Planned"', source)
         self.assertIn('disabled=True', source)
 
