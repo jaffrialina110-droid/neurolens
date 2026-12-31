@@ -7,7 +7,7 @@ class InternationalPartnershipTests(unittest.TestCase):
  def setUp(self):
   self.a=InstitutionProfile("i1","Example University","university","PK","https://uni.example",("cognitive neuroscience",),"research office","verified",True)
   self.b=InstitutionProfile("i2","Example Institute","research_institute","GB","https://inst.example",("mental health",),"partnership office","verified",True)
-  self.p=PartnershipProposal("p1","i1",("i2",),"Cross-border cognition study","Joint observational research",("cognitive neuroscience",),("lead site","analysis"),"joint grant",tuple(sorted({"scope","roles","authorship","intellectual_property","funding","ethics","data_governance","publication","dispute_resolution","exit_terms"}))),True,"proposed","2099-01-01")
+  self.p=PartnershipProposal("p1","i1",("i2",),"Cross-border cognition study","Joint observational research",("cognitive neuroscience",),("lead site","analysis"),"joint grant",tuple(sorted({"scope","roles","authorship","intellectual_property","funding","ethics","data_governance","publication","dispute_resolution","exit_terms"})),True,"proposed","2099-01-01")
  def test_institution_validation(self): self.assertEqual(validate_institution(self.a),[])
  def test_public_directory_requires_consent_verification_and_non_demo(self):
   hidden=replace(self.a,listing_consent=False)
