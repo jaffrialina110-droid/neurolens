@@ -8608,6 +8608,17 @@ def page_research_data_analytics():
 
 
 
+def page_neurotechnology_lab():
+    """Owner-only preview of neurotechnology and digital health innovation."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.neurotechnology_lab import render_neurotechnology_lab
+    render_neurotechnology_lab(st)
+
+
 def page_innovation_incubator():
     """Owner-only preview of global research innovation incubation."""
     if not require_login():
@@ -9155,6 +9166,7 @@ NEUROLENS_NAVIGATION = [
     "Global Research Training & Education Academy",
     "Global Research Mentorship & Career Accelerator",
     "Global Research Innovation & Startup Incubator",
+    "Neurotechnology & Digital Health Innovation Lab",
     "Knowledge & Scientific Intelligence",
     "Cognitive & Behavioural Intelligence",
     "Advanced Brain & Behaviour Research",
@@ -9236,6 +9248,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Global Research Training & Education Academy": ("page_learning_academy",),
     "Global Research Mentorship & Career Accelerator": ("page_career_accelerator",),
     "Global Research Innovation & Startup Incubator": ("page_innovation_incubator",),
+    "Neurotechnology & Digital Health Innovation Lab": ("page_neurotechnology_lab",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
