@@ -8593,6 +8593,17 @@ def page_currency_revenue_dashboard():
     render_revenue_dashboard(st, pd)
 
 
+def page_research_collaboration():
+    """Owner-only entry point for international research collaboration preview."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.research_collaboration import render_research_collaboration
+    render_research_collaboration(st)
+
+
 def page_global_specialist_directory():
     """Render the consent-first global specialist directory preview."""
     if not require_login():
@@ -8849,6 +8860,7 @@ NEUROLENS_NAVIGATION = [
     "Country Payout Rules",
     "Professional Verification",
     "Global Specialist Network",
+    "International Research Collaboration",
     "Lab",
     "Cognitive Challenges",
     "CSTC Circuit Learning",
@@ -8898,6 +8910,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Country Payout Rules": ("page_country_payout_rules",),
     "Professional Verification": ("page_professional_credentials",),
     "Global Specialist Network": ("page_global_specialist_directory",),
+    "International Research Collaboration": ("page_research_collaboration",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
