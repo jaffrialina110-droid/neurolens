@@ -8593,6 +8593,14 @@ def page_currency_revenue_dashboard():
     render_revenue_dashboard(st, pd)
 
 
+def page_global_specialist_directory():
+    """Render the consent-first global specialist directory preview."""
+    if not require_login():
+        return
+    from modules.global_specialist_directory import render_specialist_directory
+    render_specialist_directory(st)
+
+
 def page_professional_credentials():
     """Owner-only entry point for credential review workflow preview."""
     if not require_login():
@@ -8840,6 +8848,7 @@ NEUROLENS_NAVIGATION = [
     "Professional Payouts",
     "Country Payout Rules",
     "Professional Verification",
+    "Global Specialist Network",
     "Lab",
     "Cognitive Challenges",
     "CSTC Circuit Learning",
@@ -8888,6 +8897,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Professional Payouts": ("page_professional_payouts",),
     "Country Payout Rules": ("page_country_payout_rules",),
     "Professional Verification": ("page_professional_credentials",),
+    "Global Specialist Network": ("page_global_specialist_directory",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
