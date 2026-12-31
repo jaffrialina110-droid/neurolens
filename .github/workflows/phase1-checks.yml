@@ -86,7 +86,7 @@ jobs:
       - name: Compile SQLite maintenance utilities
         run: python -m py_compile scripts/backup_sqlite.py scripts/audit_sqlite_schema.py
       - name: Compile new finance preview modules and tests
-        run: python -m py_compile modules/revenue_dashboard.py modules/professional_payouts.py tests/test_revenue_dashboard.py tests/test_professional_payouts.py
+        run: python -m py_compile modules/revenue_dashboard.py modules/professional_payouts.py tests/test_revenue_dashboard.py tests/test_professional_payouts.py modules/country_payout_rules.py tests/test_country_payout_rules.py
       - name: Run isolated unit tests
         timeout-minutes: 10
         run: python -m unittest discover -s tests -v
