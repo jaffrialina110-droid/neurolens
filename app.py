@@ -8593,6 +8593,17 @@ def page_currency_revenue_dashboard():
     render_revenue_dashboard(st, pd)
 
 
+def page_learning_intelligence_integration():
+    """Owner-only entry point for learning and cognitive-performance integration."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.learning_intelligence_integration import render_learning_intelligence_integration
+    render_learning_intelligence_integration(st)
+
+
 def page_attention_memory_engine():
     """Owner-only entry point for attention, memory and executive-function preview."""
     if not require_login():
@@ -9014,6 +9025,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Neuroplasticity & Learning Engine": ("page_neuroplasticity_engine",),
     "Emotion, Stress & Behaviour Regulation": ("page_emotion_stress_engine",),
     "Attention, Memory & Executive Function": ("page_attention_memory_engine",),
+    "Learning, Intelligence & Cognitive Performance": ("page_learning_intelligence_integration",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
