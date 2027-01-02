@@ -13413,8 +13413,16 @@ def save_professional_partner_profile(organisation_name, country, organisation_t
          int(bool(public_listing)), datetime.now().isoformat()),
     )
     if ok:
+        db_execute(
+            """UPDATE professional_partner_verification_requests
+            SET status = 'not_verified',
+                reviewer_note = 'Profile details were updated; submit a new evidence review request.',
+                updated_at = ?
+            WHERE user_id = ? AND status = 'verified'""",
+            (datetime.now().isoformat(), user_id),
+        )
         create_audit_log(user_id, "professional_partner_profile_updated")
-        return True, "Partnership profile saved. Affiliation remains self-declared and unverified."
+        return True, "Partnership profile saved. Any previous verification was reset; submit updated evidence for a new review."
     return False, "Could not save the partnership profile."
 
 
