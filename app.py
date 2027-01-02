@@ -6016,6 +6016,7 @@ def list_my_world_connection_requests(direction="incoming", world=None):
     other_column = "requester_id" if direction_key == "incoming" else "recipient_id"
     query = f"""
         SELECT r.id, r.world, r.status, r.created_at, r.updated_at,
+               u.id AS other_user_id,
                u.display_name AS other_display_name
         FROM world_connection_requests AS r
         INNER JOIN users AS u ON u.id = r.{other_column}
@@ -11997,6 +11998,37 @@ def render_world_connection_panels(world):
                 seen.add(identity)
                 st.write(f"**{name}**")
                 st.caption(f"Connected in {request['world'].title()} World")
+
+    accepted = [r for r in incoming + outgoing if r["status"] == "accepted"]
+    if accepted:
+        with st.expander(f"Messages with connections ({len(accepted)})"):
+            seen_pairs = set()
+            for request in accepted:
+                other_id = request.get("other_user_id")
+                pair = (other_id, request["world"])
+                if not other_id or pair in seen_pairs:
+                    continue
+                seen_pairs.add(pair)
+                name = str(request.get("other_display_name") or "NeuroLens member")
+                st.markdown(f"**{name}**")
+                messages = get_world_direct_messages(other_id, world_key, limit=30)
+                for message in reversed(messages):
+                    sender_label = "You" if message["sender_id"] == st.session_state.user_id else name
+                    st.caption(f"{sender_label} · {message['created_at']}")
+                    st.write(message["message_text"])
+                draft_key = f"world_message_draft_{world_key}_{other_id}"
+                draft = st.text_area(
+                    f"Message to {name}",
+                    key=draft_key,
+                    max_chars=2000,
+                    height=90,
+                )
+                if st.button("Send message", key=f"send_world_message_{world_key}_{other_id}"):
+                    ok, message = send_world_direct_message(other_id, world_key, draft)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                st.divider()
 
     history = [r for r in incoming + outgoing if r["status"] in ("declined", "cancelled")]
     if history:
