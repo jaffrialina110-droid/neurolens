@@ -11,7 +11,7 @@ import random
 import sqlite3
 from datetime import datetime, date, timedelta
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen
 
 import streamlit as st
@@ -388,6 +388,7 @@ def verify_secret(value, salt_hex, expected_hex):
 def clear_private_session():
     st.session_state.private_unlocked = False
     st.session_state.private_last_activity = None
+    st.session_state.pop("private_session_user_id", None)
 
     # Remove the in-memory encryption key whenever the private session
     # ends or times out; do not leave decrypted-access material in state.
@@ -406,6 +407,19 @@ def clear_private_session():
 
 
 def private_session_active(timeout_minutes=10):
+    # Bind every unlocked vault session to the account that unlocked it.
+    # A different login in the same browser session must never inherit it.
+    active_user_id = st.session_state.get("user_id")
+    vault_user_id = st.session_state.get("private_session_user_id")
+    if (
+        not st.session_state.get("authenticated")
+        or not active_user_id
+        or not vault_user_id
+        or active_user_id != vault_user_id
+    ):
+        clear_private_session()
+        return False
+
     last = st.session_state.private_last_activity
 
     if not st.session_state.private_unlocked or not last:
@@ -459,6 +473,571 @@ def initialize_database():
         created_at TEXT NOT NULL,
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
+
+    CREATE TABLE IF NOT EXISTS world_preferences (
+        user_id TEXT PRIMARY KEY,
+        profile_visibility TEXT NOT NULL DEFAULT 'Private',
+        social_discoverable INTEGER NOT NULL DEFAULT 0,
+        professional_discoverable INTEGER NOT NULL DEFAULT 0,
+        healing_private INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS world_connection_requests (
+        id TEXT PRIMARY KEY,
+        requester_id TEXT NOT NULL,
+        recipient_id TEXT NOT NULL,
+        world TEXT NOT NULL CHECK(world IN ('social', 'professional')),
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK(status IN ('pending', 'accepted', 'declined', 'cancelled')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(requester_id) REFERENCES users(id),
+        FOREIGN KEY(recipient_id) REFERENCES users(id),
+        CHECK(requester_id != recipient_id)
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_world_pending_connection_unique
+    ON world_connection_requests(requester_id, recipient_id, world)
+    WHERE status = 'pending';
+
+    CREATE INDEX IF NOT EXISTS idx_world_connection_incoming
+    ON world_connection_requests(recipient_id, status, created_at);
+
+    CREATE INDEX IF NOT EXISTS idx_world_connection_outgoing
+    ON world_connection_requests(requester_id, status, created_at);
+
+    CREATE TABLE IF NOT EXISTS world_direct_messages (
+        id TEXT PRIMARY KEY,
+        world TEXT NOT NULL CHECK(world IN ('social', 'professional')),
+        sender_id TEXT NOT NULL,
+        recipient_id TEXT NOT NULL,
+        message_text TEXT NOT NULL CHECK(length(message_text) BETWEEN 1 AND 2000),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(sender_id) REFERENCES users(id),
+        FOREIGN KEY(recipient_id) REFERENCES users(id),
+        CHECK(sender_id != recipient_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_world_messages_pair
+    ON world_direct_messages(world, sender_id, recipient_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS world_message_reads (
+        message_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        read_at TEXT NOT NULL,
+        PRIMARY KEY(message_id, user_id),
+        FOREIGN KEY(message_id) REFERENCES world_direct_messages(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS world_member_blocks (
+        id TEXT PRIMARY KEY,
+        blocker_id TEXT NOT NULL,
+        blocked_id TEXT NOT NULL,
+        world TEXT NOT NULL CHECK(world IN ('social', 'professional')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(blocker_id) REFERENCES users(id),
+        FOREIGN KEY(blocked_id) REFERENCES users(id),
+        CHECK(blocker_id != blocked_id),
+        UNIQUE(blocker_id, blocked_id, world)
+    );
+
+    CREATE TABLE IF NOT EXISTS world_message_reports (
+        id TEXT PRIMARY KEY,
+        message_id TEXT NOT NULL,
+        reporter_id TEXT NOT NULL,
+        reason TEXT NOT NULL CHECK(length(reason) BETWEEN 3 AND 500),
+        status TEXT NOT NULL DEFAULT 'submitted'
+            CHECK(status IN ('submitted', 'reviewed', 'closed')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(message_id) REFERENCES world_direct_messages(id),
+        FOREIGN KEY(reporter_id) REFERENCES users(id),
+        UNIQUE(message_id, reporter_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_world_unread_messages
+    ON world_direct_messages(recipient_id, world, created_at);
+
+    CREATE TABLE IF NOT EXISTS professional_collaboration_invites (
+        id TEXT PRIMARY KEY,
+        inviter_id TEXT NOT NULL,
+        invitee_id TEXT NOT NULL,
+        project_title TEXT NOT NULL CHECK(length(project_title) BETWEEN 3 AND 120),
+        project_summary TEXT NOT NULL DEFAULT '' CHECK(length(project_summary) <= 1000),
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK(status IN ('pending', 'accepted', 'declined', 'cancelled')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(inviter_id) REFERENCES users(id),
+        FOREIGN KEY(invitee_id) REFERENCES users(id),
+        CHECK(inviter_id != invitee_id)
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_professional_invite_pending
+    ON professional_collaboration_invites(inviter_id, invitee_id, project_title)
+    WHERE status = 'pending';
+
+    CREATE INDEX IF NOT EXISTS idx_professional_invite_inbox
+    ON professional_collaboration_invites(invitee_id, status, created_at);
+
+    CREATE TABLE IF NOT EXISTS professional_team_agreements (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 140),
+        scope TEXT NOT NULL CHECK(length(scope) BETWEEN 10 AND 3000),
+        responsibilities TEXT NOT NULL CHECK(length(responsibilities) BETWEEN 10 AND 3000),
+        deliverables TEXT NOT NULL DEFAULT '' CHECK(length(deliverables) <= 3000),
+        funding_terms TEXT NOT NULL DEFAULT '' CHECK(length(funding_terms) <= 2000),
+        authorship_terms TEXT NOT NULL DEFAULT '' CHECK(length(authorship_terms) <= 2000),
+        target_date TEXT,
+        status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'open', 'closed')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_team_agreement_consents (
+        agreement_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        decision TEXT NOT NULL CHECK(decision IN ('accepted', 'declined')),
+        note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 1000),
+        decided_at TEXT NOT NULL,
+        PRIMARY KEY(agreement_id, user_id),
+        FOREIGN KEY(agreement_id) REFERENCES professional_team_agreements(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_team_agreement_version_consents (
+        agreement_id TEXT NOT NULL,
+        version_number INTEGER NOT NULL CHECK(version_number >= 1),
+        user_id TEXT NOT NULL,
+        decision TEXT NOT NULL CHECK(decision IN ('accepted', 'declined')),
+        note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 1000),
+        decided_at TEXT NOT NULL,
+        PRIMARY KEY(agreement_id, version_number, user_id),
+        FOREIGN KEY(agreement_id) REFERENCES professional_team_agreements(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_agreement_version_consents
+    ON professional_team_agreement_version_consents(agreement_id, version_number, decided_at);
+
+    CREATE TABLE IF NOT EXISTS professional_team_agreement_lifecycle (
+        agreement_id TEXT PRIMARY KEY,
+        review_date TEXT,
+        renewal_date TEXT,
+        lifecycle_status TEXT NOT NULL DEFAULT 'active'
+            CHECK(lifecycle_status IN ('active', 'under_review', 'renewal_due', 'closed')),
+        updated_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(agreement_id) REFERENCES professional_team_agreements(id),
+        FOREIGN KEY(updated_by) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_team_agreement_amendments (
+        id TEXT PRIMARY KEY,
+        agreement_id TEXT NOT NULL,
+        version_number INTEGER NOT NULL CHECK(version_number >= 2),
+        change_summary TEXT NOT NULL CHECK(length(change_summary) BETWEEN 5 AND 1000),
+        title TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        responsibilities TEXT NOT NULL,
+        deliverables TEXT NOT NULL DEFAULT '',
+        funding_terms TEXT NOT NULL DEFAULT '',
+        authorship_terms TEXT NOT NULL DEFAULT '',
+        target_date TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(agreement_id, version_number),
+        FOREIGN KEY(agreement_id) REFERENCES professional_team_agreements(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_agreement_amendments
+    ON professional_team_agreement_amendments(agreement_id, version_number DESC);
+
+    CREATE TABLE IF NOT EXISTS grant_proposal_drafts (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 160),
+        funder TEXT NOT NULL DEFAULT '',
+        deadline TEXT NOT NULL DEFAULT '',
+        currency TEXT NOT NULL DEFAULT '',
+        proposal_markdown TEXT NOT NULL,
+        workpackages_json TEXT NOT NULL DEFAULT '[]',
+        budget_json TEXT NOT NULL DEFAULT '[]',
+        checklist_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_grant_drafts_owner
+    ON grant_proposal_drafts(user_id, updated_at);
+
+    CREATE TABLE IF NOT EXISTS global_funding_calls (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        funder TEXT NOT NULL CHECK(length(funder) BETWEEN 2 AND 160),
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 5 AND 160),
+        country TEXT NOT NULL CHECK(length(country) BETWEEN 2 AND 80),
+        award TEXT NOT NULL CHECK(length(award) BETWEEN 2 AND 120),
+        eligibility TEXT NOT NULL CHECK(length(eligibility) BETWEEN 10 AND 1500),
+        deadline TEXT NOT NULL,
+        source_url TEXT NOT NULL,
+        description TEXT NOT NULL CHECK(length(description) BETWEEN 20 AND 3000),
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'closed')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(owner_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_global_funding_deadline
+    ON global_funding_calls(status, deadline);
+
+    CREATE TABLE IF NOT EXISTS global_funding_bookmarks (
+        user_id TEXT NOT NULL,
+        call_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, call_id),
+        FOREIGN KEY(user_id) REFERENCES users(id),
+        FOREIGN KEY(call_id) REFERENCES global_funding_calls(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS global_research_opportunities (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 5 AND 160),
+        opportunity_type TEXT NOT NULL CHECK(opportunity_type IN ('Research collaboration', 'Research assistant / volunteer', 'Paid research role', 'Mentorship', 'Funding / grant', 'Data or methods support', 'Other')),
+        country TEXT NOT NULL CHECK(length(country) BETWEEN 2 AND 80),
+        remote_allowed INTEGER NOT NULL DEFAULT 1 CHECK(remote_allowed IN (0, 1)),
+        description TEXT NOT NULL CHECK(length(description) BETWEEN 20 AND 3000),
+        deadline TEXT,
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'closed')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(owner_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_global_opportunities_status
+    ON global_research_opportunities(status, created_at);
+
+    CREATE TABLE IF NOT EXISTS global_research_opportunity_applications (
+        id TEXT PRIMARY KEY,
+        opportunity_id TEXT NOT NULL,
+        applicant_id TEXT NOT NULL,
+        message TEXT NOT NULL CHECK(length(message) BETWEEN 10 AND 1500),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'accepted', 'declined', 'withdrawn')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(opportunity_id, applicant_id),
+        FOREIGN KEY(opportunity_id) REFERENCES global_research_opportunities(id),
+        FOREIGN KEY(applicant_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_global_opportunity_applications
+    ON global_research_opportunity_applications(opportunity_id, status, created_at);
+
+    CREATE TABLE IF NOT EXISTS professional_partner_verification_requests (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        evidence_type TEXT NOT NULL CHECK(evidence_type IN ('Official staff directory', 'Institutional email domain', 'Public institutional profile', 'Other public evidence')),
+        organisation_url TEXT NOT NULL CHECK(length(organisation_url) BETWEEN 8 AND 500),
+        evidence_url TEXT NOT NULL CHECK(length(evidence_url) BETWEEN 8 AND 500),
+        applicant_note TEXT NOT NULL DEFAULT '' CHECK(length(applicant_note) <= 1500),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'needs_info', 'verified', 'not_verified')),
+        reviewer_note TEXT NOT NULL DEFAULT '' CHECK(length(reviewer_note) <= 1500),
+        reviewed_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id),
+        FOREIGN KEY(reviewed_by) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_partner_verification_status
+    ON professional_partner_verification_requests(status, created_at);
+
+    CREATE TABLE IF NOT EXISTS professional_partner_profiles (
+        user_id TEXT PRIMARY KEY,
+        organisation_name TEXT NOT NULL CHECK(length(organisation_name) BETWEEN 2 AND 160),
+        country TEXT NOT NULL CHECK(length(country) BETWEEN 2 AND 80),
+        organisation_type TEXT NOT NULL CHECK(organisation_type IN ('University', 'Research institute', 'Hospital or health service', 'Non-profit or NGO', 'Industry', 'Independent researcher', 'Other')),
+        professional_role TEXT NOT NULL CHECK(length(professional_role) BETWEEN 2 AND 100),
+        public_listing INTEGER NOT NULL DEFAULT 0 CHECK(public_listing IN (0, 1)),
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_project_teams (
+        id TEXT PRIMARY KEY,
+        source_invite_id TEXT NOT NULL UNIQUE,
+        owner_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'archived')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(source_invite_id) REFERENCES professional_collaboration_invites(id),
+        FOREIGN KEY(owner_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_project_team_members (
+        team_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        member_role TEXT NOT NULL DEFAULT 'contributor'
+            CHECK(member_role IN ('owner', 'lead', 'contributor', 'observer')),
+        joined_at TEXT NOT NULL,
+        PRIMARY KEY(team_id, user_id),
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_professional_team_members_user
+    ON professional_project_team_members(user_id, joined_at);
+
+    CREATE TABLE IF NOT EXISTS professional_project_tasks (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 1500),
+        assigned_to TEXT,
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'not_started'
+            CHECK(status IN ('not_started', 'in_progress', 'blocked', 'completed')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(assigned_to) REFERENCES users(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_professional_project_tasks_team
+    ON professional_project_tasks(team_id, status, created_at);
+
+    CREATE TABLE IF NOT EXISTS professional_team_partner_organisations (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        organisation_name TEXT NOT NULL CHECK(length(organisation_name) BETWEEN 2 AND 160),
+        country TEXT NOT NULL CHECK(length(country) BETWEEN 2 AND 80),
+        organisation_type TEXT NOT NULL CHECK(length(organisation_type) BETWEEN 2 AND 80),
+        collaboration_scope TEXT NOT NULL CHECK(length(collaboration_scope) BETWEEN 1 AND 1500),
+        coordinator_role TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_partner_orgs
+    ON professional_team_partner_organisations(team_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS professional_team_milestones (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        description TEXT NOT NULL DEFAULT '',
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'planned'
+            CHECK(status IN ('planned', 'in_progress', 'at_risk', 'completed')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_milestones
+    ON professional_team_milestones(team_id, status, due_date);
+
+    CREATE TABLE IF NOT EXISTS professional_team_risk_register (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        item_type TEXT NOT NULL CHECK(item_type IN ('risk', 'dependency')),
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        description TEXT NOT NULL CHECK(length(description) BETWEEN 5 AND 1800),
+        severity TEXT NOT NULL DEFAULT 'medium'
+            CHECK(severity IN ('low', 'medium', 'high', 'critical')),
+        mitigation_plan TEXT NOT NULL DEFAULT '' CHECK(length(mitigation_plan) <= 1800),
+        linked_deliverable_id TEXT,
+        responsible_member_id TEXT,
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'open'
+            CHECK(status IN ('open', 'monitoring', 'mitigated', 'resolved')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(linked_deliverable_id) REFERENCES professional_team_deliverables(id),
+        FOREIGN KEY(responsible_member_id) REFERENCES users(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_risk_register
+    ON professional_team_risk_register(team_id, status, severity, due_date);
+
+    CREATE TABLE IF NOT EXISTS professional_team_governance_items (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        category TEXT NOT NULL CHECK(category IN ('Ethics review', 'Protocol and preregistration', 'Participant information and consent', 'Data protection and access', 'Data sharing and transfer', 'Safety monitoring', 'Institutional permissions', 'Dissemination and authorship')),
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        status TEXT NOT NULL DEFAULT 'not_started'
+            CHECK(status IN ('not_started', 'in_progress', 'awaiting_review', 'complete', 'not_applicable')),
+        responsible_member_id TEXT,
+        due_date TEXT,
+        non_sensitive_note TEXT NOT NULL DEFAULT '',
+        updated_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(responsible_member_id) REFERENCES users(id),
+        FOREIGN KEY(updated_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_governance_items
+    ON professional_team_governance_items(team_id, status, due_date);
+
+    CREATE TABLE IF NOT EXISTS professional_team_data_access_requests (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        requester_id TEXT NOT NULL,
+        resource_label TEXT NOT NULL CHECK(length(resource_label) BETWEEN 3 AND 160),
+        purpose TEXT NOT NULL CHECK(length(purpose) BETWEEN 5 AND 1200),
+        access_scope TEXT NOT NULL CHECK(access_scope IN ('View metadata only', 'View de-identified data', 'Edit project documentation', 'Other limited access')),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'declined', 'revoked')),
+        reviewer_id TEXT,
+        reviewer_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(requester_id) REFERENCES users(id),
+        FOREIGN KEY(reviewer_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_data_access_requests
+    ON professional_team_data_access_requests(team_id, status, created_at);
+
+    CREATE TABLE IF NOT EXISTS professional_team_data_transfer_register (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        partner_org_id TEXT,
+        requester_id TEXT NOT NULL,
+        resource_label TEXT NOT NULL CHECK(length(resource_label) BETWEEN 3 AND 160),
+        transfer_purpose TEXT NOT NULL CHECK(length(transfer_purpose) BETWEEN 5 AND 1200),
+        source_country TEXT NOT NULL CHECK(length(source_country) BETWEEN 2 AND 80),
+        destination_country TEXT NOT NULL CHECK(length(destination_country) BETWEEN 2 AND 80),
+        agreement_reference TEXT NOT NULL DEFAULT '' CHECK(length(agreement_reference) <= 160),
+        planned_date TEXT,
+        status TEXT NOT NULL DEFAULT 'pending_review'
+            CHECK(status IN ('pending_review', 'approved', 'completed', 'declined', 'cancelled')),
+        reviewer_id TEXT,
+        review_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(partner_org_id) REFERENCES professional_team_partner_organisations(id),
+        FOREIGN KEY(requester_id) REFERENCES users(id),
+        FOREIGN KEY(reviewer_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_data_transfer_register
+    ON professional_team_data_transfer_register(team_id, status, planned_date);
+
+    CREATE TABLE IF NOT EXISTS professional_team_deliverables (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        partner_org_id TEXT,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        description TEXT NOT NULL DEFAULT '',
+        assigned_to TEXT,
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'not_started'
+            CHECK(status IN ('not_started', 'in_progress', 'blocked', 'completed')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(partner_org_id) REFERENCES professional_team_partner_organisations(id),
+        FOREIGN KEY(assigned_to) REFERENCES users(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_deliverables
+    ON professional_team_deliverables(team_id, status, due_date);
+
+    CREATE TABLE IF NOT EXISTS professional_project_updates (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        task_id TEXT,
+        author_id TEXT NOT NULL,
+        entry_type TEXT NOT NULL DEFAULT 'progress'
+            CHECK(entry_type IN ('progress', 'contribution', 'decision', 'risk')),
+        body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(task_id) REFERENCES professional_project_tasks(id),
+        FOREIGN KEY(author_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_professional_project_updates_team
+    ON professional_project_updates(team_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS professional_team_knowledge_outputs (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        output_type TEXT NOT NULL CHECK(output_type IN ('manuscript','publication','preprint','dataset','protocol','poster','software','report','other')),
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 200),
+        description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 2000),
+        status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','in_progress','submitted','accepted','published','archived')),
+        external_url TEXT NOT NULL DEFAULT '',
+        doi TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_professional_team_knowledge_outputs
+    ON professional_team_knowledge_outputs(team_id, status, output_type);
+
+    CREATE TABLE IF NOT EXISTS professional_team_output_reviews (
+        id TEXT PRIMARY KEY,
+        output_id TEXT NOT NULL,
+        team_id TEXT NOT NULL,
+        requested_by TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','needs_info','verified','not_verified')),
+        reviewer_note TEXT NOT NULL DEFAULT '' CHECK(length(reviewer_note) <= 1500),
+        reviewed_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(output_id) REFERENCES professional_team_knowledge_outputs(id),
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(requested_by) REFERENCES users(id),
+        FOREIGN KEY(reviewed_by) REFERENCES users(id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_output_review_pending
+    ON professional_team_output_reviews(output_id) WHERE status IN ('pending','needs_info');
+
+    CREATE TABLE IF NOT EXISTS professional_project_discovery (
+        team_id TEXT PRIMARY KEY,
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
+        updated_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(updated_by) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_project_join_requests (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        requester_id TEXT NOT NULL,
+        message TEXT NOT NULL DEFAULT '' CHECK(length(message) <= 1000),
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK(status IN ('pending', 'accepted', 'declined', 'cancelled')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(requester_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_project_join_requests_team
+    ON professional_project_join_requests(team_id, status, created_at);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_project_join_requests_pending
+    ON professional_project_join_requests(team_id, requester_id)
+    WHERE status = 'pending';
 
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
@@ -894,6 +1473,37 @@ def page_account():
         st.write(f"Email: {user['email']}")
         st.write(f"Account role: {user['role']}")
 
+        st.divider()
+        st.subheader("Profile identity")
+        st.caption(
+            "Update the display name shown inside your NeuroLens account. "
+            "Your login username and email remain unchanged."
+        )
+        with st.form("neurolens_profile_identity_form"):
+            updated_display_name = st.text_input(
+                "Display name",
+                value=user.get("display_name", ""),
+                max_chars=80,
+            ).strip()
+            save_profile = st.form_submit_button("Save profile name")
+
+        if save_profile:
+            if len(updated_display_name) < 2:
+                st.error("Display name must contain at least 2 characters.")
+            else:
+                changed = db_execute(
+                    "UPDATE users SET display_name = ? WHERE id = ?",
+                    (updated_display_name, st.session_state.user_id),
+                )
+                if changed:
+                    st.session_state.user["display_name"] = updated_display_name
+                    create_audit_log(
+                        st.session_state.user_id,
+                        "profile_display_name_updated",
+                    )
+                    st.success("Your profile name has been updated.")
+                    st.rerun()
+
         if st.button("Logout", use_container_width=True):
             create_audit_log(
                 st.session_state.user_id,
@@ -1284,6 +1894,12 @@ def render_neural_animation():
 
 INITIAL_STAGE_PAGES = [
     "Welcome",
+    "NeuroWorld",
+    "Social World",
+    "Professional World",
+    "Healing World",
+    "Research World",
+    "Brain World",
     "Account",
     "Brain Explorer",
     "CSTC Learning",
@@ -2808,6 +3424,7 @@ def unlock_private_vault(pin):
     )
 
     st.session_state.private_unlocked = True
+    st.session_state.private_session_user_id = user_id
     st.session_state.private_last_activity = datetime.now()
     st.session_state.private_failed_attempts = 0
 
@@ -2941,6 +3558,11 @@ def save_private_journal_entry(content):
     if not require_login():
         return False
 
+    if st.session_state.get("private_session_user_id") != st.session_state.get("user_id"):
+        clear_private_session()
+        st.error("Your private journal session belongs to a different account. Unlock your own vault.")
+        return False
+
     if not private_session_active():
         st.error("Unlock your journal first.")
         return False
@@ -3002,6 +3624,10 @@ def get_private_journal_entries():
     if not require_login():
         return []
 
+    if st.session_state.get("private_session_user_id") != st.session_state.get("user_id"):
+        clear_private_session()
+        return []
+
     if not private_session_active():
         return []
 
@@ -3052,6 +3678,10 @@ def get_private_journal_entries():
 def delete_private_journal_entry(entry_id):
 
     if not require_login():
+        return False
+
+    if st.session_state.get("private_session_user_id") != st.session_state.get("user_id"):
+        clear_private_session()
         return False
 
     if not private_session_active():
@@ -5343,9 +5973,11 @@ def owner_recent_records(table_name, limit=10):
 
 
 def page_owner_control_center():
-    if not require_login():
+    if not require_neurolens_permission(
+        "manage_platform",
+        "Access denied. Owner permission required.",
+    ):
         return
-
 
     st.title("🛡️ NeuroLens Owner Control Center")
     st.caption("Platform overview, operational monitoring and management")
@@ -5382,12 +6014,15 @@ def page_owner_control_center():
 
     st.divider()
 
-    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_roadmap = st.tabs([
+    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_moderation, tab_verification, tab_output_review, tab_roadmap = st.tabs([
         "Users",
         "Appointments",
         "Research",
         "AI Activity",
         "Security",
+        "Message Moderation",
+        "Partner Verification",
+        "Research Output Review",
         "Advanced Stage"
     ])
 
@@ -5482,6 +6117,137 @@ def page_owner_control_center():
             "This dashboard does not replace database-level security, "
             "Supabase RLS policies, server-side authorization or security audits."
         )
+
+    with tab_moderation:
+        st.subheader("Reported direct messages")
+        st.caption(
+            "Only the platform owner can review messages explicitly reported by a participant. "
+            "Use message content only to assess the report; private journals and Ayna AI chats are excluded."
+        )
+        reports = owner_list_world_message_reports(100)
+        if not reports:
+            st.info("No reported messages.")
+        else:
+            for report in reports:
+                with st.container(border=True):
+                    st.markdown(f"**{report['world'].title()} World · {report['status'].title()}**")
+                    st.caption(
+                        f"Reported by {report.get('reporter_name') or 'Member'} · "
+                        f"Sender: {report.get('sender_name') or 'Member'} · {report['reported_at']}"
+                    )
+                    st.write(report["message_text"])
+                    st.caption(f"Reason: {report['reason']}")
+                    if report["status"] == "submitted":
+                        reviewed_col, closed_col = st.columns(2)
+                        if reviewed_col.button("Mark reviewed", key=f"review_report_{report['report_id']}"):
+                            ok, message = owner_update_world_report_status(report["report_id"], "reviewed")
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                        if closed_col.button("Close report", key=f"close_report_{report['report_id']}"):
+                            ok, message = owner_update_world_report_status(report["report_id"], "closed")
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+
+    with tab_verification:
+        st.subheader("Institutional affiliation evidence review")
+        st.caption("Review public evidence links only. A verified label means the submitted evidence was reviewed; it is not institutional endorsement or a guarantee of identity.")
+        verification_requests = owner_list_partner_verification_requests(100)
+        if not verification_requests:
+            st.info("No partner verification requests awaiting review.")
+        for verification in verification_requests:
+            with st.container(border=True):
+                st.markdown(f"**{verification['display_name']} · {verification['organisation_name']}**")
+                st.caption(f"{verification['country']} · {verification['professional_role']} · Submitted {verification['created_at']}")
+                st.write("Evidence type: " + verification["evidence_type"])
+                st.write("Organisation website: " + verification["organisation_url"])
+                st.write("Supporting public page: " + verification["evidence_url"])
+                if verification.get("applicant_note"):
+                    st.write("Applicant context: " + verification["applicant_note"])
+                reviewer_note = st.text_area("Reviewer note", max_chars=1500, key="partner_review_note_" + verification["id"])
+                review_cols = st.columns(3)
+                if review_cols[0].button("Mark evidence reviewed", key="partner_verified_" + verification["id"]):
+                    ok, message = owner_review_partner_verification(verification["id"], "verified", reviewer_note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if review_cols[1].button("Request more information", key="partner_more_info_" + verification["id"]):
+                    ok, message = owner_review_partner_verification(verification["id"], "needs_info", reviewer_note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if review_cols[2].button("Unable to verify", key="partner_unverified_" + verification["id"]):
+                    ok, message = owner_review_partner_verification(verification["id"], "not_verified", reviewer_note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+
+    with tab_output_review:
+        st.subheader("Research output and DOI evidence review")
+        st.caption("Owner review is a manual evidence check. NeuroLens does not automatically query Crossref, PubMed or publisher systems. A verified label means the submitted public evidence was reviewed, not that authorship, peer review or institutional endorsement is guaranteed.")
+        output_reviews = owner_list_professional_output_reviews(100)
+        if not output_reviews:
+            st.info("No research output review requests are pending.")
+        for output_review in output_reviews:
+            with st.container(border=True):
+                st.markdown("**" + output_review["title"] + "** · " + output_review["output_type"].title())
+                st.caption("Project: " + output_review["project_title"] + " · Requested by: " + output_review["requester_name"] + " · " + output_review["requested_at"])
+                st.write("Claimed status: " + output_review["output_status"].replace("_", " ").title())
+                if output_review.get("doi"):
+                    st.write("DOI: " + output_review["doi"])
+                    if st.button("Look up DOI metadata", key="crossref_lookup_" + output_review["review_id"]):
+                        metadata = lookup_crossref_doi_metadata(output_review["doi"])
+                        st.session_state["crossref_result_" + output_review["review_id"]] = metadata
+                    metadata = st.session_state.get("crossref_result_" + output_review["review_id"])
+                    if metadata:
+                        if metadata.get("ok"):
+                            st.success("Crossref metadata retrieved" + (" (cached)" if metadata.get("cached") else ""))
+                            st.write("**Registered title:** " + (metadata.get("title") or "Not supplied"))
+                            st.write("**Authors listed in metadata:** " + ("; ".join(metadata.get("authors") or []) or "Not supplied"))
+                            st.caption("Journal: " + (metadata.get("journal") or "Not supplied") + " · Publisher: " + (metadata.get("publisher") or "Not supplied"))
+                            st.caption("Publication date: " + (metadata.get("published") or "Not supplied") + " · Record type: " + (metadata.get("type") or "Not supplied"))
+                            st.caption("Crossref citation count: " + str(metadata.get("indexed_citations", 0)))
+                            st.caption("Metadata record: " + (metadata.get("url") or "Not supplied"))
+                            st.info("Compare the returned title, authors and publication details with the submitted evidence. A registry record confirms metadata registration only; it does not establish that the requester is an author or that peer review, publication status or institutional affiliation is genuine.")
+                        else:
+                            st.warning(metadata.get("message", "Metadata unavailable."))
+                    if st.button("Try DataCite registry", key="datacite_lookup_" + output_review["review_id"]):
+                        datacite_result = lookup_datacite_doi_metadata(output_review["doi"])
+                        st.session_state["datacite_result_" + output_review["review_id"]] = datacite_result
+                    datacite_result = st.session_state.get("datacite_result_" + output_review["review_id"])
+                    if datacite_result:
+                        if datacite_result.get("ok"):
+                            st.success("DataCite metadata retrieved" + (" (cached)" if datacite_result.get("cached") else ""))
+                            st.write("**Registered title:** " + (datacite_result.get("title") or "Not supplied"))
+                            st.write("**Creators listed in metadata:** " + ("; ".join(datacite_result.get("authors") or []) or "Not supplied"))
+                            st.caption("Container: " + (datacite_result.get("journal") or "Not supplied") + " · Publisher: " + (datacite_result.get("publisher") or "Not supplied"))
+                            st.caption("Publication year: " + (datacite_result.get("published") or "Not supplied") + " · Resource type: " + (datacite_result.get("type") or "Not supplied"))
+                            st.caption("Record state: " + (datacite_result.get("state") or "Not supplied") + " · Metadata URL: " + (datacite_result.get("url") or "Not supplied"))
+                            st.info("DataCite metadata helps identify a registered research object, dataset or other output. It does not verify the submitter's identity, authorship, peer review or institutional endorsement.")
+                        else:
+                            st.warning(datacite_result.get("message", "DataCite metadata unavailable."))
+                if output_review.get("external_url"):
+                    st.markdown("[Open submitted evidence](" + output_review["external_url"] + ")")
+                if output_review.get("description"):
+                    st.write(output_review["description"])
+                note = st.text_area("Review note", max_chars=1500, key="output_review_note_" + output_review["review_id"])
+                review_cols = st.columns(3)
+                if review_cols[0].button("Mark evidence reviewed", key="output_verified_" + output_review["review_id"]):
+                    ok, message = owner_review_professional_output(output_review["review_id"], "verified", note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if review_cols[1].button("Request more information", key="output_more_info_" + output_review["review_id"]):
+                    ok, message = owner_review_professional_output(output_review["review_id"], "needs_info", note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if review_cols[2].button("Unable to verify", key="output_not_verified_" + output_review["review_id"]):
+                    ok, message = owner_review_professional_output(output_review["review_id"], "not_verified", note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
 
     with tab_roadmap:
         st.subheader("Advanced Stage — Preview")
@@ -5612,6 +6378,595 @@ def staff_has_permission(user_id, permission):
         return False
 
     return permission in STAFF_ROLES.get(role, [])
+
+
+# Central permission map for NeuroWorld and account-level routes.
+# Staff-specific permissions continue to be sourced from STAFF_ROLES.
+NEUROLENS_ROLE_PERMISSIONS = {
+    "user": {
+        "access_brain_world", "access_social_world", "access_healing_world",
+        "access_professional_world", "access_research_world",
+        "access_research_learning", "edit_own_profile", "manage_own_privacy",
+    },
+    "researcher": {
+        "access_brain_world", "access_social_world", "access_healing_world",
+        "access_professional_world", "access_research_world",
+        "access_research_learning", "edit_own_profile", "manage_own_privacy",
+        "use_research_workspace", "use_staff_workspace",
+    },
+    "staff": {
+        "access_brain_world", "access_social_world", "access_healing_world",
+        "access_professional_world", "access_research_world",
+        "access_research_learning", "edit_own_profile", "manage_own_privacy",
+        "use_staff_workspace",
+    },
+    "owner": {
+        "access_brain_world", "access_social_world", "access_healing_world",
+        "access_professional_world", "access_research_world",
+        "access_research_learning", "edit_own_profile", "manage_own_privacy",
+        "use_research_workspace", "use_staff_workspace", "manage_platform",
+    },
+}
+
+
+def get_neurolens_access_role(user_id=None):
+    """Resolve privileges from the authenticated account and current DB records."""
+    if not st.session_state.get("authenticated") or not require_login():
+        return None
+
+    active_user_id = st.session_state.user_id
+    if user_id is not None and user_id != active_user_id:
+        return None
+
+    if is_neurolens_owner():
+        return "owner"
+
+    staff_role = get_staff_role(active_user_id)
+    if staff_role:
+        if staff_role == "Researcher":
+            return "researcher"
+        return "staff"
+
+    account = db_fetch_one(
+        "SELECT role, active FROM users WHERE id = ?",
+        (active_user_id,),
+    )
+    if not account or not account.get("active"):
+        return None
+
+    role = str(account.get("role") or "user").strip().lower()
+    return role if role in NEUROLENS_ROLE_PERMISSIONS else "user"
+
+
+def has_neurolens_permission(permission, user_id=None):
+    """Check a named permission against the current authoritative account role."""
+    role = get_neurolens_access_role(user_id)
+    if not role:
+        return False
+
+    allowed = NEUROLENS_ROLE_PERMISSIONS.get(role, set())
+    if permission in allowed:
+        return True
+
+    # Keep existing granular staff permissions authoritative and compatible.
+    if role in ("staff", "researcher"):
+        return staff_has_permission(st.session_state.user_id, permission)
+
+    return False
+
+
+def require_neurolens_permission(permission, message=None):
+    if not require_login():
+        return False
+
+    if not has_neurolens_permission(permission):
+        st.error(message or "You do not have permission to access this area.")
+        create_audit_log(
+            st.session_state.user_id,
+            "permission_denied:" + str(permission),
+        )
+        return False
+
+    return True
+
+
+def get_world_privacy_preferences(profile_owner_id):
+    """Return privacy settings for one account, defaulting to private."""
+    if not profile_owner_id:
+        return {
+            "profile_visibility": "Private",
+            "social_discoverable": False,
+            "professional_discoverable": False,
+            "healing_private": True,
+        }
+
+    saved = db_fetch_one(
+        """
+        SELECT profile_visibility, social_discoverable,
+               professional_discoverable, healing_private
+        FROM world_preferences
+        WHERE user_id = ?
+        """,
+        (profile_owner_id,),
+    ) or {}
+
+    visibility = saved.get("profile_visibility", "Private")
+    if visibility not in ("Private", "Public"):
+        visibility = "Private"
+
+    return {
+        "profile_visibility": visibility,
+        "social_discoverable": bool(saved.get("social_discoverable", 0)),
+        "professional_discoverable": bool(saved.get("professional_discoverable", 0)),
+        # Healing privacy is an invariant, not a user-toggle or role override.
+        "healing_private": True,
+    }
+
+
+def can_view_world_profile(viewer_id, profile_owner_id, world):
+    """Evaluate future directory visibility without exposing healing data."""
+    if not viewer_id or not profile_owner_id:
+        return False
+
+    if viewer_id == profile_owner_id:
+        return True
+
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional"):
+        return False
+
+    preferences = get_world_privacy_preferences(profile_owner_id)
+    if preferences["profile_visibility"] != "Public":
+        return False
+
+    if world_key == "social":
+        return preferences["social_discoverable"]
+
+    return preferences["professional_discoverable"]
+
+
+def send_world_connection_request(recipient_id, world):
+    """Create a consent-based request only for an opted-in public profile."""
+    if not require_login():
+        return False, "Please sign in first."
+
+    requester_id = st.session_state.user_id
+    recipient_id = str(recipient_id or "").strip()
+    world_key = str(world or "").strip().lower()
+
+    if world_key not in ("social", "professional"):
+        return False, "Connection requests are unavailable for this world."
+    if not recipient_id or recipient_id == requester_id:
+        return False, "Choose another member to connect with."
+
+    recipient = db_fetch_one(
+        "SELECT id FROM users WHERE id = ? AND active = 1",
+        (recipient_id,),
+    )
+    if not recipient:
+        return False, "This member is unavailable."
+
+    if not can_view_world_profile(requester_id, recipient_id, world_key):
+        return False, "This member has not enabled discovery in this world."
+
+    existing = db_fetch_one(
+        """
+        SELECT status FROM world_connection_requests
+        WHERE requester_id = ? AND recipient_id = ? AND world = ?
+          AND status IN ('pending', 'accepted')
+        ORDER BY created_at DESC LIMIT 1
+        """,
+        (requester_id, recipient_id, world_key),
+    )
+    if existing:
+        return False, (
+            "A request is already pending."
+            if existing["status"] == "pending"
+            else "You are already connected in this world."
+        )
+
+    request_id = secrets.token_hex(16)
+    now = datetime.now().isoformat()
+    saved = db_execute(
+        """
+        INSERT INTO world_connection_requests
+        (id, requester_id, recipient_id, world, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)
+        """,
+        (request_id, requester_id, recipient_id, world_key, now, now),
+    )
+    if not saved:
+        return False, "The request could not be saved. Please try again."
+
+    create_audit_log(requester_id, f"world_connection_request_sent:{world_key}")
+    return True, "Connection request sent."
+
+
+def respond_world_connection_request(request_id, decision):
+    """Only the intended recipient may accept or decline a pending request."""
+    if not require_login():
+        return False, "Please sign in first."
+
+    decision_key = str(decision or "").strip().lower()
+    if decision_key not in ("accepted", "declined"):
+        return False, "Choose accept or decline."
+
+    user_id = st.session_state.user_id
+    request_id = str(request_id or "").strip()
+    request = db_fetch_one(
+        """
+        SELECT id, world FROM world_connection_requests
+        WHERE id = ? AND recipient_id = ? AND status = 'pending'
+        """,
+        (request_id, user_id),
+    )
+    if not request:
+        return False, "Request not found or no longer pending."
+
+    updated = db_execute(
+        """
+        UPDATE world_connection_requests
+        SET status = ?, updated_at = ?
+        WHERE id = ? AND recipient_id = ? AND status = 'pending'
+        """,
+        (decision_key, datetime.now().isoformat(), request_id, user_id),
+    )
+    if updated:
+        create_audit_log(user_id, f"world_connection_request_{decision_key}:{request['world']}")
+        return True, f"Request {decision_key}."
+    return False, "The request could not be updated."
+
+
+def cancel_world_connection_request(request_id):
+    """Only the original requester may cancel their own pending request."""
+    if not require_login():
+        return False, "Please sign in first."
+
+    user_id = st.session_state.user_id
+    request_id = str(request_id or "").strip()
+    request = db_fetch_one(
+        """
+        SELECT id, world FROM world_connection_requests
+        WHERE id = ? AND requester_id = ? AND status = 'pending'
+        """,
+        (request_id, user_id),
+    )
+    if not request:
+        return False, "Request not found or no longer pending."
+
+    updated = db_execute(
+        """
+        UPDATE world_connection_requests
+        SET status = 'cancelled', updated_at = ?
+        WHERE id = ? AND requester_id = ? AND status = 'pending'
+        """,
+        (datetime.now().isoformat(), request_id, user_id),
+    )
+    if updated:
+        create_audit_log(user_id, f"world_connection_request_cancelled:{request['world']}")
+        return True, "Request cancelled."
+    return False, "The request could not be cancelled."
+
+
+def list_my_world_connection_requests(direction="incoming", world=None):
+    """Return only the signed-in account's own request records."""
+    if not require_login():
+        return []
+
+    direction_key = str(direction or "").strip().lower()
+    if direction_key not in ("incoming", "outgoing"):
+        return []
+
+    world_key = str(world or "").strip().lower()
+    if world_key and world_key not in ("social", "professional"):
+        return []
+
+    user_id = st.session_state.user_id
+    owner_column = "recipient_id" if direction_key == "incoming" else "requester_id"
+    other_column = "requester_id" if direction_key == "incoming" else "recipient_id"
+    query = f"""
+        SELECT r.id, r.world, r.status, r.created_at, r.updated_at,
+               u.id AS other_user_id,
+               u.display_name AS other_display_name
+        FROM world_connection_requests AS r
+        INNER JOIN users AS u ON u.id = r.{other_column}
+        WHERE r.{owner_column} = ?
+          AND u.active = 1
+    """
+    values = [user_id]
+    if world_key:
+        query += " AND r.world = ?"
+        values.append(world_key)
+    query += " ORDER BY r.created_at DESC LIMIT 100"
+    return db_fetch_all(query, tuple(values))
+
+
+def world_members_are_connected(user_a, user_b, world):
+    """Require an accepted connection in the exact world before messaging."""
+    world_key = str(world or "").strip().lower()
+    if not user_a or not user_b or user_a == user_b or world_key not in ("social", "professional"):
+        return False
+    connection = db_fetch_one(
+        """
+        SELECT id FROM world_connection_requests
+        WHERE world = ? AND status = 'accepted'
+          AND ((requester_id = ? AND recipient_id = ?)
+            OR (requester_id = ? AND recipient_id = ?))
+        LIMIT 1
+        """,
+        (world_key, user_a, user_b, user_b, user_a),
+    )
+    return bool(connection)
+
+
+def world_members_blocked(user_a, user_b, world):
+    world_key = str(world or "").strip().lower()
+    if not user_a or not user_b or world_key not in ("social", "professional"):
+        return True
+    return bool(db_fetch_one(
+        """
+        SELECT id FROM world_member_blocks
+        WHERE world = ?
+          AND ((blocker_id = ? AND blocked_id = ?)
+            OR (blocker_id = ? AND blocked_id = ?))
+        LIMIT 1
+        """,
+        (world_key, user_a, user_b, user_b, user_a),
+    ))
+
+
+def block_world_member(other_user_id, world):
+    if not require_login():
+        return False, "Please sign in first."
+    blocker_id = st.session_state.user_id
+    other_user_id = str(other_user_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not other_user_id or other_user_id == blocker_id:
+        return False, "Choose a valid member and world."
+    if not world_members_are_connected(blocker_id, other_user_id, world_key):
+        return False, "You can block members only from an existing connection."
+    saved = db_execute(
+        """
+        INSERT OR IGNORE INTO world_member_blocks
+        (id, blocker_id, blocked_id, world, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (secrets.token_hex(16), blocker_id, other_user_id, world_key, datetime.now().isoformat()),
+    )
+    if saved:
+        create_audit_log(blocker_id, f"world_member_blocked:{world_key}")
+        return True, "Member blocked in this world. Messaging is disabled between both accounts."
+    return False, "Block action could not be saved."
+
+
+def list_my_world_blocks(world=None):
+    if not require_login():
+        return []
+    world_key = str(world or "").strip().lower()
+    if world_key and world_key not in ("social", "professional"):
+        return []
+    query = """
+        SELECT b.id, b.blocked_id, b.world, b.created_at,
+               u.display_name AS blocked_display_name
+        FROM world_member_blocks AS b
+        JOIN users AS u ON u.id = b.blocked_id
+        WHERE b.blocker_id = ?
+    """
+    values = [st.session_state.user_id]
+    if world_key:
+        query += " AND b.world = ?"
+        values.append(world_key)
+    query += " ORDER BY b.created_at DESC LIMIT 100"
+    return db_fetch_all(query, tuple(values)) or []
+
+
+def unblock_world_member(block_id):
+    if not require_login():
+        return False, "Please sign in first."
+    result = db_fetch_one(
+        "SELECT id FROM world_member_blocks WHERE id = ? AND blocker_id = ?",
+        (str(block_id or ""), st.session_state.user_id),
+    )
+    if not result:
+        return False, "Block record not found."
+    deleted = db_execute(
+        "DELETE FROM world_member_blocks WHERE id = ? AND blocker_id = ?",
+        (result["id"], st.session_state.user_id),
+    )
+    if deleted:
+        create_audit_log(st.session_state.user_id, "world_member_unblocked")
+        return True, "Member unblocked. They may be able to contact you again if connection rules permit."
+    return False, "Could not remove block."
+
+
+def owner_list_world_message_reports(limit=100):
+    if not require_neurolens_permission("manage_platform"):
+        return []
+    safe_limit = max(1, min(int(limit or 100), 200))
+    return db_fetch_all(
+        """
+        SELECT r.id AS report_id, r.reason, r.status, r.created_at AS reported_at,
+               m.id AS message_id, m.world, m.message_text, m.created_at AS message_created_at,
+               reporter.display_name AS reporter_name,
+               sender.display_name AS sender_name
+        FROM world_message_reports AS r
+        JOIN world_direct_messages AS m ON m.id = r.message_id
+        JOIN users AS reporter ON reporter.id = r.reporter_id
+        JOIN users AS sender ON sender.id = m.sender_id
+        ORDER BY CASE r.status WHEN 'submitted' THEN 0 WHEN 'reviewed' THEN 1 ELSE 2 END,
+                 r.created_at DESC
+        LIMIT ?
+        """,
+        (safe_limit,),
+    ) or []
+
+
+def owner_update_world_report_status(report_id, status):
+    if not require_neurolens_permission("manage_platform"):
+        return False, "Owner permission required."
+    status_key = str(status or "").strip().lower()
+    if status_key not in ("reviewed", "closed"):
+        return False, "Choose a valid moderation status."
+    changed = db_execute(
+        """
+        UPDATE world_message_reports
+        SET status = ?
+        WHERE id = ? AND status = 'submitted'
+        """,
+        (status_key, str(report_id or "")),
+    )
+    if changed:
+        create_audit_log(st.session_state.user_id, f"world_report_status:{status_key}")
+        return True, f"Report marked {status_key}."
+    return False, "Report was not updated; it may already have been handled."
+
+
+def report_world_message(message_id, reason):
+    if not require_login():
+        return False, "Please sign in first."
+    reporter_id = st.session_state.user_id
+    message_id = str(message_id or "").strip()
+    reason_text = str(reason or "").strip()
+    if len(reason_text) < 3 or len(reason_text) > 500:
+        return False, "Please provide a reason between 3 and 500 characters."
+    message = db_fetch_one(
+        """
+        SELECT id, sender_id, recipient_id, world
+        FROM world_direct_messages
+        WHERE id = ? AND (sender_id = ? OR recipient_id = ?)
+        """,
+        (message_id, reporter_id, reporter_id),
+    )
+    if not message or message["sender_id"] == reporter_id:
+        return False, "Only a received message can be reported."
+    saved = db_execute(
+        """
+        INSERT OR IGNORE INTO world_message_reports
+        (id, message_id, reporter_id, reason, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (secrets.token_hex(16), message_id, reporter_id, reason_text, datetime.now().isoformat()),
+    )
+    if saved:
+        create_audit_log(reporter_id, f"world_message_reported:{message['world']}")
+        return True, "Report submitted for review."
+    return False, "This message may already have been reported."
+
+
+def count_unread_world_messages(other_user_id, world):
+    if not require_login():
+        return 0
+    viewer_id = st.session_state.user_id
+    other_user_id = str(other_user_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not other_user_id:
+        return 0
+    if not world_members_are_connected(viewer_id, other_user_id, world_key) or world_members_blocked(viewer_id, other_user_id, world_key):
+        return 0
+    row = db_fetch_one(
+        """
+        SELECT COUNT(*) AS unread_count
+        FROM world_direct_messages AS m
+        LEFT JOIN world_message_reads AS rd
+          ON rd.message_id = m.id AND rd.user_id = ?
+        WHERE m.world = ? AND m.sender_id = ? AND m.recipient_id = ?
+          AND rd.message_id IS NULL
+        """,
+        (viewer_id, world_key, other_user_id, viewer_id),
+    )
+    return int(row["unread_count"]) if row else 0
+
+
+def mark_world_messages_read(other_user_id, world):
+    if not require_login():
+        return False
+    viewer_id = st.session_state.user_id
+    other_user_id = str(other_user_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not other_user_id:
+        return False
+    if not world_members_are_connected(viewer_id, other_user_id, world_key) or world_members_blocked(viewer_id, other_user_id, world_key):
+        return False
+    return db_execute(
+        """
+        INSERT OR IGNORE INTO world_message_reads (message_id, user_id, read_at)
+        SELECT m.id, ?, ?
+        FROM world_direct_messages AS m
+        WHERE m.world = ? AND m.sender_id = ? AND m.recipient_id = ?
+        """,
+        (viewer_id, datetime.now().isoformat(), world_key, other_user_id, viewer_id),
+    )
+
+
+def send_world_direct_message(recipient_id, world, message_text):
+    """Save a short message only between accepted connections in one world."""
+    if not require_login():
+        return False, "Please sign in first."
+    sender_id = st.session_state.user_id
+    recipient_id = str(recipient_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    message = str(message_text or "").strip()
+
+    if world_key not in ("social", "professional"):
+        return False, "Messaging is unavailable in this world."
+    if not recipient_id or recipient_id == sender_id:
+        return False, "Choose a valid connection."
+    if not message:
+        return False, "Write a message first."
+    if len(message) > 2000:
+        return False, "Messages must be 2,000 characters or fewer."
+
+    recipient = db_fetch_one(
+        "SELECT id FROM users WHERE id = ? AND active = 1",
+        (recipient_id,),
+    )
+    if not recipient or not world_members_are_connected(sender_id, recipient_id, world_key):
+        return False, "Messaging is available only with accepted connections in this world."
+    if world_members_blocked(sender_id, recipient_id, world_key):
+        return False, "Messaging is disabled because one member has blocked the other."
+
+    message_id = secrets.token_hex(16)
+    saved = db_execute(
+        """
+        INSERT INTO world_direct_messages
+        (id, world, sender_id, recipient_id, message_text, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (message_id, world_key, sender_id, recipient_id, message, datetime.now().isoformat()),
+    )
+    if not saved:
+        return False, "Message could not be saved."
+    create_audit_log(sender_id, f"world_direct_message_sent:{world_key}")
+    return True, "Message sent."
+
+
+def get_world_direct_messages(other_user_id, world, limit=100):
+    """Return a private conversation only to either connected participant."""
+    if not require_login():
+        return []
+    viewer_id = st.session_state.user_id
+    other_user_id = str(other_user_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not other_user_id:
+        return []
+    if not world_members_are_connected(viewer_id, other_user_id, world_key):
+        return []
+    if world_members_blocked(viewer_id, other_user_id, world_key):
+        return []
+
+    safe_limit = max(1, min(int(limit or 100), 100))
+    return db_fetch_all(
+        """
+        SELECT id, sender_id, recipient_id, message_text, created_at
+        FROM world_direct_messages
+        WHERE world = ?
+          AND ((sender_id = ? AND recipient_id = ?)
+            OR (sender_id = ? AND recipient_id = ?))
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (world_key, viewer_id, other_user_id, other_user_id, viewer_id, safe_limit),
+    ) or []
 
 
 def create_staff_member(user_id, role):
@@ -5762,7 +7117,10 @@ def get_staff_directory(user_id):
 
 
 def page_staff_workspace():
-    if not require_login():
+    if not require_neurolens_permission(
+        "use_staff_workspace",
+        "Staff workspace access has not been assigned to this account.",
+    ):
         return
 
     st.title("👥 NeuroLens Staff Workspace")
@@ -9754,8 +11112,11 @@ def page_research_grant_funding_proposal_builder():
     else:
         st.info("No work packages added yet.")
 
-    st.subheader("Draft budget")
-    st.caption("Enter amounts in the single currency stated above. Values are user supplied and not cost-validated.")
+    st.subheader("Budget Intelligence & Cost Justification")
+    st.caption("Use one currency for every line. NeuroLens does not convert currencies or verify market prices; confirm eligible cost categories and rates with the funder and your institution.")
+    currency_code = currency.strip().upper()
+    if currency_code and (len(currency_code) < 3 or len(currency_code) > 12 or not currency_code.isalnum()):
+        st.warning("Use a clear currency code or label such as PKR, USD or EUR.")
     with st.form("rgfp_budget_form"):
         category = st.selectbox(
             "Budget category",
@@ -9763,35 +11124,65 @@ def page_research_grant_funding_proposal_builder():
              "Participant reimbursement", "Training", "Data collection",
              "Dissemination", "Indirect / institutional costs", "Other"]
         )
-        item_name = st.text_input("Cost item / justification *")
-        quantity = st.number_input("Quantity", min_value=0.0, value=1.0, step=1.0)
-        unit_cost = st.number_input("Unit cost", min_value=0.0, value=0.0, step=100.0)
-        budget_submit = st.form_submit_button("Add budget line")
+        item_name = st.text_input("Cost item and justification *", max_chars=240)
+        quantity = st.number_input("Quantity / units / months", min_value=0.0, value=1.0, step=1.0)
+        unit_cost = st.number_input("Cost per unit", min_value=0.0, value=0.0, step=100.0)
+        budget_submit = st.form_submit_button("Add justified budget line")
     if budget_submit:
         if not item_name.strip():
-            st.error("Enter a cost item and justification.")
+            st.error("Enter the cost item and why it is needed.")
         elif quantity <= 0:
             st.error("Quantity must be greater than zero.")
+        elif not currency_code:
+            st.error("Enter the budget currency before adding costs.")
         else:
             budget = st.session_state.setdefault("rgfp_budget", [])
             budget.append({
                 "Category": category,
                 "Cost item / justification": item_name.strip(),
-                "Quantity": quantity,
-                "Unit cost": unit_cost,
-                "Line total": quantity * unit_cost,
+                "Quantity": float(quantity),
+                "Unit cost": float(unit_cost),
+                "Line total": float(quantity) * float(unit_cost),
             })
             st.success("Budget line added to this session.")
     budget = st.session_state.get("rgfp_budget", [])
-    total = sum(float(item["Line total"]) for item in budget)
+    direct_total = sum(float(item["Line total"]) for item in budget)
+    st.markdown("**Indirect costs and funder ceiling**")
+    overhead_cols = st.columns(2)
+    overhead_rate = overhead_cols[0].number_input(
+        "Indirect cost rate (%)", min_value=0.0, max_value=100.0, value=0.0, step=1.0,
+        help="Use only the rate permitted by the funder or your institution.",
+        key="rgfp_overhead_rate",
+    )
+    funding_cap = overhead_cols[1].number_input(
+        "Maximum requested amount (optional)", min_value=0.0, value=0.0, step=1000.0,
+        help="Enter zero if the call does not specify a ceiling.",
+        key="rgfp_funding_cap",
+    )
+    indirect_total = direct_total * float(overhead_rate) / 100.0
+    grand_total = direct_total + indirect_total
     if budget:
         budget_frame = pd.DataFrame(budget)
         st.dataframe(budget_frame, use_container_width=True, hide_index=True)
-        st.metric(f"Draft total ({currency.strip() or 'currency not set'})", f"{total:,.2f}")
+        st.markdown("**Category subtotals**")
+        category_totals = budget_frame.groupby("Category", as_index=False)["Line total"].sum().sort_values("Line total", ascending=False)
+        category_totals["Line total"] = category_totals["Line total"].map(lambda value: f"{value:,.2f} {currency_code}")
+        st.dataframe(category_totals, use_container_width=True, hide_index=True)
+        metric_cols = st.columns(3)
+        metric_cols[0].metric("Direct costs", f"{direct_total:,.2f} {currency_code}")
+        metric_cols[1].metric("Indirect costs", f"{indirect_total:,.2f} {currency_code}")
+        metric_cols[2].metric("Estimated request", f"{grand_total:,.2f} {currency_code}")
+        if funding_cap > 0:
+            if grand_total > funding_cap:
+                st.error(f"Estimated request exceeds the entered ceiling by {grand_total - funding_cap:,.2f} {currency_code}.")
+            else:
+                st.success(f"Estimated request is within the entered ceiling ({funding_cap:,.2f} {currency_code}).")
+        budget_export = budget_frame.copy()
+        budget_export["Currency"] = currency_code
         st.download_button(
-            "Download draft budget (.csv)",
-            data=budget_frame.to_csv(index=False).encode("utf-8"),
-            file_name="neurolens_grant_draft_budget.csv",
+            "Download itemised budget (.csv)",
+            data=budget_export.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_grant_itemised_budget.csv",
             mime="text/csv",
             key="rgfp_budget_csv",
         )
@@ -9799,7 +11190,8 @@ def page_research_grant_funding_proposal_builder():
             st.session_state["rgfp_budget"] = []
             st.rerun()
     else:
-        st.info("No budget lines added yet.")
+        st.info("No budget lines added yet. Add justified items to calculate category subtotals.")
+    st.caption("Indirect costs are calculated as the entered percentage of direct costs. This is a planning estimate, not an approved overhead rate or a currency conversion.")
 
     st.subheader("Application readiness checklist")
     checklist = [
@@ -9824,9 +11216,10 @@ def page_research_grant_funding_proposal_builder():
     budget_lines = "\n".join(
         f"- {item['Category']}: {item['Cost item / justification']} — "
         f"{item['Quantity']} × {item['Unit cost']:,.2f} = {item['Line total']:,.2f} "
-        f"{currency.strip()}"
+        f"{currency_code}"
         for item in budget
     ) or "- No budget lines recorded"
+    funding_cap_label = f"{funding_cap:,.2f} {currency_code}" if funding_cap > 0 else "Not specified"
     proposal = f"""# Research Grant / Funding Proposal Draft
 
 ## Opportunity
@@ -9866,7 +11259,13 @@ def page_research_grant_funding_proposal_builder():
 ## Draft budget ({currency.strip() or "currency not set"})
 {budget_lines}
 
-**Draft total:** {total:,.2f} {currency.strip()}
+**Direct costs:** {direct_total:,.2f} {currency_code}
+
+**Indirect costs ({overhead_rate:.2f}%):** {indirect_total:,.2f} {currency_code}
+
+**Estimated total request:** {grand_total:,.2f} {currency_code}
+
+**Entered funding ceiling:** {funding_cap_label}
 
 ## Application readiness
 """ + "\n".join(
@@ -9877,6 +11276,42 @@ def page_research_grant_funding_proposal_builder():
 ---
 Planning draft only. Verify all costs, eligibility, deadlines and institutional approvals before submission.
 """
+    st.subheader("Save a private proposal snapshot")
+    st.caption("Saved drafts are tied to your signed-in account. Only your account can list, download or delete them. This stores a planning snapshot, not a submitted application.")
+    if require_login():
+        if st.button("Save current proposal to my account", key="rgfp_save_private_draft"):
+            ok, message = save_grant_proposal_draft(
+                project.strip() or "Untitled grant proposal", funder, deadline.isoformat(),
+                currency, proposal, work, budget,
+                [{"item": item, "checked": bool(value)} for item, value in zip(checklist, checked)],
+            )
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+        saved_drafts = list_my_grant_proposal_drafts()
+        if saved_drafts:
+            st.markdown("**My saved proposal drafts**")
+            for saved_draft in saved_drafts:
+                with st.container(border=True):
+                    st.markdown(f"**{saved_draft['title']}**")
+                    st.caption(f"{saved_draft['funder'] or 'Funder not specified'} · Deadline: {saved_draft['deadline']} · Updated: {saved_draft['updated_at']}")
+                    stored = get_my_grant_proposal_draft(saved_draft["id"])
+                    if stored:
+                        st.download_button(
+                            "Download saved snapshot (.md)",
+                            data=stored["proposal_markdown"].encode("utf-8"),
+                            file_name="neurolens_grant_draft_" + saved_draft["id"][:8] + ".md",
+                            mime="text/markdown",
+                            key="rgfp_saved_download_" + saved_draft["id"],
+                        )
+                    if st.button("Delete saved draft", key="rgfp_saved_delete_" + saved_draft["id"]):
+                        ok, message = delete_my_grant_proposal_draft(saved_draft["id"])
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+    else:
+        st.info("Sign in to save proposal snapshots privately to your account.")
+
     st.download_button(
         "Download grant proposal draft (.md)",
         data=proposal.encode("utf-8"),
@@ -9885,8 +11320,8 @@ Planning draft only. Verify all costs, eligibility, deadlines and institutional 
         key="rgfp_proposal_download",
     )
     st.caption(
-        "Work packages and budget records are session-only. The calculated total is a simple "
-        "sum of entered line items; it excludes taxes, exchange rates and funder-specific rules."
+        "Work packages and itemised budget lines are session-only until you save a private proposal snapshot. "
+        "Currency conversion, tax, inflation, exchange-rate risk and funder-specific allowability are not calculated."
     )
 
 
@@ -11405,6 +12840,3901 @@ confidentiality and intellectual-property terms in writing with all parties.
     st.caption("This draft is session-only; it does not invite members or synchronize team data.")
 
 
+def render_world_hub(title, subtitle, routes, permission):
+    """Render a world hub only when the signed-in role permits entry."""
+    if not require_neurolens_permission(
+        permission,
+        "Please sign in with an account that has access to this NeuroWorld pathway.",
+    ):
+        return
+
+    st.title(title)
+    st.caption(subtitle)
+    st.markdown(
+        '<div class="neuro-hero"><h3>Your space, your next step</h3>'
+        '<p>Choose a workspace below. Features open their existing module; '
+        'availability and access rules remain controlled by that module.</p></div>',
+        unsafe_allow_html=True,
+    )
+    columns = st.columns(2)
+    for index, (label, description, destination) in enumerate(routes):
+        with columns[index % 2]:
+            st.markdown(
+                f'<div class="neuro-card" style="min-height:145px;">'
+                f'<h4>{label}</h4><p>{description}</p></div>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                f"Open {label}",
+                key=f"world_{title}_{index}",
+                use_container_width=True,
+            ):
+                st.session_state.page = destination
+                st.rerun()
+
+
+def render_world_connection_panels(world):
+    """Render account-scoped incoming and outgoing request controls."""
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not require_login():
+        return
+
+    st.subheader("Connection requests")
+    blocked_records = list_my_world_blocks(world_key)
+    if blocked_records:
+        with st.expander(f"Blocked members ({len(blocked_records)})"):
+            for blocked in blocked_records:
+                blocked_name = str(blocked.get("blocked_display_name") or "NeuroLens member")
+                st.write(f"**{blocked_name}**")
+                if st.button("Unblock", key=f"unblock_{world_key}_{blocked['id']}"):
+                    ok, message = unblock_world_member(blocked["id"])
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+
+    incoming = list_my_world_connection_requests("incoming", world_key)
+    outgoing = list_my_world_connection_requests("outgoing", world_key)
+
+    with st.expander(f"Incoming requests ({len([r for r in incoming if r['status'] == 'pending'])})", expanded=True):
+        pending_incoming = [r for r in incoming if r["status"] == "pending"]
+        if not pending_incoming:
+            st.caption("No pending incoming requests.")
+        for request in pending_incoming:
+            name = str(request.get("other_display_name") or "NeuroLens member")
+            st.write(f"**{name}** wants to connect.")
+            accept_col, decline_col = st.columns(2)
+            if accept_col.button("Accept", key=f"accept_{world_key}_{request['id']}"):
+                ok, message = respond_world_connection_request(request["id"], "accepted")
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+            if decline_col.button("Decline", key=f"decline_{world_key}_{request['id']}"):
+                ok, message = respond_world_connection_request(request["id"], "declined")
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+
+    with st.expander(f"Outgoing requests ({len([r for r in outgoing if r['status'] == 'pending'])})"):
+        pending_outgoing = [r for r in outgoing if r["status"] == "pending"]
+        if not pending_outgoing:
+            st.caption("No pending outgoing requests.")
+        for request in pending_outgoing:
+            name = str(request.get("other_display_name") or "NeuroLens member")
+            cancel_col, info_col = st.columns([1, 3])
+            cancel_col.write(f"To: **{name}**")
+            if info_col.button("Cancel request", key=f"cancel_{world_key}_{request['id']}"):
+                ok, message = cancel_world_connection_request(request["id"])
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+
+    accepted = [r for r in incoming + outgoing if r["status"] == "accepted"]
+    if accepted:
+        with st.expander(f"Your {label if 'label' in locals() else world_key.title()} connections ({len(accepted)})"):
+            seen = set()
+            for request in accepted:
+                name = str(request.get("other_display_name") or "NeuroLens member")
+                identity = (name, request["world"])
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                st.write(f"**{name}**")
+                st.caption(f"Connected in {request['world'].title()} World")
+
+    accepted = [r for r in incoming + outgoing if r["status"] == "accepted"]
+    if accepted:
+        with st.expander(f"Messages with connections ({len(accepted)})"):
+            seen_pairs = set()
+            for request in accepted:
+                other_id = request.get("other_user_id")
+                pair = (other_id, request["world"])
+                if not other_id or pair in seen_pairs:
+                    continue
+                seen_pairs.add(pair)
+                name = str(request.get("other_display_name") or "NeuroLens member")
+                unread_count = count_unread_world_messages(other_id, world_key)
+                st.markdown(f"**{name}**")
+                if unread_count:
+                    st.caption(f"{unread_count} unread message(s)")
+                messages = get_world_direct_messages(other_id, world_key, limit=30)
+                mark_world_messages_read(other_id, world_key)
+                for message in reversed(messages):
+                    sender_label = "You" if message["sender_id"] == st.session_state.user_id else name
+                    st.caption(f"{sender_label} · {message['created_at']}")
+                    st.write(message["message_text"])
+                    if message["sender_id"] != st.session_state.user_id:
+                        with st.expander("Report this message"):
+                            report_reason = st.text_input(
+                                "Reason for report",
+                                key=f"report_reason_{world_key}_{message['id']}",
+                                max_chars=500,
+                            )
+                            if st.button("Submit report", key=f"report_message_{world_key}_{message['id']}"):
+                                ok, report_message = report_world_message(message["id"], report_reason)
+                                (st.success if ok else st.error)(report_message)
+                draft_key = f"world_message_draft_{world_key}_{other_id}"
+                draft = st.text_area(
+                    f"Message to {name}",
+                    key=draft_key,
+                    max_chars=2000,
+                    height=90,
+                )
+                send_col, block_col = st.columns([2, 1])
+                if send_col.button("Send message", key=f"send_world_message_{world_key}_{other_id}"):
+                    ok, message = send_world_direct_message(other_id, world_key, draft)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if block_col.button("Block member", key=f"block_world_member_{world_key}_{other_id}"):
+                    ok, message = block_world_member(other_id, world_key)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                st.divider()
+
+    history = [r for r in incoming + outgoing if r["status"] in ("declined", "cancelled")]
+    if history:
+        with st.expander("Recent request history"):
+            for request in history[:20]:
+                name = str(request.get("other_display_name") or "NeuroLens member")
+                st.caption(f"{name} · {request['status'].title()} · {request['created_at']}")
+
+
+def send_professional_project_invite(invitee_id, project_title, project_summary=""):
+    """Send a project invitation only to an accepted Professional World connection."""
+    if not require_login():
+        return False, "Please sign in first."
+    inviter_id = st.session_state.user_id
+    title = str(project_title or "").strip()
+    summary = str(project_summary or "").strip()
+    if not (3 <= len(title) <= 120) or len(summary) > 1000:
+        return False, "Project title must be 3–120 characters; summary must be at most 1,000."
+    if not world_members_are_connected(inviter_id, invitee_id, "professional"):
+        return False, "A project invitation requires an accepted Professional World connection."
+    if world_members_blocked(inviter_id, invitee_id, "professional"):
+        return False, "This invitation cannot be sent because a member is blocked."
+    prefs = get_world_privacy_preferences(invitee_id)
+    if not prefs or not prefs.get("professional_discoverable"):
+        return False, "This member is not currently discoverable in Professional World."
+    invite_id = secrets.token_hex(16)
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_collaboration_invites
+        (id, inviter_id, invitee_id, project_title, project_summary, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)""",
+        (invite_id, inviter_id, invitee_id, title, summary, now, now),
+    )
+    if ok:
+        create_audit_log(inviter_id, "professional_project_invite_sent")
+        return True, "Project invitation sent."
+    return False, "Invitation could not be sent. A matching pending invitation may already exist."
+
+
+def list_professional_project_invites(direction="incoming", status="pending"):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    direction = str(direction or "").lower()
+    if direction not in ("incoming", "outgoing"):
+        return []
+    owner_col = "invitee_id" if direction == "incoming" else "inviter_id"
+    other_col = "inviter_id" if direction == "incoming" else "invitee_id"
+    if status not in ("pending", "accepted", "declined", "cancelled", "all"):
+        status = "pending"
+    status_sql = "" if status == "all" else " AND i.status = ?"
+    params = (user_id,) if status == "all" else (user_id, status)
+    return db_fetch_all(
+        f"""SELECT i.*, u.display_name AS other_display_name
+        FROM professional_collaboration_invites AS i
+        JOIN users AS u ON u.id = i.{other_col}
+        WHERE i.{owner_col} = ? {status_sql}
+        ORDER BY i.created_at DESC LIMIT 100""",
+        params,
+    )
+
+
+def respond_professional_project_invite(invite_id, response):
+    if not require_login():
+        return False, "Please sign in first."
+    response = str(response or "").lower()
+    if response not in ("accepted", "declined"):
+        return False, "Invalid invitation response."
+    user_id = st.session_state.user_id
+    invite = db_fetch_one(
+        "SELECT * FROM professional_collaboration_invites WHERE id = ? AND invitee_id = ? AND status = 'pending'",
+        (invite_id, user_id),
+    )
+    if not invite:
+        return False, "Pending invitation not found for this account."
+    if world_members_blocked(user_id, invite["inviter_id"], "professional"):
+        return False, "This invitation cannot be accepted while a member is blocked."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        "UPDATE professional_collaboration_invites SET status = ?, updated_at = ? WHERE id = ? AND invitee_id = ? AND status = 'pending'",
+        (response, now, invite_id, user_id),
+    )
+    if not ok:
+        return False, "Invitation could not be updated."
+    if response == "accepted":
+        team_id = secrets.token_hex(16)
+        team_ok = db_execute(
+            """INSERT OR IGNORE INTO professional_project_teams
+            (id, source_invite_id, owner_id, title, summary, status, created_at)
+            VALUES (?, ?, ?, ?, ?, 'active', ?)""",
+            (team_id, invite_id, invite["inviter_id"], invite["project_title"], invite["project_summary"], now),
+        )
+        saved_team = db_fetch_one(
+            "SELECT id FROM professional_project_teams WHERE source_invite_id = ?",
+            (invite_id,),
+        )
+        if not team_ok or not saved_team:
+            return False, "Invitation accepted, but team setup needs owner review."
+        db_execute(
+            """INSERT OR IGNORE INTO professional_project_team_members
+            (team_id, user_id, member_role, joined_at) VALUES (?, ?, 'owner', ?)""",
+            (saved_team["id"], invite["inviter_id"], now),
+        )
+        db_execute(
+            """INSERT OR IGNORE INTO professional_project_team_members
+            (team_id, user_id, member_role, joined_at) VALUES (?, ?, 'contributor', ?)""",
+            (saved_team["id"], user_id, now),
+        )
+    create_audit_log(user_id, "professional_project_invite_" + response)
+    return True, "Invitation " + response + ("; project team created." if response == "accepted" else ".")
+
+
+def list_my_professional_project_teams():
+    """Return only teams where the authenticated account is a member."""
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT t.id, t.title, t.summary, t.status, t.created_at,
+                  tm.member_role,
+                  (SELECT COUNT(*) FROM professional_project_team_members AS m
+                   WHERE m.team_id = t.id) AS member_count
+        FROM professional_project_teams AS t
+        JOIN professional_project_team_members AS tm ON tm.team_id = t.id
+        WHERE tm.user_id = ?
+        ORDER BY t.created_at DESC LIMIT 100""",
+        (st.session_state.user_id,),
+    )
+
+
+def list_professional_project_team_members(team_id):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    membership = db_fetch_one(
+        "SELECT team_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    )
+    if not membership:
+        return []
+    return db_fetch_all(
+        """SELECT u.id AS user_id, u.display_name, m.member_role, m.joined_at
+        FROM professional_project_team_members AS m
+        JOIN users AS u ON u.id = m.user_id
+        WHERE m.team_id = ? ORDER BY
+        CASE m.member_role WHEN 'owner' THEN 0 WHEN 'lead' THEN 1 ELSE 2 END,
+        lower(u.display_name)""",
+        (team_id,),
+    )
+
+
+def leave_professional_project_team(team_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    team = db_fetch_one(
+        """SELECT t.id, t.owner_id, m.member_role FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not team:
+        return False, "Active team membership not found."
+    if team["owner_id"] == user_id or team["member_role"] == "owner":
+        return False, "The project owner cannot leave until ownership transfer is supported."
+    db_execute(
+        "UPDATE professional_project_tasks SET assigned_to = NULL, updated_at = ? WHERE team_id = ? AND assigned_to = ?",
+        (datetime.now().isoformat(), team_id, user_id),
+    )
+    ok = db_execute(
+        "DELETE FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_team_left")
+        return True, "You left the project team. Your assigned tasks were returned to the unassigned queue."
+    return False, "Could not leave the project team."
+
+
+def remove_professional_project_member(team_id, member_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    target = db_fetch_one(
+        "SELECT member_role FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, member_id),
+    )
+    if not owner or not target or member_id == user_id or target["member_role"] == "owner":
+        return False, "Only the active project owner can remove another non-owner member."
+    db_execute(
+        "UPDATE professional_project_tasks SET assigned_to = NULL, updated_at = ? WHERE team_id = ? AND assigned_to = ?",
+        (datetime.now().isoformat(), team_id, member_id),
+    )
+    ok = db_execute(
+        "DELETE FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, member_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_member_removed")
+        return True, "Member removed. Their assigned tasks are now unassigned."
+    return False, "Could not remove this member."
+
+
+def update_professional_team_member_role(team_id, member_id, new_role):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    role = str(new_role or "").lower()
+    if role not in ("lead", "contributor", "observer"):
+        return False, "Choose a valid team role."
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    target = db_fetch_one(
+        "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, member_id),
+    )
+    if not owner or not target or member_id == user_id:
+        return False, "Only the project owner can update another member's role."
+    ok = db_execute(
+        "UPDATE professional_project_team_members SET member_role = ? WHERE team_id = ? AND user_id = ?",
+        (role, team_id, member_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_member_role_updated")
+        return True, "Team role updated."
+    return False, "Role update failed."
+
+
+def create_professional_project_task(team_id, title, description="", assigned_to=None, due_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    title = str(title or "").strip()
+    description = str(description or "").strip()
+    if not (3 <= len(title) <= 160) or len(description) > 1500:
+        return False, "Task title must be 3–160 characters; description up to 1,500."
+    team = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams AS t
+        JOIN professional_project_team_members AS m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'
+          AND m.member_role IN ('owner', 'lead')""",
+        (team_id, user_id),
+    )
+    if not team:
+        return False, "Only the project owner or team lead can create tasks."
+    if assigned_to:
+        assignee = db_fetch_one(
+            "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+            (team_id, assigned_to),
+        )
+        if not assignee:
+            return False, "Task assignee must already be a member of this team."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid due date."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_project_tasks
+        (id, team_id, title, description, assigned_to, due_date, status, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'not_started', ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, title, description, assigned_to, due, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_task_created")
+        return True, "Task created."
+    return False, "Task could not be created."
+
+
+def list_professional_project_tasks(team_id):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    return db_fetch_all(
+        """SELECT t.*, u.display_name AS assignee_name
+        FROM professional_project_tasks AS t
+        JOIN professional_project_team_members AS viewer
+          ON viewer.team_id = t.team_id AND viewer.user_id = ?
+        LEFT JOIN users AS u ON u.id = t.assigned_to
+        WHERE t.team_id = ?
+        ORDER BY CASE t.status WHEN 'blocked' THEN 0 WHEN 'in_progress' THEN 1
+             WHEN 'not_started' THEN 2 ELSE 3 END, t.created_at DESC""",
+        (user_id, team_id),
+    )
+
+
+def update_professional_project_task_status(task_id, new_status):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    status = str(new_status or "").lower()
+    if status not in ("not_started", "in_progress", "blocked", "completed"):
+        return False, "Choose a valid task status."
+    task = db_fetch_one(
+        """SELECT t.id, t.assigned_to, t.team_id
+        FROM professional_project_tasks AS t
+        JOIN professional_project_team_members AS m ON m.team_id = t.team_id
+        WHERE t.id = ? AND m.user_id = ? AND EXISTS (
+            SELECT 1 FROM professional_project_teams active_team
+            WHERE active_team.id = t.team_id AND active_team.status = 'active'
+        )""",
+        (task_id, user_id),
+    )
+    if not task:
+        return False, "Task not found in one of your teams."
+    role = db_fetch_one(
+        "SELECT member_role FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (task["team_id"], user_id),
+    )
+    if task["assigned_to"] != user_id and role.get("member_role") not in ("owner", "lead"):
+        return False, "Only the assignee, project owner or team lead can update this task."
+    ok = db_execute(
+        "UPDATE professional_project_tasks SET status = ?, updated_at = ? WHERE id = ?",
+        (status, datetime.now().isoformat(), task_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_task_status_updated")
+        return True, "Task status updated."
+    return False, "Task status could not be updated."
+
+
+def add_professional_project_update(team_id, body, entry_type="progress", task_id=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    body = str(body or "").strip()
+    kind = str(entry_type or "").lower()
+    if not body or len(body) > 2000:
+        return False, "Update must contain 1–2,000 characters."
+    if kind not in ("progress", "contribution", "decision", "risk"):
+        return False, "Choose a valid update type."
+    membership = db_fetch_one(
+        "SELECT team_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    )
+    if not membership:
+        return False, "Only project team members can add updates."
+    if task_id:
+        task = db_fetch_one(
+            "SELECT id FROM professional_project_tasks WHERE id = ? AND team_id = ?",
+            (task_id, team_id),
+        )
+        if not task:
+            return False, "Choose a task from this project."
+    ok = db_execute(
+        """INSERT INTO professional_project_updates
+        (id, team_id, task_id, author_id, entry_type, body, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, task_id or None, user_id, kind, body, datetime.now().isoformat()),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_update_added")
+        return True, "Project update recorded."
+    return False, "Update could not be saved."
+
+
+def list_professional_project_updates(team_id, limit=30):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    return db_fetch_all(
+        """SELECT p.entry_type, p.body, p.created_at, u.display_name,
+                  t.title AS task_title
+        FROM professional_project_updates AS p
+        JOIN professional_project_team_members AS viewer
+          ON viewer.team_id = p.team_id AND viewer.user_id = ?
+        JOIN users AS u ON u.id = p.author_id
+        LEFT JOIN professional_project_tasks AS t ON t.id = p.task_id
+        WHERE p.team_id = ?
+        ORDER BY p.created_at DESC LIMIT ?""",
+        (user_id, team_id, max(1, min(int(limit), 100))),
+    )
+
+
+def get_professional_project_progress(team_id):
+    if not require_login():
+        return None
+    user_id = st.session_state.user_id
+    membership = db_fetch_one(
+        "SELECT team_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    )
+    if not membership:
+        return None
+    result = db_fetch_one(
+        """SELECT COUNT(*) AS total,
+           SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+           SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked
+        FROM professional_project_tasks WHERE team_id = ?""",
+        (team_id,),
+    ) or {}
+    total = int(result.get("total") or 0)
+    completed = int(result.get("completed") or 0)
+    return {
+        "total": total,
+        "completed": completed,
+        "in_progress": int(result.get("in_progress") or 0),
+        "blocked": int(result.get("blocked") or 0),
+        "percent": round(completed * 100 / total) if total else 0,
+    }
+
+
+def get_professional_team_reporting(team_id):
+    """Return a member-scoped summary of tasks, deliverables and milestones."""
+    if not require_login():
+        return None
+    user_id = st.session_state.user_id
+    member = db_fetch_one(
+        """SELECT t.id, t.title, t.status, m.member_role
+        FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ?""",
+        (team_id, user_id),
+    )
+    if not member:
+        return None
+    tasks = db_fetch_one(
+        """SELECT COUNT(*) AS total,
+           SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+           SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked
+        FROM professional_project_tasks WHERE team_id = ?""", (team_id,)
+    ) or {}
+    deliverables = db_fetch_one(
+        """SELECT COUNT(*) AS total,
+           SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+           SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+           SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? AND status != 'completed' THEN 1 ELSE 0 END) AS overdue
+        FROM professional_team_deliverables WHERE team_id = ?""",
+        (date.today().isoformat(), team_id),
+    ) or {}
+    milestones = db_fetch_one(
+        """SELECT COUNT(*) AS total,
+           SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+           SUM(CASE WHEN status = 'at_risk' THEN 1 ELSE 0 END) AS at_risk,
+           SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? AND status != 'completed' THEN 1 ELSE 0 END) AS overdue
+        FROM professional_team_milestones WHERE team_id = ?""",
+        (date.today().isoformat(), team_id),
+    ) or {}
+    partners = db_fetch_one(
+        "SELECT COUNT(*) AS total FROM professional_team_partner_organisations WHERE team_id = ?",
+        (team_id,),
+    ) or {}
+    def number(row, key):
+        return int(row.get(key) or 0)
+    return {
+        "team_id": member["id"],
+        "title": member["title"],
+        "team_status": member["status"],
+        "role": member["member_role"],
+        "tasks_total": number(tasks, "total"),
+        "tasks_completed": number(tasks, "completed"),
+        "tasks_in_progress": number(tasks, "in_progress"),
+        "tasks_blocked": number(tasks, "blocked"),
+        "deliverables_total": number(deliverables, "total"),
+        "deliverables_completed": number(deliverables, "completed"),
+        "deliverables_in_progress": number(deliverables, "in_progress"),
+        "deliverables_blocked": number(deliverables, "blocked"),
+        "deliverables_overdue": number(deliverables, "overdue"),
+        "milestones_total": number(milestones, "total"),
+        "milestones_completed": number(milestones, "completed"),
+        "milestones_in_progress": number(milestones, "in_progress"),
+        "milestones_at_risk": number(milestones, "at_risk"),
+        "milestones_overdue": number(milestones, "overdue"),
+        "partners_total": number(partners, "total"),
+    }
+
+
+def get_professional_team_partner_performance(team_id):
+    """Aggregate linked deliverables by partner for current active team members."""
+    if not require_login():
+        return []
+    membership = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, st.session_state.user_id),
+    )
+    if not membership:
+        return []
+    rows = db_fetch_all(
+        """SELECT p.id AS partner_id, p.organisation_name, p.country,
+          COUNT(d.id) AS deliverables_total,
+          SUM(CASE WHEN d.status = 'completed' THEN 1 ELSE 0 END) AS completed,
+          SUM(CASE WHEN d.status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+          SUM(CASE WHEN d.status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+          SUM(CASE WHEN d.due_date IS NOT NULL AND d.due_date < ?
+                   AND d.status != 'completed' THEN 1 ELSE 0 END) AS overdue
+        FROM professional_team_partner_organisations p
+        LEFT JOIN professional_team_deliverables d
+          ON d.partner_org_id = p.id AND d.team_id = p.team_id
+        WHERE p.team_id = ?
+        GROUP BY p.id, p.organisation_name, p.country
+        ORDER BY overdue DESC, blocked DESC, p.organisation_name COLLATE NOCASE""",
+        (date.today().isoformat(), team_id),
+    )
+    result = []
+    for row in rows:
+        total = int(row.get('deliverables_total') or 0)
+        completed = int(row.get('completed') or 0)
+        result.append({
+            'partner_id': row['partner_id'],
+            'organisation_name': row['organisation_name'],
+            'country': row['country'],
+            'deliverables_total': total,
+            'completed': completed,
+            'in_progress': int(row.get('in_progress') or 0),
+            'blocked': int(row.get('blocked') or 0),
+            'overdue': int(row.get('overdue') or 0),
+            'completion_percent': round(completed * 100 / total) if total else 0,
+        })
+    return result
+
+def add_professional_team_knowledge_output(team_id, output_type, title, description="", status="planned", external_url="", doi=""):
+    """Record a team knowledge output; entries are member-submitted and not externally verified."""
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    membership = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not membership:
+        return False, "Only active project members can add knowledge outputs."
+    output_type = str(output_type or "").strip().lower()
+    title = str(title or "").strip()
+    description = str(description or "").strip()
+    status = str(status or "").strip().lower()
+    external_url = str(external_url or "").strip()
+    doi = str(doi or "").strip()
+    allowed_types = {"manuscript", "publication", "preprint", "dataset", "protocol", "poster", "software", "report", "other"}
+    allowed_statuses = {"planned", "in_progress", "submitted", "accepted", "published", "archived"}
+    if output_type not in allowed_types or status not in allowed_statuses or not 3 <= len(title) <= 200 or len(description) > 2000 or len(doi) > 150:
+        return False, "Check output type, title, status, description and DOI."
+    if external_url and not re.fullmatch(r"https://[^\s]+", external_url, flags=re.IGNORECASE):
+        return False, "External links must use HTTPS."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_knowledge_outputs
+        (id, team_id, output_type, title, description, status, external_url, doi, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, output_type, title, description, status, external_url, doi, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_knowledge_output_added")
+        return True, "Research output record added."
+    return False, "Could not save the research output."
+
+
+def list_professional_team_knowledge_outputs(team_id):
+    if not require_login():
+        return []
+    membership = db_fetch_one(
+        """SELECT 1 AS allowed FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, st.session_state.user_id),
+    )
+    if not membership:
+        return []
+    return db_fetch_all(
+        """SELECT o.id, o.output_type, o.title, o.description, o.status, o.external_url, o.doi,
+        o.created_at, o.updated_at, u.display_name AS submitted_by,
+        (SELECT r.status FROM professional_team_output_reviews r
+         WHERE r.output_id = o.id ORDER BY r.updated_at DESC LIMIT 1) AS review_status,
+        (SELECT r.reviewer_note FROM professional_team_output_reviews r
+         WHERE r.output_id = o.id ORDER BY r.updated_at DESC LIMIT 1) AS review_note
+        FROM professional_team_knowledge_outputs o
+        JOIN users u ON u.id = o.created_by
+        WHERE o.team_id = ? ORDER BY o.updated_at DESC LIMIT 100""",
+        (team_id,),
+    )
+
+
+def lookup_crossref_doi_metadata(doi):
+    """Fetch a single DOI record from Crossref; this is metadata retrieval, not authorship verification."""
+    doi_text = str(doi or "").strip()
+    doi_text = re.sub(r"^https?://(dx\.)?doi\.org/", "", doi_text, flags=re.IGNORECASE)
+    doi_text = re.sub(r"^doi:\s*", "", doi_text, flags=re.IGNORECASE).strip()
+    if not re.fullmatch(r"10\.\d{4,9}/[^\s]+", doi_text, flags=re.IGNORECASE):
+        return {"ok": False, "message": "Enter a valid DOI such as 10.xxxx/example."}
+    cache = st.session_state.setdefault("crossref_doi_cache", {})
+    cache_key = doi_text.lower()
+    if cache_key in cache:
+        cached = dict(cache[cache_key])
+        cached["cached"] = True
+        return cached
+    url = "https://api.crossref.org/works/" + quote(doi_text, safe="")
+    request = Request(url, headers={"User-Agent": "NeuroLens/1.0 (research metadata lookup)", "Accept": "application/json"})
+    try:
+        with urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        record = payload.get("message", {})
+        titles = record.get("title") or []
+        authors = record.get("author") or []
+        date_parts = (record.get("published-print") or record.get("published-online") or record.get("created") or {}).get("date-parts") or []
+        date_text = "-".join(str(part) for part in date_parts[0]) if date_parts else ""
+        result = {
+            "ok": True,
+            "doi": record.get("DOI", doi_text),
+            "title": titles[0] if titles else "",
+            "authors": [" ".join(part for part in [a.get("given", ""), a.get("family", "")] if part) for a in authors[:20]],
+            "journal": (record.get("container-title") or [""])[0],
+            "publisher": record.get("publisher", ""),
+            "published": date_text,
+            "type": record.get("type", ""),
+            "url": record.get("URL", ""),
+            "indexed_citations": int(record.get("is-referenced-by-count") or 0),
+            "source": "Crossref REST API",
+            "cached": False,
+        }
+        cache[cache_key] = result
+        return result
+    except Exception as exc:
+        try:
+            from urllib.error import HTTPError, URLError
+            if isinstance(exc, HTTPError) and exc.code == 404:
+                message = "No Crossref record found for this DOI. It may belong to another registration agency."
+            elif isinstance(exc, HTTPError) and exc.code == 429:
+                message = "Crossref rate limit reached. Please wait before trying again."
+            elif isinstance(exc, URLError):
+                message = "Crossref could not be reached. Check the app's network connection and retry later."
+            else:
+                message = "Crossref metadata lookup failed. Please retry later."
+        except Exception:
+            message = "Crossref metadata lookup failed. Please retry later."
+        return {"ok": False, "message": message}
+
+
+def lookup_datacite_doi_metadata(doi):
+    """Retrieve public DataCite DOI metadata; does not verify authorship or peer review."""
+    doi_text = str(doi or "").strip()
+    doi_text = re.sub(r"^https?://(dx\.)?doi\.org/", "", doi_text, flags=re.IGNORECASE)
+    doi_text = re.sub(r"^doi:\s*", "", doi_text, flags=re.IGNORECASE).strip()
+    if not re.fullmatch(r"10\.\d{4,9}/[^\s]+", doi_text, flags=re.IGNORECASE):
+        return {"ok": False, "message": "Enter a valid DOI such as 10.xxxx/example."}
+    cache = st.session_state.setdefault("datacite_doi_cache", {})
+    cache_key = doi_text.lower()
+    if cache_key in cache:
+        cached = dict(cache[cache_key])
+        cached["cached"] = True
+        return cached
+    url = "https://api.datacite.org/dois/" + quote(doi_text, safe="")
+    request = Request(url, headers={"User-Agent": "NeuroLens/1.0 (public DOI metadata lookup)", "Accept": "application/vnd.api+json, application/json"})
+    try:
+        with urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        record = payload.get("data", {})
+        attrs = record.get("attributes", {})
+        titles = attrs.get("titles") or []
+        creators = attrs.get("creators") or []
+        creator_names = []
+        for creator in creators[:20]:
+            name = creator.get("name") or " ".join(part for part in [creator.get("givenName", ""), creator.get("familyName", "")] if part)
+            if name:
+                creator_names.append(name)
+        container = attrs.get("container") or {}
+        result = {
+            "ok": True,
+            "doi": attrs.get("doi") or record.get("id", doi_text),
+            "title": (titles[0].get("title", "") if titles else ""),
+            "authors": creator_names,
+            "journal": container.get("title", ""),
+            "publisher": attrs.get("publisher", ""),
+            "published": str(attrs.get("publicationYear") or ""),
+            "type": ((attrs.get("types") or {}).get("resourceTypeGeneral") or attrs.get("resourceType") or ""),
+            "url": attrs.get("url", ""),
+            "state": attrs.get("state", ""),
+            "source": "DataCite REST API",
+            "cached": False,
+        }
+        cache[cache_key] = result
+        return result
+    except Exception as exc:
+        try:
+            from urllib.error import HTTPError, URLError
+            if isinstance(exc, HTTPError) and exc.code == 404:
+                message = "No public DataCite record found for this DOI. It may be registered with another agency."
+            elif isinstance(exc, HTTPError) and exc.code == 429:
+                message = "DataCite rate limit reached. Please wait before trying again."
+            elif isinstance(exc, URLError):
+                message = "DataCite could not be reached. Check the app network connection and retry later."
+            else:
+                message = "DataCite metadata lookup failed. Please retry later."
+        except Exception:
+            message = "DataCite metadata lookup failed. Please retry later."
+        return {"ok": False, "message": message}
+
+
+def request_professional_team_output_review(output_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    output = db_fetch_one(
+        """SELECT o.id, o.team_id FROM professional_team_knowledge_outputs o
+        JOIN professional_project_team_members m ON m.team_id = o.team_id
+        JOIN professional_project_teams t ON t.id = o.team_id
+        WHERE o.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (str(output_id or ""), user_id),
+    )
+    if not output:
+        return False, "Active project membership is required."
+    existing = db_fetch_one(
+        """SELECT id FROM professional_team_output_reviews
+        WHERE output_id = ? AND status IN ('pending','needs_info')""",
+        (output["id"],),
+    )
+    if existing:
+        return False, "A review request is already pending or needs more information."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_output_reviews
+        (id, output_id, team_id, requested_by, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)""",
+        (secrets.token_hex(16), output["id"], output["team_id"], user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_output_review_requested")
+        return True, "Research output review request submitted to the owner."
+    return False, "Could not submit the review request."
+
+
+def owner_list_professional_output_reviews(limit=100):
+    if not require_neurolens_permission("manage_platform"):
+        return []
+    return db_fetch_all(
+        """SELECT r.id AS review_id, r.status AS review_status, r.reviewer_note,
+        r.created_at AS requested_at, o.id AS output_id, o.output_type, o.title,
+        o.description, o.status AS output_status, o.external_url, o.doi,
+        t.title AS project_title, u.display_name AS requester_name
+        FROM professional_team_output_reviews r
+        JOIN professional_team_knowledge_outputs o ON o.id = r.output_id
+        JOIN professional_project_teams t ON t.id = r.team_id
+        JOIN users u ON u.id = r.requested_by
+        WHERE r.status IN ('pending','needs_info')
+        ORDER BY r.created_at ASC LIMIT ?""",
+        (max(1, min(int(limit or 100), 200)),),
+    ) or []
+
+
+def owner_review_professional_output(review_id, decision, note=""):
+    if not require_neurolens_permission("manage_platform"):
+        return False, "Owner permission required."
+    decision = str(decision or "").strip().lower()
+    note = str(note or "").strip()
+    if decision not in ("verified", "needs_info", "not_verified") or len(note) > 1500:
+        return False, "Choose a valid review decision and note."
+    changed = db_execute(
+        """UPDATE professional_team_output_reviews
+        SET status = ?, reviewer_note = ?, reviewed_by = ?, updated_at = ?
+        WHERE id = ? AND status IN ('pending','needs_info')""",
+        (decision, note, st.session_state.user_id, datetime.now().isoformat(), str(review_id or "")),
+    )
+    if changed:
+        create_audit_log(st.session_state.user_id, "professional_team_output_review:" + decision)
+        return True, "Research output review updated."
+    return False, "Review was not updated; it may already have been handled."
+
+
+def get_professional_team_contribution_intelligence(team_id):
+    """Summarise recorded activity and assigned work for current active team members."""
+    if not require_login():
+        return []
+    viewer_id = st.session_state.user_id
+    membership = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, viewer_id),
+    )
+    if not membership:
+        return []
+    rows = db_fetch_all(
+        """SELECT m.user_id, u.display_name, m.member_role, m.joined_at,
+          (SELECT COUNT(*) FROM professional_project_updates p
+           WHERE p.team_id = m.team_id AND p.author_id = m.user_id) AS updates_total,
+          (SELECT COUNT(*) FROM professional_project_updates p
+           WHERE p.team_id = m.team_id AND p.author_id = m.user_id
+             AND p.entry_type = 'contribution') AS contribution_entries,
+          (SELECT COUNT(*) FROM professional_project_tasks t
+           WHERE t.team_id = m.team_id AND t.assigned_to = m.user_id) AS tasks_assigned,
+          (SELECT COUNT(*) FROM professional_project_tasks t
+           WHERE t.team_id = m.team_id AND t.assigned_to = m.user_id
+             AND t.status = 'completed') AS tasks_completed,
+          (SELECT COUNT(*) FROM professional_team_deliverables d
+           WHERE d.team_id = m.team_id AND d.assigned_to = m.user_id) AS deliverables_assigned,
+          (SELECT COUNT(*) FROM professional_team_deliverables d
+           WHERE d.team_id = m.team_id AND d.assigned_to = m.user_id
+             AND d.status = 'completed') AS deliverables_completed,
+          (SELECT MAX(p.created_at) FROM professional_project_updates p
+           WHERE p.team_id = m.team_id AND p.author_id = m.user_id) AS last_update
+        FROM professional_project_team_members m
+        JOIN users u ON u.id = m.user_id
+        WHERE m.team_id = ?
+        ORDER BY updates_total DESC, tasks_completed DESC, u.display_name COLLATE NOCASE""",
+        (team_id,),
+    )
+    result = []
+    for row in rows:
+        result.append({
+            'member_id': row['user_id'],
+            'display_name': row['display_name'],
+            'role': row['member_role'],
+            'updates_total': int(row.get('updates_total') or 0),
+            'contribution_entries': int(row.get('contribution_entries') or 0),
+            'tasks_assigned': int(row.get('tasks_assigned') or 0),
+            'tasks_completed': int(row.get('tasks_completed') or 0),
+            'deliverables_assigned': int(row.get('deliverables_assigned') or 0),
+            'deliverables_completed': int(row.get('deliverables_completed') or 0),
+            'last_update': row.get('last_update'),
+        })
+    return result
+
+def get_my_global_project_reporting():
+    if not require_login():
+        return []
+    reports = []
+    for team in list_my_professional_project_teams():
+        report = get_professional_team_reporting(team["id"])
+        if report is not None:
+            reports.append(report)
+    return reports
+
+
+def add_professional_team_partner_organisation(team_id, organisation_name, country, organisation_type, collaboration_scope, coordinator_role=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    name, country = str(organisation_name or "").strip(), str(country or "").strip()
+    kind = str(organisation_type or "").strip()
+    scope = str(collaboration_scope or "").strip()
+    role = str(coordinator_role or "").strip()
+    membership = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not membership or membership.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can add partner organisations."
+    if not (2 <= len(name) <= 160 and 2 <= len(country) <= 80 and 2 <= len(kind) <= 80 and 1 <= len(scope) <= 1500 and len(role) <= 100):
+        return False, "Check organisation, country, type, scope and coordinator-role lengths."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_partner_organisations
+        (id, team_id, organisation_name, country, organisation_type, collaboration_scope, coordinator_role, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, name, country, kind, scope, role, user_id, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_partner_organisation_added")
+        return True, "Partner organisation added to the private project record."
+    return False, "Partner organisation could not be saved."
+
+
+def list_professional_team_partner_organisations(team_id):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    return db_fetch_all(
+        """SELECT p.organisation_name, p.country, p.organisation_type,
+                  p.collaboration_scope, p.coordinator_role, p.created_at
+        FROM professional_team_partner_organisations p
+        JOIN professional_project_team_members m ON m.team_id = p.team_id
+        JOIN professional_project_teams t ON t.id = p.team_id
+        WHERE p.team_id = ? AND m.user_id = ? AND t.status IN ('active', 'archived')
+        ORDER BY p.created_at DESC""",
+        (team_id, user_id),
+    )
+
+
+def add_professional_team_milestone(team_id, title, description="", due_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    title, description = str(title or "").strip(), str(description or "").strip()
+    member = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member or member.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can create milestones."
+    if not (3 <= len(title) <= 160) or len(description) > 1500:
+        return False, "Milestone title must be 3–160 characters; description up to 1,500."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid due date in YYYY-MM-DD format."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_milestones
+        (id, team_id, title, description, due_date, status, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 'planned', ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, title, description, due, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_milestone_created")
+        return True, "Project milestone created."
+    return False, "Milestone could not be created."
+
+
+def list_professional_team_milestones(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT p.id, p.title, p.description, p.due_date, p.status, p.created_at
+        FROM professional_team_milestones p
+        JOIN professional_project_team_members m ON m.team_id = p.team_id
+        WHERE p.team_id = ? AND m.user_id = ?
+        ORDER BY CASE p.status WHEN 'at_risk' THEN 0 WHEN 'in_progress' THEN 1
+             WHEN 'planned' THEN 2 ELSE 3 END, p.due_date""",
+        (team_id, st.session_state.user_id),
+    )
+
+
+def update_professional_team_milestone(milestone_id, status):
+    if not require_login():
+        return False, "Please sign in first."
+    status = str(status or "").lower()
+    if status not in ("planned", "in_progress", "at_risk", "completed"):
+        return False, "Choose a valid milestone status."
+    user_id = st.session_state.user_id
+    milestone = db_fetch_one(
+        """SELECT p.team_id FROM professional_team_milestones p
+        JOIN professional_project_team_members m ON m.team_id = p.team_id
+        JOIN professional_project_teams t ON t.id = p.team_id
+        WHERE p.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (milestone_id, user_id),
+    )
+    if not milestone:
+        return False, "Milestone not found in an active team you belong to."
+    role = db_fetch_one(
+        "SELECT member_role FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (milestone["team_id"], user_id),
+    )
+    if role.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can change milestone status."
+    ok = db_execute(
+        "UPDATE professional_team_milestones SET status = ?, updated_at = ? WHERE id = ?",
+        (status, datetime.now().isoformat(), milestone_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_milestone_status_updated")
+        return True, "Milestone status updated."
+    return False, "Milestone status could not be updated."
+
+
+def create_professional_team_governance_item(team_id, category, title, responsible_member_id=None, due_date=None, non_sensitive_note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    allowed_categories = (
+        "Ethics review", "Protocol and preregistration", "Participant information and consent",
+        "Data protection and access", "Data sharing and transfer", "Safety monitoring",
+        "Institutional permissions", "Dissemination and authorship",
+    )
+    title = str(title or "").strip()
+    note = str(non_sensitive_note or "").strip()
+    category = str(category or "").strip()
+    member = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member or member.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can add governance checklist items."
+    if category not in allowed_categories or not (3 <= len(title) <= 160) or len(note) > 1000:
+        return False, "Check the category, title (3–160 characters) and note (up to 1,000 characters)."
+    if responsible_member_id:
+        assigned = db_fetch_one(
+            "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+            (team_id, responsible_member_id),
+        )
+        if not assigned:
+            return False, "Responsible person must be a current team member."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid due date in YYYY-MM-DD format."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_governance_items
+        (id, team_id, category, title, status, responsible_member_id, due_date,
+         non_sensitive_note, updated_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'not_started', ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, category, title, responsible_member_id or None,
+         due, note, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_governance_item_created")
+        return True, "Governance checklist item added to the private project workspace."
+    return False, "Governance checklist item could not be saved."
+
+
+def list_professional_team_governance_items(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT g.id, g.category, g.title, g.status, g.due_date,
+                  g.non_sensitive_note, g.responsible_member_id,
+                  COALESCE(u.display_name, 'Unassigned') AS responsible_name
+        FROM professional_team_governance_items g
+        JOIN professional_project_team_members m ON m.team_id = g.team_id
+        LEFT JOIN users u ON u.id = g.responsible_member_id
+        WHERE g.team_id = ? AND m.user_id = ?
+        ORDER BY g.category, g.due_date, g.created_at""",
+        (team_id, st.session_state.user_id),
+    )
+
+
+def update_professional_team_governance_item(item_id, status):
+    if not require_login():
+        return False, "Please sign in first."
+    allowed = ("not_started", "in_progress", "awaiting_review", "complete", "not_applicable")
+    status = str(status or "").strip()
+    if status not in allowed:
+        return False, "Choose a valid governance status."
+    user_id = st.session_state.user_id
+    item = db_fetch_one(
+        """SELECT g.team_id, g.responsible_member_id, m.member_role
+        FROM professional_team_governance_items g
+        JOIN professional_project_team_members m ON m.team_id = g.team_id
+        JOIN professional_project_teams t ON t.id = g.team_id
+        WHERE g.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (item_id, user_id),
+    )
+    if not item:
+        return False, "Checklist item not found in an active team you belong to."
+    if item.get("member_role") not in ("owner", "lead") and item.get("responsible_member_id") != user_id:
+        return False, "Only the assigned member, project owner or team lead can update this item."
+    ok = db_execute(
+        """UPDATE professional_team_governance_items
+        SET status = ?, updated_by = ?, updated_at = ? WHERE id = ?""",
+        (status, user_id, datetime.now().isoformat(), item_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_governance_item_status_updated")
+        return True, "Governance checklist status updated."
+    return False, "Governance checklist status could not be updated."
+
+
+def create_professional_team_data_access_request(team_id, resource_label, purpose, access_scope):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    resource_label = str(resource_label or "").strip()
+    purpose = str(purpose or "").strip()
+    allowed_scopes = ("View metadata only", "View de-identified data", "Edit project documentation", "Other limited access")
+    member = db_fetch_one(
+        """SELECT 1 AS allowed FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member:
+        return False, "Only active project team members can request access."
+    if not (3 <= len(resource_label) <= 160 and 5 <= len(purpose) <= 1200) or access_scope not in allowed_scopes:
+        return False, "Check the resource label, purpose and access scope."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_data_access_requests
+        (id, team_id, requester_id, resource_label, purpose, access_scope, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+        (secrets.token_hex(16), team_id, user_id, resource_label, purpose, access_scope, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_data_access_requested")
+        return True, "Access request submitted for project owner/lead review."
+    return False, "Request could not be saved. Check whether a similar request is already pending."
+
+
+def list_professional_team_data_access_requests(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT r.id, r.requester_id, u.display_name AS requester_name,
+                  r.resource_label, r.purpose, r.access_scope, r.status,
+                  r.reviewer_note, reviewer.display_name AS reviewer_name,
+                  r.created_at, r.updated_at
+        FROM professional_team_data_access_requests r
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = r.team_id AND viewer.user_id = ?
+        JOIN users u ON u.id = r.requester_id
+        LEFT JOIN users reviewer ON reviewer.id = r.reviewer_id
+        WHERE r.team_id = ?
+        ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.created_at DESC""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def review_professional_team_data_access_request(request_id, decision, reviewer_note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    decision = str(decision or "").strip()
+    note = str(reviewer_note or "").strip()
+    if decision not in ("approved", "declined", "revoked") or len(note) > 1000:
+        return False, "Choose a valid decision and keep the reviewer note under 1,000 characters."
+    user_id = st.session_state.user_id
+    request = db_fetch_one(
+        """SELECT r.id, r.team_id, r.status, m.member_role
+        FROM professional_team_data_access_requests r
+        JOIN professional_project_team_members m ON m.team_id = r.team_id
+        JOIN professional_project_teams t ON t.id = r.team_id
+        WHERE r.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (request_id, user_id),
+    )
+    if not request or request.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can review access requests."
+    if decision == "revoked" and request["status"] != "approved":
+        return False, "Only an approved request can be revoked."
+    if decision in ("approved", "declined") and request["status"] != "pending":
+        return False, "Only pending requests can be approved or declined."
+    ok = db_execute(
+        """UPDATE professional_team_data_access_requests
+        SET status = ?, reviewer_id = ?, reviewer_note = ?, updated_at = ?
+        WHERE id = ?""",
+        (decision, user_id, note, datetime.now().isoformat(), request_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_data_access_" + decision)
+        return True, "Access request " + decision + ". This records a decision only; it does not grant technical access to files or datasets."
+    return False, "Access decision could not be saved."
+
+
+def create_professional_team_data_transfer(team_id, resource_label, transfer_purpose, source_country, destination_country, partner_org_id=None, agreement_reference="", planned_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    resource_label = str(resource_label or "").strip()
+    purpose = str(transfer_purpose or "").strip()
+    source = str(source_country or "").strip()
+    destination = str(destination_country or "").strip()
+    agreement = str(agreement_reference or "").strip()
+    if not (3 <= len(resource_label) <= 160 and 5 <= len(purpose) <= 1200):
+        return False, "Resource label must be 3–160 characters and purpose 5–1,200 characters."
+    if not (2 <= len(source) <= 80 and 2 <= len(destination) <= 80) or len(agreement) > 160:
+        return False, "Check source/destination country and agreement reference."
+    member = db_fetch_one(
+        """SELECT 1 AS allowed FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member:
+        return False, "Only active project team members can submit a transfer record."
+    if partner_org_id:
+        partner = db_fetch_one(
+            "SELECT id FROM professional_team_partner_organisations WHERE id = ? AND team_id = ?",
+            (partner_org_id, team_id),
+        )
+        if not partner:
+            return False, "Select a partner organisation belonging to this project."
+    planned = str(planned_date or "").strip() or None
+    if planned:
+        try:
+            date.fromisoformat(planned)
+        except ValueError:
+            return False, "Use a valid planned date in YYYY-MM-DD format."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_data_transfer_register
+        (id, team_id, partner_org_id, requester_id, resource_label, transfer_purpose,
+         source_country, destination_country, agreement_reference, planned_date,
+         status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?)""",
+        (secrets.token_hex(16), team_id, partner_org_id or None, user_id, resource_label,
+         purpose, source, destination, agreement, planned, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_data_transfer_submitted")
+        return True, "Transfer record submitted for project owner/lead review."
+    return False, "Transfer record could not be saved."
+
+
+def list_professional_team_data_transfers(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT x.id, x.requester_id, x.resource_label, x.transfer_purpose, x.source_country,
+                  x.destination_country, x.agreement_reference, x.planned_date,
+                  x.status, x.review_note, x.created_at,
+                  requester.display_name AS requester_name,
+                  reviewer.display_name AS reviewer_name,
+                  partner.organisation_name AS partner_name
+        FROM professional_team_data_transfer_register x
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = x.team_id AND viewer.user_id = ?
+        JOIN users requester ON requester.id = x.requester_id
+        LEFT JOIN users reviewer ON reviewer.id = x.reviewer_id
+        LEFT JOIN professional_team_partner_organisations partner ON partner.id = x.partner_org_id
+        WHERE x.team_id = ?
+        ORDER BY CASE x.status WHEN 'pending_review' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,
+                 x.planned_date, x.created_at DESC""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def review_professional_team_data_transfer(transfer_id, decision, review_note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    decision = str(decision or "").strip()
+    note = str(review_note or "").strip()
+    if decision not in ("approved", "declined", "completed", "cancelled") or len(note) > 1000:
+        return False, "Choose a valid decision and keep the note under 1,000 characters."
+    user_id = st.session_state.user_id
+    transfer = db_fetch_one(
+        """SELECT x.id, x.team_id, x.status, m.member_role, x.requester_id
+        FROM professional_team_data_transfer_register x
+        JOIN professional_project_team_members m ON m.team_id = x.team_id
+        JOIN professional_project_teams t ON t.id = x.team_id
+        WHERE x.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (transfer_id, user_id),
+    )
+    if not transfer:
+        return False, "Transfer record not found in an active team you belong to."
+    is_lead = transfer.get("member_role") in ("owner", "lead")
+    if decision in ("approved", "declined") and (not is_lead or transfer["status"] != "pending_review"):
+        return False, "Only a project owner/lead can approve or decline a pending transfer."
+    if decision == "completed" and (not is_lead or transfer["status"] != "approved"):
+        return False, "Only a project owner/lead can mark an approved transfer completed."
+    if decision == "cancelled" and (transfer["requester_id"] != user_id or transfer["status"] != "pending_review"):
+        return False, "Only the requester can cancel a transfer while it is pending review."
+    reviewer_id = user_id if decision != "cancelled" else None
+    ok = db_execute(
+        """UPDATE professional_team_data_transfer_register
+        SET status = ?, reviewer_id = COALESCE(?, reviewer_id),
+            review_note = ?, updated_at = ? WHERE id = ?""",
+        (decision, reviewer_id, note, datetime.now().isoformat(), transfer_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_data_transfer_" + decision)
+        return True, "Transfer register status updated. This is a record only; no data was transmitted."
+    return False, "Transfer register status could not be updated."
+
+
+def create_professional_team_deliverable(team_id, title, description="", partner_org_id=None, assigned_to=None, due_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    title, description = str(title or "").strip(), str(description or "").strip()
+    member = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member or member.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can create shared deliverables."
+    if not (3 <= len(title) <= 160) or len(description) > 1500:
+        return False, "Deliverable title must be 3–160 characters; description up to 1,500."
+    if partner_org_id:
+        partner = db_fetch_one(
+            "SELECT id FROM professional_team_partner_organisations WHERE id = ? AND team_id = ?",
+            (partner_org_id, team_id),
+        )
+        if not partner:
+            return False, "Choose a partner organisation recorded for this project."
+    if assigned_to:
+        assignee = db_fetch_one(
+            "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+            (team_id, assigned_to),
+        )
+        if not assignee:
+            return False, "Assignee must be a current project team member."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid due date in YYYY-MM-DD format."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_deliverables
+        (id, team_id, partner_org_id, title, description, assigned_to, due_date,
+         status, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'not_started', ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, partner_org_id or None, title, description,
+         assigned_to or None, due, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_deliverable_created")
+        return True, "Shared deliverable created."
+    return False, "Deliverable could not be saved."
+
+
+def list_professional_team_deliverables(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT d.id, d.title, d.description, d.due_date, d.status,
+                  d.assigned_to, assignee.display_name AS assignee_name,
+                  p.organisation_name AS partner_name
+        FROM professional_team_deliverables d
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = d.team_id AND viewer.user_id = ?
+        LEFT JOIN users assignee ON assignee.id = d.assigned_to
+        LEFT JOIN professional_team_partner_organisations p ON p.id = d.partner_org_id
+        WHERE d.team_id = ?
+        ORDER BY CASE d.status WHEN 'blocked' THEN 0 WHEN 'in_progress' THEN 1
+             WHEN 'not_started' THEN 2 ELSE 3 END, d.due_date, d.created_at DESC""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def update_professional_team_deliverable(deliverable_id, status):
+    if not require_login():
+        return False, "Please sign in first."
+    status = str(status or "").lower()
+    if status not in ("not_started", "in_progress", "blocked", "completed"):
+        return False, "Choose a valid deliverable status."
+    user_id = st.session_state.user_id
+    deliverable = db_fetch_one(
+        """SELECT d.team_id, d.assigned_to FROM professional_team_deliverables d
+        JOIN professional_project_team_members m ON m.team_id = d.team_id
+        JOIN professional_project_teams t ON t.id = d.team_id
+        WHERE d.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (deliverable_id, user_id),
+    )
+    if not deliverable:
+        return False, "Deliverable not found in an active project you belong to."
+    role = db_fetch_one(
+        "SELECT member_role FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (deliverable["team_id"], user_id),
+    )
+    if deliverable["assigned_to"] != user_id and role.get("member_role") not in ("owner", "lead"):
+        return False, "Only the assignee, project owner or team lead can update this deliverable."
+    ok = db_execute(
+        "UPDATE professional_team_deliverables SET status = ?, updated_at = ? WHERE id = ?",
+        (status, datetime.now().isoformat(), deliverable_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_deliverable_status_updated")
+        return True, "Deliverable status updated."
+    return False, "Deliverable status could not be updated."
+
+
+def archive_professional_project(team_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    if not owner:
+        return False, "Only the owner can archive an active project."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        "UPDATE professional_project_teams SET status = 'archived' WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    if not ok:
+        return False, "Project could not be archived."
+    db_execute(
+        "UPDATE professional_project_discovery SET enabled = 0, updated_by = ?, updated_at = ? WHERE team_id = ?",
+        (user_id, now, team_id),
+    )
+    db_execute(
+        "UPDATE professional_project_join_requests SET status = 'cancelled', updated_at = ? WHERE team_id = ? AND status = 'pending'",
+        (now, team_id),
+    )
+    create_audit_log(user_id, "professional_project_archived")
+    return True, "Project archived and removed from public discovery. Existing team records remain available to members."
+
+
+def set_professional_project_discoverable(team_id, enabled):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    if not owner:
+        return False, "Only the active project owner can change discovery."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_project_discovery (team_id, enabled, updated_by, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(team_id) DO UPDATE SET enabled = excluded.enabled,
+            updated_by = excluded.updated_by, updated_at = excluded.updated_at""",
+        (team_id, 1 if enabled else 0, user_id, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_discovery_updated")
+        return True, "Project discovery preference updated."
+    return False, "Could not update project discovery."
+
+
+def list_discoverable_professional_projects(limit=30):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT t.id, t.title, t.summary, t.created_at,
+                  u.display_name AS owner_name,
+                  (SELECT COUNT(*) FROM professional_project_team_members m
+                   WHERE m.team_id = t.id) AS member_count
+        FROM professional_project_teams t
+        JOIN professional_project_discovery d ON d.team_id = t.id AND d.enabled = 1
+        JOIN users u ON u.id = t.owner_id AND u.active = 1
+        WHERE t.status = 'active' AND t.owner_id != ?
+        ORDER BY t.created_at DESC LIMIT ?""",
+        (st.session_state.user_id, max(1, min(int(limit), 100))),
+    )
+
+
+def request_professional_project_join(team_id, message=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    message = str(message or "").strip()
+    if len(message) > 1000:
+        return False, "Request message must be at most 1,000 characters."
+    project = db_fetch_one(
+        """SELECT t.id, t.owner_id FROM professional_project_teams t
+        JOIN professional_project_discovery d ON d.team_id = t.id AND d.enabled = 1
+        WHERE t.id = ? AND t.status = 'active'""",
+        (team_id,),
+    )
+    if not project:
+        return False, "This project is not currently open for discovery."
+    if project["owner_id"] == user_id:
+        return False, "You already own this project."
+    if db_fetch_one(
+        "SELECT team_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    ):
+        return False, "You are already a member of this project."
+    if world_members_blocked(user_id, project["owner_id"], "professional"):
+        return False, "This request cannot be sent because a member is blocked."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_project_join_requests
+        (id, team_id, requester_id, message, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)""",
+        (secrets.token_hex(16), team_id, user_id, message, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_join_requested")
+        return True, "Join request sent to the project owner."
+    return False, "A request may already be pending for this project."
+
+
+def list_my_professional_project_join_requests(status="pending"):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    allowed = ("pending", "accepted", "declined", "cancelled", "all")
+    status = status if status in allowed else "pending"
+    status_sql = "" if status == "all" else " AND r.status = ?"
+    params = (user_id,) if status == "all" else (user_id, status)
+    return db_fetch_all(
+        f"""SELECT r.id, r.message, r.status, r.created_at, r.updated_at,
+                   t.title AS project_title, u.display_name AS owner_name
+        FROM professional_project_join_requests r
+        JOIN professional_project_teams t ON t.id = r.team_id
+        JOIN users u ON u.id = t.owner_id
+        WHERE r.requester_id = ? {status_sql}
+        ORDER BY r.created_at DESC LIMIT 100""",
+        params,
+    )
+
+
+def cancel_professional_project_join_request(request_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    ok = db_execute(
+        """UPDATE professional_project_join_requests
+        SET status = 'cancelled', updated_at = ?
+        WHERE id = ? AND requester_id = ? AND status = 'pending'""",
+        (datetime.now().isoformat(), request_id, user_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_join_request_cancelled")
+        return True, "Join request cancelled."
+    return False, "Pending request not found for this account."
+
+
+def list_professional_project_join_requests(team_id):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ?",
+        (team_id, user_id),
+    )
+    if not owner:
+        return []
+    return db_fetch_all(
+        """SELECT r.id, r.message, r.created_at, u.display_name
+        FROM professional_project_join_requests r
+        JOIN users u ON u.id = r.requester_id
+        WHERE r.team_id = ? AND r.status = 'pending'
+        ORDER BY r.created_at LIMIT 100""",
+        (team_id,),
+    )
+
+
+def respond_professional_project_join_request(request_id, response):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    choice = str(response or "").lower()
+    if choice not in ("accepted", "declined"):
+        return False, "Choose accept or decline."
+    request = db_fetch_one(
+        """SELECT r.id, r.team_id, r.requester_id
+        FROM professional_project_join_requests r
+        JOIN professional_project_teams t ON t.id = r.team_id
+        WHERE r.id = ? AND t.owner_id = ? AND t.status = 'active' AND r.status = 'pending'""",
+        (request_id, user_id),
+    )
+    if not request:
+        return False, "Pending request not found for a project you own."
+    now = datetime.now().isoformat()
+    if choice == "accepted":
+        if world_members_blocked(user_id, request["requester_id"], "professional"):
+            return False, "This request cannot be accepted while either member has blocked the other."
+        active_requester = db_fetch_one(
+            "SELECT id FROM users WHERE id = ? AND active = 1",
+            (request["requester_id"],),
+        )
+        if not active_requester:
+            return False, "This account is no longer active."
+        ok = db_execute(
+            """INSERT OR IGNORE INTO professional_project_team_members
+            (team_id, user_id, member_role, joined_at) VALUES (?, ?, 'contributor', ?)""",
+            (request["team_id"], request["requester_id"], now),
+        )
+        if not ok:
+            return False, "Could not add this member."
+    ok = db_execute(
+        "UPDATE professional_project_join_requests SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
+        (choice, now, request_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_join_request_" + choice)
+        return True, "Join request " + choice + "."
+    return False, "Could not update the join request."
+
+
+def cancel_professional_project_invite(invite_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    ok = db_execute(
+        """UPDATE professional_collaboration_invites
+        SET status = 'cancelled', updated_at = ?
+        WHERE id = ? AND inviter_id = ? AND status = 'pending'""",
+        (datetime.now().isoformat(), invite_id, user_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_invite_cancelled")
+        return True, "Invitation cancelled."
+    return False, "Pending invitation not found for this account."
+
+
+def render_world_profile_directory(world):
+    """Show only accounts that explicitly opted into this public directory."""
+    if not require_login():
+        return
+
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional"):
+        return
+
+    flag_column = "social_discoverable" if world_key == "social" else "professional_discoverable"
+    profiles = db_fetch_all(
+        f"""
+        SELECT u.id, u.display_name, u.role
+        FROM users AS u
+        INNER JOIN world_preferences AS p ON p.user_id = u.id
+        WHERE u.active = 1
+          AND u.id != ?
+          AND p.profile_visibility = 'Public'
+          AND p.{flag_column} = 1
+        ORDER BY lower(u.display_name)
+        LIMIT 50
+        """,
+        (st.session_state.user_id,),
+    )
+
+    label = "Social" if world_key == "social" else "Professional"
+    st.divider()
+    st.subheader(f"{label} World — discoverable members")
+    st.caption(
+        "Only active members who selected Public visibility and enabled "
+        "this world's discovery setting appear here. Email addresses and "
+        "account identifiers are never displayed."
+    )
+    if not profiles:
+        st.info("No members have opted into this directory yet. You can enable discovery in Settings.")
+    else:
+        for profile in profiles:
+            display_name = str(profile.get("display_name") or "NeuroLens member")
+            role = str(profile.get("role") or "user").replace("_", " ").title()
+            with st.container(border=True):
+                st.markdown(f"**{display_name}**")
+                st.caption(f"NeuroLens role: {role}")
+                if st.button("Send connection request", key=f"connect_{world_key}_{profile['id']}"):
+                    ok, message = send_world_connection_request(profile["id"], world_key)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if world_key == "professional":
+                    with st.expander("Invite to a research project"):
+                        invite_title = st.text_input("Project title", key=f"project_invite_title_{profile['id']}", max_chars=120)
+                        invite_summary = st.text_area("Short project scope (no confidential details)", key=f"project_invite_summary_{profile['id']}", max_chars=1000)
+                        if st.button("Send project invitation", key=f"project_invite_send_{profile['id']}"):
+                            ok, message = send_professional_project_invite(profile["id"], invite_title, invite_summary)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+
+    render_world_connection_panels(world_key)
+    if world_key == "professional":
+        st.subheader("Research project invitations")
+        incoming_invites = list_professional_project_invites("incoming", "pending")
+        outgoing_invites = list_professional_project_invites("outgoing", "pending")
+        with st.expander(f"Incoming project invitations ({len(incoming_invites)})", expanded=True):
+            if not incoming_invites:
+                st.caption("No pending project invitations.")
+            for invite in incoming_invites:
+                st.markdown(f"**{invite['project_title']}** · from {invite.get('other_display_name') or 'NeuroLens member'}")
+                if invite.get("project_summary"):
+                    st.write(invite["project_summary"])
+                accept_col, decline_col = st.columns(2)
+                if accept_col.button("Accept project invite", key=f"project_invite_accept_{invite['id']}"):
+                    ok, message = respond_professional_project_invite(invite["id"], "accepted")
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if decline_col.button("Decline project invite", key=f"project_invite_decline_{invite['id']}"):
+                    ok, message = respond_professional_project_invite(invite["id"], "declined")
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+        with st.expander(f"Outgoing project invitations ({len(outgoing_invites)})"):
+            if not outgoing_invites:
+                st.caption("No pending outgoing invitations.")
+            for invite in outgoing_invites:
+                st.write(f"**{invite['project_title']}** · {invite.get('other_display_name') or 'NeuroLens member'}")
+                if st.button("Cancel project invitation", key=f"project_invite_cancel_{invite['id']}"):
+                    ok, message = cancel_professional_project_invite(invite["id"])
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+        st.divider()
+        st.subheader("Your research teams")
+        teams = list_my_professional_project_teams()
+        if not teams:
+            st.caption("Accepted project invitations will create your team workspace here.")
+        for team in teams:
+            with st.expander(f"{team['title']} · {team['member_count']} member(s)"):
+                st.caption(f"Your role: {team['member_role'].title()} · Status: {team['status'].title()}")
+                if team.get("summary"):
+                    st.write(team["summary"])
+                members = list_professional_project_team_members(team["id"])
+                for member in members:
+                    st.write(f"• {member['display_name']} — {member['member_role'].title()}")
+                    if team["member_role"] == "owner" and member["user_id"] != st.session_state.user_id:
+                        if st.button("Remove member", key=f"remove_project_member_{team['id']}_{member['user_id']}"):
+                            ok, message = remove_professional_project_member(team["id"], member["user_id"])
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                if team["member_role"] != "owner" and team["status"] == "active":
+                    if st.button("Leave project team", key=f"leave_project_team_{team['id']}"):
+                        ok, message = leave_professional_project_team(team["id"])
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                st.markdown("**Project tasks & milestones**")
+                if team["member_role"] in ("owner", "lead") and team["status"] == "active":
+                    with st.form(f"new_project_task_{team['id']}"):
+                        task_title = st.text_input("Task title", max_chars=160, key=f"task_title_{team['id']}")
+                        task_description = st.text_area("Task details", max_chars=1500, key=f"task_desc_{team['id']}")
+                        assignee_options = {"Unassigned": None}
+                        for member in members:
+                            label = f"{member['display_name']} · {member['user_id'][-6:]}"
+                            assignee_options[label] = member["user_id"]
+                        assignee_label = st.selectbox("Assign to team member", list(assignee_options), key=f"task_assignee_{team['id']}")
+                        due_date_text = st.text_input("Target date (YYYY-MM-DD, optional)", key=f"task_due_{team['id']}")
+                        task_submit = st.form_submit_button("Create task")
+                    if task_submit:
+                        ok, message = create_professional_project_task(
+                            team["id"], task_title, task_description,
+                            assignee_options.get(assignee_label),
+                            due_date_text,
+                        )
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                tasks = list_professional_project_tasks(team["id"])
+                if not tasks:
+                    st.caption("No tasks created yet.")
+                for task in tasks:
+                    st.write(f"**{task['title']}** · {task.get('assignee_name') or 'Unassigned'} · Due: {task.get('due_date') or 'Not set'}")
+                    if task.get("description"):
+                        st.caption(task["description"])
+                    status_options = ["not_started", "in_progress", "blocked", "completed"]
+                    status_labels = {"not_started": "Not started", "in_progress": "In progress", "blocked": "Blocked", "completed": "Completed"}
+                    current_status = task["status"] if task["status"] in status_options else "not_started"
+                    next_status = st.selectbox(
+                        "Task status", status_options,
+                        index=status_options.index(current_status),
+                        format_func=lambda value: status_labels[value],
+                        key=f"task_status_{task['id']}",
+                    )
+                    if st.button("Save task status", key=f"task_status_save_{task['id']}"):
+                        ok, message = update_professional_project_task_status(task["id"], next_status)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                progress = get_professional_project_progress(team["id"])
+                if progress:
+                    st.markdown("**Project progress**")
+                    metric_cols = st.columns(4)
+                    metric_cols[0].metric("Completed", f"{progress['completed']}/{progress['total']}")
+                    metric_cols[1].metric("Progress", f"{progress['percent']}%")
+                    metric_cols[2].metric("In progress", progress["in_progress"])
+                    metric_cols[3].metric("Blocked", progress["blocked"])
+                    st.progress(progress["percent"] / 100 if progress["total"] else 0)
+                st.markdown("**Research contribution & activity log**")
+                task_choices = {"General project update": None}
+                for task in tasks:
+                    task_choices[task["title"]] = task["id"]
+                with st.form(f"project_update_{team['id']}"):
+                    update_type = st.selectbox(
+                        "Update type", ["progress", "contribution", "decision", "risk"],
+                        format_func=lambda value: value.title(),
+                        key=f"project_update_type_{team['id']}",
+                    )
+                    linked_task = st.selectbox("Related task (optional)", list(task_choices), key=f"project_update_task_{team['id']}")
+                    update_body = st.text_area("Describe progress, contribution, decision or risk", max_chars=2000, key=f"project_update_body_{team['id']}")
+                    update_submit = st.form_submit_button("Add project update")
+                if update_submit:
+                    ok, message = add_professional_project_update(
+                        team["id"], update_body, update_type, task_choices.get(linked_task)
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                updates = list_professional_project_updates(team["id"])
+                if not updates:
+                    st.caption("No project updates recorded yet.")
+                for update in updates:
+                    st.write(f"**{update['entry_type'].title()}** · {update['display_name']} · {update['created_at']}")
+                    if update.get("task_title"):
+                        st.caption(f"Related task: {update['task_title']}")
+                    st.write(update["body"])
+                    st.divider()
+
+
+def page_social_world():
+    render_world_hub("🌍 Social World", "A community pathway for learning, discussion and shared ideas.", [
+        ("NeuroSocial", "Create and manage your local community discussion drafts.", "NeuroSocial"),
+        ("Behaviour Decoding Forum", "Explore evidence-aware prompts about behaviour and context.", "Behaviour Decoding Forum"),
+    ], "access_social_world")
+    render_world_profile_directory("social")
+
+
+def save_professional_partner_profile(organisation_name, country, organisation_type, professional_role, public_listing):
+    """Save a self-declared affiliation; this does not verify the institution or person."""
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    organisation_name = str(organisation_name or "").strip()
+    country = str(country or "").strip()
+    professional_role = str(professional_role or "").strip()
+    allowed_types = (
+        "University", "Research institute", "Hospital or health service",
+        "Non-profit or NGO", "Industry", "Independent researcher", "Other",
+    )
+    if not (2 <= len(organisation_name) <= 160):
+        return False, "Organisation name must be 2–160 characters."
+    if not (2 <= len(country) <= 80):
+        return False, "Country must be 2–80 characters."
+    if organisation_type not in allowed_types:
+        return False, "Choose a valid organisation type."
+    if not (2 <= len(professional_role) <= 100):
+        return False, "Professional role must be 2–100 characters."
+    ok = db_execute(
+        """INSERT INTO professional_partner_profiles
+        (user_id, organisation_name, country, organisation_type, professional_role, public_listing, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          organisation_name = excluded.organisation_name,
+          country = excluded.country,
+          organisation_type = excluded.organisation_type,
+          professional_role = excluded.professional_role,
+          public_listing = excluded.public_listing,
+          updated_at = excluded.updated_at""",
+        (user_id, organisation_name, country, organisation_type, professional_role,
+         int(bool(public_listing)), datetime.now().isoformat()),
+    )
+    if ok:
+        db_execute(
+            """UPDATE professional_partner_verification_requests
+            SET status = 'not_verified',
+                reviewer_note = 'Profile details were updated; submit a new evidence review request.',
+                updated_at = ?
+            WHERE user_id = ? AND status = 'verified'""",
+            (datetime.now().isoformat(), user_id),
+        )
+        create_audit_log(user_id, "professional_partner_profile_updated")
+        return True, "Partnership profile saved. Any previous verification was reset; submit updated evidence for a new review."
+    return False, "Could not save the partnership profile."
+
+
+def get_my_professional_partner_profile():
+    if not require_login():
+        return None
+    return db_fetch_one(
+        """SELECT organisation_name, country, organisation_type, professional_role,
+                  public_listing, updated_at
+        FROM professional_partner_profiles WHERE user_id = ?""",
+        (st.session_state.user_id,),
+    )
+
+
+def list_public_professional_partner_profiles(limit=50):
+    """Return only opted-in profiles belonging to active accounts; never expose contact details."""
+    try:
+        limit = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        limit = 50
+    return db_fetch_all(
+        """SELECT p.organisation_name, p.country, p.organisation_type,
+                  p.professional_role, u.display_name,
+                  COALESCE((SELECT v.status FROM professional_partner_verification_requests v
+                    WHERE v.user_id = p.user_id ORDER BY v.created_at DESC LIMIT 1), 'unverified') AS verification_status
+        FROM professional_partner_profiles AS p
+        JOIN users AS u ON u.id = p.user_id
+        WHERE p.public_listing = 1 AND u.active = 1
+        ORDER BY lower(p.organisation_name), lower(u.display_name)
+        LIMIT ?""",
+        (limit,),
+    )
+
+
+def create_global_research_opportunity(title, opportunity_type, country, remote_allowed, description, deadline=None):
+    if not require_login():
+        return False, "Please sign in first."
+    title, country, description = str(title or "").strip(), str(country or "").strip(), str(description or "").strip()
+    allowed = ("Research collaboration", "Research assistant / volunteer", "Paid research role", "Mentorship", "Funding / grant", "Data or methods support", "Other")
+    if not (5 <= len(title) <= 160 and 2 <= len(country) <= 80 and 20 <= len(description) <= 3000):
+        return False, "Check title, country and description lengths."
+    if opportunity_type not in allowed:
+        return False, "Choose a valid opportunity type."
+    due = str(deadline or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Enter a valid deadline (YYYY-MM-DD)."
+    user_id, now = st.session_state.user_id, datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO global_research_opportunities
+        (id, owner_id, title, opportunity_type, country, remote_allowed, description, deadline, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)""",
+        (secrets.token_hex(16), user_id, title, opportunity_type, country, int(bool(remote_allowed)), description, due, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "global_research_opportunity_created")
+        return True, "Opportunity published."
+    return False, "Could not publish this opportunity."
+
+
+def list_global_research_opportunities(limit=50):
+    try:
+        limit = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        limit = 50
+    return db_fetch_all(
+        """SELECT o.id, o.title, o.opportunity_type, o.country, o.remote_allowed,
+                  o.description, o.deadline, o.created_at, u.display_name AS owner_name
+        FROM global_research_opportunities o JOIN users u ON u.id = o.owner_id
+        WHERE o.status = 'open' AND u.active = 1
+        ORDER BY o.created_at DESC LIMIT ?""",
+        (limit,),
+    )
+
+
+def apply_to_global_research_opportunity(opportunity_id, message):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id, message = st.session_state.user_id, str(message or "").strip()
+    if not (10 <= len(message) <= 1500):
+        return False, "Application message must be 10–1,500 characters."
+    opportunity = db_fetch_one(
+        "SELECT id, owner_id FROM global_research_opportunities WHERE id = ? AND status = 'open'",
+        (opportunity_id,),
+    )
+    if not opportunity:
+        return False, "This opportunity is no longer open."
+    if opportunity["owner_id"] == user_id:
+        return False, "You cannot apply to your own opportunity."
+    if world_members_blocked(user_id, opportunity["owner_id"], "professional"):
+        return False, "This application cannot be sent because a member is blocked."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO global_research_opportunity_applications
+        (id, opportunity_id, applicant_id, message, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)""",
+        (secrets.token_hex(16), opportunity_id, user_id, message, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "global_research_opportunity_applied")
+        return True, "Application sent to the opportunity owner."
+    return False, "You have already applied to this opportunity."
+
+
+def list_my_global_research_opportunities():
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT o.id, o.title, o.opportunity_type, o.country, o.status, o.created_at,
+          (SELECT COUNT(*) FROM global_research_opportunity_applications a WHERE a.opportunity_id = o.id AND a.status = 'pending') AS pending_count
+        FROM global_research_opportunities o WHERE o.owner_id = ?
+        ORDER BY o.created_at DESC LIMIT 50""",
+        (st.session_state.user_id,),
+    )
+
+
+def list_global_opportunity_applications(opportunity_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT a.id, a.message, a.status, a.created_at, u.display_name AS applicant_name
+        FROM global_research_opportunity_applications a
+        JOIN global_research_opportunities o ON o.id = a.opportunity_id
+        JOIN users u ON u.id = a.applicant_id
+        WHERE a.opportunity_id = ? AND o.owner_id = ?
+        ORDER BY a.created_at DESC LIMIT 100""",
+        (opportunity_id, st.session_state.user_id),
+    )
+
+
+def update_global_research_opportunity_application(application_id, decision):
+    if not require_login():
+        return False, "Please sign in first."
+    if decision not in ("accepted", "declined"):
+        return False, "Invalid application decision."
+    row = db_fetch_one(
+        """SELECT a.id, a.applicant_id FROM global_research_opportunity_applications a
+        JOIN global_research_opportunities o ON o.id = a.opportunity_id
+        WHERE a.id = ? AND o.owner_id = ? AND a.status = 'pending' AND o.status = 'open'""",
+        (application_id, st.session_state.user_id),
+    )
+    if not row:
+        return False, "Application not found or no longer pending."
+    ok = db_execute(
+        "UPDATE global_research_opportunity_applications SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
+        (decision, datetime.now().isoformat(), application_id),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "global_research_application_" + decision)
+        return True, "Application decision saved."
+    return False, "Could not update application."
+
+
+def set_global_research_opportunity_status(opportunity_id, status):
+    if not require_login():
+        return False, "Please sign in first."
+    if status not in ("open", "closed"):
+        return False, "Invalid opportunity status."
+    ok = db_execute(
+        "UPDATE global_research_opportunities SET status = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
+        (status, datetime.now().isoformat(), opportunity_id, st.session_state.user_id),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "global_research_opportunity_" + status)
+        return True, "Opportunity status updated."
+    return False, "Could not update opportunity."
+
+
+def save_grant_proposal_draft(title, funder, deadline, currency, proposal_markdown, workpackages, budget, checklist):
+    if not require_login():
+        return False, "Sign in to save a private grant draft."
+    title = str(title or "").strip() or "Untitled grant proposal"
+    if len(title) > 160:
+        return False, "Draft title must be 160 characters or fewer."
+    try:
+        date.fromisoformat(str(deadline))
+    except ValueError:
+        return False, "Invalid proposal deadline."
+    try:
+        work_json = json.dumps(workpackages, ensure_ascii=False)
+        budget_json = json.dumps(budget, ensure_ascii=False)
+        checklist_json = json.dumps(checklist, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return False, "Draft data could not be prepared."
+    user_id, now = st.session_state.user_id, datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO grant_proposal_drafts
+        (id, user_id, title, funder, deadline, currency, proposal_markdown, workpackages_json, budget_json, checklist_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), user_id, title, str(funder or "").strip()[:160],
+         str(deadline), str(currency or "").strip()[:12], str(proposal_markdown),
+         work_json, budget_json, checklist_json, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "grant_proposal_draft_saved")
+        return True, "Private grant proposal snapshot saved to your account."
+    return False, "Could not save the grant proposal draft."
+
+
+def list_my_grant_proposal_drafts():
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT id, title, funder, deadline, currency, created_at, updated_at
+        FROM grant_proposal_drafts WHERE user_id = ?
+        ORDER BY updated_at DESC LIMIT 50""",
+        (st.session_state.user_id,),
+    )
+
+
+def get_my_grant_proposal_draft(draft_id):
+    if not require_login():
+        return None
+    return db_fetch_one(
+        """SELECT id, title, funder, deadline, currency, proposal_markdown,
+                  workpackages_json, budget_json, checklist_json, created_at, updated_at
+        FROM grant_proposal_drafts WHERE id = ? AND user_id = ?""",
+        (draft_id, st.session_state.user_id),
+    )
+
+
+def delete_my_grant_proposal_draft(draft_id):
+    if not require_login():
+        return False, "Please sign in first."
+    ok = db_execute(
+        "DELETE FROM grant_proposal_drafts WHERE id = ? AND user_id = ?",
+        (draft_id, st.session_state.user_id),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "grant_proposal_draft_deleted")
+        return True, "Saved draft deleted from your account."
+    return False, "Draft not found or could not be deleted."
+
+
+def publish_global_funding_call(funder, title, country, award, eligibility, deadline, source_url, description):
+    if not require_login():
+        return False, "Please sign in first."
+    fields = [str(v or "").strip() for v in (funder, title, country, award, eligibility, deadline, source_url, description)]
+    funder, title, country, award, eligibility, deadline, source_url, description = fields
+    if not (2 <= len(funder) <= 160 and 5 <= len(title) <= 160 and 2 <= len(country) <= 80):
+        return False, "Check funder, title and country details."
+    if not (2 <= len(award) <= 120 and 10 <= len(eligibility) <= 1500 and 20 <= len(description) <= 3000):
+        return False, "Check award, eligibility and description lengths."
+    try:
+        date.fromisoformat(deadline)
+    except ValueError:
+        return False, "Enter a valid deadline (YYYY-MM-DD)."
+    from urllib.parse import urlparse
+    parsed = urlparse(source_url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return False, "Add an official HTTPS source URL."
+    now, user_id = datetime.now().isoformat(), st.session_state.user_id
+    ok = db_execute(
+        """INSERT INTO global_funding_calls
+        (id, owner_id, funder, title, country, award, eligibility, deadline, source_url, description, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)""",
+        (secrets.token_hex(16), user_id, funder, title, country, award, eligibility, deadline, source_url, description, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "global_funding_call_published")
+        return True, "Funding call submitted to the community board. Check the official source before applying."
+    return False, "Could not publish the funding call."
+
+
+def list_global_funding_calls(country_filter="", query=""):
+    country_filter, query = str(country_filter or "").strip().lower(), str(query or "").strip().lower()
+    rows = db_fetch_all(
+        """SELECT f.id, f.funder, f.title, f.country, f.award, f.eligibility, f.deadline,
+                  f.source_url, f.description, f.owner_id, u.display_name AS posted_by
+        FROM global_funding_calls f JOIN users u ON u.id = f.owner_id
+        WHERE f.status = 'open' AND u.active = 1 AND date(f.deadline) >= date('now')
+        ORDER BY date(f.deadline) ASC LIMIT 100"""
+    )
+    return [r for r in rows if (not country_filter or country_filter in str(r["country"]).lower())
+            and (not query or query in " ".join(str(r[k] or "") for k in ("funder","title","award","eligibility","description")).lower())]
+
+
+def save_global_funding_call(call_id):
+    if not require_login():
+        return False, "Please sign in first."
+    call = db_fetch_one("SELECT id FROM global_funding_calls WHERE id = ? AND status = 'open'", (call_id,))
+    if not call:
+        return False, "Funding call is not open."
+    ok = db_execute(
+        """INSERT INTO global_funding_bookmarks (user_id, call_id, created_at)
+        VALUES (?, ?, ?)""",
+        (st.session_state.user_id, call_id, datetime.now().isoformat()),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "global_funding_call_saved")
+        return True, "Funding call saved to your shortlist."
+    return False, "This call is already in your shortlist."
+
+
+def list_my_global_funding_bookmarks():
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT f.id, f.funder, f.title, f.country, f.award, f.deadline, f.source_url
+        FROM global_funding_bookmarks b JOIN global_funding_calls f ON f.id = b.call_id
+        WHERE b.user_id = ? ORDER BY date(f.deadline) ASC LIMIT 100""",
+        (st.session_state.user_id,),
+    )
+
+
+def submit_professional_partner_verification(evidence_type, organisation_url, evidence_url, applicant_note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    profile = get_my_professional_partner_profile()
+    if not profile:
+        return False, "Create your partnership profile before requesting review."
+    allowed = ("Official staff directory", "Institutional email domain", "Public institutional profile", "Other public evidence")
+    organisation_url, evidence_url = str(organisation_url or "").strip(), str(evidence_url or "").strip()
+    applicant_note = str(applicant_note or "").strip()
+    if evidence_type not in allowed:
+        return False, "Choose an evidence type."
+    if not (organisation_url.startswith("https://") and len(organisation_url) <= 500):
+        return False, "Enter the organisation's official HTTPS website URL."
+    if not (evidence_url.startswith("https://") and len(evidence_url) <= 500):
+        return False, "Enter a public HTTPS evidence URL."
+    if len(applicant_note) > 1500:
+        return False, "The note must be at most 1,500 characters."
+    pending = db_fetch_one(
+        "SELECT id FROM professional_partner_verification_requests WHERE user_id = ? AND status IN ('pending', 'needs_info')",
+        (user_id,),
+    )
+    if pending:
+        return False, "You already have a request awaiting review or more information."
+    request_id, now = secrets.token_hex(16), datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_partner_verification_requests
+        (id, user_id, evidence_type, organisation_url, evidence_url, applicant_note, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+        (request_id, user_id, evidence_type, organisation_url, evidence_url, applicant_note, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_partner_verification_submitted")
+        return True, "Verification request submitted for manual review. Your profile remains unverified until a decision is made."
+    return False, "Could not submit the request."
+
+
+def get_my_professional_partner_verification():
+    if not require_login():
+        return None
+    return db_fetch_one(
+        """SELECT evidence_type, organisation_url, evidence_url, applicant_note,
+                  status, reviewer_note, created_at, updated_at
+        FROM professional_partner_verification_requests
+        WHERE user_id = ? ORDER BY created_at DESC LIMIT 1""",
+        (st.session_state.user_id,),
+    )
+
+
+def owner_list_partner_verification_requests(limit=100):
+    if not has_neurolens_permission("manage_platform"):
+        return []
+    try:
+        limit = max(1, min(int(limit), 200))
+    except (TypeError, ValueError):
+        limit = 100
+    return db_fetch_all(
+        """SELECT v.id, v.user_id, v.evidence_type, v.organisation_url,
+                  v.evidence_url, v.applicant_note, v.status, v.reviewer_note,
+                  v.created_at, u.display_name, p.organisation_name, p.country,
+                  p.professional_role
+        FROM professional_partner_verification_requests v
+        JOIN users u ON u.id = v.user_id
+        JOIN professional_partner_profiles p ON p.user_id = v.user_id
+        WHERE v.status IN ('pending', 'needs_info')
+        ORDER BY v.created_at ASC LIMIT ?""",
+        (limit,),
+    )
+
+
+def owner_review_partner_verification(request_id, decision, reviewer_note=""):
+    if not require_neurolens_permission("manage_platform"):
+        return False, "Owner permission required."
+    decision = str(decision or "").lower()
+    reviewer_note = str(reviewer_note or "").strip()
+    if decision not in ("needs_info", "verified", "not_verified") or len(reviewer_note) > 1500:
+        return False, "Invalid review decision or note."
+    request = db_fetch_one(
+        "SELECT id, user_id FROM professional_partner_verification_requests WHERE id = ? AND status IN ('pending', 'needs_info')",
+        (request_id,),
+    )
+    if not request:
+        return False, "This request is no longer awaiting review."
+    ok = db_execute(
+        """UPDATE professional_partner_verification_requests
+        SET status = ?, reviewer_note = ?, reviewed_by = ?, updated_at = ?
+        WHERE id = ? AND status IN ('pending', 'needs_info')""",
+        (decision, reviewer_note, st.session_state.user_id, datetime.now().isoformat(), request_id),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "partner_verification_" + decision)
+        return True, "Review decision saved."
+    return False, "Could not save the review decision."
+
+
+def create_professional_team_agreement(team_id, title, scope, responsibilities, deliverables="", funding_terms="", authorship_terms="", target_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    title, scope = str(title or "").strip(), str(scope or "").strip()
+    responsibilities = str(responsibilities or "").strip()
+    deliverables, funding_terms, authorship_terms = map(
+        lambda value: str(value or "").strip(),
+        (deliverables, funding_terms, authorship_terms),
+    )
+    if not (3 <= len(title) <= 140 and 10 <= len(scope) <= 3000 and 10 <= len(responsibilities) <= 3000):
+        return False, "Add a valid title, scope (10–3,000 chars) and responsibilities (10–3,000 chars)."
+    if len(deliverables) > 3000 or len(funding_terms) > 2000 or len(authorship_terms) > 2000:
+        return False, "One of the optional terms exceeds its character limit."
+    membership = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND t.owner_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id, user_id),
+    )
+    if not membership:
+        return False, "Only the active project owner can create an agreement draft."
+    due = str(target_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Enter a valid target date."
+    now = datetime.now().isoformat()
+    agreement_id = secrets.token_hex(16)
+    ok = db_execute(
+        """INSERT INTO professional_team_agreements
+        (id, team_id, created_by, title, scope, responsibilities, deliverables,
+         funding_terms, authorship_terms, target_date, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)""",
+        (agreement_id, team_id, user_id, title, scope, responsibilities,
+         deliverables, funding_terms, authorship_terms, due, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_agreement_drafted")
+        return True, "Agreement draft created. It has no effect until shared and individually accepted."
+    return False, "Could not create the agreement draft."
+
+
+def publish_professional_team_agreement(agreement_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    agreement = db_fetch_one(
+        """SELECT a.id FROM professional_team_agreements a
+        JOIN professional_project_teams t ON t.id = a.team_id
+        WHERE a.id = ? AND t.owner_id = ? AND t.status = 'active' AND a.status = 'draft'""",
+        (agreement_id, user_id),
+    )
+    if not agreement:
+        return False, "Only the project owner can publish an active draft."
+    ok = db_execute(
+        "UPDATE professional_team_agreements SET status = 'open', updated_at = ? WHERE id = ? AND status = 'draft'",
+        (datetime.now().isoformat(), agreement_id),
+    )
+    if ok:
+        db_execute(
+            """INSERT INTO professional_team_agreement_consents
+            (agreement_id, user_id, decision, note, decided_at)
+            VALUES (?, ?, 'accepted', 'Project owner / agreement author', ?)
+            ON CONFLICT(agreement_id, user_id) DO UPDATE SET
+              decision = 'accepted', note = excluded.note, decided_at = excluded.decided_at""",
+            (agreement_id, user_id, datetime.now().isoformat()),
+        )
+        db_execute(
+            """INSERT INTO professional_team_agreement_version_consents
+            (agreement_id, version_number, user_id, decision, note, decided_at)
+            VALUES (?, 1, ?, 'accepted', 'Project owner / agreement author', ?)""",
+            (agreement_id, user_id, datetime.now().isoformat()),
+        )
+        create_audit_log(user_id, "professional_team_agreement_opened")
+        return True, "Agreement shared with current team members for individual review."
+    return False, "Could not share this agreement."
+
+
+def update_professional_team_agreement_lifecycle(agreement_id, review_date=None, renewal_date=None, lifecycle_status="active"):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    status = str(lifecycle_status or "").strip()
+    if status not in ("active", "under_review", "renewal_due", "closed"):
+        return False, "Choose a valid lifecycle status."
+    dates = []
+    for raw in (review_date, renewal_date):
+        value = str(raw or "").strip() or None
+        if value:
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                return False, "Use YYYY-MM-DD for review and renewal dates."
+        dates.append(value)
+    agreement = db_fetch_one(
+        """SELECT a.id FROM professional_team_agreements a
+        JOIN professional_project_teams t ON t.id = a.team_id
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE a.id = ? AND t.owner_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (agreement_id, user_id, user_id),
+    )
+    if not agreement:
+        return False, "Only the active project owner can update agreement lifecycle dates."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_agreement_lifecycle
+        (agreement_id, review_date, renewal_date, lifecycle_status, updated_by, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(agreement_id) DO UPDATE SET
+          review_date = excluded.review_date, renewal_date = excluded.renewal_date,
+          lifecycle_status = excluded.lifecycle_status,
+          updated_by = excluded.updated_by, updated_at = excluded.updated_at""",
+        (agreement_id, dates[0], dates[1], status, user_id, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_agreement_lifecycle_updated")
+        return True, "Agreement review and renewal schedule saved."
+    return False, "Could not save agreement lifecycle schedule."
+
+
+def list_professional_team_agreement_amendments(agreement_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT v.version_number, v.change_summary, v.created_at, u.display_name AS author_name,
+          v.title AS archived_title, v.scope AS archived_scope,
+          v.responsibilities AS archived_responsibilities,
+          v.deliverables AS archived_deliverables,
+          v.funding_terms AS archived_funding_terms,
+          v.authorship_terms AS archived_authorship_terms,
+          v.target_date AS archived_target_date
+        FROM professional_team_agreement_amendments v
+        JOIN professional_team_agreements a ON a.id = v.agreement_id
+        JOIN professional_project_team_members m ON m.team_id = a.team_id AND m.user_id = ?
+        JOIN users u ON u.id = v.created_by
+        WHERE v.agreement_id = ? ORDER BY v.version_number DESC""",
+        (st.session_state.user_id, agreement_id),
+    )
+
+
+def amend_professional_team_agreement(agreement_id, title, scope, responsibilities,
+                                      deliverables="", funding_terms="", authorship_terms="",
+                                      target_date=None, change_summary=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    values = [str(v or "").strip() for v in
+              (title, scope, responsibilities, deliverables, funding_terms, authorship_terms, change_summary)]
+    title, scope, responsibilities, deliverables, funding_terms, authorship_terms, summary = values
+    if not (3 <= len(title) <= 140 and 10 <= len(scope) <= 3000 and 10 <= len(responsibilities) <= 3000):
+        return False, "Check title, scope and responsibilities character limits."
+    if len(deliverables) > 3000 or len(funding_terms) > 2000 or len(authorship_terms) > 2000 or not (5 <= len(summary) <= 1000):
+        return False, "Check optional term limits and provide a 5–1,000 character change summary."
+    due = str(target_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid target date in YYYY-MM-DD format."
+    agreement = db_fetch_one(
+        """SELECT a.* FROM professional_team_agreements a
+        JOIN professional_project_teams t ON t.id = a.team_id
+        WHERE a.id = ? AND t.owner_id = ? AND t.status = 'active' AND a.status = 'open'""",
+        (agreement_id, user_id),
+    )
+    if not agreement:
+        return False, "Only the active project owner can amend a shared agreement."
+    latest = db_fetch_one(
+        "SELECT MAX(version_number) AS latest_version FROM professional_team_agreement_amendments WHERE agreement_id = ?",
+        (agreement_id,),
+    )
+    version = int((latest or {}).get("latest_version") or 1) + 1
+    now = datetime.now().isoformat()
+    saved = db_execute(
+        """INSERT INTO professional_team_agreement_amendments
+        (id, agreement_id, version_number, change_summary, title, scope, responsibilities,
+         deliverables, funding_terms, authorship_terms, target_date, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), agreement_id, version, summary,
+         agreement["title"], agreement["scope"], agreement["responsibilities"],
+         agreement["deliverables"], agreement["funding_terms"], agreement["authorship_terms"],
+         agreement["target_date"], user_id, now),
+    )
+    if not saved:
+        return False, "Could not preserve the previous agreement version; no amendment was applied."
+    updated = db_execute(
+        """UPDATE professional_team_agreements SET title = ?, scope = ?, responsibilities = ?,
+        deliverables = ?, funding_terms = ?, authorship_terms = ?, target_date = ?, updated_at = ?
+        WHERE id = ? AND status = 'open'""",
+        (title, scope, responsibilities, deliverables, funding_terms, authorship_terms, due, now, agreement_id),
+    )
+    if not updated:
+        return False, "Previous version was preserved, but the amendment could not be applied. Please ask the project owner to review."
+    db_execute(
+        """DELETE FROM professional_team_agreement_consents
+        WHERE agreement_id = ? AND user_id != ?""",
+        (agreement_id, user_id),
+    )
+    db_execute(
+        """INSERT INTO professional_team_agreement_consents
+        (agreement_id, user_id, decision, note, decided_at)
+        VALUES (?, ?, 'accepted', 'Project owner / amendment author', ?)
+        ON CONFLICT(agreement_id, user_id) DO UPDATE SET
+        decision = 'accepted', note = excluded.note, decided_at = excluded.decided_at""",
+        (agreement_id, user_id, now),
+    )
+    db_execute(
+        """INSERT INTO professional_team_agreement_version_consents
+        (agreement_id, version_number, user_id, decision, note, decided_at)
+        VALUES (?, ?, ?, 'accepted', 'Project owner / amendment author', ?)
+        ON CONFLICT(agreement_id, version_number, user_id) DO UPDATE SET
+          decision = 'accepted', note = excluded.note, decided_at = excluded.decided_at""",
+        (agreement_id, version, user_id, now),
+    )
+    create_audit_log(user_id, "professional_team_agreement_amended")
+    return True, "Amendment saved as version " + str(version) + ". Other team members must review the updated terms again."
+
+
+def list_my_professional_team_agreements(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT a.*, u.display_name AS creator_name,
+          (SELECT COUNT(*) FROM professional_team_agreement_consents c
+           WHERE c.agreement_id = a.id AND c.decision = 'accepted') AS accepted_count,
+          (SELECT COUNT(*) FROM professional_team_agreement_consents c
+           WHERE c.agreement_id = a.id AND c.decision = 'declined') AS declined_count,
+          (SELECT COUNT(*) FROM professional_project_team_members m
+           WHERE m.team_id = a.team_id) AS member_count,
+          (SELECT COUNT(*) FROM professional_project_team_members m
+           WHERE m.team_id = a.team_id) -
+          (SELECT COUNT(*) FROM professional_team_agreement_consents c
+           WHERE c.agreement_id = a.id) AS pending_count
+        FROM professional_team_agreements a
+        JOIN professional_project_team_members mine
+          ON mine.team_id = a.team_id AND mine.user_id = ?
+        JOIN users u ON u.id = a.created_by
+        WHERE a.team_id = ? ORDER BY a.created_at DESC""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def respond_professional_team_agreement(agreement_id, decision, note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    decision, note = str(decision or "").lower(), str(note or "").strip()
+    if decision not in ("accepted", "declined") or len(note) > 1000:
+        return False, "Choose accept or decline and keep the note under 1,000 characters."
+    agreement = db_fetch_one(
+        """SELECT a.id, a.team_id, a.status FROM professional_team_agreements a
+        JOIN professional_project_team_members m ON m.team_id = a.team_id
+        WHERE a.id = ? AND m.user_id = ? AND EXISTS (
+          SELECT 1 FROM professional_project_teams t WHERE t.id = a.team_id AND t.status = 'active'
+        )""",
+        (agreement_id, user_id),
+    )
+    if not agreement or agreement["status"] != "open":
+        return False, "This agreement is not open to your account."
+    version_row = db_fetch_one(
+        """SELECT COALESCE(MAX(version_number), 1) AS current_version
+        FROM professional_team_agreement_amendments WHERE agreement_id = ?""",
+        (agreement_id,),
+    )
+    current_version = int((version_row or {}).get("current_version") or 1)
+    decided_at = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_agreement_consents
+        (agreement_id, user_id, decision, note, decided_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(agreement_id, user_id) DO UPDATE SET
+          decision = excluded.decision, note = excluded.note, decided_at = excluded.decided_at""",
+        (agreement_id, user_id, decision, note, decided_at),
+    )
+    if ok:
+        ok = db_execute(
+            """INSERT INTO professional_team_agreement_version_consents
+            (agreement_id, version_number, user_id, decision, note, decided_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(agreement_id, version_number, user_id) DO UPDATE SET
+              decision = excluded.decision, note = excluded.note, decided_at = excluded.decided_at""",
+            (agreement_id, current_version, user_id, decision, note, decided_at),
+        )
+    if ok:
+        create_audit_log(user_id, "professional_team_agreement_response_" + decision)
+        return True, "Your response has been recorded. This is an internal project record, not a legally binding e-signature."
+    return False, "Could not record your response."
+
+
+def get_professional_team_agreement_consents(agreement_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT c.user_id, u.display_name, c.decision, c.note, c.decided_at
+        FROM professional_team_agreement_consents c
+        JOIN users u ON u.id = c.user_id
+        JOIN professional_team_agreements a ON a.id = c.agreement_id
+        JOIN professional_project_team_members m
+          ON m.team_id = a.team_id AND m.user_id = ?
+        WHERE c.agreement_id = ? ORDER BY c.decided_at""",
+        (st.session_state.user_id, agreement_id),
+    )
+
+
+
+def get_professional_team_agreement_version_consent_summary(agreement_id):
+    """Show version-specific acknowledgement counts only to current team members."""
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT v.version_number,
+          SUM(CASE WHEN v.decision = 'accepted' THEN 1 ELSE 0 END) AS accepted_count,
+          SUM(CASE WHEN v.decision = 'declined' THEN 1 ELSE 0 END) AS declined_count,
+          MAX(v.decided_at) AS latest_response
+        FROM professional_team_agreement_version_consents v
+        JOIN professional_team_agreements a ON a.id = v.agreement_id
+        JOIN professional_project_team_members m
+          ON m.team_id = a.team_id AND m.user_id = ?
+        WHERE v.agreement_id = ?
+        GROUP BY v.version_number ORDER BY v.version_number DESC""",
+        (st.session_state.user_id, agreement_id),
+    )
+
+
+def get_professional_team_agreement_version_responses(agreement_id, version_number):
+    """Return named acknowledgement states for one version to current team members only."""
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT m.user_id, u.display_name, m.role AS member_role,
+          COALESCE(c.decision, 'pending') AS decision,
+          COALESCE(c.note, '') AS note, c.decided_at
+        FROM professional_team_agreements a
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = a.team_id AND viewer.user_id = ?
+        JOIN professional_project_team_members m
+          ON m.team_id = a.team_id
+        JOIN users u ON u.id = m.user_id
+        LEFT JOIN professional_team_agreement_version_consents c
+          ON c.agreement_id = a.id AND c.version_number = ? AND c.user_id = m.user_id
+        WHERE a.id = ? AND EXISTS (
+          SELECT 1 FROM professional_project_teams t
+          WHERE t.id = a.team_id AND t.status = 'active'
+        )
+        ORDER BY CASE COALESCE(c.decision, 'pending')
+          WHEN 'declined' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
+          u.display_name COLLATE NOCASE""",
+        (st.session_state.user_id, int(version_number), agreement_id),
+    )
+
+
+def create_professional_team_risk_item(team_id, item_type, title, description,
+                                         severity="medium", mitigation_plan="",
+                                         linked_deliverable_id=None,
+                                         responsible_member_id=None, due_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    item_type = str(item_type or "").strip().lower()
+    title, description = str(title or "").strip(), str(description or "").strip()
+    severity = str(severity or "").strip().lower()
+    mitigation_plan = str(mitigation_plan or "").strip()
+    if item_type not in ("risk", "dependency"):
+        return False, "Choose risk or dependency."
+    if not (3 <= len(title) <= 160 and 5 <= len(description) <= 1800):
+        return False, "Title must be 3–160 characters and description 5–1,800."
+    if severity not in ("low", "medium", "high", "critical") or len(mitigation_plan) > 1800:
+        return False, "Choose a valid severity and keep mitigation under 1,800 characters."
+    member = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member or member.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or lead can create risk and dependency records."
+    if linked_deliverable_id:
+        deliverable = db_fetch_one(
+            "SELECT id FROM professional_team_deliverables WHERE id = ? AND team_id = ?",
+            (linked_deliverable_id, team_id),
+        )
+        if not deliverable:
+            return False, "Linked deliverable must belong to this project."
+    if responsible_member_id:
+        assignee = db_fetch_one(
+            "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+            (team_id, responsible_member_id),
+        )
+        if not assignee:
+            return False, "Responsible person must be a current project member."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use YYYY-MM-DD for the due date."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_risk_register
+        (id, team_id, item_type, title, description, severity, mitigation_plan,
+         linked_deliverable_id, responsible_member_id, due_date, status, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, item_type, title, description, severity,
+         mitigation_plan, linked_deliverable_id, responsible_member_id, due,
+         user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_" + item_type + "_created")
+        return True, item_type.title() + " record created."
+    return False, "Could not save the risk / dependency record."
+
+
+def list_professional_team_risk_items(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT r.id, r.item_type, r.title, r.description, r.severity,
+          r.mitigation_plan, r.due_date, r.status, r.responsible_member_id,
+          u.display_name AS responsible_name,
+          d.title AS deliverable_title
+        FROM professional_team_risk_register r
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = r.team_id AND viewer.user_id = ?
+        LEFT JOIN users u ON u.id = r.responsible_member_id
+        LEFT JOIN professional_team_deliverables d ON d.id = r.linked_deliverable_id
+        JOIN professional_project_teams t ON t.id = r.team_id
+        WHERE r.team_id = ? AND t.status = 'active'
+        ORDER BY CASE r.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
+          WHEN 'medium' THEN 2 ELSE 3 END,
+          CASE r.status WHEN 'open' THEN 0 WHEN 'monitoring' THEN 1
+          WHEN 'mitigated' THEN 2 ELSE 3 END, r.due_date""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def update_professional_team_risk_item(item_id, status, mitigation_plan=None):
+    if not require_login():
+        return False, "Please sign in first."
+    status = str(status or "").strip().lower()
+    if status not in ("open", "monitoring", "mitigated", "resolved"):
+        return False, "Choose a valid risk status."
+    user_id = st.session_state.user_id
+    item = db_fetch_one(
+        """SELECT r.team_id, r.responsible_member_id, m.member_role
+        FROM professional_team_risk_register r
+        JOIN professional_project_team_members m
+          ON m.team_id = r.team_id AND m.user_id = ?
+        JOIN professional_project_teams t ON t.id = r.team_id
+        WHERE r.id = ? AND t.status = 'active'""",
+        (user_id, item_id),
+    )
+    if not item:
+        return False, "Record not found in an active project you belong to."
+    if item.get("member_role") not in ("owner", "lead") and item.get("responsible_member_id") != user_id:
+        return False, "Only the responsible member, project owner or lead can update this record."
+    fields, params = ["status = ?", "updated_at = ?"], [status, datetime.now().isoformat()]
+    if mitigation_plan is not None:
+        mitigation_plan = str(mitigation_plan or "").strip()
+        if len(mitigation_plan) > 1800:
+            return False, "Mitigation plan must be 1,800 characters or fewer."
+        fields.append("mitigation_plan = ?")
+        params.append(mitigation_plan)
+    params.append(item_id)
+    ok = db_execute(
+        "UPDATE professional_team_risk_register SET " + ", ".join(fields) + " WHERE id = ?",
+        tuple(params),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_risk_item_updated")
+        return True, "Risk / dependency record updated."
+    return False, "Could not update the record."
+
+
+def get_professional_team_agreement_lifecycle_summary(team_id):
+    """Return account-scoped lifecycle reminders for agreements in a team."""
+    if not require_login():
+        return {"total": 0, "overdue": 0, "due_soon": 0, "rows": []}
+    membership = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, st.session_state.user_id),
+    )
+    if not membership:
+        return {"total": 0, "overdue": 0, "due_soon": 0, "rows": []}
+    rows = db_fetch_all(
+        """SELECT a.id, a.title, a.status AS agreement_status,
+          l.review_date, l.renewal_date, l.lifecycle_status
+        FROM professional_team_agreements a
+        LEFT JOIN professional_team_agreement_lifecycle l ON l.agreement_id = a.id
+        WHERE a.team_id = ? AND a.status = 'open'
+        ORDER BY a.updated_at DESC""",
+        (team_id,),
+    )
+    today = date.today()
+    overdue, due_soon = 0, 0
+    for row in rows:
+        row["reminders"] = []
+        for field, label in (("review_date", "Review"), ("renewal_date", "Renewal")):
+            raw = str(row.get(field) or "").strip()
+            if not raw:
+                continue
+            try:
+                due = date.fromisoformat(raw)
+            except ValueError:
+                continue
+            days = (due - today).days
+            if days < 0:
+                overdue += 1
+                row["reminders"].append(label + " overdue by " + str(abs(days)) + " day(s)")
+            elif days <= 30:
+                due_soon += 1
+                row["reminders"].append(label + " due in " + str(days) + " day(s)")
+    return {"total": len(rows), "overdue": overdue, "due_soon": due_soon, "rows": rows}
+
+def page_professional_world():
+    render_world_hub("🚀 Professional World", "Build research skills, collaborations and professional outputs.", [
+        ("Research Collaboration", "Define roles, deliverables, scope and written collaboration terms.", "Research Collaboration & Team Workspace"),
+        ("Manuscript Builder", "Organize a research manuscript and its sections.", "Research Publication & Manuscript Builder"),
+        ("Grant & Funding Planner", "Prepare a structured research funding proposal.", "Research Grant & Funding Proposal Builder"),
+        ("Ayna AI", "Get help understanding neuroscience and research concepts.", "Ayna AI"),
+    ], "access_professional_world")
+    render_world_profile_directory("professional")
+    st.divider()
+    st.subheader("🌐 Global Research Project Network")
+    st.caption("Owners can opt in to list an active project. Other members may request to join; the owner must approve. Only the project title, short scope, owner display name and member count are shown.")
+    discoverable = list_discoverable_professional_projects()
+    if not discoverable:
+        st.info("No public research projects are listed yet.")
+    for project in discoverable:
+        with st.container(border=True):
+            st.markdown(f"**{project['title']}**")
+            st.caption(f"Project owner: {project['owner_name']} · Members: {project['member_count']}")
+            if project.get("summary"):
+                st.write(project["summary"])
+            with st.form(f"join_public_project_{project['id']}"):
+                join_note = st.text_area("Message to project owner (optional)", max_chars=1000, key=f"join_note_{project['id']}")
+                join_submit = st.form_submit_button("Request to join")
+            if join_submit:
+                ok, message = request_professional_project_join(project["id"], join_note)
+                (st.success if ok else st.error)(message)
+    st.markdown("**Your project join requests**")
+    my_requests = list_my_professional_project_join_requests("all")
+    if not my_requests:
+        st.caption("You have not sent any project join requests.")
+    for my_request in my_requests:
+        with st.container(border=True):
+            st.write(f"**{my_request['project_title']}** · Owner: {my_request['owner_name']}")
+            st.caption(f"Status: {my_request['status'].title()} · Sent: {my_request['created_at']}")
+            if my_request.get("message"):
+                st.write(my_request["message"])
+            if my_request["status"] == "pending":
+                if st.button("Cancel request", key=f"cancel_project_join_{my_request['id']}"):
+                    ok, message = cancel_professional_project_join_request(my_request["id"])
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+    st.markdown("**Manage your project's public listing and join requests**")
+    for own_team in list_my_professional_project_teams():
+        if own_team["member_role"] != "owner":
+            continue
+        setting = db_fetch_one(
+            "SELECT enabled FROM professional_project_discovery WHERE team_id = ?",
+            (own_team["id"],),
+        )
+        current_enabled = bool(setting and setting.get("enabled"))
+        with st.expander(own_team["title"]):
+            new_enabled = st.checkbox(
+                "List this project in Global Research Project Network",
+                value=current_enabled, key=f"public_project_{own_team['id']}",
+            )
+            if st.button("Save listing preference", key=f"save_public_project_{own_team['id']}"):
+                ok, message = set_professional_project_discoverable(own_team["id"], new_enabled)
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+            if own_team["status"] == "active":
+                if st.button("Archive project", key=f"archive_public_project_{own_team['id']}"):
+                    ok, message = archive_professional_project(own_team["id"])
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            else:
+                st.caption("This project is archived and is not open to new members.")
+            requests = list_professional_project_join_requests(own_team["id"])
+            if not requests:
+                st.caption("No pending join requests.")
+            for request in requests:
+                st.write(f"**{request['display_name']}** · {request['created_at']}")
+                if request.get("message"):
+                    st.caption(request["message"])
+                req_cols = st.columns(2)
+                if req_cols[0].button("Accept", key=f"accept_project_join_{request['id']}"):
+                    ok, message = respond_professional_project_join_request(request["id"], "accepted")
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if req_cols[1].button("Decline", key=f"decline_project_join_{request['id']}"):
+                    ok, message = respond_professional_project_join_request(request["id"], "declined")
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+
+
+    st.divider()
+    st.subheader("🤝 International Research Partnerships")
+    st.caption("Create an optional, self-declared organisation profile to help research partners discover potential collaborators across countries.")
+    st.warning("Institutional affiliation and role details are self-declared, not verified by NeuroLens. Public listing is optional. Do not enter confidential project or participant information.")
+    own_profile = get_my_professional_partner_profile() or {}
+    with st.expander("Create or update my partnership profile", expanded=not bool(own_profile)):
+        with st.form("professional_partner_profile_form"):
+            org_name = st.text_input("Institution / organisation name", value=own_profile.get("organisation_name", ""), max_chars=160)
+            country = st.text_input("Country", value=own_profile.get("country", ""), max_chars=80)
+            type_options = ["University", "Research institute", "Hospital or health service", "Non-profit or NGO", "Industry", "Independent researcher", "Other"]
+            old_type = own_profile.get("organisation_type", "Independent researcher")
+            org_type = st.selectbox("Organisation type", type_options, index=type_options.index(old_type) if old_type in type_options else 0)
+            role = st.text_input("Your professional / research role", value=own_profile.get("professional_role", ""), max_chars=100)
+            public = st.checkbox("Opt in to the public partnership directory", value=bool(own_profile.get("public_listing", 0)))
+            save_profile = st.form_submit_button("Save partnership profile")
+        if save_profile:
+            ok, message = save_professional_partner_profile(org_name, country, org_type, role, public)
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+
+    st.divider()
+    st.subheader("💰 International Funding & Grant Discovery")
+    st.caption("Community-submitted funding leads only — not an independently verified or live external funding feed. Always confirm eligibility, deadline and terms on the funder's official website.")
+    funding_query = st.text_input("Search funder, topic or eligibility", key="funding_search_query")
+    funding_country = st.text_input("Filter by country / region", key="funding_country_filter")
+    funding_calls = list_global_funding_calls(funding_country, funding_query)
+    if not funding_calls:
+        st.info("No matching open funding calls have been submitted yet.")
+    for funding in funding_calls:
+        with st.container(border=True):
+            st.markdown(f"**{funding['title']}**")
+            st.caption(f"{funding['funder']} · {funding['country']} · Deadline: {funding['deadline']}")
+            st.write("**Award:** " + funding["award"])
+            st.write("**Eligibility:** " + funding["eligibility"])
+            st.write(funding["description"])
+            st.markdown(f"[Open official funding source]({funding['source_url']})")
+            st.caption("Submitted by " + funding["posted_by"] + " · Verify independently before sharing personal information or applying.")
+            if st.button("Save to my funding shortlist", key="save_funding_" + funding["id"]):
+                ok, message = save_global_funding_call(funding["id"])
+                (st.success if ok else st.info)(message)
+    with st.expander("Submit a funding / grant lead"):
+        with st.form("submit_global_funding_call"):
+            funding_funder = st.text_input("Funder / organisation", max_chars=160)
+            funding_title = st.text_input("Call title", max_chars=160)
+            funding_country_input = st.text_input("Eligible country / region", max_chars=80)
+            funding_award = st.text_input("Award amount / support", max_chars=120)
+            funding_eligibility = st.text_area("Eligibility criteria", max_chars=1500)
+            funding_deadline = st.text_input("Deadline (YYYY-MM-DD)", max_chars=10)
+            funding_source = st.text_input("Official HTTPS source URL")
+            funding_description = st.text_area("Scope and application notes", max_chars=3000)
+            funding_submit = st.form_submit_button("Submit funding lead")
+        if funding_submit:
+            ok, message = publish_global_funding_call(funding_funder, funding_title, funding_country_input, funding_award, funding_eligibility, funding_deadline, funding_source, funding_description)
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+    st.markdown("**My saved funding shortlist**")
+    my_funding = list_my_global_funding_bookmarks()
+    if not my_funding:
+        st.caption("You have not saved any funding calls yet.")
+    for saved_funding in my_funding:
+        st.write(f"**{saved_funding['title']}** · {saved_funding['funder']} · Deadline: {saved_funding['deadline']}")
+        st.caption(f"{saved_funding['country']} · {saved_funding['award']}")
+        st.markdown(f"[Revisit official source]({saved_funding['source_url']})")
+
+    st.divider()
+    st.subheader("🌍 Global Research Opportunities")
+    st.caption("A member-led board for research collaboration, paid roles, mentorship and funding leads. Applicants and opportunity owners must independently verify terms, identity and legitimacy.")
+    with st.expander("Publish a research opportunity"):
+        with st.form("global_research_opportunity_form"):
+            opportunity_title = st.text_input("Opportunity title", max_chars=160)
+            opportunity_types = ["Research collaboration", "Research assistant / volunteer", "Paid research role", "Mentorship", "Funding / grant", "Data or methods support", "Other"]
+            opportunity_type = st.selectbox("Opportunity type", opportunity_types)
+            opportunity_country = st.text_input("Country / region", max_chars=80)
+            opportunity_remote = st.checkbox("Remote applications welcome", value=True)
+            opportunity_description = st.text_area("Scope, requirements, compensation / funding details and expected contribution", max_chars=3000)
+            opportunity_deadline = st.text_input("Application deadline (optional, YYYY-MM-DD)", max_chars=10)
+            publish_opportunity = st.form_submit_button("Publish opportunity")
+        if publish_opportunity:
+            ok, message = create_global_research_opportunity(opportunity_title, opportunity_type, opportunity_country, opportunity_remote, opportunity_description, opportunity_deadline)
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+
+    public_opportunities = list_global_research_opportunities()
+    if not public_opportunities:
+        st.info("No open opportunities are listed yet.")
+    for opportunity in public_opportunities:
+        with st.container(border=True):
+            st.markdown(f"**{opportunity['title']}**")
+            st.caption(f"{opportunity['opportunity_type']} · {opportunity['country']} · {'Remote welcome' if opportunity['remote_allowed'] else 'Location-based'} · Posted by {opportunity['owner_name']}")
+            if opportunity.get("deadline"):
+                st.caption("Deadline: " + opportunity["deadline"])
+            st.write(opportunity["description"])
+            with st.form("apply_global_opportunity_" + opportunity["id"]):
+                application_message = st.text_area("Your application / expression of interest", max_chars=1500, key="global_opportunity_message_" + opportunity["id"])
+                apply_now = st.form_submit_button("Apply / express interest")
+            if apply_now:
+                ok, message = apply_to_global_research_opportunity(opportunity["id"], application_message)
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+
+    st.markdown("**Manage your posted opportunities and applications**")
+    for own_opportunity in list_my_global_research_opportunities():
+        with st.expander(own_opportunity["title"] + " · " + own_opportunity["status"].title()):
+            st.caption(f"Pending applications: {own_opportunity['pending_count']}")
+            desired_status = "closed" if own_opportunity["status"] == "open" else "open"
+            if st.button("Close opportunity" if desired_status == "closed" else "Reopen opportunity", key="toggle_global_opportunity_" + own_opportunity["id"]):
+                ok, message = set_global_research_opportunity_status(own_opportunity["id"], desired_status)
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+            for application in list_global_opportunity_applications(own_opportunity["id"]):
+                st.markdown(f"**{application['applicant_name']}** · {application['status'].title()} · {application['created_at']}")
+                st.write(application["message"])
+                if application["status"] == "pending" and own_opportunity["status"] == "open":
+                    app_cols = st.columns(2)
+                    if app_cols[0].button("Accept", key="accept_global_application_" + application["id"]):
+                        ok, message = update_global_research_opportunity_application(application["id"], "accepted")
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                    if app_cols[1].button("Decline", key="decline_global_application_" + application["id"]):
+                        ok, message = update_global_research_opportunity_application(application["id"], "declined")
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+
+    st.divider()
+    st.subheader("🔎 Institutional Affiliation Review")
+    st.caption("Submit links to public evidence for a manual review. Do not upload identity documents, private emails, certificates containing sensitive data or confidential records.")
+    latest_verification = get_my_professional_partner_verification()
+    if latest_verification:
+        st.write("**Latest review status:** " + latest_verification["status"].replace("_", " ").title())
+        if latest_verification.get("reviewer_note"):
+            st.caption("Reviewer note: " + latest_verification["reviewer_note"])
+    with st.expander("Request institutional affiliation review"):
+        with st.form("partner_verification_request_form"):
+            evidence_options = ["Official staff directory", "Institutional email domain", "Public institutional profile", "Other public evidence"]
+            evidence_kind = st.selectbox("Evidence type", evidence_options)
+            organisation_url = st.text_input("Official organisation website (HTTPS)", max_chars=500)
+            evidence_url = st.text_input("Public page supporting your affiliation (HTTPS)", max_chars=500)
+            evidence_note = st.text_area("Context for reviewer (do not include sensitive information)", max_chars=1500)
+            submit_verification = st.form_submit_button("Submit for manual review")
+        if submit_verification:
+            ok, message = submit_professional_partner_verification(evidence_kind, organisation_url, evidence_url, evidence_note)
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+
+    st.divider()
+    st.subheader("📄 Cross-border Project Agreement Workspace")
+    st.caption("Review and renewal dates are project reminders only; they do not automatically renew, terminate or legally validate an agreement.")
+    for lifecycle_team in list_my_professional_project_teams():
+        if lifecycle_team["status"] != "active":
+            continue
+        lifecycle_summary = get_professional_team_agreement_lifecycle_summary(lifecycle_team["id"])
+        if lifecycle_summary["total"]:
+            with st.expander("Agreement lifecycle overview · " + lifecycle_team["title"], expanded=bool(lifecycle_summary["overdue"] or lifecycle_summary["due_soon"])):
+                lc1, lc2, lc3 = st.columns(3)
+                lc1.metric("Open agreements", lifecycle_summary["total"])
+                lc2.metric("Overdue dates", lifecycle_summary["overdue"])
+                lc3.metric("Due within 30 days", lifecycle_summary["due_soon"])
+                for lifecycle_row in lifecycle_summary["rows"]:
+                    if lifecycle_row["reminders"]:
+                        st.write("**" + lifecycle_row["title"] + "** · " + " | ".join(lifecycle_row["reminders"]))
+                    elif lifecycle_row.get("review_date") or lifecycle_row.get("renewal_date"):
+                        st.caption(lifecycle_row["title"] + " · No date due within 30 days.")
+
+    st.caption("Project owners can prepare a written collaboration record. Current team members review and record their own decision.")
+    st.warning("This is a project coordination record, not legal advice, a contract template, a verified e-signature or institutional approval. Obtain appropriate institutional/legal review before relying on any agreement.")
+    for agreement_team in list_my_professional_project_teams():
+        if agreement_team["status"] != "active":
+            continue
+        with st.expander("Agreement workspace · " + agreement_team["title"]):
+            if agreement_team["member_role"] == "owner":
+                with st.form("agreement_draft_form_" + agreement_team["id"]):
+                    agreement_title = st.text_input("Agreement title", max_chars=140, key="agreement_title_" + agreement_team["id"])
+                    agreement_scope = st.text_area("Research scope and objectives", max_chars=3000, key="agreement_scope_" + agreement_team["id"])
+                    agreement_roles = st.text_area("Responsibilities and decision-making", max_chars=3000, key="agreement_roles_" + agreement_team["id"])
+                    agreement_outputs = st.text_area("Deliverables and milestones", max_chars=3000, key="agreement_outputs_" + agreement_team["id"])
+                    agreement_funding = st.text_area("Funding, expenses and resource terms (if applicable)", max_chars=2000, key="agreement_funding_" + agreement_team["id"])
+                    agreement_authorship = st.text_area("Authorship, acknowledgement and intellectual contribution principles", max_chars=2000, key="agreement_authorship_" + agreement_team["id"])
+                    agreement_date = st.text_input("Target completion date (YYYY-MM-DD, optional)", max_chars=10, key="agreement_date_" + agreement_team["id"])
+                    draft_agreement = st.form_submit_button("Create agreement draft")
+                if draft_agreement:
+                    ok, message = create_professional_team_agreement(agreement_team["id"], agreement_title, agreement_scope, agreement_roles, agreement_outputs, agreement_funding, agreement_authorship, agreement_date)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            for agreement in list_my_professional_team_agreements(agreement_team["id"]):
+                st.markdown("**" + agreement["title"] + "**")
+                latest_version_row = db_fetch_one(
+                    "SELECT MAX(version_number) AS latest_version FROM professional_team_agreement_amendments WHERE agreement_id = ?",
+                    (agreement["id"],),
+                )
+                current_version = int((latest_version_row or {}).get("latest_version") or 1)
+                st.caption("Version " + str(current_version) + " · Status: " + agreement["status"].title() + " · Created by " + agreement["creator_name"])
+                st.write("**Scope:**", agreement["scope"])
+                st.write("**Responsibilities:**", agreement["responsibilities"])
+                if agreement.get("deliverables"):
+                    st.write("**Deliverables:**", agreement["deliverables"])
+                if agreement.get("funding_terms"):
+                    st.write("**Funding / resources:**", agreement["funding_terms"])
+                if agreement.get("authorship_terms"):
+                    st.write("**Authorship principles:**", agreement["authorship_terms"])
+                if agreement.get("target_date"):
+                    st.write("**Target date:**", agreement["target_date"])
+                lifecycle = db_fetch_one(
+                    "SELECT review_date, renewal_date, lifecycle_status FROM professional_team_agreement_lifecycle WHERE agreement_id = ?",
+                    (agreement["id"],),
+                )
+                if lifecycle:
+                    st.caption("Lifecycle: " + lifecycle["lifecycle_status"].replace("_", " ").title() +
+                               " · Review: " + str(lifecycle.get("review_date") or "Not set") +
+                               " · Renewal: " + str(lifecycle.get("renewal_date") or "Not set"))
+                version_responses = get_professional_team_agreement_version_consent_summary(agreement["id"])
+                if version_responses:
+                    with st.expander("Version-by-version partner acknowledgements"):
+                        for response_version in version_responses:
+                            st.write(
+                                "Version " + str(response_version["version_number"]) +
+                                " · " + str(response_version["accepted_count"] or 0) + " accepted" +
+                                " · " + str(response_version["declined_count"] or 0) + " declined"
+                            )
+                            st.caption("Latest response: " + str(response_version.get("latest_response") or "Not available"))
+                            version_members = get_professional_team_agreement_version_responses(
+                                agreement["id"], response_version["version_number"]
+                            )
+                            for version_member in version_members:
+                                status_label = str(version_member["decision"]).title()
+                                st.write(
+                                    version_member["display_name"] + " · " +
+                                    str(version_member["member_role"]).title() + " · " + status_label
+                                )
+                                if version_member.get("note"):
+                                    st.caption(version_member["note"])
+                amendment_history = list_professional_team_agreement_amendments(agreement["id"])
+                if amendment_history:
+                    with st.expander("Amendment history"):
+                        for version_row in amendment_history:
+                            st.write("Archived terms before version " + str(version_row["version_number"]) + " (previous version " + str(int(version_row["version_number"]) - 1) + ") · " + version_row["author_name"] + " · " + version_row["created_at"])
+                            st.caption(version_row["change_summary"])
+                            with st.expander("View archived version " + str(int(version_row["version_number"]) - 1) + " terms"):
+                                st.write("**Title:**", version_row["archived_title"])
+                                st.write("**Scope:**", version_row["archived_scope"])
+                                st.write("**Responsibilities:**", version_row["archived_responsibilities"])
+                                if version_row.get("archived_deliverables"):
+                                    st.write("**Deliverables:**", version_row["archived_deliverables"])
+                                if version_row.get("archived_funding_terms"):
+                                    st.write("**Funding / resources:**", version_row["archived_funding_terms"])
+                                if version_row.get("archived_authorship_terms"):
+                                    st.write("**Authorship principles:**", version_row["archived_authorship_terms"])
+                                if version_row.get("archived_target_date"):
+                                    st.write("**Target date:**", version_row["archived_target_date"])
+                if agreement_team["member_role"] == "owner":
+                    with st.expander("Agreement lifecycle schedule"):
+                        with st.form("agreement_lifecycle_" + agreement["id"]):
+                            review_value = st.text_input("Next review date (YYYY-MM-DD)", value=(lifecycle.get("review_date") or "") if lifecycle else "", key="agreement_review_" + agreement["id"])
+                            renewal_value = st.text_input("Renewal date (YYYY-MM-DD)", value=(lifecycle.get("renewal_date") or "") if lifecycle else "", key="agreement_renewal_" + agreement["id"])
+                            lifecycle_value = st.selectbox("Lifecycle status", ["active", "under_review", "renewal_due", "closed"], index=(["active", "under_review", "renewal_due", "closed"].index(lifecycle["lifecycle_status"]) if lifecycle else 0), key="agreement_lifecycle_status_" + agreement["id"])
+                            save_lifecycle = st.form_submit_button("Save review / renewal schedule")
+                        if save_lifecycle:
+                            ok, message = update_professional_team_agreement_lifecycle(agreement["id"], review_value, renewal_value, lifecycle_value)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                    if agreement["status"] == "open":
+                        with st.expander("Propose agreement amendment"):
+                            with st.form("agreement_amendment_" + agreement["id"]):
+                                amendment_title = st.text_input("Updated agreement title", value=agreement["title"], max_chars=140, key="amend_title_" + agreement["id"])
+                                amendment_scope = st.text_area("Updated scope", value=agreement["scope"], max_chars=3000, key="amend_scope_" + agreement["id"])
+                                amendment_roles = st.text_area("Updated responsibilities", value=agreement["responsibilities"], max_chars=3000, key="amend_roles_" + agreement["id"])
+                                amendment_outputs = st.text_area("Updated deliverables", value=agreement.get("deliverables") or "", max_chars=3000, key="amend_outputs_" + agreement["id"])
+                                amendment_funding = st.text_area("Updated funding terms", value=agreement.get("funding_terms") or "", max_chars=2000, key="amend_funding_" + agreement["id"])
+                                amendment_authorship = st.text_area("Updated authorship principles", value=agreement.get("authorship_terms") or "", max_chars=2000, key="amend_authorship_" + agreement["id"])
+                                amendment_date = st.text_input("Updated target date (YYYY-MM-DD)", value=agreement.get("target_date") or "", max_chars=10, key="amend_date_" + agreement["id"])
+                                amendment_summary = st.text_area("What changed and why?", max_chars=1000, key="amend_summary_" + agreement["id"])
+                                submit_amendment = st.form_submit_button("Save amendment and request renewed team review")
+                            if submit_amendment:
+                                ok, message = amend_professional_team_agreement(
+                                    agreement["id"], amendment_title, amendment_scope, amendment_roles,
+                                    amendment_outputs, amendment_funding, amendment_authorship,
+                                    amendment_date, amendment_summary,
+                                )
+                                (st.success if ok else st.error)(message)
+                                if ok:
+                                    st.rerun()
+                if agreement["status"] == "draft" and agreement_team["member_role"] == "owner":
+                    if st.button("Share draft with team", key="publish_agreement_" + agreement["id"]):
+                        ok, message = publish_professional_team_agreement(agreement["id"])
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                elif agreement["status"] == "open":
+                    existing = db_fetch_one(
+                        "SELECT decision, note FROM professional_team_agreement_consents WHERE agreement_id = ? AND user_id = ?",
+                        (agreement["id"], st.session_state.user_id),
+                    )
+                    st.caption("Team acknowledgement: " + str(agreement["accepted_count"]) + " accepted · " + str(agreement.get("declined_count", 0)) + " declined · " + str(max(0, agreement.get("pending_count", 0))) + " pending / " + str(agreement["member_count"]) + " team members")
+                    if not existing or agreement_team["member_role"] != "owner":
+                        response_note = st.text_input("Optional response note", max_chars=1000, key="agreement_note_" + agreement["id"])
+                        response_choice = st.radio("Your decision", ["accepted", "declined"], horizontal=True, key="agreement_decision_" + agreement["id"])
+                        if st.button("Record my decision", key="agreement_respond_" + agreement["id"]):
+                            ok, message = respond_professional_team_agreement(agreement["id"], response_choice, response_note)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                    else:
+                        st.caption("Your current response: " + existing["decision"].title())
+                    with st.expander("Team responses"):
+                        for consent in get_professional_team_agreement_consents(agreement["id"]):
+                            st.write(consent["display_name"] + " — " + consent["decision"].title())
+                            if consent.get("note"):
+                                st.caption(consent["note"])
+
+    st.divider()
+    st.subheader("🌍 Cross-border Partnership Management")
+    st.caption("Record partner organisations and shared milestones inside each private project team. Records are visible only to current team members; adding an organisation does not verify its affiliation or create an institutional agreement.")
+    for partnership_team in list_my_professional_project_teams():
+        with st.expander("Partnership tracking · " + partnership_team["title"]):
+            if partnership_team["status"] == "active" and partnership_team["member_role"] in ("owner", "lead"):
+                with st.form("team_partner_org_form_" + partnership_team["id"]):
+                    partner_org_name = st.text_input("Partner organisation", max_chars=160, key="partner_org_name_" + partnership_team["id"])
+                    partner_org_country = st.text_input("Country / region", max_chars=80, key="partner_org_country_" + partnership_team["id"])
+                    partner_org_type = st.text_input("Organisation type", max_chars=80, key="partner_org_type_" + partnership_team["id"], placeholder="University, NGO, research institute…")
+                    partner_org_role = st.text_input("Coordinator role (optional; no personal contact details)", max_chars=100, key="partner_org_role_" + partnership_team["id"])
+                    partner_org_scope = st.text_area("Proposed collaboration scope", max_chars=1500, key="partner_org_scope_" + partnership_team["id"])
+                    add_partner_org = st.form_submit_button("Add partner organisation")
+                if add_partner_org:
+                    ok, message = add_professional_team_partner_organisation(partnership_team["id"], partner_org_name, partner_org_country, partner_org_type, partner_org_scope, partner_org_role)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                with st.form("team_milestone_form_" + partnership_team["id"]):
+                    milestone_title = st.text_input("Shared milestone", max_chars=160, key="milestone_title_" + partnership_team["id"])
+                    milestone_description = st.text_area("Milestone description", max_chars=1500, key="milestone_desc_" + partnership_team["id"])
+                    milestone_due = st.text_input("Target date (YYYY-MM-DD, optional)", max_chars=10, key="milestone_due_" + partnership_team["id"])
+                    add_milestone = st.form_submit_button("Add milestone")
+                if add_milestone:
+                    ok, message = add_professional_team_milestone(partnership_team["id"], milestone_title, milestone_description, milestone_due)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            st.markdown("**Partner organisations recorded for this team**")
+            recorded_partners = list_professional_team_partner_organisations(partnership_team["id"])
+            if not recorded_partners:
+                st.caption("No partner organisations recorded.")
+            for recorded_partner in recorded_partners:
+                st.markdown("**" + recorded_partner["organisation_name"] + "** · " + recorded_partner["country"])
+                st.caption(recorded_partner["organisation_type"] + (" · " + recorded_partner["coordinator_role"] if recorded_partner.get("coordinator_role") else ""))
+                st.write(recorded_partner["collaboration_scope"])
+            st.markdown("**Shared milestones**")
+            team_milestones = list_professional_team_milestones(partnership_team["id"])
+            if not team_milestones:
+                st.caption("No milestones have been added.")
+            for milestone in team_milestones:
+                st.markdown("**" + milestone["title"] + "** · " + milestone["status"].replace("_", " ").title())
+                if milestone.get("due_date"):
+                    st.caption("Target: " + milestone["due_date"])
+                if milestone.get("description"):
+                    st.write(milestone["description"])
+                if partnership_team["status"] == "active" and partnership_team["member_role"] in ("owner", "lead"):
+                    status_options = ["planned", "in_progress", "at_risk", "completed"]
+                    current_status = milestone["status"]
+                    new_status = st.selectbox("Milestone status", status_options, index=status_options.index(current_status), key="milestone_status_" + milestone["id"])
+                    if st.button("Update milestone", key="update_milestone_" + milestone["id"]):
+                        ok, message = update_professional_team_milestone(milestone["id"], new_status)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+
+    st.divider()
+    st.subheader("🛡️ Research Governance & Compliance Tracker")
+    st.caption("A team checklist for tracking governance responsibilities across borders. It does not grant ethics approval, verify institutional permissions or replace local laws, IRB/REC review, data-protection review or legal advice.")
+    st.warning("Do not enter participant names, contact details, health records, consent forms, identifiable datasets, passwords or confidential evidence. Store only non-sensitive progress notes and references to approved institutional systems.")
+    governance_categories = [
+        "Ethics review", "Protocol and preregistration", "Participant information and consent",
+        "Data protection and access", "Data sharing and transfer", "Safety monitoring",
+        "Institutional permissions", "Dissemination and authorship",
+    ]
+    for governance_team in list_my_professional_project_teams():
+        with st.expander("Governance checklist · " + governance_team["title"]):
+            if governance_team["status"] == "active" and governance_team["member_role"] in ("owner", "lead"):
+                with st.form("governance_item_form_" + governance_team["id"]):
+                    governance_category = st.selectbox("Governance area", governance_categories, key="gov_category_" + governance_team["id"])
+                    governance_title = st.text_input("Checklist requirement", max_chars=160, key="gov_title_" + governance_team["id"], placeholder="e.g. Confirm ethics committee review pathway")
+                    governance_members = list_professional_project_team_members(governance_team["id"])
+                    governance_member_options = {"Unassigned": ""}
+                    governance_member_options.update({m["display_name"]: m["user_id"] for m in governance_members})
+                    governance_assignee_name = st.selectbox("Responsible team member", list(governance_member_options), key="gov_assignee_" + governance_team["id"])
+                    governance_due = st.text_input("Target date (YYYY-MM-DD, optional)", max_chars=10, key="gov_due_" + governance_team["id"])
+                    governance_note = st.text_area("Non-sensitive progress note only", max_chars=1000, key="gov_note_" + governance_team["id"])
+                    add_governance_item = st.form_submit_button("Add governance checklist item")
+                if add_governance_item:
+                    ok, message = create_professional_team_governance_item(
+                        governance_team["id"], governance_category, governance_title,
+                        governance_member_options[governance_assignee_name], governance_due, governance_note,
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            governance_items = list_professional_team_governance_items(governance_team["id"])
+            if not governance_items:
+                st.caption("No governance checklist items have been added.")
+            for governance_item in governance_items:
+                st.markdown("**" + governance_item["title"] + "**")
+                st.caption(governance_item["category"] + " · Responsible: " + governance_item["responsible_name"])
+                if governance_item.get("due_date"):
+                    st.caption("Target date: " + governance_item["due_date"])
+                if governance_item.get("non_sensitive_note"):
+                    st.write(governance_item["non_sensitive_note"])
+                status_values = ["not_started", "in_progress", "awaiting_review", "complete", "not_applicable"]
+                current_governance_status = governance_item["status"]
+                next_governance_status = st.selectbox(
+                    "Checklist status", status_values,
+                    index=status_values.index(current_governance_status),
+                    key="gov_status_" + governance_item["id"],
+                )
+                if st.button("Save governance status", key="save_gov_status_" + governance_item["id"]):
+                    ok, message = update_professional_team_governance_item(governance_item["id"], next_governance_status)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+
+    st.divider()
+    st.subheader("🔐 Project Data Access & Sharing Approval Register")
+    st.caption("Record team decisions about proposed access to named project resources. This register does not connect to storage, grant file permissions, transfer datasets or enforce technical access controls.")
+    st.warning("Use generic resource labels only. Never upload or paste participant-level data, personal information, health records, credentials, identifiable datasets or confidential documents here. Actual data access must be configured separately in an approved secure system.")
+    for access_team in list_my_professional_project_teams():
+        with st.expander("Data access register · " + access_team["title"]):
+            if access_team["status"] == "active":
+                with st.form("data_access_request_form_" + access_team["id"]):
+                    access_resource = st.text_input("Generic resource label", max_chars=160, key="data_resource_" + access_team["id"], placeholder="e.g. De-identified survey dataset — workspace reference")
+                    access_purpose = st.text_area("Purpose and justification", max_chars=1200, key="data_purpose_" + access_team["id"])
+                    access_scope = st.selectbox("Requested scope", ["View metadata only", "View de-identified data", "Edit project documentation", "Other limited access"], key="data_scope_" + access_team["id"])
+                    submit_access_request = st.form_submit_button("Submit access request")
+                if submit_access_request:
+                    ok, message = create_professional_team_data_access_request(access_team["id"], access_resource, access_purpose, access_scope)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            access_requests = list_professional_team_data_access_requests(access_team["id"])
+            if not access_requests:
+                st.caption("No access requests recorded.")
+            for access_request in access_requests:
+                st.markdown("**" + access_request["resource_label"] + "** · " + access_request["status"].title())
+                st.caption(access_request["requester_name"] + " · " + access_request["access_scope"] + " · " + access_request["created_at"])
+                st.write(access_request["purpose"])
+                if access_request.get("reviewer_note"):
+                    st.caption("Review note: " + access_request["reviewer_note"])
+                if access_team["status"] == "active" and access_team["member_role"] in ("owner", "lead"):
+                    if access_request["status"] == "pending":
+                        review_note = st.text_input("Reviewer note (optional)", max_chars=1000, key="data_review_note_" + access_request["id"])
+                        decision_cols = st.columns(2)
+                        if decision_cols[0].button("Approve request record", key="approve_data_request_" + access_request["id"]):
+                            ok, message = review_professional_team_data_access_request(access_request["id"], "approved", review_note)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                        if decision_cols[1].button("Decline request", key="decline_data_request_" + access_request["id"]):
+                            ok, message = review_professional_team_data_access_request(access_request["id"], "declined", review_note)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                    elif access_request["status"] == "approved":
+                        if st.button("Revoke approval record", key="revoke_data_request_" + access_request["id"]):
+                            ok, message = review_professional_team_data_access_request(access_request["id"], "revoked", "Approval record revoked by project lead.")
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+
+    st.divider()
+    st.subheader("🌐 International Data Sharing & Transfer Register")
+    st.caption("Record proposed cross-border data-sharing activities, partner context, purpose, countries and review status. This is an administrative register only; it does not transmit data or establish legal permission to transfer it.")
+    st.warning("Do not enter personal data, participant details, health information, identifiable datasets, credentials or confidential evidence. Before any real transfer, obtain required ethics, institutional, contractual and data-protection approvals and use an approved secure transfer channel.")
+    for transfer_team in list_my_professional_project_teams():
+        with st.expander("Data sharing and transfer · " + transfer_team["title"]):
+            if transfer_team["status"] == "active":
+                transfer_partner_rows = db_fetch_all(
+                    "SELECT id, organisation_name FROM professional_team_partner_organisations WHERE team_id = ? ORDER BY organisation_name",
+                    (transfer_team["id"],),
+                )
+                transfer_partner_labels = {"No partner linked": None}
+                for partner in transfer_partner_rows:
+                    transfer_partner_labels[partner["organisation_name"]] = partner["id"]
+                with st.form("data_transfer_form_" + transfer_team["id"]):
+                    transfer_resource = st.text_input("Generic resource label", max_chars=160, key="transfer_resource_" + transfer_team["id"])
+                    transfer_purpose = st.text_area("Purpose of sharing/transfer", max_chars=1200, key="transfer_purpose_" + transfer_team["id"])
+                    transfer_partner_label = st.selectbox("Partner organisation", list(transfer_partner_labels), key="transfer_partner_" + transfer_team["id"])
+                    transfer_source = st.text_input("Source country", max_chars=80, key="transfer_source_" + transfer_team["id"])
+                    transfer_destination = st.text_input("Destination country", max_chars=80, key="transfer_destination_" + transfer_team["id"])
+                    transfer_agreement = st.text_input("Agreement / approval reference (non-sensitive)", max_chars=160, key="transfer_agreement_" + transfer_team["id"])
+                    transfer_date = st.text_input("Planned transfer date (YYYY-MM-DD, optional)", max_chars=10, key="transfer_date_" + transfer_team["id"])
+                    submit_transfer = st.form_submit_button("Submit transfer for review")
+                if submit_transfer:
+                    ok, message = create_professional_team_data_transfer(
+                        transfer_team["id"], transfer_resource, transfer_purpose,
+                        transfer_source, transfer_destination,
+                        transfer_partner_labels[transfer_partner_label], transfer_agreement, transfer_date,
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            transfer_rows = list_professional_team_data_transfers(transfer_team["id"])
+            if not transfer_rows:
+                st.caption("No transfer records submitted.")
+            for transfer_row in transfer_rows:
+                st.markdown("**" + transfer_row["resource_label"] + "** · " + transfer_row["status"].replace("_", " ").title())
+                st.caption(
+                    transfer_row["requester_name"] + " · " + transfer_row["source_country"] +
+                    " → " + transfer_row["destination_country"] +
+                    (" · Partner: " + transfer_row["partner_name"] if transfer_row.get("partner_name") else "")
+                )
+                st.write(transfer_row["transfer_purpose"])
+                if transfer_row.get("agreement_reference"):
+                    st.caption("Reference: " + transfer_row["agreement_reference"])
+                if transfer_row.get("planned_date"):
+                    st.caption("Planned date: " + transfer_row["planned_date"])
+                if transfer_row.get("review_note"):
+                    st.caption("Review note: " + transfer_row["review_note"])
+                if transfer_team["status"] == "active" and transfer_team["member_role"] in ("owner", "lead") and transfer_row["status"] == "pending_review":
+                    transfer_note = st.text_input("Review note (optional)", max_chars=1000, key="transfer_note_" + transfer_row["id"])
+                    transfer_cols = st.columns(2)
+                    if transfer_cols[0].button("Approve transfer record", key="approve_transfer_" + transfer_row["id"]):
+                        ok, message = review_professional_team_data_transfer(transfer_row["id"], "approved", transfer_note)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                    if transfer_cols[1].button("Decline transfer", key="decline_transfer_" + transfer_row["id"]):
+                        ok, message = review_professional_team_data_transfer(transfer_row["id"], "declined", transfer_note)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                if transfer_team["status"] == "active" and transfer_team["member_role"] in ("owner", "lead") and transfer_row["status"] == "approved":
+                    if st.button("Mark transfer completed", key="complete_transfer_" + transfer_row["id"]):
+                        ok, message = review_professional_team_data_transfer(transfer_row["id"], "completed", "Marked completed by project lead.")
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                if transfer_team["status"] == "active" and transfer_row["requester_id"] == st.session_state.user_id and transfer_row["status"] == "pending_review":
+                    if st.button("Cancel my pending transfer", key="cancel_transfer_" + transfer_row["id"]):
+                        ok, message = review_professional_team_data_transfer(transfer_row["id"], "cancelled", "Cancelled by requester.")
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+
+    st.divider()
+    st.divider()
+    st.subheader("📊 Global Project Reporting Dashboard")
+    st.caption("A consolidated, account-scoped view of project tasks, shared deliverables, partner organisations and milestones. Overdue means a recorded due date is earlier than today and the item is not completed.")
+    reporting_rows = get_my_global_project_reporting()
+    if not reporting_rows:
+        st.info("Your project reporting summary will appear here when you join a project team.")
+    else:
+        total_projects = len(reporting_rows)
+        total_partners = sum(item["partners_total"] for item in reporting_rows)
+        total_deliverables = sum(item["deliverables_total"] for item in reporting_rows)
+        completed_deliverables = sum(item["deliverables_completed"] for item in reporting_rows)
+        overdue_items = sum(item["deliverables_overdue"] + item["milestones_overdue"] for item in reporting_rows)
+        dashboard_cols = st.columns(4)
+        dashboard_cols[0].metric("Project teams", total_projects)
+        dashboard_cols[1].metric("Partner organisations", total_partners)
+        dashboard_cols[2].metric("Deliverables completed", f"{completed_deliverables}/{total_deliverables}")
+        dashboard_cols[3].metric("Overdue outputs / milestones", overdue_items)
+        for report in reporting_rows:
+            with st.container(border=True):
+                st.markdown("**" + report["title"] + "**")
+                st.caption("Team status: " + report["team_status"].title() + " · Your role: " + report["role"].title())
+                st.markdown('**Team contribution & participation overview**')
+                contribution_rows = get_professional_team_contribution_intelligence(report['team_id'])
+                if contribution_rows:
+                    for contribution in contribution_rows:
+                        with st.container(border=True):
+                            st.write('**' + contribution['display_name'] + '** · ' + contribution['role'].title())
+                            cc1, cc2, cc3, cc4 = st.columns(4)
+                            cc1.metric('Project updates', contribution['updates_total'])
+                            cc2.metric('Contribution notes', contribution['contribution_entries'])
+                            cc3.metric('Tasks completed', str(contribution['tasks_completed']) + '/' + str(contribution['tasks_assigned']))
+                            cc4.metric('Deliverables completed', str(contribution['deliverables_completed']) + '/' + str(contribution['deliverables_assigned']))
+                            st.caption('Last recorded update: ' + str(contribution['last_update'] or 'No updates recorded'))
+                else:
+                    st.caption('Participation details will appear as team members record updates and assigned work.')
+                st.markdown('**Research Impact & Knowledge Outputs**')
+                st.caption('Team-submitted records for manuscripts, publications, datasets and other outputs. Status and links are not independently verified by NeuroLens.')
+                with st.expander('＋ Add a research output', expanded=False):
+                    with st.form('knowledge_output_form_' + report['team_id']):
+                        ko_type = st.selectbox('Output type', ['manuscript','publication','preprint','dataset','protocol','poster','software','report','other'], key='ko_type_' + report['team_id'])
+                        ko_title = st.text_input('Title', max_chars=200, key='ko_title_' + report['team_id'])
+                        ko_description = st.text_area('Description / contribution note', max_chars=2000, key='ko_desc_' + report['team_id'])
+                        ko_status = st.selectbox('Current status', ['planned','in_progress','submitted','accepted','published','archived'], key='ko_status_' + report['team_id'])
+                        ko_url = st.text_input('Public HTTPS link (optional)', key='ko_url_' + report['team_id'])
+                        ko_doi = st.text_input('DOI (optional)', max_chars=150, key='ko_doi_' + report['team_id'])
+                        ko_submit = st.form_submit_button('Save research output')
+                    if ko_submit:
+                        ok, message = add_professional_team_knowledge_output(report['team_id'], ko_type, ko_title, ko_description, ko_status, ko_url, ko_doi)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                knowledge_outputs = list_professional_team_knowledge_outputs(report['team_id'])
+                if knowledge_outputs:
+                    output_totals = {}
+                    for output in knowledge_outputs:
+                        output_totals[output['status']] = output_totals.get(output['status'], 0) + 1
+                    ko_cols = st.columns(4)
+                    ko_cols[0].metric('Recorded outputs', len(knowledge_outputs))
+                    ko_cols[1].metric('Published', output_totals.get('published', 0))
+                    ko_cols[2].metric('Submitted', output_totals.get('submitted', 0))
+                    ko_cols[3].metric('In progress', output_totals.get('in_progress', 0))
+                    for output in knowledge_outputs:
+                        with st.container(border=True):
+                            st.write('**' + output['title'] + '** · ' + output['output_type'].replace('_',' ').title())
+                            st.caption('Status: ' + output['status'].replace('_',' ').title() + ' · Added by ' + output['submitted_by'])
+                            if output.get('description'):
+                                st.write(output['description'])
+                            if output.get('doi'):
+                                st.caption('DOI: ' + output['doi'])
+                            if output.get('external_url'):
+                                st.markdown('[Open public output](' + output['external_url'] + ')')
+                            review_status = output.get('review_status') or 'not_requested'
+                            st.caption('Owner review: ' + review_status.replace('_',' ').title())
+                            if review_status in ('not_requested', 'not_verified'):
+                                if st.button('Request owner review', key='request_output_review_' + output['id']):
+                                    ok, message = request_professional_team_output_review(output['id'])
+                                    (st.success if ok else st.error)(message)
+                                    if ok:
+                                        st.rerun()
+                            if output.get('review_note'):
+                                st.caption('Reviewer note: ' + output['review_note'])
+                else:
+                    st.caption('No research outputs have been recorded for this project yet.')
+                partner_performance = get_professional_team_partner_performance(report['team_id'])
+                if partner_performance:
+                    st.markdown('**Partner-linked deliverable performance**')
+                    for partner_metric in partner_performance:
+                        with st.container(border=True):
+                            st.write('**' + partner_metric['organisation_name'] + '** · ' + partner_metric['country'])
+                            pc1, pc2, pc3, pc4 = st.columns(4)
+                            pc1.metric('Completed', str(partner_metric['completed']) + '/' + str(partner_metric['deliverables_total']))
+                            pc2.metric('Completion', str(partner_metric['completion_percent']) + '%')
+                            pc3.metric('Blocked', partner_metric['blocked'])
+                            pc4.metric('Overdue', partner_metric['overdue'])
+                            if partner_metric['in_progress']:
+                                st.caption(str(partner_metric['in_progress']) + ' deliverable(s) in progress.')
+                else:
+                    st.caption('Partner-level performance will appear when deliverables are linked to recorded partner organisations.')
+                report_cols = st.columns(3)
+                report_cols[0].metric("Tasks", f'{report["tasks_completed"]}/{report["tasks_total"]}', delta=f'{report["tasks_blocked"]} blocked' if report["tasks_blocked"] else None)
+                report_cols[1].metric("Deliverables", f'{report["deliverables_completed"]}/{report["deliverables_total"]}', delta=f'{report["deliverables_overdue"]} overdue' if report["deliverables_overdue"] else None)
+                report_cols[2].metric("Milestones", f'{report["milestones_completed"]}/{report["milestones_total"]}', delta=f'{report["milestones_at_risk"]} at risk' if report["milestones_at_risk"] else None)
+                if report["deliverables_total"]:
+                    st.progress(report["deliverables_completed"] / report["deliverables_total"], text="Shared deliverables completion")
+                if report["milestones_total"]:
+                    st.progress(report["milestones_completed"] / report["milestones_total"], text="Milestone completion")
+                st.caption(
+                    f'In progress: {report["deliverables_in_progress"]} deliverables · '
+                    f'{report["milestones_in_progress"]} milestones · '
+                    f'Overdue milestones: {report["milestones_overdue"]} · '
+                    f'Partner organisations: {report["partners_total"]}'
+                )
+        st.download_button(
+            "Download project reporting CSV",
+            data="Project,Team status,Your role,Partners,Tasks total,Tasks completed,Tasks blocked,Deliverables total,Deliverables completed,Deliverables blocked,Deliverables overdue,Milestones total,Milestones completed,Milestones at risk,Milestones overdue\n" + "\n".join(
+                ",".join('"' + str(value).replace('"', '""') + '"' for value in [
+                    item["title"], item["team_status"], item["role"], item["partners_total"],
+                    item["tasks_total"], item["tasks_completed"], item["tasks_blocked"],
+                    item["deliverables_total"], item["deliverables_completed"], item["deliverables_blocked"],
+                    item["deliverables_overdue"], item["milestones_total"], item["milestones_completed"],
+                    item["milestones_at_risk"], item["milestones_overdue"]
+                ]) for item in reporting_rows
+            ),
+            file_name="neurolens_project_reporting.csv",
+            mime="text/csv",
+            key="download_global_project_reporting_csv",
+        )
+
+    st.subheader("📦 Shared Deliverables & Partner Reporting")
+    st.caption("Track outputs agreed by the team, optionally link each item to a partner organisation, and assign it to a team member. Status updates are visible to project members.")
+    for deliverable_team in list_my_professional_project_teams():
+        with st.expander("Deliverables · " + deliverable_team["title"]):
+            if deliverable_team["status"] == "active" and deliverable_team["member_role"] in ("owner", "lead"):
+                partner_choices = list_professional_team_partner_organisations(deliverable_team["id"])
+                partner_rows = db_fetch_all(
+                    """SELECT id, organisation_name FROM professional_team_partner_organisations
+                    WHERE team_id = ? ORDER BY organisation_name""",
+                    (deliverable_team["id"],),
+                )
+                team_people = list_professional_project_team_members(deliverable_team["id"])
+                assignee_labels = {"Unassigned": None}
+                for person in team_people:
+                    assignee_labels[person["display_name"] + " · " + person["user_id"][-6:]] = person["user_id"]
+                partner_labels = {"No partner linked": None}
+                for partner_row in partner_rows:
+                    partner_labels[partner_row["organisation_name"]] = partner_row["id"]
+                with st.form("team_deliverable_form_" + deliverable_team["id"]):
+                    deliverable_title = st.text_input("Deliverable / output", max_chars=160, key="deliverable_title_" + deliverable_team["id"])
+                    deliverable_desc = st.text_area("Acceptance criteria / details", max_chars=1500, key="deliverable_desc_" + deliverable_team["id"])
+                    chosen_partner = st.selectbox("Partner organisation", list(partner_labels.keys()), key="deliverable_partner_" + deliverable_team["id"])
+                    chosen_assignee = st.selectbox("Responsible team member", list(assignee_labels.keys()), key="deliverable_assignee_" + deliverable_team["id"])
+                    deliverable_due = st.text_input("Due date (YYYY-MM-DD, optional)", max_chars=10, key="deliverable_due_" + deliverable_team["id"])
+                    save_deliverable = st.form_submit_button("Create shared deliverable")
+                if save_deliverable:
+                    ok, message = create_professional_team_deliverable(
+                        deliverable_team["id"], deliverable_title, deliverable_desc,
+                        partner_labels[chosen_partner], assignee_labels[chosen_assignee], deliverable_due
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            deliverables = list_professional_team_deliverables(deliverable_team["id"])
+            if not deliverables:
+                st.caption("No shared deliverables have been recorded.")
+            for deliverable in deliverables:
+                st.markdown("**" + deliverable["title"] + "** · " + deliverable["status"].replace("_", " ").title())
+                detail_parts = []
+                if deliverable.get("partner_name"):
+                    detail_parts.append("Partner: " + deliverable["partner_name"])
+                if deliverable.get("assignee_name"):
+                    detail_parts.append("Responsible: " + deliverable["assignee_name"])
+                else:
+                    detail_parts.append("Responsible: Unassigned")
+                if deliverable.get("due_date"):
+                    detail_parts.append("Due: " + deliverable["due_date"])
+                st.caption(" · ".join(detail_parts))
+                if deliverable.get("description"):
+                    st.write(deliverable["description"])
+                if deliverable_team["status"] == "active" and (
+                    deliverable.get("assigned_to") == st.session_state.user_id
+                    or deliverable_team["member_role"] in ("owner", "lead")
+                ):
+                    deliverable_statuses = ["not_started", "in_progress", "blocked", "completed"]
+                    current_deliverable_status = deliverable["status"]
+                    desired_deliverable_status = st.selectbox(
+                        "Output status", deliverable_statuses,
+                        index=deliverable_statuses.index(current_deliverable_status),
+                        key="deliverable_status_" + deliverable["id"]
+                    )
+                    if st.button("Update output status", key="save_deliverable_status_" + deliverable["id"]):
+                        ok, message = update_professional_team_deliverable(deliverable["id"], desired_deliverable_status)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+
+    st.divider()
+    st.subheader("⚠️ Partnership Risk & Dependency Register")
+    st.caption("Record project-level risks and dependencies, assign a responsible team member, link a deliverable, and track mitigation. Use non-sensitive project information only.")
+    for risk_team in list_my_professional_project_teams():
+        if risk_team["status"] != "active":
+            continue
+        with st.expander("Risks & dependencies · " + risk_team["title"]):
+            if risk_team["member_role"] in ("owner", "lead"):
+                risk_people = list_professional_project_team_members(risk_team["id"])
+                risk_assignees = {"Unassigned": None}
+                for risk_person in risk_people:
+                    risk_assignees[risk_person["display_name"] + " · " + risk_person["user_id"][-6:]] = risk_person["user_id"]
+                risk_deliverables = list_professional_team_deliverables(risk_team["id"])
+                risk_deliverable_options = {"No linked deliverable": None}
+                for risk_deliverable in risk_deliverables:
+                    risk_deliverable_options[risk_deliverable["title"]] = risk_deliverable["id"]
+                with st.form("team_risk_item_form_" + risk_team["id"]):
+                    risk_kind = st.selectbox("Record type", ["risk", "dependency"], key="risk_kind_" + risk_team["id"])
+                    risk_title = st.text_input("Title", max_chars=160, key="risk_title_" + risk_team["id"])
+                    risk_description = st.text_area("Description / dependency needed", max_chars=1800, key="risk_description_" + risk_team["id"])
+                    risk_severity = st.selectbox("Severity / impact", ["low", "medium", "high", "critical"], index=1, key="risk_severity_" + risk_team["id"])
+                    risk_mitigation = st.text_area("Mitigation / contingency plan", max_chars=1800, key="risk_mitigation_" + risk_team["id"])
+                    risk_assignee_label = st.selectbox("Responsible member", list(risk_assignees), key="risk_assignee_" + risk_team["id"])
+                    risk_deliverable_label = st.selectbox("Related deliverable", list(risk_deliverable_options), key="risk_deliverable_" + risk_team["id"])
+                    risk_due = st.text_input("Target date (YYYY-MM-DD, optional)", max_chars=10, key="risk_due_" + risk_team["id"])
+                    save_risk_item = st.form_submit_button("Add risk / dependency")
+                if save_risk_item:
+                    ok, message = create_professional_team_risk_item(
+                        risk_team["id"], risk_kind, risk_title, risk_description, risk_severity,
+                        risk_mitigation, risk_deliverable_options[risk_deliverable_label],
+                        risk_assignees[risk_assignee_label], risk_due,
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            risk_rows = list_professional_team_risk_items(risk_team["id"])
+            if not risk_rows:
+                st.info("No risk or dependency records have been added.")
+            for risk_row in risk_rows:
+                with st.container(border=True):
+                    st.markdown("**" + risk_row["item_type"].title() + ": " + risk_row["title"] + "**")
+                    st.caption(
+                        "Severity: " + risk_row["severity"].title() +
+                        " · Status: " + risk_row["status"].replace("_", " ").title() +
+                        " · Responsible: " + str(risk_row.get("responsible_name") or "Unassigned") +
+                        " · Due: " + str(risk_row.get("due_date") or "Not set")
+                    )
+                    st.write(risk_row["description"])
+                    if risk_row.get("deliverable_title"):
+                        st.caption("Linked deliverable: " + risk_row["deliverable_title"])
+                    if risk_row.get("mitigation_plan"):
+                        st.write("**Mitigation / contingency:** " + risk_row["mitigation_plan"])
+                    if risk_team["member_role"] in ("owner", "lead") or risk_row.get("responsible_member_id") == st.session_state.user_id:
+                        with st.form("risk_update_" + risk_row["id"]):
+                            risk_statuses = ["open", "monitoring", "mitigated", "resolved"]
+                            risk_new_status = st.selectbox("Update status", risk_statuses, index=risk_statuses.index(risk_row["status"]), key="risk_status_" + risk_row["id"])
+                            risk_new_mitigation = st.text_area("Update mitigation plan", value=risk_row.get("mitigation_plan") or "", max_chars=1800, key="risk_plan_" + risk_row["id"])
+                            update_risk = st.form_submit_button("Save risk update")
+                        if update_risk:
+                            ok, message = update_professional_team_risk_item(risk_row["id"], risk_new_status, risk_new_mitigation)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+
+    st.markdown("**Discover opted-in research partners**")
+    partner_profiles = list_public_professional_partner_profiles()
+    if not partner_profiles:
+        st.info("No public partnership profiles are listed yet. Members must opt in before appearing here.")
+    for partner in partner_profiles:
+        with st.container(border=True):
+            st.markdown(f"**{partner['organisation_name']}** · {partner['country']}")
+            st.caption(f"{partner['organisation_type']} · {partner['professional_role']} · {partner['display_name']}")
+            if partner.get("verification_status") == "verified":
+                st.success("Affiliation evidence reviewed by NeuroLens")
+            else:
+                st.caption("Affiliation: self-declared / not verified")
+
+
+def page_healing_world():
+    render_world_hub("🌱 Healing World", "A private, supportive pathway for reflection and self-care.", [
+        ("Personal Healing", "Use guided reflection and wellbeing check-ins.", "Personal Healing"),
+        ("Private Journal", "Open your personal encrypted journal workspace.", "Private Journal"),
+        ("Private Ask Ayna", "Explore the private assistant pathway.", "Private Ask Ayna"),
+    ], "access_healing_world")
+    st.info("NeuroLens is not emergency care or a replacement for qualified mental-health support.")
+
+
+def page_research_world():
+    render_world_hub("🔬 Research World", "A structured environment for research planning and knowledge development.", [
+        ("Research Planning", "Develop a topic, gap, question and study plan.", "Research Planning Workspace"),
+        ("Literature Review", "Organize evidence in a literature review matrix.", "Literature Review Matrix"),
+        ("Research Ethics", "Prepare an ethics and governance planning record.", "Research Ethics & Study Governance Center"),
+        ("Research Collaboration", "Plan team roles, deliverables and milestones.", "Research Collaboration & Team Workspace"),
+        ("Data Analysis", "Work with analysis and results planning tools.", "Data Analysis & Results Workspace"),
+        ("Research Library", "Explore and bookmark research resources.", "Research Library"),
+    ], "access_research_world")
+
+
+def page_brain_world():
+    render_world_hub("🧠 Brain World", "Explore brain systems through interactive educational experiences.", [
+        ("Brain Journey", "Take a guided tour of major cognitive systems.", "Brain Journey"),
+        ("Explore Brain", "Explore brain regions and their functions.", "Explore Brain"),
+        ("Neuroscience Lab", "Open cognitive experiments and learning activities.", "Lab"),
+        ("Cognitive Challenges", "Try structured attention, memory and reasoning activities.", "Cognitive Challenges"),
+        ("Brain Puzzle", "Practice with interactive brain puzzles.", "Brain Puzzle"),
+        ("CSTC Circuit Learning", "Explore cortico-striato-thalamo-cortical circuitry.", "CSTC Circuit Learning"),
+    ], "access_brain_world")
+
+
+def page_neuroworld():
+    """Immersive entry point linking the existing NeuroLens experience areas."""
+    st.title("🌐 NeuroWorld")
+    st.caption("One connected world. Five pathways to explore cognition, people, growth and research.")
+
+    st.markdown(
+        """
+        <div class="neuro-hero">
+            <h2>Welcome to your NeuroWorld</h2>
+            <p>Choose a world to enter. Each pathway opens an existing NeuroLens
+            workspace. This portal does not create clinical diagnoses or claim
+            that experimental features are validated.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    portals = [
+        ("Social World", "🌍", "Connect with the NeuroLens community, explore discussions and share ideas.", "Social World"),
+        ("Professional World", "🚀", "Organize collaborations, define research roles and plan professional projects.", "Professional World"),
+        ("Healing World", "🌱", "Explore guided reflection and personal wellbeing resources. This is not emergency or clinical care.", "Healing World"),
+        ("Research World", "🔬", "Move from research questions and literature reviews to methods, data and publication planning.", "Research World"),
+        ("Brain World", "🧠", "Explore brain systems, cognitive experiments, puzzles and guided Brain Journey learning.", "Brain World"),
+    ]
+
+    for start in range(0, len(portals), 2):
+        columns = st.columns(2)
+        for column, portal in zip(columns, portals[start:start + 2]):
+            title, icon, description, destination = portal
+            with column:
+                st.markdown(
+                    f'<div class="neuro-card" style="min-height:180px;">'
+                    f'<div style="font-size:30px;">{icon}</div>'
+                    f'<h3>{title}</h3><p>{description}</p></div>',
+                    unsafe_allow_html=True,
+                )
+                if st.button(
+                    f"Enter {title}",
+                    key=f"neuroworld_{destination}",
+                    use_container_width=True,
+                ):
+                    st.session_state.page = destination
+                    st.rerun()
+
+    st.divider()
+    st.subheader("Your guide")
+    st.markdown(
+        "**Ayna AI** is the NeuroLens learning assistant. "
+        "Open it whenever you want help exploring cognition, behavior and neuroscience."
+    )
+    if st.button("Talk to Ayna AI", key="neuroworld_open_ayna"):
+        st.session_state.page = "Ayna AI"
+        st.rerun()
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -11471,6 +16801,12 @@ NEUROLENS_NAVIGATION = [
 
 NEUROLENS_PAGE_FUNCTIONS = {
     "Welcome": ("page_welcome",),
+    "NeuroWorld": ("page_neuroworld",),
+    "Social World": ("page_social_world",),
+    "Professional World": ("page_professional_world",),
+    "Healing World": ("page_healing_world",),
+    "Research World": ("page_research_world",),
+    "Brain World": ("page_brain_world",),
     "Account": ("page_account",),
     "Lab": ("page_lab",),
     "Cognitive Challenges": ("page_cognitive_challenges",),
@@ -11782,23 +17118,108 @@ def page_research_book():
 
 def page_settings():
     st.title("⚙️ Settings")
-    st.caption("Basic session preferences.")
+    st.caption("Language, account and NeuroWorld privacy preferences.")
+
     current = st.session_state.get("language", "English")
     options = ["English", "Urdu", "Roman Urdu"]
-    selected = st.selectbox("Interface language preference", options,
-                            index=options.index(current) if current in options else 0,
-                            key="neurolens_language_setting")
+    selected = st.selectbox(
+        "Interface language preference",
+        options,
+        index=options.index(current) if current in options else 0,
+        key="neurolens_language_setting",
+    )
     st.session_state.language = selected
-    st.success(f"Language preference for this session: {selected}")
-    st.caption("Some module content may remain in English. This setting does not change account credentials or stored research data.")
+    st.caption(
+        "Some module content may remain in English. This setting does not "
+        "change account credentials or stored research data."
+    )
+
     st.divider()
     st.subheader("Account")
     user = st.session_state.get("user")
-    if user:
-        st.write("Signed in as:", user.get("display_name") or user.get("username") or "User")
+    if user and require_login():
+        st.write(
+            "Signed in as:",
+            user.get("display_name") or user.get("username") or "User",
+        )
         if st.button("Open Account page", key="settings_account"):
             st.session_state.page = "Account"
             st.rerun()
+
+        st.divider()
+        st.subheader("NeuroWorld privacy preferences")
+        st.info(
+            "These preferences are saved to your account for future directory "
+            "features. Social and professional discovery directories are not "
+            "currently live, so these choices do not publish or hide a profile "
+            "from other users yet. Healing data remains private and is never "
+            "included in discovery preferences."
+        )
+
+        user_id = st.session_state.user_id
+        saved = db_fetch_one(
+            "SELECT profile_visibility, social_discoverable, "
+            "professional_discoverable, healing_private "
+            "FROM world_preferences WHERE user_id = ?",
+            (user_id,),
+        )
+
+        defaults = {
+            "profile_visibility": (saved or {}).get("profile_visibility", "Private"),
+            "social_discoverable": bool((saved or {}).get("social_discoverable", 0)),
+            "professional_discoverable": bool((saved or {}).get("professional_discoverable", 0)),
+        }
+        for key, value in defaults.items():
+            st.session_state.setdefault(f"world_pref_{key}", value)
+
+        with st.form("neurolens_world_privacy_form"):
+            visibility = st.selectbox(
+                "Default profile visibility",
+                ["Private", "Public"],
+                key="world_pref_profile_visibility",
+            )
+            social = st.checkbox(
+                "Allow my profile to be discoverable in Social World (future feature)",
+                key="world_pref_social_discoverable",
+            )
+            professional = st.checkbox(
+                "Allow my profile to be discoverable in Professional World (future feature)",
+                key="world_pref_professional_discoverable",
+            )
+            st.text_input(
+                "Healing World privacy",
+                value="Always private",
+                disabled=True,
+                key="world_pref_healing_private_display",
+            )
+            save = st.form_submit_button("Save NeuroWorld privacy preferences")
+
+        if save:
+            success = db_execute(
+                """
+                INSERT INTO world_preferences
+                (user_id, profile_visibility, social_discoverable,
+                 professional_discoverable, healing_private, updated_at)
+                VALUES (?, ?, ?, ?, 1, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    profile_visibility = excluded.profile_visibility,
+                    social_discoverable = excluded.social_discoverable,
+                    professional_discoverable = excluded.professional_discoverable,
+                    healing_private = 1,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    user_id,
+                    visibility,
+                    int(social),
+                    int(professional),
+                    datetime.now().isoformat(),
+                ),
+            )
+            if success:
+                create_audit_log(user_id, "world_privacy_preferences_updated")
+                st.success("Your NeuroWorld preferences have been saved.")
+                st.rerun()
     else:
         st.info("You are not currently signed in.")
         if st.button("Go to Account", key="settings_login"):
