@@ -12877,6 +12877,42 @@ def request_professional_project_join(team_id, message=""):
     return False, "A request may already be pending for this project."
 
 
+def list_my_professional_project_join_requests(status="pending"):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    allowed = ("pending", "accepted", "declined", "cancelled", "all")
+    status = status if status in allowed else "pending"
+    status_sql = "" if status == "all" else " AND r.status = ?"
+    params = (user_id,) if status == "all" else (user_id, status)
+    return db_fetch_all(
+        f"""SELECT r.id, r.message, r.status, r.created_at, r.updated_at,
+                   t.title AS project_title, u.display_name AS owner_name
+        FROM professional_project_join_requests r
+        JOIN professional_project_teams t ON t.id = r.team_id
+        JOIN users u ON u.id = t.owner_id
+        WHERE r.requester_id = ? {status_sql}
+        ORDER BY r.created_at DESC LIMIT 100""",
+        params,
+    )
+
+
+def cancel_professional_project_join_request(request_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    ok = db_execute(
+        """UPDATE professional_project_join_requests
+        SET status = 'cancelled', updated_at = ?
+        WHERE id = ? AND requester_id = ? AND status = 'pending'""",
+        (datetime.now().isoformat(), request_id, user_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_join_request_cancelled")
+        return True, "Join request cancelled."
+    return False, "Pending request not found for this account."
+
+
 def list_professional_project_join_requests(team_id):
     if not require_login():
         return []
@@ -13167,6 +13203,22 @@ def page_professional_world():
             if join_submit:
                 ok, message = request_professional_project_join(project["id"], join_note)
                 (st.success if ok else st.error)(message)
+    st.markdown("**Your project join requests**")
+    my_requests = list_my_professional_project_join_requests("all")
+    if not my_requests:
+        st.caption("You have not sent any project join requests.")
+    for my_request in my_requests:
+        with st.container(border=True):
+            st.write(f"**{my_request['project_title']}** · Owner: {my_request['owner_name']}")
+            st.caption(f"Status: {my_request['status'].title()} · Sent: {my_request['created_at']}")
+            if my_request.get("message"):
+                st.write(my_request["message"])
+            if my_request["status"] == "pending":
+                if st.button("Cancel request", key=f"cancel_project_join_{my_request['id']}"):
+                    ok, message = cancel_professional_project_join_request(my_request["id"])
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
     st.markdown("**Manage your project's public listing and join requests**")
     for own_team in list_my_professional_project_teams():
         if own_team["member_role"] != "owner":
