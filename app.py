@@ -13455,6 +13455,14 @@ def publish_professional_team_agreement(agreement_id):
         (datetime.now().isoformat(), agreement_id),
     )
     if ok:
+        db_execute(
+            """INSERT INTO professional_team_agreement_consents
+            (agreement_id, user_id, decision, note, decided_at)
+            VALUES (?, ?, 'accepted', 'Project owner / agreement author', ?)
+            ON CONFLICT(agreement_id, user_id) DO UPDATE SET
+              decision = 'accepted', note = excluded.note, decided_at = excluded.decided_at""",
+            (agreement_id, user_id, datetime.now().isoformat()),
+        )
         create_audit_log(user_id, "professional_team_agreement_opened")
         return True, "Agreement shared with current team members for individual review."
     return False, "Could not share this agreement."
