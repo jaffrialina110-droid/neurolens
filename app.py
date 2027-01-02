@@ -611,6 +611,20 @@ def initialize_database():
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS professional_team_agreement_version_consents (
+        agreement_id TEXT NOT NULL,
+        version_number INTEGER NOT NULL CHECK(version_number >= 1),
+        user_id TEXT NOT NULL,
+        decision TEXT NOT NULL CHECK(decision IN ('accepted', 'declined')),
+        note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 1000),
+        decided_at TEXT NOT NULL,
+        PRIMARY KEY(agreement_id, version_number, user_id),
+        FOREIGN KEY(agreement_id) REFERENCES professional_team_agreements(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_agreement_version_consents
+    ON professional_team_agreement_version_consents(agreement_id, version_number, decided_at);
+
     CREATE TABLE IF NOT EXISTS professional_team_agreement_lifecycle (
         agreement_id TEXT PRIMARY KEY,
         review_date TEXT,
@@ -14800,6 +14814,12 @@ def publish_professional_team_agreement(agreement_id):
               decision = 'accepted', note = excluded.note, decided_at = excluded.decided_at""",
             (agreement_id, user_id, datetime.now().isoformat()),
         )
+        db_execute(
+            """INSERT INTO professional_team_agreement_version_consents
+            (agreement_id, version_number, user_id, decision, note, decided_at)
+            VALUES (?, 1, ?, 'accepted', 'Project owner / agreement author', ?)""",
+            (agreement_id, user_id, datetime.now().isoformat()),
+        )
         create_audit_log(user_id, "professional_team_agreement_opened")
         return True, "Agreement shared with current team members for individual review."
     return False, "Could not share this agreement."
@@ -14927,6 +14947,14 @@ def amend_professional_team_agreement(agreement_id, title, scope, responsibiliti
         decision = 'accepted', note = excluded.note, decided_at = excluded.decided_at""",
         (agreement_id, user_id, now),
     )
+    db_execute(
+        """INSERT INTO professional_team_agreement_version_consents
+        (agreement_id, version_number, user_id, decision, note, decided_at)
+        VALUES (?, ?, ?, 'accepted', 'Project owner / amendment author', ?)
+        ON CONFLICT(agreement_id, version_number, user_id) DO UPDATE SET
+          decision = 'accepted', note = excluded.note, decided_at = excluded.decided_at""",
+        (agreement_id, version, user_id, now),
+    )
     create_audit_log(user_id, "professional_team_agreement_amended")
     return True, "Amendment saved as version " + str(version) + ". Other team members must review the updated terms again."
 
@@ -14972,14 +15000,30 @@ def respond_professional_team_agreement(agreement_id, decision, note=""):
     )
     if not agreement or agreement["status"] != "open":
         return False, "This agreement is not open to your account."
+    version_row = db_fetch_one(
+        """SELECT COALESCE(MAX(version_number), 1) AS current_version
+        FROM professional_team_agreement_amendments WHERE agreement_id = ?""",
+        (agreement_id,),
+    )
+    current_version = int((version_row or {}).get("current_version") or 1)
+    decided_at = datetime.now().isoformat()
     ok = db_execute(
         """INSERT INTO professional_team_agreement_consents
         (agreement_id, user_id, decision, note, decided_at)
         VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(agreement_id, user_id) DO UPDATE SET
           decision = excluded.decision, note = excluded.note, decided_at = excluded.decided_at""",
-        (agreement_id, user_id, decision, note, datetime.now().isoformat()),
+        (agreement_id, user_id, decision, note, decided_at),
     )
+    if ok:
+        ok = db_execute(
+            """INSERT INTO professional_team_agreement_version_consents
+            (agreement_id, version_number, user_id, decision, note, decided_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(agreement_id, version_number, user_id) DO UPDATE SET
+              decision = excluded.decision, note = excluded.note, decided_at = excluded.decided_at""",
+            (agreement_id, current_version, user_id, decision, note, decided_at),
+        )
     if ok:
         create_audit_log(user_id, "professional_team_agreement_response_" + decision)
         return True, "Your response has been recorded. This is an internal project record, not a legally binding e-signature."
@@ -15000,6 +15044,25 @@ def get_professional_team_agreement_consents(agreement_id):
         (st.session_state.user_id, agreement_id),
     )
 
+
+
+def get_professional_team_agreement_version_consent_summary(agreement_id):
+    """Show version-specific acknowledgement counts only to current team members."""
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT v.version_number,
+          SUM(CASE WHEN v.decision = 'accepted' THEN 1 ELSE 0 END) AS accepted_count,
+          SUM(CASE WHEN v.decision = 'declined' THEN 1 ELSE 0 END) AS declined_count,
+          MAX(v.decided_at) AS latest_response
+        FROM professional_team_agreement_version_consents v
+        JOIN professional_team_agreements a ON a.id = v.agreement_id
+        JOIN professional_project_team_members m
+          ON m.team_id = a.team_id AND m.user_id = ?
+        WHERE v.agreement_id = ?
+        GROUP BY v.version_number ORDER BY v.version_number DESC""",
+        (st.session_state.user_id, agreement_id),
+    )
 
 
 def get_professional_team_agreement_lifecycle_summary(team_id):
@@ -15351,6 +15414,16 @@ def page_professional_world():
                     st.caption("Lifecycle: " + lifecycle["lifecycle_status"].replace("_", " ").title() +
                                " · Review: " + str(lifecycle.get("review_date") or "Not set") +
                                " · Renewal: " + str(lifecycle.get("renewal_date") or "Not set"))
+                version_responses = get_professional_team_agreement_version_consent_summary(agreement["id"])
+                if version_responses:
+                    with st.expander("Version-by-version partner acknowledgements"):
+                        for response_version in version_responses:
+                            st.write(
+                                "Version " + str(response_version["version_number"]) +
+                                " · " + str(response_version["accepted_count"] or 0) + " accepted" +
+                                " · " + str(response_version["declined_count"] or 0) + " declined"
+                            )
+                            st.caption("Latest response: " + str(response_version.get("latest_response") or "Not available"))
                 amendment_history = list_professional_team_agreement_amendments(agreement["id"])
                 if amendment_history:
                     with st.expander("Amendment history"):
