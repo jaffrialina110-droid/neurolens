@@ -8651,6 +8651,17 @@ def page_research_quality_reproducibility():
     render_research_quality(st)
 
 
+def page_research_transparency_integrity():
+    """Owner-only preview of research transparency and scientific integrity."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.research_transparency_integrity import render_research_transparency
+    render_research_transparency(st)
+
+
 def page_innovation_incubator():
     """Owner-only preview of global research innovation incubation."""
     if not require_login():
@@ -9202,6 +9213,7 @@ NEUROLENS_NAVIGATION = [
     "Global Digital Health Interoperability Hub",
     "Global NeuroData Standards, Privacy & Secure Analytics",
     "Global Research Quality, Reproducibility & Evidence Validation",
+    "Global Research Transparency, Peer Review & Scientific Integrity Hub",
     "Knowledge & Scientific Intelligence",
     "Cognitive & Behavioural Intelligence",
     "Advanced Brain & Behaviour Research",
@@ -9287,6 +9299,7 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Global Digital Health Interoperability Hub": ("page_digital_health_interoperability",),
     "Global NeuroData Standards, Privacy & Secure Analytics": ("page_neurodata_governance",),
     "Global Research Quality, Reproducibility & Evidence Validation": ("page_research_quality_reproducibility",),
+    "Global Research Transparency, Peer Review & Scientific Integrity Hub": ("page_research_transparency_integrity",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
