@@ -508,6 +508,21 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_world_connection_outgoing
     ON world_connection_requests(requester_id, status, created_at);
 
+    CREATE TABLE IF NOT EXISTS world_direct_messages (
+        id TEXT PRIMARY KEY,
+        world TEXT NOT NULL CHECK(world IN ('social', 'professional')),
+        sender_id TEXT NOT NULL,
+        recipient_id TEXT NOT NULL,
+        message_text TEXT NOT NULL CHECK(length(message_text) BETWEEN 1 AND 2000),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(sender_id) REFERENCES users(id),
+        FOREIGN KEY(recipient_id) REFERENCES users(id),
+        CHECK(sender_id != recipient_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_world_messages_pair
+    ON world_direct_messages(world, sender_id, recipient_id, created_at);
+
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -6013,6 +6028,91 @@ def list_my_world_connection_requests(direction="incoming", world=None):
         values.append(world_key)
     query += " ORDER BY r.created_at DESC LIMIT 100"
     return db_fetch_all(query, tuple(values))
+
+
+def world_members_are_connected(user_a, user_b, world):
+    """Require an accepted connection in the exact world before messaging."""
+    world_key = str(world or "").strip().lower()
+    if not user_a or not user_b or user_a == user_b or world_key not in ("social", "professional"):
+        return False
+    connection = db_fetch_one(
+        """
+        SELECT id FROM world_connection_requests
+        WHERE world = ? AND status = 'accepted'
+          AND ((requester_id = ? AND recipient_id = ?)
+            OR (requester_id = ? AND recipient_id = ?))
+        LIMIT 1
+        """,
+        (world_key, user_a, user_b, user_b, user_a),
+    )
+    return bool(connection)
+
+
+def send_world_direct_message(recipient_id, world, message_text):
+    """Save a short message only between accepted connections in one world."""
+    if not require_login():
+        return False, "Please sign in first."
+    sender_id = st.session_state.user_id
+    recipient_id = str(recipient_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    message = str(message_text or "").strip()
+
+    if world_key not in ("social", "professional"):
+        return False, "Messaging is unavailable in this world."
+    if not recipient_id or recipient_id == sender_id:
+        return False, "Choose a valid connection."
+    if not message:
+        return False, "Write a message first."
+    if len(message) > 2000:
+        return False, "Messages must be 2,000 characters or fewer."
+
+    recipient = db_fetch_one(
+        "SELECT id FROM users WHERE id = ? AND active = 1",
+        (recipient_id,),
+    )
+    if not recipient or not world_members_are_connected(sender_id, recipient_id, world_key):
+        return False, "Messaging is available only with accepted connections in this world."
+
+    message_id = secrets.token_hex(16)
+    saved = db_execute(
+        """
+        INSERT INTO world_direct_messages
+        (id, world, sender_id, recipient_id, message_text, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (message_id, world_key, sender_id, recipient_id, message, datetime.now().isoformat()),
+    )
+    if not saved:
+        return False, "Message could not be saved."
+    create_audit_log(sender_id, f"world_direct_message_sent:{world_key}")
+    return True, "Message sent."
+
+
+def get_world_direct_messages(other_user_id, world, limit=100):
+    """Return a private conversation only to either connected participant."""
+    if not require_login():
+        return []
+    viewer_id = st.session_state.user_id
+    other_user_id = str(other_user_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not other_user_id:
+        return []
+    if not world_members_are_connected(viewer_id, other_user_id, world_key):
+        return []
+
+    safe_limit = max(1, min(int(limit or 100), 100))
+    return db_fetch_all(
+        """
+        SELECT id, sender_id, recipient_id, message_text, created_at
+        FROM world_direct_messages
+        WHERE world = ?
+          AND ((sender_id = ? AND recipient_id = ?)
+            OR (sender_id = ? AND recipient_id = ?))
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (world_key, viewer_id, other_user_id, other_user_id, viewer_id, safe_limit),
+    ) or []
 
 
 def create_staff_member(user_id, role):
