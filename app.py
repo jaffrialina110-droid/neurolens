@@ -5390,9 +5390,11 @@ def owner_recent_records(table_name, limit=10):
 
 
 def page_owner_control_center():
-    if not require_login():
+    if not require_neurolens_permission(
+        "manage_platform",
+        "Access denied. Owner permission required.",
+    ):
         return
-
 
     st.title("🛡️ NeuroLens Owner Control Center")
     st.caption("Platform overview, operational monitoring and management")
@@ -5661,6 +5663,110 @@ def staff_has_permission(user_id, permission):
     return permission in STAFF_ROLES.get(role, [])
 
 
+# Central permission map for NeuroWorld and account-level routes.
+# Staff-specific permissions continue to be sourced from STAFF_ROLES.
+NEUROLENS_ROLE_PERMISSIONS = {
+    "user": {
+        "access_brain_world",
+        "access_social_world",
+        "access_healing_world",
+        "access_research_learning",
+        "edit_own_profile",
+        "manage_own_privacy",
+    },
+    "researcher": {
+        "access_brain_world",
+        "access_social_world",
+        "access_healing_world",
+        "access_research_learning",
+        "edit_own_profile",
+        "manage_own_privacy",
+        "use_research_workspace",
+    },
+    "staff": {
+        "access_brain_world",
+        "access_social_world",
+        "access_healing_world",
+        "access_research_learning",
+        "edit_own_profile",
+        "manage_own_privacy",
+        "use_staff_workspace",
+    },
+    "owner": {
+        "access_brain_world",
+        "access_social_world",
+        "access_healing_world",
+        "access_research_learning",
+        "edit_own_profile",
+        "manage_own_privacy",
+        "use_research_workspace",
+        "use_staff_workspace",
+        "manage_platform",
+    },
+}
+
+
+def get_neurolens_access_role(user_id=None):
+    """Resolve privileges from the authenticated account and current DB records."""
+    if not st.session_state.get("authenticated") or not require_login():
+        return None
+
+    active_user_id = st.session_state.user_id
+    if user_id is not None and user_id != active_user_id:
+        return None
+
+    if is_neurolens_owner():
+        return "owner"
+
+    staff_role = get_staff_role(active_user_id)
+    if staff_role:
+        if staff_role == "Researcher":
+            return "researcher"
+        return "staff"
+
+    account = db_fetch_one(
+        "SELECT role, active FROM users WHERE id = ?",
+        (active_user_id,),
+    )
+    if not account or not account.get("active"):
+        return None
+
+    role = str(account.get("role") or "user").strip().lower()
+    return role if role in NEUROLENS_ROLE_PERMISSIONS else "user"
+
+
+def has_neurolens_permission(permission, user_id=None):
+    """Check a named permission against the current authoritative account role."""
+    role = get_neurolens_access_role(user_id)
+    if not role:
+        return False
+
+    allowed = NEUROLENS_ROLE_PERMISSIONS.get(role, set())
+    if permission in allowed:
+        return True
+
+    # Keep existing granular staff permissions authoritative and compatible.
+    if role in ("staff", "researcher"):
+        return staff_has_permission(st.session_state.user_id, permission)
+
+    return False
+
+
+def require_neurolens_permission(permission, message=None):
+    if not require_login():
+        return False
+
+    if not has_neurolens_permission(permission):
+        st.error(message or "You do not have permission to access this area.")
+        create_audit_log(
+            st.session_state.user_id,
+            "permission_denied:" + str(permission),
+        )
+        return False
+
+    return True
+
+
 def create_staff_member(user_id, role):
     if role not in STAFF_ROLES:
         return False
@@ -5809,7 +5915,10 @@ def get_staff_directory(user_id):
 
 
 def page_staff_workspace():
-    if not require_login():
+    if not require_neurolens_permission(
+        "use_staff_workspace",
+        "Staff workspace access has not been assigned to this account.",
+    ):
         return
 
     st.title("👥 NeuroLens Staff Workspace")
