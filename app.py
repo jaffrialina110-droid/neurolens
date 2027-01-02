@@ -582,6 +582,32 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_professional_invite_inbox
     ON professional_collaboration_invites(invitee_id, status, created_at);
 
+    CREATE TABLE IF NOT EXISTS professional_project_teams (
+        id TEXT PRIMARY KEY,
+        source_invite_id TEXT NOT NULL UNIQUE,
+        owner_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'archived')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(source_invite_id) REFERENCES professional_collaboration_invites(id),
+        FOREIGN KEY(owner_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_project_team_members (
+        team_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        member_role TEXT NOT NULL DEFAULT 'contributor'
+            CHECK(member_role IN ('owner', 'lead', 'contributor', 'observer')),
+        joined_at TEXT NOT NULL,
+        PRIMARY KEY(team_id, user_id),
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_professional_team_members_user
+    ON professional_project_team_members(user_id, joined_at);
+
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -12433,14 +12459,104 @@ def respond_professional_project_invite(invite_id, response):
         return False, "Pending invitation not found for this account."
     if world_members_blocked(user_id, invite["inviter_id"], "professional"):
         return False, "This invitation cannot be accepted while a member is blocked."
+    now = datetime.now().isoformat()
     ok = db_execute(
         "UPDATE professional_collaboration_invites SET status = ?, updated_at = ? WHERE id = ? AND invitee_id = ? AND status = 'pending'",
-        (response, datetime.now().isoformat(), invite_id, user_id),
+        (response, now, invite_id, user_id),
+    )
+    if not ok:
+        return False, "Invitation could not be updated."
+    if response == "accepted":
+        team_id = secrets.token_hex(16)
+        team_ok = db_execute(
+            """INSERT OR IGNORE INTO professional_project_teams
+            (id, source_invite_id, owner_id, title, summary, status, created_at)
+            VALUES (?, ?, ?, ?, ?, 'active', ?)""",
+            (team_id, invite_id, invite["inviter_id"], invite["project_title"], invite["project_summary"], now),
+        )
+        saved_team = db_fetch_one(
+            "SELECT id FROM professional_project_teams WHERE source_invite_id = ?",
+            (invite_id,),
+        )
+        if not team_ok or not saved_team:
+            return False, "Invitation accepted, but team setup needs owner review."
+        db_execute(
+            """INSERT OR IGNORE INTO professional_project_team_members
+            (team_id, user_id, member_role, joined_at) VALUES (?, ?, 'owner', ?)""",
+            (saved_team["id"], invite["inviter_id"], now),
+        )
+        db_execute(
+            """INSERT OR IGNORE INTO professional_project_team_members
+            (team_id, user_id, member_role, joined_at) VALUES (?, ?, 'contributor', ?)""",
+            (saved_team["id"], user_id, now),
+        )
+    create_audit_log(user_id, "professional_project_invite_" + response)
+    return True, "Invitation " + response + ("; project team created." if response == "accepted" else ".")
+
+
+def list_my_professional_project_teams():
+    """Return only teams where the authenticated account is a member."""
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT t.id, t.title, t.summary, t.status, t.created_at,
+                  tm.member_role,
+                  (SELECT COUNT(*) FROM professional_project_team_members AS m
+                   WHERE m.team_id = t.id) AS member_count
+        FROM professional_project_teams AS t
+        JOIN professional_project_team_members AS tm ON tm.team_id = t.id
+        WHERE tm.user_id = ?
+        ORDER BY t.created_at DESC LIMIT 100""",
+        (st.session_state.user_id,),
+    )
+
+
+def list_professional_project_team_members(team_id):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    membership = db_fetch_one(
+        "SELECT team_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    )
+    if not membership:
+        return []
+    return db_fetch_all(
+        """SELECT u.display_name, m.member_role, m.joined_at
+        FROM professional_project_team_members AS m
+        JOIN users AS u ON u.id = m.user_id
+        WHERE m.team_id = ? ORDER BY
+        CASE m.member_role WHEN 'owner' THEN 0 WHEN 'lead' THEN 1 ELSE 2 END,
+        lower(u.display_name)""",
+        (team_id,),
+    )
+
+
+def update_professional_team_member_role(team_id, member_id, new_role):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    role = str(new_role or "").lower()
+    if role not in ("lead", "contributor", "observer"):
+        return False, "Choose a valid team role."
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    target = db_fetch_one(
+        "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, member_id),
+    )
+    if not owner or not target or member_id == user_id:
+        return False, "Only the project owner can update another member's role."
+    ok = db_execute(
+        "UPDATE professional_project_team_members SET member_role = ? WHERE team_id = ? AND user_id = ?",
+        (role, team_id, member_id),
     )
     if ok:
-        create_audit_log(user_id, "professional_project_invite_" + response)
-        return True, "Invitation " + response + "."
-    return False, "Invitation could not be updated."
+        create_audit_log(user_id, "professional_team_member_role_updated")
+        return True, "Team role updated."
+    return False, "Role update failed."
 
 
 def cancel_professional_project_invite(invite_id):
@@ -12549,6 +12665,19 @@ def render_world_profile_directory(world):
                     (st.success if ok else st.error)(message)
                     if ok:
                         st.rerun()
+        st.divider()
+        st.subheader("Your research teams")
+        teams = list_my_professional_project_teams()
+        if not teams:
+            st.caption("Accepted project invitations will create your team workspace here.")
+        for team in teams:
+            with st.expander(f"{team['title']} · {team['member_count']} member(s)"):
+                st.caption(f"Your role: {team['member_role'].title()} · Status: {team['status'].title()}")
+                if team.get("summary"):
+                    st.write(team["summary"])
+                members = list_professional_project_team_members(team["id"])
+                for member in members:
+                    st.write(f"• {member['display_name']} — {member['member_role'].title()}")
 
 
 def page_social_world():
