@@ -5682,6 +5682,7 @@ NEUROLENS_ROLE_PERMISSIONS = {
         "edit_own_profile",
         "manage_own_privacy",
         "use_research_workspace",
+        "use_staff_workspace",
     },
     "staff": {
         "access_brain_world",
