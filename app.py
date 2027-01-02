@@ -1284,6 +1284,7 @@ def render_neural_animation():
 
 INITIAL_STAGE_PAGES = [
     "Welcome",
+    "NeuroWorld",
     "Account",
     "Brain Explorer",
     "CSTC Learning",
@@ -11405,6 +11406,61 @@ confidentiality and intellectual-property terms in writing with all parties.
     st.caption("This draft is session-only; it does not invite members or synchronize team data.")
 
 
+def page_neuroworld():
+    """Immersive entry point linking the existing NeuroLens experience areas."""
+    st.title("🌐 NeuroWorld")
+    st.caption("One connected world. Five pathways to explore cognition, people, growth and research.")
+
+    st.markdown(
+        """
+        <div class="neuro-hero">
+            <h2>Welcome to your NeuroWorld</h2>
+            <p>Choose a world to enter. Each pathway opens an existing NeuroLens
+            workspace. This portal does not create clinical diagnoses or claim
+            that experimental features are validated.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    portals = [
+        ("Social World", "🌍", "Connect with the NeuroLens community, explore discussions and share ideas.", "NeuroSocial"),
+        ("Professional World", "🚀", "Organize collaborations, define research roles and plan professional projects.", "Research Collaboration & Team Workspace"),
+        ("Healing World", "🌱", "Explore guided reflection and personal wellbeing resources. This is not emergency or clinical care.", "Personal Healing"),
+        ("Research World", "🔬", "Move from research questions and literature reviews to methods, data and publication planning.", "Research Planning Workspace"),
+        ("Brain World", "🧠", "Explore brain systems, cognitive experiments, puzzles and guided Brain Journey learning.", "Brain Journey"),
+    ]
+
+    for start in range(0, len(portals), 2):
+        columns = st.columns(2)
+        for column, portal in zip(columns, portals[start:start + 2]):
+            title, icon, description, destination = portal
+            with column:
+                st.markdown(
+                    f'<div class="neuro-card" style="min-height:180px;">'
+                    f'<div style="font-size:30px;">{icon}</div>'
+                    f'<h3>{title}</h3><p>{description}</p></div>',
+                    unsafe_allow_html=True,
+                )
+                if st.button(
+                    f"Enter {title}",
+                    key=f"neuroworld_{destination}",
+                    use_container_width=True,
+                ):
+                    st.session_state.page = destination
+                    st.rerun()
+
+    st.divider()
+    st.subheader("Your guide")
+    st.markdown(
+        "**Ayna AI** is the NeuroLens learning assistant. "
+        "Open it whenever you want help exploring cognition, behavior and neuroscience."
+    )
+    if st.button("Talk to Ayna AI", key="neuroworld_open_ayna"):
+        st.session_state.page = "Ayna AI"
+        st.rerun()
+
+
 NEUROLENS_NAVIGATION = [
     "Welcome",
     "Account",
@@ -11471,6 +11527,7 @@ NEUROLENS_NAVIGATION = [
 
 NEUROLENS_PAGE_FUNCTIONS = {
     "Welcome": ("page_welcome",),
+    "NeuroWorld": ("page_neuroworld",),
     "Account": ("page_account",),
     "Lab": ("page_lab",),
     "Cognitive Challenges": ("page_cognitive_challenges",),
