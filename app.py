@@ -13565,9 +13565,9 @@ def list_professional_team_knowledge_outputs(team_id):
 def lookup_crossref_doi_metadata(doi):
     """Fetch a single DOI record from Crossref; this is metadata retrieval, not authorship verification."""
     doi_text = str(doi or "").strip()
-    doi_text = re.sub(r"^https?://(dx\\.)?doi\\.org/", "", doi_text, flags=re.IGNORECASE)
-    doi_text = re.sub(r"^doi:\\s*", "", doi_text, flags=re.IGNORECASE).strip()
-    if not re.fullmatch(r"10\\.\\d{4,9}/[^\\s]+", doi_text, flags=re.IGNORECASE):
+    doi_text = re.sub(r"^https?://(dx\.)?doi\.org/", "", doi_text, flags=re.IGNORECASE)
+    doi_text = re.sub(r"^doi:\s*", "", doi_text, flags=re.IGNORECASE).strip()
+    if not re.fullmatch(r"10\.\d{4,9}/[^\s]+", doi_text, flags=re.IGNORECASE):
         return {"ok": False, "message": "Enter a valid DOI such as 10.xxxx/example."}
     cache = st.session_state.setdefault("crossref_doi_cache", {})
     cache_key = doi_text.lower()
