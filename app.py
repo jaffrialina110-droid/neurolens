@@ -974,6 +974,24 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_professional_project_updates_team
     ON professional_project_updates(team_id, created_at);
 
+    CREATE TABLE IF NOT EXISTS professional_team_knowledge_outputs (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        output_type TEXT NOT NULL CHECK(output_type IN ('manuscript','publication','preprint','dataset','protocol','poster','software','report','other')),
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 200),
+        description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 2000),
+        status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','in_progress','submitted','accepted','published','archived')),
+        external_url TEXT NOT NULL DEFAULT '',
+        doi TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_professional_team_knowledge_outputs
+    ON professional_team_knowledge_outputs(team_id, status, output_type);
+
     CREATE TABLE IF NOT EXISTS professional_project_discovery (
         team_id TEXT PRIMARY KEY,
         enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
@@ -13411,6 +13429,65 @@ def get_professional_team_partner_performance(team_id):
         })
     return result
 
+def add_professional_team_knowledge_output(team_id, output_type, title, description="", status="planned", external_url="", doi=""):
+    """Record a team knowledge output; entries are member-submitted and not externally verified."""
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    membership = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not membership:
+        return False, "Only active project members can add knowledge outputs."
+    output_type = str(output_type or "").strip().lower()
+    title = str(title or "").strip()
+    description = str(description or "").strip()
+    status = str(status or "").strip().lower()
+    external_url = str(external_url or "").strip()
+    doi = str(doi or "").strip()
+    allowed_types = {"manuscript", "publication", "preprint", "dataset", "protocol", "poster", "software", "report", "other"}
+    allowed_statuses = {"planned", "in_progress", "submitted", "accepted", "published", "archived"}
+    if output_type not in allowed_types or status not in allowed_statuses or not 3 <= len(title) <= 200 or len(description) > 2000 or len(doi) > 150:
+        return False, "Check output type, title, status, description and DOI."
+    if external_url and not re.fullmatch(r"https://[^\\s]+", external_url, flags=re.IGNORECASE):
+        return False, "External links must use HTTPS."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_knowledge_outputs
+        (id, team_id, output_type, title, description, status, external_url, doi, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, output_type, title, description, status, external_url, doi, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_knowledge_output_added")
+        return True, "Research output record added."
+    return False, "Could not save the research output."
+
+
+def list_professional_team_knowledge_outputs(team_id):
+    if not require_login():
+        return []
+    membership = db_fetch_one(
+        """SELECT 1 AS allowed FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, st.session_state.user_id),
+    )
+    if not membership:
+        return []
+    return db_fetch_all(
+        """SELECT o.id, o.output_type, o.title, o.description, o.status, o.external_url, o.doi,
+        o.created_at, o.updated_at, u.display_name AS submitted_by
+        FROM professional_team_knowledge_outputs o
+        JOIN users u ON u.id = o.created_by
+        WHERE o.team_id = ? ORDER BY o.updated_at DESC LIMIT 100""",
+        (team_id,),
+    )
+
+
 def get_professional_team_contribution_intelligence(team_id):
     """Summarise recorded activity and assigned work for current active team members."""
     if not require_login():
@@ -16060,6 +16137,44 @@ def page_professional_world():
                             st.caption('Last recorded update: ' + str(contribution['last_update'] or 'No updates recorded'))
                 else:
                     st.caption('Participation details will appear as team members record updates and assigned work.')
+                st.markdown('**Research Impact & Knowledge Outputs**')
+                st.caption('Team-submitted records for manuscripts, publications, datasets and other outputs. Status and links are not independently verified by NeuroLens.')
+                with st.expander('＋ Add a research output', expanded=False):
+                    with st.form('knowledge_output_form_' + report['team_id']):
+                        ko_type = st.selectbox('Output type', ['manuscript','publication','preprint','dataset','protocol','poster','software','report','other'], key='ko_type_' + report['team_id'])
+                        ko_title = st.text_input('Title', max_chars=200, key='ko_title_' + report['team_id'])
+                        ko_description = st.text_area('Description / contribution note', max_chars=2000, key='ko_desc_' + report['team_id'])
+                        ko_status = st.selectbox('Current status', ['planned','in_progress','submitted','accepted','published','archived'], key='ko_status_' + report['team_id'])
+                        ko_url = st.text_input('Public HTTPS link (optional)', key='ko_url_' + report['team_id'])
+                        ko_doi = st.text_input('DOI (optional)', max_chars=150, key='ko_doi_' + report['team_id'])
+                        ko_submit = st.form_submit_button('Save research output')
+                    if ko_submit:
+                        ok, message = add_professional_team_knowledge_output(report['team_id'], ko_type, ko_title, ko_description, ko_status, ko_url, ko_doi)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                knowledge_outputs = list_professional_team_knowledge_outputs(report['team_id'])
+                if knowledge_outputs:
+                    output_totals = {}
+                    for output in knowledge_outputs:
+                        output_totals[output['status']] = output_totals.get(output['status'], 0) + 1
+                    ko_cols = st.columns(4)
+                    ko_cols[0].metric('Recorded outputs', len(knowledge_outputs))
+                    ko_cols[1].metric('Published', output_totals.get('published', 0))
+                    ko_cols[2].metric('Submitted', output_totals.get('submitted', 0))
+                    ko_cols[3].metric('In progress', output_totals.get('in_progress', 0))
+                    for output in knowledge_outputs:
+                        with st.container(border=True):
+                            st.write('**' + output['title'] + '** · ' + output['output_type'].replace('_',' ').title())
+                            st.caption('Status: ' + output['status'].replace('_',' ').title() + ' · Added by ' + output['submitted_by'])
+                            if output.get('description'):
+                                st.write(output['description'])
+                            if output.get('doi'):
+                                st.caption('DOI: ' + output['doi'])
+                            if output.get('external_url'):
+                                st.markdown('[Open public output](' + output['external_url'] + ')')
+                else:
+                    st.caption('No research outputs have been recorded for this project yet.')
                 partner_performance = get_professional_team_partner_performance(report['team_id'])
                 if partner_performance:
                     st.markdown('**Partner-linked deliverable performance**')
