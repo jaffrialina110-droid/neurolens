@@ -12696,7 +12696,10 @@ def update_professional_project_task_status(task_id, new_status):
         """SELECT t.id, t.assigned_to, t.team_id
         FROM professional_project_tasks AS t
         JOIN professional_project_team_members AS m ON m.team_id = t.team_id
-        WHERE t.id = ? AND m.user_id = ?""",
+        WHERE t.id = ? AND m.user_id = ? AND EXISTS (
+            SELECT 1 FROM professional_project_teams active_team
+            WHERE active_team.id = t.team_id AND active_team.status = 'active'
+        )""",
         (task_id, user_id),
     )
     if not task:
@@ -12797,6 +12800,35 @@ def get_professional_project_progress(team_id):
         "blocked": int(result.get("blocked") or 0),
         "percent": round(completed * 100 / total) if total else 0,
     }
+
+
+def archive_professional_project(team_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    if not owner:
+        return False, "Only the owner can archive an active project."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        "UPDATE professional_project_teams SET status = 'archived' WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    if not ok:
+        return False, "Project could not be archived."
+    db_execute(
+        "UPDATE professional_project_discovery SET enabled = 0, updated_by = ?, updated_at = ? WHERE team_id = ?",
+        (user_id, now, team_id),
+    )
+    db_execute(
+        "UPDATE professional_project_join_requests SET status = 'cancelled', updated_at = ? WHERE team_id = ? AND status = 'pending'",
+        (now, team_id),
+    )
+    create_audit_log(user_id, "professional_project_archived")
+    return True, "Project archived and removed from public discovery. Existing team records remain available to members."
 
 
 def set_professional_project_discoverable(team_id, enabled):
@@ -12951,6 +12983,14 @@ def respond_professional_project_join_request(request_id, response):
         return False, "Pending request not found for a project you own."
     now = datetime.now().isoformat()
     if choice == "accepted":
+        if world_members_blocked(user_id, request["requester_id"], "professional"):
+            return False, "This request cannot be accepted while either member has blocked the other."
+        active_requester = db_fetch_one(
+            "SELECT id FROM users WHERE id = ? AND active = 1",
+            (request["requester_id"],),
+        )
+        if not active_requester:
+            return False, "This account is no longer active."
         ok = db_execute(
             """INSERT OR IGNORE INTO professional_project_team_members
             (team_id, user_id, member_role, joined_at) VALUES (?, ?, 'contributor', ?)""",
@@ -13238,6 +13278,14 @@ def page_professional_world():
                 (st.success if ok else st.error)(message)
                 if ok:
                     st.rerun()
+            if own_team["status"] == "active":
+                if st.button("Archive project", key=f"archive_public_project_{own_team['id']}"):
+                    ok, message = archive_professional_project(own_team["id"])
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            else:
+                st.caption("This project is archived and is not open to new members.")
             requests = list_professional_project_join_requests(own_team["id"])
             if not requests:
                 st.caption("No pending join requests.")
