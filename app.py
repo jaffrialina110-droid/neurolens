@@ -388,6 +388,7 @@ def verify_secret(value, salt_hex, expected_hex):
 def clear_private_session():
     st.session_state.private_unlocked = False
     st.session_state.private_last_activity = None
+    st.session_state.pop("private_session_user_id", None)
 
     # Remove the in-memory encryption key whenever the private session
     # ends or times out; do not leave decrypted-access material in state.
@@ -406,6 +407,19 @@ def clear_private_session():
 
 
 def private_session_active(timeout_minutes=10):
+    # Bind every unlocked vault session to the account that unlocked it.
+    # A different login in the same browser session must never inherit it.
+    active_user_id = st.session_state.get("user_id")
+    vault_user_id = st.session_state.get("private_session_user_id")
+    if (
+        not st.session_state.get("authenticated")
+        or not active_user_id
+        or not vault_user_id
+        or active_user_id != vault_user_id
+    ):
+        clear_private_session()
+        return False
+
     last = st.session_state.private_last_activity
 
     if not st.session_state.private_unlocked or not last:
@@ -2855,6 +2869,7 @@ def unlock_private_vault(pin):
     )
 
     st.session_state.private_unlocked = True
+    st.session_state.private_session_user_id = user_id
     st.session_state.private_last_activity = datetime.now()
     st.session_state.private_failed_attempts = 0
 
@@ -2988,6 +3003,11 @@ def save_private_journal_entry(content):
     if not require_login():
         return False
 
+    if st.session_state.get("private_session_user_id") != st.session_state.get("user_id"):
+        clear_private_session()
+        st.error("Your private journal session belongs to a different account. Unlock your own vault.")
+        return False
+
     if not private_session_active():
         st.error("Unlock your journal first.")
         return False
@@ -3049,6 +3069,10 @@ def get_private_journal_entries():
     if not require_login():
         return []
 
+    if st.session_state.get("private_session_user_id") != st.session_state.get("user_id"):
+        clear_private_session()
+        return []
+
     if not private_session_active():
         return []
 
@@ -3099,6 +3123,10 @@ def get_private_journal_entries():
 def delete_private_journal_entry(entry_id):
 
     if not require_login():
+        return False
+
+    if st.session_state.get("private_session_user_id") != st.session_state.get("user_id"):
+        clear_private_session()
         return False
 
     if not private_session_active():
