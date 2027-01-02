@@ -5781,6 +5781,61 @@ def require_neurolens_permission(permission, message=None):
     return True
 
 
+def get_world_privacy_preferences(profile_owner_id):
+    """Return privacy settings for one account, defaulting to private."""
+    if not profile_owner_id:
+        return {
+            "profile_visibility": "Private",
+            "social_discoverable": False,
+            "professional_discoverable": False,
+            "healing_private": True,
+        }
+
+    saved = db_fetch_one(
+        """
+        SELECT profile_visibility, social_discoverable,
+               professional_discoverable, healing_private
+        FROM world_preferences
+        WHERE user_id = ?
+        """,
+        (profile_owner_id,),
+    ) or {}
+
+    visibility = saved.get("profile_visibility", "Private")
+    if visibility not in ("Private", "Public"):
+        visibility = "Private"
+
+    return {
+        "profile_visibility": visibility,
+        "social_discoverable": bool(saved.get("social_discoverable", 0)),
+        "professional_discoverable": bool(saved.get("professional_discoverable", 0)),
+        # Healing privacy is an invariant, not a user-toggle or role override.
+        "healing_private": True,
+    }
+
+
+def can_view_world_profile(viewer_id, profile_owner_id, world):
+    """Evaluate future directory visibility without exposing healing data."""
+    if not viewer_id or not profile_owner_id:
+        return False
+
+    if viewer_id == profile_owner_id:
+        return True
+
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional"):
+        return False
+
+    preferences = get_world_privacy_preferences(profile_owner_id)
+    if preferences["profile_visibility"] != "Public":
+        return False
+
+    if world_key == "social":
+        return preferences["social_discoverable"]
+
+    return preferences["professional_discoverable"]
+
+
 def create_staff_member(user_id, role):
     if role not in STAFF_ROLES:
         return False
