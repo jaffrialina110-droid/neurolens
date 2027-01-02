@@ -839,6 +839,31 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_team_data_access_requests
     ON professional_team_data_access_requests(team_id, status, created_at);
 
+    CREATE TABLE IF NOT EXISTS professional_team_data_transfer_register (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        partner_org_id TEXT,
+        requester_id TEXT NOT NULL,
+        resource_label TEXT NOT NULL CHECK(length(resource_label) BETWEEN 3 AND 160),
+        transfer_purpose TEXT NOT NULL CHECK(length(transfer_purpose) BETWEEN 5 AND 1200),
+        source_country TEXT NOT NULL CHECK(length(source_country) BETWEEN 2 AND 80),
+        destination_country TEXT NOT NULL CHECK(length(destination_country) BETWEEN 2 AND 80),
+        agreement_reference TEXT NOT NULL DEFAULT '' CHECK(length(agreement_reference) <= 160),
+        planned_date TEXT,
+        status TEXT NOT NULL DEFAULT 'pending_review'
+            CHECK(status IN ('pending_review', 'approved', 'completed', 'declined', 'cancelled')),
+        reviewer_id TEXT,
+        review_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(partner_org_id) REFERENCES professional_team_partner_organisations(id),
+        FOREIGN KEY(requester_id) REFERENCES users(id),
+        FOREIGN KEY(reviewer_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_data_transfer_register
+    ON professional_team_data_transfer_register(team_id, status, planned_date);
+
     CREATE TABLE IF NOT EXISTS professional_team_deliverables (
         id TEXT PRIMARY KEY,
         team_id TEXT NOT NULL,
@@ -13587,6 +13612,117 @@ def review_professional_team_data_access_request(request_id, decision, reviewer_
     return False, "Access decision could not be saved."
 
 
+def create_professional_team_data_transfer(team_id, resource_label, transfer_purpose, source_country, destination_country, partner_org_id=None, agreement_reference="", planned_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    resource_label = str(resource_label or "").strip()
+    purpose = str(transfer_purpose or "").strip()
+    source = str(source_country or "").strip()
+    destination = str(destination_country or "").strip()
+    agreement = str(agreement_reference or "").strip()
+    if not (3 <= len(resource_label) <= 160 and 5 <= len(purpose) <= 1200):
+        return False, "Resource label must be 3–160 characters and purpose 5–1,200 characters."
+    if not (2 <= len(source) <= 80 and 2 <= len(destination) <= 80) or len(agreement) > 160:
+        return False, "Check source/destination country and agreement reference."
+    member = db_fetch_one(
+        """SELECT 1 AS allowed FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member:
+        return False, "Only active project team members can submit a transfer record."
+    if partner_org_id:
+        partner = db_fetch_one(
+            "SELECT id FROM professional_team_partner_organisations WHERE id = ? AND team_id = ?",
+            (partner_org_id, team_id),
+        )
+        if not partner:
+            return False, "Select a partner organisation belonging to this project."
+    planned = str(planned_date or "").strip() or None
+    if planned:
+        try:
+            date.fromisoformat(planned)
+        except ValueError:
+            return False, "Use a valid planned date in YYYY-MM-DD format."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_data_transfer_register
+        (id, team_id, partner_org_id, requester_id, resource_label, transfer_purpose,
+         source_country, destination_country, agreement_reference, planned_date,
+         status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?)""",
+        (secrets.token_hex(16), team_id, partner_org_id or None, user_id, resource_label,
+         purpose, source, destination, agreement, planned, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_data_transfer_submitted")
+        return True, "Transfer record submitted for project owner/lead review."
+    return False, "Transfer record could not be saved."
+
+
+def list_professional_team_data_transfers(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT x.id, x.resource_label, x.transfer_purpose, x.source_country,
+                  x.destination_country, x.agreement_reference, x.planned_date,
+                  x.status, x.review_note, x.created_at,
+                  requester.display_name AS requester_name,
+                  reviewer.display_name AS reviewer_name,
+                  partner.organisation_name AS partner_name
+        FROM professional_team_data_transfer_register x
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = x.team_id AND viewer.user_id = ?
+        JOIN users requester ON requester.id = x.requester_id
+        LEFT JOIN users reviewer ON reviewer.id = x.reviewer_id
+        LEFT JOIN professional_team_partner_organisations partner ON partner.id = x.partner_org_id
+        WHERE x.team_id = ?
+        ORDER BY CASE x.status WHEN 'pending_review' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,
+                 x.planned_date, x.created_at DESC""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def review_professional_team_data_transfer(transfer_id, decision, review_note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    decision = str(decision or "").strip()
+    note = str(review_note or "").strip()
+    if decision not in ("approved", "declined", "completed", "cancelled") or len(note) > 1000:
+        return False, "Choose a valid decision and keep the note under 1,000 characters."
+    user_id = st.session_state.user_id
+    transfer = db_fetch_one(
+        """SELECT x.id, x.team_id, x.status, m.member_role, x.requester_id
+        FROM professional_team_data_transfer_register x
+        JOIN professional_project_team_members m ON m.team_id = x.team_id
+        JOIN professional_project_teams t ON t.id = x.team_id
+        WHERE x.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (transfer_id, user_id),
+    )
+    if not transfer:
+        return False, "Transfer record not found in an active team you belong to."
+    is_lead = transfer.get("member_role") in ("owner", "lead")
+    if decision in ("approved", "declined") and (not is_lead or transfer["status"] != "pending_review"):
+        return False, "Only a project owner/lead can approve or decline a pending transfer."
+    if decision == "completed" and (not is_lead or transfer["status"] != "approved"):
+        return False, "Only a project owner/lead can mark an approved transfer completed."
+    if decision == "cancelled" and (transfer["requester_id"] != user_id or transfer["status"] != "pending_review"):
+        return False, "Only the requester can cancel a transfer while it is pending review."
+    reviewer_id = user_id if decision != "cancelled" else None
+    ok = db_execute(
+        """UPDATE professional_team_data_transfer_register
+        SET status = ?, reviewer_id = COALESCE(?, reviewer_id),
+            review_note = ?, updated_at = ? WHERE id = ?""",
+        (decision, reviewer_id, note, datetime.now().isoformat(), transfer_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_data_transfer_" + decision)
+        return True, "Transfer register status updated. This is a record only; no data was transmitted."
+    return False, "Transfer register status could not be updated."
+
+
 def create_professional_team_deliverable(team_id, title, description="", partner_org_id=None, assigned_to=None, due_date=None):
     if not require_login():
         return False, "Please sign in first."
@@ -15158,6 +15294,81 @@ def page_professional_world():
                             (st.success if ok else st.error)(message)
                             if ok:
                                 st.rerun()
+
+    st.divider()
+    st.subheader("🌐 International Data Sharing & Transfer Register")
+    st.caption("Record proposed cross-border data-sharing activities, partner context, purpose, countries and review status. This is an administrative register only; it does not transmit data or establish legal permission to transfer it.")
+    st.warning("Do not enter personal data, participant details, health information, identifiable datasets, credentials or confidential evidence. Before any real transfer, obtain required ethics, institutional, contractual and data-protection approvals and use an approved secure transfer channel.")
+    for transfer_team in list_my_professional_project_teams():
+        with st.expander("Data sharing and transfer · " + transfer_team["title"]):
+            if transfer_team["status"] == "active":
+                transfer_partner_rows = db_fetch_all(
+                    "SELECT id, organisation_name FROM professional_team_partner_organisations WHERE team_id = ? ORDER BY organisation_name",
+                    (transfer_team["id"],),
+                )
+                transfer_partner_labels = {"No partner linked": None}
+                for partner in transfer_partner_rows:
+                    transfer_partner_labels[partner["organisation_name"]] = partner["id"]
+                with st.form("data_transfer_form_" + transfer_team["id"]):
+                    transfer_resource = st.text_input("Generic resource label", max_chars=160, key="transfer_resource_" + transfer_team["id"])
+                    transfer_purpose = st.text_area("Purpose of sharing/transfer", max_chars=1200, key="transfer_purpose_" + transfer_team["id"])
+                    transfer_partner_label = st.selectbox("Partner organisation", list(transfer_partner_labels), key="transfer_partner_" + transfer_team["id"])
+                    transfer_source = st.text_input("Source country", max_chars=80, key="transfer_source_" + transfer_team["id"])
+                    transfer_destination = st.text_input("Destination country", max_chars=80, key="transfer_destination_" + transfer_team["id"])
+                    transfer_agreement = st.text_input("Agreement / approval reference (non-sensitive)", max_chars=160, key="transfer_agreement_" + transfer_team["id"])
+                    transfer_date = st.text_input("Planned transfer date (YYYY-MM-DD, optional)", max_chars=10, key="transfer_date_" + transfer_team["id"])
+                    submit_transfer = st.form_submit_button("Submit transfer for review")
+                if submit_transfer:
+                    ok, message = create_professional_team_data_transfer(
+                        transfer_team["id"], transfer_resource, transfer_purpose,
+                        transfer_source, transfer_destination,
+                        transfer_partner_labels[transfer_partner_label], transfer_agreement, transfer_date,
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            transfer_rows = list_professional_team_data_transfers(transfer_team["id"])
+            if not transfer_rows:
+                st.caption("No transfer records submitted.")
+            for transfer_row in transfer_rows:
+                st.markdown("**" + transfer_row["resource_label"] + "** · " + transfer_row["status"].replace("_", " ").title())
+                st.caption(
+                    transfer_row["requester_name"] + " · " + transfer_row["source_country"] +
+                    " → " + transfer_row["destination_country"] +
+                    (" · Partner: " + transfer_row["partner_name"] if transfer_row.get("partner_name") else "")
+                )
+                st.write(transfer_row["transfer_purpose"])
+                if transfer_row.get("agreement_reference"):
+                    st.caption("Reference: " + transfer_row["agreement_reference"])
+                if transfer_row.get("planned_date"):
+                    st.caption("Planned date: " + transfer_row["planned_date"])
+                if transfer_row.get("review_note"):
+                    st.caption("Review note: " + transfer_row["review_note"])
+                if transfer_team["status"] == "active" and transfer_team["member_role"] in ("owner", "lead") and transfer_row["status"] == "pending_review":
+                    transfer_note = st.text_input("Review note (optional)", max_chars=1000, key="transfer_note_" + transfer_row["id"])
+                    transfer_cols = st.columns(2)
+                    if transfer_cols[0].button("Approve transfer record", key="approve_transfer_" + transfer_row["id"]):
+                        ok, message = review_professional_team_data_transfer(transfer_row["id"], "approved", transfer_note)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                    if transfer_cols[1].button("Decline transfer", key="decline_transfer_" + transfer_row["id"]):
+                        ok, message = review_professional_team_data_transfer(transfer_row["id"], "declined", transfer_note)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                if transfer_team["status"] == "active" and transfer_team["member_role"] in ("owner", "lead") and transfer_row["status"] == "approved":
+                    if st.button("Mark transfer completed", key="complete_transfer_" + transfer_row["id"]):
+                        ok, message = review_professional_team_data_transfer(transfer_row["id"], "completed", "Marked completed by project lead.")
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                if transfer_team["status"] == "active" and transfer_row["requester_id"] == st.session_state.user_id and transfer_row["status"] == "pending_review":
+                    if st.button("Cancel my pending transfer", key="cancel_transfer_" + transfer_row["id"]):
+                        ok, message = review_professional_team_data_transfer(transfer_row["id"], "cancelled", "Cancelled by requester.")
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
 
     st.divider()
     st.divider()
