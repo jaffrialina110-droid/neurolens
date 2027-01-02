@@ -8673,6 +8673,16 @@ def page_open_science_repository():
     render_open_science_repository(st)
 
 
+def page_research_funding_monitor():
+    """Owner-only preview of research milestone and grant performance monitoring."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.research_funding_monitor import render_research_funding_monitor
+    render_research_funding_monitor(st)
+
 def page_research_team_workspace():
     """Owner-only preview of international research team coordination."""
     if not require_login():
@@ -9238,6 +9248,7 @@ NEUROLENS_NAVIGATION = [
     "Global Research Transparency, Peer Review & Scientific Integrity Hub",
     "Global Research Data Sharing, Open Science & Repository Hub",
     "Global Research Collaboration Projects & Team Workspace",
+    "Global Research Monitoring, Milestones & Project Performance": ("page_research_funding_monitor",),
     "Knowledge & Scientific Intelligence",
     "Cognitive & Behavioural Intelligence",
     "Advanced Brain & Behaviour Research",
