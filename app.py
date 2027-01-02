@@ -13666,7 +13666,7 @@ def list_professional_team_data_transfers(team_id):
     if not require_login():
         return []
     return db_fetch_all(
-        """SELECT x.id, x.resource_label, x.transfer_purpose, x.source_country,
+        """SELECT x.id, x.requester_id, x.resource_label, x.transfer_purpose, x.source_country,
                   x.destination_country, x.agreement_reference, x.planned_date,
                   x.status, x.review_note, x.created_at,
                   requester.display_name AS requester_name,
