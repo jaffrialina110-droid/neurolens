@@ -13411,6 +13411,60 @@ def get_professional_team_partner_performance(team_id):
         })
     return result
 
+def get_professional_team_contribution_intelligence(team_id):
+    """Summarise recorded activity and assigned work for current active team members."""
+    if not require_login():
+        return []
+    viewer_id = st.session_state.user_id
+    membership = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, viewer_id),
+    )
+    if not membership:
+        return []
+    rows = db_fetch_all(
+        """SELECT m.user_id, u.display_name, m.member_role, m.joined_at,
+          (SELECT COUNT(*) FROM professional_project_updates p
+           WHERE p.team_id = m.team_id AND p.author_id = m.user_id) AS updates_total,
+          (SELECT COUNT(*) FROM professional_project_updates p
+           WHERE p.team_id = m.team_id AND p.author_id = m.user_id
+             AND p.entry_type = 'contribution') AS contribution_entries,
+          (SELECT COUNT(*) FROM professional_project_tasks t
+           WHERE t.team_id = m.team_id AND t.assigned_to = m.user_id) AS tasks_assigned,
+          (SELECT COUNT(*) FROM professional_project_tasks t
+           WHERE t.team_id = m.team_id AND t.assigned_to = m.user_id
+             AND t.status = 'completed') AS tasks_completed,
+          (SELECT COUNT(*) FROM professional_team_deliverables d
+           WHERE d.team_id = m.team_id AND d.assigned_to = m.user_id) AS deliverables_assigned,
+          (SELECT COUNT(*) FROM professional_team_deliverables d
+           WHERE d.team_id = m.team_id AND d.assigned_to = m.user_id
+             AND d.status = 'completed') AS deliverables_completed,
+          (SELECT MAX(p.created_at) FROM professional_project_updates p
+           WHERE p.team_id = m.team_id AND p.author_id = m.user_id) AS last_update
+        FROM professional_project_team_members m
+        JOIN users u ON u.id = m.user_id
+        WHERE m.team_id = ?
+        ORDER BY updates_total DESC, tasks_completed DESC, u.display_name COLLATE NOCASE""",
+        (team_id,),
+    )
+    result = []
+    for row in rows:
+        result.append({
+            'member_id': row['user_id'],
+            'display_name': row['display_name'],
+            'role': row['member_role'],
+            'updates_total': int(row.get('updates_total') or 0),
+            'contribution_entries': int(row.get('contribution_entries') or 0),
+            'tasks_assigned': int(row.get('tasks_assigned') or 0),
+            'tasks_completed': int(row.get('tasks_completed') or 0),
+            'deliverables_assigned': int(row.get('deliverables_assigned') or 0),
+            'deliverables_completed': int(row.get('deliverables_completed') or 0),
+            'last_update': row.get('last_update'),
+        })
+    return result
+
 def get_my_global_project_reporting():
     if not require_login():
         return []
@@ -15992,6 +16046,20 @@ def page_professional_world():
             with st.container(border=True):
                 st.markdown("**" + report["title"] + "**")
                 st.caption("Team status: " + report["team_status"].title() + " · Your role: " + report["role"].title())
+                st.markdown('**Team contribution & participation overview**')
+                contribution_rows = get_professional_team_contribution_intelligence(report['team_id'])
+                if contribution_rows:
+                    for contribution in contribution_rows:
+                        with st.container(border=True):
+                            st.write('**' + contribution['display_name'] + '** · ' + contribution['role'].title())
+                            cc1, cc2, cc3, cc4 = st.columns(4)
+                            cc1.metric('Project updates', contribution['updates_total'])
+                            cc2.metric('Contribution notes', contribution['contribution_entries'])
+                            cc3.metric('Tasks completed', str(contribution['tasks_completed']) + '/' + str(contribution['tasks_assigned']))
+                            cc4.metric('Deliverables completed', str(contribution['deliverables_completed']) + '/' + str(contribution['deliverables_assigned']))
+                            st.caption('Last recorded update: ' + str(contribution['last_update'] or 'No updates recorded'))
+                else:
+                    st.caption('Participation details will appear as team members record updates and assigned work.')
                 partner_performance = get_professional_team_partner_performance(report['team_id'])
                 if partner_performance:
                     st.markdown('**Partner-linked deliverable performance**')
