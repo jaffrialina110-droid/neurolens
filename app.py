@@ -484,6 +484,30 @@ def initialize_database():
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS world_connection_requests (
+        id TEXT PRIMARY KEY,
+        requester_id TEXT NOT NULL,
+        recipient_id TEXT NOT NULL,
+        world TEXT NOT NULL CHECK(world IN ('social', 'professional')),
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK(status IN ('pending', 'accepted', 'declined', 'cancelled')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(requester_id) REFERENCES users(id),
+        FOREIGN KEY(recipient_id) REFERENCES users(id),
+        CHECK(requester_id != recipient_id)
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_world_pending_connection_unique
+    ON world_connection_requests(requester_id, recipient_id, world)
+    WHERE status = 'pending';
+
+    CREATE INDEX IF NOT EXISTS idx_world_connection_incoming
+    ON world_connection_requests(recipient_id, status, created_at);
+
+    CREATE INDEX IF NOT EXISTS idx_world_connection_outgoing
+    ON world_connection_requests(requester_id, status, created_at);
+
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -5834,6 +5858,161 @@ def can_view_world_profile(viewer_id, profile_owner_id, world):
         return preferences["social_discoverable"]
 
     return preferences["professional_discoverable"]
+
+
+def send_world_connection_request(recipient_id, world):
+    """Create a consent-based request only for an opted-in public profile."""
+    if not require_login():
+        return False, "Please sign in first."
+
+    requester_id = st.session_state.user_id
+    recipient_id = str(recipient_id or "").strip()
+    world_key = str(world or "").strip().lower()
+
+    if world_key not in ("social", "professional"):
+        return False, "Connection requests are unavailable for this world."
+    if not recipient_id or recipient_id == requester_id:
+        return False, "Choose another member to connect with."
+
+    recipient = db_fetch_one(
+        "SELECT id FROM users WHERE id = ? AND active = 1",
+        (recipient_id,),
+    )
+    if not recipient:
+        return False, "This member is unavailable."
+
+    if not can_view_world_profile(requester_id, recipient_id, world_key):
+        return False, "This member has not enabled discovery in this world."
+
+    existing = db_fetch_one(
+        """
+        SELECT status FROM world_connection_requests
+        WHERE requester_id = ? AND recipient_id = ? AND world = ?
+          AND status IN ('pending', 'accepted')
+        ORDER BY created_at DESC LIMIT 1
+        """,
+        (requester_id, recipient_id, world_key),
+    )
+    if existing:
+        return False, (
+            "A request is already pending."
+            if existing["status"] == "pending"
+            else "You are already connected in this world."
+        )
+
+    request_id = secrets.token_hex(16)
+    now = datetime.now().isoformat()
+    saved = db_execute(
+        """
+        INSERT INTO world_connection_requests
+        (id, requester_id, recipient_id, world, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)
+        """,
+        (request_id, requester_id, recipient_id, world_key, now, now),
+    )
+    if not saved:
+        return False, "The request could not be saved. Please try again."
+
+    create_audit_log(requester_id, f"world_connection_request_sent:{world_key}")
+    return True, "Connection request sent."
+
+
+def respond_world_connection_request(request_id, decision):
+    """Only the intended recipient may accept or decline a pending request."""
+    if not require_login():
+        return False, "Please sign in first."
+
+    decision_key = str(decision or "").strip().lower()
+    if decision_key not in ("accepted", "declined"):
+        return False, "Choose accept or decline."
+
+    user_id = st.session_state.user_id
+    request_id = str(request_id or "").strip()
+    request = db_fetch_one(
+        """
+        SELECT id, world FROM world_connection_requests
+        WHERE id = ? AND recipient_id = ? AND status = 'pending'
+        """,
+        (request_id, user_id),
+    )
+    if not request:
+        return False, "Request not found or no longer pending."
+
+    updated = db_execute(
+        """
+        UPDATE world_connection_requests
+        SET status = ?, updated_at = ?
+        WHERE id = ? AND recipient_id = ? AND status = 'pending'
+        """,
+        (decision_key, datetime.now().isoformat(), request_id, user_id),
+    )
+    if updated:
+        create_audit_log(user_id, f"world_connection_request_{decision_key}:{request['world']}")
+        return True, f"Request {decision_key}."
+    return False, "The request could not be updated."
+
+
+def cancel_world_connection_request(request_id):
+    """Only the original requester may cancel their own pending request."""
+    if not require_login():
+        return False, "Please sign in first."
+
+    user_id = st.session_state.user_id
+    request_id = str(request_id or "").strip()
+    request = db_fetch_one(
+        """
+        SELECT id, world FROM world_connection_requests
+        WHERE id = ? AND requester_id = ? AND status = 'pending'
+        """,
+        (request_id, user_id),
+    )
+    if not request:
+        return False, "Request not found or no longer pending."
+
+    updated = db_execute(
+        """
+        UPDATE world_connection_requests
+        SET status = 'cancelled', updated_at = ?
+        WHERE id = ? AND requester_id = ? AND status = 'pending'
+        """,
+        (datetime.now().isoformat(), request_id, user_id),
+    )
+    if updated:
+        create_audit_log(user_id, f"world_connection_request_cancelled:{request['world']}")
+        return True, "Request cancelled."
+    return False, "The request could not be cancelled."
+
+
+def list_my_world_connection_requests(direction="incoming", world=None):
+    """Return only the signed-in account's own request records."""
+    if not require_login():
+        return []
+
+    direction_key = str(direction or "").strip().lower()
+    if direction_key not in ("incoming", "outgoing"):
+        return []
+
+    world_key = str(world or "").strip().lower()
+    if world_key and world_key not in ("social", "professional"):
+        return []
+
+    user_id = st.session_state.user_id
+    owner_column = "recipient_id" if direction_key == "incoming" else "requester_id"
+    other_column = "requester_id" if direction_key == "incoming" else "recipient_id"
+    query = f"""
+        SELECT r.id, r.world, r.status, r.created_at, r.updated_at,
+               u.display_name AS other_display_name
+        FROM world_connection_requests AS r
+        INNER JOIN users AS u ON u.id = r.{other_column}
+        WHERE r.{owner_column} = ?
+          AND u.active = 1
+    """
+    values = [user_id]
+    if world_key:
+        query += " AND r.world = ?"
+        values.append(world_key)
+    query += " ORDER BY r.created_at DESC LIMIT 100"
+    return db_fetch_all(query, tuple(values))
 
 
 def create_staff_member(user_id, role):
