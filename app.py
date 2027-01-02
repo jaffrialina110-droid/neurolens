@@ -560,6 +560,28 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_world_unread_messages
     ON world_direct_messages(recipient_id, world, created_at);
 
+    CREATE TABLE IF NOT EXISTS professional_collaboration_invites (
+        id TEXT PRIMARY KEY,
+        inviter_id TEXT NOT NULL,
+        invitee_id TEXT NOT NULL,
+        project_title TEXT NOT NULL CHECK(length(project_title) BETWEEN 3 AND 120),
+        project_summary TEXT NOT NULL DEFAULT '' CHECK(length(project_summary) <= 1000),
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK(status IN ('pending', 'accepted', 'declined', 'cancelled')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(inviter_id) REFERENCES users(id),
+        FOREIGN KEY(invitee_id) REFERENCES users(id),
+        CHECK(inviter_id != invitee_id)
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_professional_invite_pending
+    ON professional_collaboration_invites(inviter_id, invitee_id, project_title)
+    WHERE status = 'pending';
+
+    CREATE INDEX IF NOT EXISTS idx_professional_invite_inbox
+    ON professional_collaboration_invites(invitee_id, status, created_at);
+
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -12343,6 +12365,100 @@ def render_world_connection_panels(world):
                 st.caption(f"{name} · {request['status'].title()} · {request['created_at']}")
 
 
+def send_professional_project_invite(invitee_id, project_title, project_summary=""):
+    """Send a project invitation only to an accepted Professional World connection."""
+    if not require_login():
+        return False, "Please sign in first."
+    inviter_id = st.session_state.user_id
+    title = str(project_title or "").strip()
+    summary = str(project_summary or "").strip()
+    if not (3 <= len(title) <= 120) or len(summary) > 1000:
+        return False, "Project title must be 3–120 characters; summary must be at most 1,000."
+    if not world_members_are_connected(inviter_id, invitee_id, "professional"):
+        return False, "A project invitation requires an accepted Professional World connection."
+    if world_members_blocked(inviter_id, invitee_id, "professional"):
+        return False, "This invitation cannot be sent because a member is blocked."
+    prefs = get_world_privacy_preferences(invitee_id)
+    if not prefs or not prefs.get("professional_discoverable"):
+        return False, "This member is not currently discoverable in Professional World."
+    invite_id = secrets.token_hex(16)
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_collaboration_invites
+        (id, inviter_id, invitee_id, project_title, project_summary, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)""",
+        (invite_id, inviter_id, invitee_id, title, summary, now, now),
+    )
+    if ok:
+        create_audit_log(inviter_id, "professional_project_invite_sent")
+        return True, "Project invitation sent."
+    return False, "Invitation could not be sent. A matching pending invitation may already exist."
+
+
+def list_professional_project_invites(direction="incoming", status="pending"):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    direction = str(direction or "").lower()
+    if direction not in ("incoming", "outgoing"):
+        return []
+    owner_col = "invitee_id" if direction == "incoming" else "inviter_id"
+    other_col = "inviter_id" if direction == "incoming" else "invitee_id"
+    if status not in ("pending", "accepted", "declined", "cancelled", "all"):
+        status = "pending"
+    status_sql = "" if status == "all" else " AND i.status = ?"
+    params = (user_id,) if status == "all" else (user_id, status)
+    return db_fetch_all(
+        f"""SELECT i.*, u.display_name AS other_display_name
+        FROM professional_collaboration_invites AS i
+        JOIN users AS u ON u.id = i.{other_col}
+        WHERE i.{owner_col} = ? {status_sql}
+        ORDER BY i.created_at DESC LIMIT 100""",
+        params,
+    )
+
+
+def respond_professional_project_invite(invite_id, response):
+    if not require_login():
+        return False, "Please sign in first."
+    response = str(response or "").lower()
+    if response not in ("accepted", "declined"):
+        return False, "Invalid invitation response."
+    user_id = st.session_state.user_id
+    invite = db_fetch_one(
+        "SELECT * FROM professional_collaboration_invites WHERE id = ? AND invitee_id = ? AND status = 'pending'",
+        (invite_id, user_id),
+    )
+    if not invite:
+        return False, "Pending invitation not found for this account."
+    if world_members_blocked(user_id, invite["inviter_id"], "professional"):
+        return False, "This invitation cannot be accepted while a member is blocked."
+    ok = db_execute(
+        "UPDATE professional_collaboration_invites SET status = ?, updated_at = ? WHERE id = ? AND invitee_id = ? AND status = 'pending'",
+        (response, datetime.now().isoformat(), invite_id, user_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_invite_" + response)
+        return True, "Invitation " + response + "."
+    return False, "Invitation could not be updated."
+
+
+def cancel_professional_project_invite(invite_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    ok = db_execute(
+        """UPDATE professional_collaboration_invites
+        SET status = 'cancelled', updated_at = ?
+        WHERE id = ? AND inviter_id = ? AND status = 'pending'""",
+        (datetime.now().isoformat(), invite_id, user_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_invite_cancelled")
+        return True, "Invitation cancelled."
+    return False, "Pending invitation not found for this account."
+
+
 def render_world_profile_directory(world):
     """Show only accounts that explicitly opted into this public directory."""
     if not require_login():
@@ -12390,8 +12506,49 @@ def render_world_profile_directory(world):
                     (st.success if ok else st.error)(message)
                     if ok:
                         st.rerun()
+                if world_key == "professional":
+                    with st.expander("Invite to a research project"):
+                        invite_title = st.text_input("Project title", key=f"project_invite_title_{profile['id']}", max_chars=120)
+                        invite_summary = st.text_area("Short project scope (no confidential details)", key=f"project_invite_summary_{profile['id']}", max_chars=1000)
+                        if st.button("Send project invitation", key=f"project_invite_send_{profile['id']}"):
+                            ok, message = send_professional_project_invite(profile["id"], invite_title, invite_summary)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
 
     render_world_connection_panels(world_key)
+    if world_key == "professional":
+        st.subheader("Research project invitations")
+        incoming_invites = list_professional_project_invites("incoming", "pending")
+        outgoing_invites = list_professional_project_invites("outgoing", "pending")
+        with st.expander(f"Incoming project invitations ({len(incoming_invites)})", expanded=True):
+            if not incoming_invites:
+                st.caption("No pending project invitations.")
+            for invite in incoming_invites:
+                st.markdown(f"**{invite['project_title']}** · from {invite.get('other_display_name') or 'NeuroLens member'}")
+                if invite.get("project_summary"):
+                    st.write(invite["project_summary"])
+                accept_col, decline_col = st.columns(2)
+                if accept_col.button("Accept project invite", key=f"project_invite_accept_{invite['id']}"):
+                    ok, message = respond_professional_project_invite(invite["id"], "accepted")
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if decline_col.button("Decline project invite", key=f"project_invite_decline_{invite['id']}"):
+                    ok, message = respond_professional_project_invite(invite["id"], "declined")
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+        with st.expander(f"Outgoing project invitations ({len(outgoing_invites)})"):
+            if not outgoing_invites:
+                st.caption("No pending outgoing invitations.")
+            for invite in outgoing_invites:
+                st.write(f"**{invite['project_title']}** · {invite.get('other_display_name') or 'NeuroLens member'}")
+                if st.button("Cancel project invitation", key=f"project_invite_cancel_{invite['id']}"):
+                    ok, message = cancel_professional_project_invite(invite["id"])
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
 
 
 def page_social_world():
