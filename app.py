@@ -582,6 +582,35 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_professional_invite_inbox
     ON professional_collaboration_invites(invitee_id, status, created_at);
 
+    CREATE TABLE IF NOT EXISTS professional_team_agreements (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 140),
+        scope TEXT NOT NULL CHECK(length(scope) BETWEEN 10 AND 3000),
+        responsibilities TEXT NOT NULL CHECK(length(responsibilities) BETWEEN 10 AND 3000),
+        deliverables TEXT NOT NULL DEFAULT '' CHECK(length(deliverables) <= 3000),
+        funding_terms TEXT NOT NULL DEFAULT '' CHECK(length(funding_terms) <= 2000),
+        authorship_terms TEXT NOT NULL DEFAULT '' CHECK(length(authorship_terms) <= 2000),
+        target_date TEXT,
+        status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'open', 'closed')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_team_agreement_consents (
+        agreement_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        decision TEXT NOT NULL CHECK(decision IN ('accepted', 'declined')),
+        note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 1000),
+        decided_at TEXT NOT NULL,
+        PRIMARY KEY(agreement_id, user_id),
+        FOREIGN KEY(agreement_id) REFERENCES professional_team_agreements(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
     CREATE TABLE IF NOT EXISTS professional_partner_profiles (
         user_id TEXT PRIMARY KEY,
         organisation_name TEXT NOT NULL CHECK(length(organisation_name) BETWEEN 2 AND 160),
@@ -13365,6 +13394,134 @@ def list_public_professional_partner_profiles(limit=50):
     )
 
 
+def create_professional_team_agreement(team_id, title, scope, responsibilities, deliverables="", funding_terms="", authorship_terms="", target_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    title, scope = str(title or "").strip(), str(scope or "").strip()
+    responsibilities = str(responsibilities or "").strip()
+    deliverables, funding_terms, authorship_terms = map(
+        lambda value: str(value or "").strip(),
+        (deliverables, funding_terms, authorship_terms),
+    )
+    if not (3 <= len(title) <= 140 and 10 <= len(scope) <= 3000 and 10 <= len(responsibilities) <= 3000):
+        return False, "Add a valid title, scope (10–3,000 chars) and responsibilities (10–3,000 chars)."
+    if len(deliverables) > 3000 or len(funding_terms) > 2000 or len(authorship_terms) > 2000:
+        return False, "One of the optional terms exceeds its character limit."
+    membership = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND t.owner_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id, user_id),
+    )
+    if not membership:
+        return False, "Only the active project owner can create an agreement draft."
+    due = str(target_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Enter a valid target date."
+    now = datetime.now().isoformat()
+    agreement_id = secrets.token_hex(16)
+    ok = db_execute(
+        """INSERT INTO professional_team_agreements
+        (id, team_id, created_by, title, scope, responsibilities, deliverables,
+         funding_terms, authorship_terms, target_date, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)""",
+        (agreement_id, team_id, user_id, title, scope, responsibilities,
+         deliverables, funding_terms, authorship_terms, due, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_agreement_drafted")
+        return True, "Agreement draft created. It has no effect until shared and individually accepted."
+    return False, "Could not create the agreement draft."
+
+
+def publish_professional_team_agreement(agreement_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    agreement = db_fetch_one(
+        """SELECT a.id FROM professional_team_agreements a
+        JOIN professional_project_teams t ON t.id = a.team_id
+        WHERE a.id = ? AND t.owner_id = ? AND t.status = 'active' AND a.status = 'draft'""",
+        (agreement_id, user_id),
+    )
+    if not agreement:
+        return False, "Only the project owner can publish an active draft."
+    ok = db_execute(
+        "UPDATE professional_team_agreements SET status = 'open', updated_at = ? WHERE id = ? AND status = 'draft'",
+        (datetime.now().isoformat(), agreement_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_agreement_opened")
+        return True, "Agreement shared with current team members for individual review."
+    return False, "Could not share this agreement."
+
+
+def list_my_professional_team_agreements(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT a.*, u.display_name AS creator_name,
+          (SELECT COUNT(*) FROM professional_team_agreement_consents c
+           WHERE c.agreement_id = a.id AND c.decision = 'accepted') AS accepted_count,
+          (SELECT COUNT(*) FROM professional_project_team_members m
+           WHERE m.team_id = a.team_id) AS member_count
+        FROM professional_team_agreements a
+        JOIN professional_project_team_members mine
+          ON mine.team_id = a.team_id AND mine.user_id = ?
+        JOIN users u ON u.id = a.created_by
+        WHERE a.team_id = ? ORDER BY a.created_at DESC""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def respond_professional_team_agreement(agreement_id, decision, note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    decision, note = str(decision or "").lower(), str(note or "").strip()
+    if decision not in ("accepted", "declined") or len(note) > 1000:
+        return False, "Choose accept or decline and keep the note under 1,000 characters."
+    agreement = db_fetch_one(
+        """SELECT a.id, a.team_id, a.status FROM professional_team_agreements a
+        JOIN professional_project_team_members m ON m.team_id = a.team_id
+        WHERE a.id = ? AND m.user_id = ?""",
+        (agreement_id, user_id),
+    )
+    if not agreement or agreement["status"] != "open":
+        return False, "This agreement is not open to your account."
+    ok = db_execute(
+        """INSERT INTO professional_team_agreement_consents
+        (agreement_id, user_id, decision, note, decided_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(agreement_id, user_id) DO UPDATE SET
+          decision = excluded.decision, note = excluded.note, decided_at = excluded.decided_at""",
+        (agreement_id, user_id, decision, note, datetime.now().isoformat()),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_agreement_response_" + decision)
+        return True, "Your response has been recorded. This is an internal project record, not a legally binding e-signature."
+    return False, "Could not record your response."
+
+
+def get_professional_team_agreement_consents(agreement_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT c.user_id, u.display_name, c.decision, c.note, c.decided_at
+        FROM professional_team_agreement_consents c
+        JOIN users u ON u.id = c.user_id
+        JOIN professional_team_agreements a ON a.id = c.agreement_id
+        JOIN professional_project_team_members m
+          ON m.team_id = a.team_id AND m.user_id = ?
+        WHERE c.agreement_id = ? ORDER BY c.decided_at""",
+        (st.session_state.user_id, agreement_id),
+    )
+
+
 def page_professional_world():
     render_world_hub("🚀 Professional World", "Build research skills, collaborations and professional outputs.", [
         ("Research Collaboration", "Define roles, deliverables, scope and written collaboration terms.", "Research Collaboration & Team Workspace"),
@@ -13474,6 +13631,70 @@ def page_professional_world():
             (st.success if ok else st.error)(message)
             if ok:
                 st.rerun()
+
+    st.divider()
+    st.subheader("📄 Cross-border Project Agreement Workspace")
+    st.caption("Project owners can prepare a written collaboration record. Current team members review and record their own decision.")
+    st.warning("This is a project coordination record, not legal advice, a contract template, a verified e-signature or institutional approval. Obtain appropriate institutional/legal review before relying on any agreement.")
+    for agreement_team in list_my_professional_project_teams():
+        if agreement_team["status"] != "active":
+            continue
+        with st.expander("Agreement workspace · " + agreement_team["title"]):
+            if agreement_team["member_role"] == "owner":
+                with st.form("agreement_draft_form_" + agreement_team["id"]):
+                    agreement_title = st.text_input("Agreement title", max_chars=140, key="agreement_title_" + agreement_team["id"])
+                    agreement_scope = st.text_area("Research scope and objectives", max_chars=3000, key="agreement_scope_" + agreement_team["id"])
+                    agreement_roles = st.text_area("Responsibilities and decision-making", max_chars=3000, key="agreement_roles_" + agreement_team["id"])
+                    agreement_outputs = st.text_area("Deliverables and milestones", max_chars=3000, key="agreement_outputs_" + agreement_team["id"])
+                    agreement_funding = st.text_area("Funding, expenses and resource terms (if applicable)", max_chars=2000, key="agreement_funding_" + agreement_team["id"])
+                    agreement_authorship = st.text_area("Authorship, acknowledgement and intellectual contribution principles", max_chars=2000, key="agreement_authorship_" + agreement_team["id"])
+                    agreement_date = st.text_input("Target completion date (YYYY-MM-DD, optional)", max_chars=10, key="agreement_date_" + agreement_team["id"])
+                    draft_agreement = st.form_submit_button("Create agreement draft")
+                if draft_agreement:
+                    ok, message = create_professional_team_agreement(agreement_team["id"], agreement_title, agreement_scope, agreement_roles, agreement_outputs, agreement_funding, agreement_authorship, agreement_date)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            for agreement in list_my_professional_team_agreements(agreement_team["id"]):
+                st.markdown("**" + agreement["title"] + "**")
+                st.caption("Status: " + agreement["status"].title() + " · Created by " + agreement["creator_name"])
+                st.write("**Scope:**", agreement["scope"])
+                st.write("**Responsibilities:**", agreement["responsibilities"])
+                if agreement.get("deliverables"):
+                    st.write("**Deliverables:**", agreement["deliverables"])
+                if agreement.get("funding_terms"):
+                    st.write("**Funding / resources:**", agreement["funding_terms"])
+                if agreement.get("authorship_terms"):
+                    st.write("**Authorship principles:**", agreement["authorship_terms"])
+                if agreement.get("target_date"):
+                    st.write("**Target date:**", agreement["target_date"])
+                if agreement["status"] == "draft" and agreement_team["member_role"] == "owner":
+                    if st.button("Share draft with team", key="publish_agreement_" + agreement["id"]):
+                        ok, message = publish_professional_team_agreement(agreement["id"])
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                elif agreement["status"] == "open":
+                    existing = db_fetch_one(
+                        "SELECT decision, note FROM professional_team_agreement_consents WHERE agreement_id = ? AND user_id = ?",
+                        (agreement["id"], st.session_state.user_id),
+                    )
+                    st.caption("Individual responses: " + str(agreement["accepted_count"]) + " accepted / " + str(agreement["member_count"]) + " team members")
+                    if not existing or agreement_team["member_role"] != "owner":
+                        response_note = st.text_input("Optional response note", max_chars=1000, key="agreement_note_" + agreement["id"])
+                        response_choice = st.radio("Your decision", ["accepted", "declined"], horizontal=True, key="agreement_decision_" + agreement["id"])
+                        if st.button("Record my decision", key="agreement_respond_" + agreement["id"]):
+                            ok, message = respond_professional_team_agreement(agreement["id"], response_choice, response_note)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                    else:
+                        st.caption("Your current response: " + existing["decision"].title())
+                    with st.expander("Team responses"):
+                        for consent in get_professional_team_agreement_consents(agreement["id"]):
+                            st.write(consent["display_name"] + " — " + consent["decision"].title())
+                            if consent.get("note"):
+                                st.caption(consent["note"])
 
     st.markdown("**Discover opted-in research partners**")
     partner_profiles = list_public_professional_partner_profiles()
