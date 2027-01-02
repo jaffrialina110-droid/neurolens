@@ -992,6 +992,24 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_professional_team_knowledge_outputs
     ON professional_team_knowledge_outputs(team_id, status, output_type);
 
+    CREATE TABLE IF NOT EXISTS professional_team_output_reviews (
+        id TEXT PRIMARY KEY,
+        output_id TEXT NOT NULL,
+        team_id TEXT NOT NULL,
+        requested_by TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','needs_info','verified','not_verified')),
+        reviewer_note TEXT NOT NULL DEFAULT '' CHECK(length(reviewer_note) <= 1500),
+        reviewed_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(output_id) REFERENCES professional_team_knowledge_outputs(id),
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(requested_by) REFERENCES users(id),
+        FOREIGN KEY(reviewed_by) REFERENCES users(id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_output_review_pending
+    ON professional_team_output_reviews(output_id) WHERE status IN ('pending','needs_info');
+
     CREATE TABLE IF NOT EXISTS professional_project_discovery (
         team_id TEXT PRIMARY KEY,
         enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
@@ -5996,7 +6014,7 @@ def page_owner_control_center():
 
     st.divider()
 
-    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_moderation, tab_verification, tab_roadmap = st.tabs([
+    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_moderation, tab_verification, tab_output_review, tab_roadmap = st.tabs([
         "Users",
         "Appointments",
         "Research",
@@ -6004,6 +6022,7 @@ def page_owner_control_center():
         "Security",
         "Message Moderation",
         "Partner Verification",
+        "Research Output Review",
         "Advanced Stage"
     ])
 
@@ -6160,6 +6179,41 @@ def page_owner_control_center():
                         st.rerun()
                 if review_cols[2].button("Unable to verify", key="partner_unverified_" + verification["id"]):
                     ok, message = owner_review_partner_verification(verification["id"], "not_verified", reviewer_note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+
+    with tab_output_review:
+        st.subheader("Research output and DOI evidence review")
+        st.caption("Owner review is a manual evidence check. NeuroLens does not automatically query Crossref, PubMed or publisher systems. A verified label means the submitted public evidence was reviewed, not that authorship, peer review or institutional endorsement is guaranteed.")
+        output_reviews = owner_list_professional_output_reviews(100)
+        if not output_reviews:
+            st.info("No research output review requests are pending.")
+        for output_review in output_reviews:
+            with st.container(border=True):
+                st.markdown("**" + output_review["title"] + "** · " + output_review["output_type"].title())
+                st.caption("Project: " + output_review["project_title"] + " · Requested by: " + output_review["requester_name"] + " · " + output_review["requested_at"])
+                st.write("Claimed status: " + output_review["output_status"].replace("_", " ").title())
+                if output_review.get("doi"):
+                    st.write("DOI: " + output_review["doi"])
+                if output_review.get("external_url"):
+                    st.markdown("[Open submitted evidence](" + output_review["external_url"] + ")")
+                if output_review.get("description"):
+                    st.write(output_review["description"])
+                note = st.text_area("Review note", max_chars=1500, key="output_review_note_" + output_review["review_id"])
+                review_cols = st.columns(3)
+                if review_cols[0].button("Mark evidence reviewed", key="output_verified_" + output_review["review_id"]):
+                    ok, message = owner_review_professional_output(output_review["review_id"], "verified", note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if review_cols[1].button("Request more information", key="output_more_info_" + output_review["review_id"]):
+                    ok, message = owner_review_professional_output(output_review["review_id"], "needs_info", note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if review_cols[2].button("Unable to verify", key="output_not_verified_" + output_review["review_id"]):
+                    ok, message = owner_review_professional_output(output_review["review_id"], "not_verified", note)
                     (st.success if ok else st.error)(message)
                     if ok:
                         st.rerun()
@@ -13480,12 +13534,86 @@ def list_professional_team_knowledge_outputs(team_id):
         return []
     return db_fetch_all(
         """SELECT o.id, o.output_type, o.title, o.description, o.status, o.external_url, o.doi,
-        o.created_at, o.updated_at, u.display_name AS submitted_by
+        o.created_at, o.updated_at, u.display_name AS submitted_by,
+        (SELECT r.status FROM professional_team_output_reviews r
+         WHERE r.output_id = o.id ORDER BY r.updated_at DESC LIMIT 1) AS review_status,
+        (SELECT r.reviewer_note FROM professional_team_output_reviews r
+         WHERE r.output_id = o.id ORDER BY r.updated_at DESC LIMIT 1) AS review_note
         FROM professional_team_knowledge_outputs o
         JOIN users u ON u.id = o.created_by
         WHERE o.team_id = ? ORDER BY o.updated_at DESC LIMIT 100""",
         (team_id,),
     )
+
+
+def request_professional_team_output_review(output_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    output = db_fetch_one(
+        """SELECT o.id, o.team_id FROM professional_team_knowledge_outputs o
+        JOIN professional_project_team_members m ON m.team_id = o.team_id
+        JOIN professional_project_teams t ON t.id = o.team_id
+        WHERE o.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (str(output_id or ""), user_id),
+    )
+    if not output:
+        return False, "Active project membership is required."
+    existing = db_fetch_one(
+        """SELECT id FROM professional_team_output_reviews
+        WHERE output_id = ? AND status IN ('pending','needs_info')""",
+        (output["id"],),
+    )
+    if existing:
+        return False, "A review request is already pending or needs more information."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_output_reviews
+        (id, output_id, team_id, requested_by, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)""",
+        (secrets.token_hex(16), output["id"], output["team_id"], user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_output_review_requested")
+        return True, "Research output review request submitted to the owner."
+    return False, "Could not submit the review request."
+
+
+def owner_list_professional_output_reviews(limit=100):
+    if not require_neurolens_permission("manage_platform"):
+        return []
+    return db_fetch_all(
+        """SELECT r.id AS review_id, r.status AS review_status, r.reviewer_note,
+        r.created_at AS requested_at, o.id AS output_id, o.output_type, o.title,
+        o.description, o.status AS output_status, o.external_url, o.doi,
+        t.title AS project_title, u.display_name AS requester_name
+        FROM professional_team_output_reviews r
+        JOIN professional_team_knowledge_outputs o ON o.id = r.output_id
+        JOIN professional_project_teams t ON t.id = r.team_id
+        JOIN users u ON u.id = r.requested_by
+        WHERE r.status IN ('pending','needs_info')
+        ORDER BY r.created_at ASC LIMIT ?""",
+        (max(1, min(int(limit or 100), 200)),),
+    ) or []
+
+
+def owner_review_professional_output(review_id, decision, note=""):
+    if not require_neurolens_permission("manage_platform"):
+        return False, "Owner permission required."
+    decision = str(decision or "").strip().lower()
+    note = str(note or "").strip()
+    if decision not in ("verified", "needs_info", "not_verified") or len(note) > 1500:
+        return False, "Choose a valid review decision and note."
+    changed = db_execute(
+        """UPDATE professional_team_output_reviews
+        SET status = ?, reviewer_note = ?, reviewed_by = ?, updated_at = ?
+        WHERE id = ? AND status IN ('pending','needs_info')""",
+        (decision, note, st.session_state.user_id, datetime.now().isoformat(), str(review_id or "")),
+    )
+    if changed:
+        create_audit_log(st.session_state.user_id, "professional_team_output_review:" + decision)
+        return True, "Research output review updated."
+    return False, "Review was not updated; it may already have been handled."
 
 
 def get_professional_team_contribution_intelligence(team_id):
@@ -16173,6 +16301,16 @@ def page_professional_world():
                                 st.caption('DOI: ' + output['doi'])
                             if output.get('external_url'):
                                 st.markdown('[Open public output](' + output['external_url'] + ')')
+                            review_status = output.get('review_status') or 'not_requested'
+                            st.caption('Owner review: ' + review_status.replace('_',' ').title())
+                            if review_status in ('not_requested', 'not_verified'):
+                                if st.button('Request owner review', key='request_output_review_' + output['id']):
+                                    ok, message = request_professional_team_output_review(output['id'])
+                                    (st.success if ok else st.error)(message)
+                                    if ok:
+                                        st.rerun()
+                            if output.get('review_note'):
+                                st.caption('Reviewer note: ' + output['review_note'])
                 else:
                     st.caption('No research outputs have been recorded for this project yet.')
                 partner_performance = get_professional_team_partner_performance(report['team_id'])
