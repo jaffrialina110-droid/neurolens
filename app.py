@@ -15001,6 +15001,49 @@ def get_professional_team_agreement_consents(agreement_id):
     )
 
 
+
+def get_professional_team_agreement_lifecycle_summary(team_id):
+    """Return account-scoped lifecycle reminders for agreements in a team."""
+    if not require_login():
+        return {"total": 0, "overdue": 0, "due_soon": 0, "rows": []}
+    membership = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, st.session_state.user_id),
+    )
+    if not membership:
+        return {"total": 0, "overdue": 0, "due_soon": 0, "rows": []}
+    rows = db_fetch_all(
+        """SELECT a.id, a.title, a.status AS agreement_status,
+          l.review_date, l.renewal_date, l.lifecycle_status
+        FROM professional_team_agreements a
+        LEFT JOIN professional_team_agreement_lifecycle l ON l.agreement_id = a.id
+        WHERE a.team_id = ? AND a.status = 'open'
+        ORDER BY a.updated_at DESC""",
+        (team_id,),
+    )
+    today = date.today()
+    overdue, due_soon = 0, 0
+    for row in rows:
+        row["reminders"] = []
+        for field, label in (("review_date", "Review"), ("renewal_date", "Renewal")):
+            raw = str(row.get(field) or "").strip()
+            if not raw:
+                continue
+            try:
+                due = date.fromisoformat(raw)
+            except ValueError:
+                continue
+            days = (due - today).days
+            if days < 0:
+                overdue += 1
+                row["reminders"].append(label + " overdue by " + str(abs(days)) + " day(s)")
+            elif days <= 30:
+                due_soon += 1
+                row["reminders"].append(label + " due in " + str(days) + " day(s)")
+    return {"total": len(rows), "overdue": overdue, "due_soon": due_soon, "rows": rows}
+
 def page_professional_world():
     render_world_hub("🚀 Professional World", "Build research skills, collaborations and professional outputs.", [
         ("Research Collaboration", "Define roles, deliverables, scope and written collaboration terms.", "Research Collaboration & Team Workspace"),
@@ -15244,6 +15287,23 @@ def page_professional_world():
 
     st.divider()
     st.subheader("📄 Cross-border Project Agreement Workspace")
+    st.caption("Review and renewal dates are project reminders only; they do not automatically renew, terminate or legally validate an agreement.")
+    for lifecycle_team in list_my_professional_project_teams():
+        if lifecycle_team["status"] != "active":
+            continue
+        lifecycle_summary = get_professional_team_agreement_lifecycle_summary(lifecycle_team["id"])
+        if lifecycle_summary["total"]:
+            with st.expander("Agreement lifecycle overview · " + lifecycle_team["title"], expanded=bool(lifecycle_summary["overdue"] or lifecycle_summary["due_soon"])):
+                lc1, lc2, lc3 = st.columns(3)
+                lc1.metric("Open agreements", lifecycle_summary["total"])
+                lc2.metric("Overdue dates", lifecycle_summary["overdue"])
+                lc3.metric("Due within 30 days", lifecycle_summary["due_soon"])
+                for lifecycle_row in lifecycle_summary["rows"]:
+                    if lifecycle_row["reminders"]:
+                        st.write("**" + lifecycle_row["title"] + "** · " + " | ".join(lifecycle_row["reminders"]))
+                    elif lifecycle_row.get("review_date") or lifecycle_row.get("renewal_date"):
+                        st.caption(lifecycle_row["title"] + " · No date due within 30 days.")
+
     st.caption("Project owners can prepare a written collaboration record. Current team members review and record their own decision.")
     st.warning("This is a project coordination record, not legal advice, a contract template, a verified e-signature or institutional approval. Obtain appropriate institutional/legal review before relying on any agreement.")
     for agreement_team in list_my_professional_project_teams():
