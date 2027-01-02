@@ -645,6 +645,32 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_professional_project_updates_team
     ON professional_project_updates(team_id, created_at);
 
+    CREATE TABLE IF NOT EXISTS professional_project_discovery (
+        team_id TEXT PRIMARY KEY,
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
+        updated_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(updated_by) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_project_join_requests (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        requester_id TEXT NOT NULL,
+        message TEXT NOT NULL DEFAULT '' CHECK(length(message) <= 1000),
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK(status IN ('pending', 'accepted', 'declined', 'cancelled')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(team_id, requester_id, status),
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(requester_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_project_join_requests_team
+    ON professional_project_join_requests(team_id, status, created_at);
+
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -12770,6 +12796,139 @@ def get_professional_project_progress(team_id):
     }
 
 
+def set_professional_project_discoverable(team_id, enabled):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    if not owner:
+        return False, "Only the active project owner can change discovery."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_project_discovery (team_id, enabled, updated_by, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(team_id) DO UPDATE SET enabled = excluded.enabled,
+            updated_by = excluded.updated_by, updated_at = excluded.updated_at""",
+        (team_id, 1 if enabled else 0, user_id, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_discovery_updated")
+        return True, "Project discovery preference updated."
+    return False, "Could not update project discovery."
+
+
+def list_discoverable_professional_projects(limit=30):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT t.id, t.title, t.summary, t.created_at,
+                  u.display_name AS owner_name,
+                  (SELECT COUNT(*) FROM professional_project_team_members m
+                   WHERE m.team_id = t.id) AS member_count
+        FROM professional_project_teams t
+        JOIN professional_project_discovery d ON d.team_id = t.id AND d.enabled = 1
+        JOIN users u ON u.id = t.owner_id AND u.active = 1
+        WHERE t.status = 'active' AND t.owner_id != ?
+        ORDER BY t.created_at DESC LIMIT ?""",
+        (st.session_state.user_id, max(1, min(int(limit), 100))),
+    )
+
+
+def request_professional_project_join(team_id, message=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    message = str(message or "").strip()
+    if len(message) > 1000:
+        return False, "Request message must be at most 1,000 characters."
+    project = db_fetch_one(
+        """SELECT t.id, t.owner_id FROM professional_project_teams t
+        JOIN professional_project_discovery d ON d.team_id = t.id AND d.enabled = 1
+        WHERE t.id = ? AND t.status = 'active'""",
+        (team_id,),
+    )
+    if not project:
+        return False, "This project is not currently open for discovery."
+    if project["owner_id"] == user_id:
+        return False, "You already own this project."
+    if db_fetch_one(
+        "SELECT team_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    ):
+        return False, "You are already a member of this project."
+    if world_members_blocked(user_id, project["owner_id"], "professional"):
+        return False, "This request cannot be sent because a member is blocked."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_project_join_requests
+        (id, team_id, requester_id, message, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)""",
+        (secrets.token_hex(16), team_id, user_id, message, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_join_requested")
+        return True, "Join request sent to the project owner."
+    return False, "A request may already be pending for this project."
+
+
+def list_professional_project_join_requests(team_id):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ?",
+        (team_id, user_id),
+    )
+    if not owner:
+        return []
+    return db_fetch_all(
+        """SELECT r.id, r.message, r.created_at, u.display_name
+        FROM professional_project_join_requests r
+        JOIN users u ON u.id = r.requester_id
+        WHERE r.team_id = ? AND r.status = 'pending'
+        ORDER BY r.created_at LIMIT 100""",
+        (team_id,),
+    )
+
+
+def respond_professional_project_join_request(request_id, response):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    choice = str(response or "").lower()
+    if choice not in ("accepted", "declined"):
+        return False, "Choose accept or decline."
+    request = db_fetch_one(
+        """SELECT r.id, r.team_id, r.requester_id
+        FROM professional_project_join_requests r
+        JOIN professional_project_teams t ON t.id = r.team_id
+        WHERE r.id = ? AND t.owner_id = ? AND t.status = 'active' AND r.status = 'pending'""",
+        (request_id, user_id),
+    )
+    if not request:
+        return False, "Pending request not found for a project you own."
+    now = datetime.now().isoformat()
+    if choice == "accepted":
+        ok = db_execute(
+            """INSERT OR IGNORE INTO professional_project_team_members
+            (team_id, user_id, member_role, joined_at) VALUES (?, ?, 'contributor', ?)""",
+            (request["team_id"], request["requester_id"], now),
+        )
+        if not ok:
+            return False, "Could not add this member."
+    ok = db_execute(
+        "UPDATE professional_project_join_requests SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
+        (choice, now, request_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_join_request_" + choice)
+        return True, "Join request " + choice + "."
+    return False, "Could not update the join request."
+
+
 def cancel_professional_project_invite(invite_id):
     if not require_login():
         return False, "Please sign in first."
@@ -12987,6 +13146,61 @@ def page_professional_world():
         ("Ayna AI", "Get help understanding neuroscience and research concepts.", "Ayna AI"),
     ], "access_professional_world")
     render_world_profile_directory("professional")
+    st.divider()
+    st.subheader("🌐 Global Research Project Network")
+    st.caption("Owners can opt in to list an active project. Other members may request to join; the owner must approve. Only the project title, short scope, owner display name and member count are shown.")
+    discoverable = list_discoverable_professional_projects()
+    if not discoverable:
+        st.info("No public research projects are listed yet.")
+    for project in discoverable:
+        with st.container(border=True):
+            st.markdown(f"**{project['title']}**")
+            st.caption(f"Project owner: {project['owner_name']} · Members: {project['member_count']}")
+            if project.get("summary"):
+                st.write(project["summary"])
+            with st.form(f"join_public_project_{project['id']}"):
+                join_note = st.text_area("Message to project owner (optional)", max_chars=1000, key=f"join_note_{project['id']}")
+                join_submit = st.form_submit_button("Request to join")
+            if join_submit:
+                ok, message = request_professional_project_join(project["id"], join_note)
+                (st.success if ok else st.error)(message)
+    st.markdown("**Manage your project's public listing and join requests**")
+    for own_team in list_my_professional_project_teams():
+        if own_team["member_role"] != "owner":
+            continue
+        setting = db_fetch_one(
+            "SELECT enabled FROM professional_project_discovery WHERE team_id = ?",
+            (own_team["id"],),
+        )
+        current_enabled = bool(setting and setting.get("enabled"))
+        with st.expander(own_team["title"]):
+            new_enabled = st.checkbox(
+                "List this project in Global Research Project Network",
+                value=current_enabled, key=f"public_project_{own_team['id']}",
+            )
+            if st.button("Save listing preference", key=f"save_public_project_{own_team['id']}"):
+                ok, message = set_professional_project_discoverable(own_team["id"], new_enabled)
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+            requests = list_professional_project_join_requests(own_team["id"])
+            if not requests:
+                st.caption("No pending join requests.")
+            for request in requests:
+                st.write(f"**{request['display_name']}** · {request['created_at']}")
+                if request.get("message"):
+                    st.caption(request["message"])
+                req_cols = st.columns(2)
+                if req_cols[0].button("Accept", key=f"accept_project_join_{request['id']}"):
+                    ok, message = respond_professional_project_join_request(request["id"], "accepted")
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if req_cols[1].button("Decline", key=f"decline_project_join_{request['id']}"):
+                    ok, message = respond_professional_project_join_request(request["id"], "declined")
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
 
 
 def page_healing_world():
