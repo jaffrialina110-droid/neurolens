@@ -14871,7 +14871,13 @@ def list_professional_team_agreement_amendments(agreement_id):
     if not require_login():
         return []
     return db_fetch_all(
-        """SELECT v.version_number, v.change_summary, v.created_at, u.display_name AS author_name
+        """SELECT v.version_number, v.change_summary, v.created_at, u.display_name AS author_name,
+          v.title AS archived_title, v.scope AS archived_scope,
+          v.responsibilities AS archived_responsibilities,
+          v.deliverables AS archived_deliverables,
+          v.funding_terms AS archived_funding_terms,
+          v.authorship_terms AS archived_authorship_terms,
+          v.target_date AS archived_target_date
         FROM professional_team_agreement_amendments v
         JOIN professional_team_agreements a ON a.id = v.agreement_id
         JOIN professional_project_team_members m ON m.team_id = a.team_id AND m.user_id = ?
@@ -15430,6 +15436,18 @@ def page_professional_world():
                         for version_row in amendment_history:
                             st.write("Archived terms before version " + str(version_row["version_number"]) + " (previous version " + str(int(version_row["version_number"]) - 1) + ") · " + version_row["author_name"] + " · " + version_row["created_at"])
                             st.caption(version_row["change_summary"])
+                            with st.expander("View archived version " + str(int(version_row["version_number"]) - 1) + " terms"):
+                                st.write("**Title:**", version_row["archived_title"])
+                                st.write("**Scope:**", version_row["archived_scope"])
+                                st.write("**Responsibilities:**", version_row["archived_responsibilities"])
+                                if version_row.get("archived_deliverables"):
+                                    st.write("**Deliverables:**", version_row["archived_deliverables"])
+                                if version_row.get("archived_funding_terms"):
+                                    st.write("**Funding / resources:**", version_row["archived_funding_terms"])
+                                if version_row.get("archived_authorship_terms"):
+                                    st.write("**Authorship principles:**", version_row["archived_authorship_terms"])
+                                if version_row.get("archived_target_date"):
+                                    st.write("**Target date:**", version_row["archived_target_date"])
                 if agreement_team["member_role"] == "owner":
                     with st.expander("Agreement lifecycle schedule"):
                         with st.form("agreement_lifecycle_" + agreement["id"]):
