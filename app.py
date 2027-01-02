@@ -663,13 +663,16 @@ def initialize_database():
             CHECK(status IN ('pending', 'accepted', 'declined', 'cancelled')),
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
-        UNIQUE(team_id, requester_id, status),
         FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
         FOREIGN KEY(requester_id) REFERENCES users(id)
     );
 
     CREATE INDEX IF NOT EXISTS idx_project_join_requests_team
     ON professional_project_join_requests(team_id, status, created_at);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_project_join_requests_pending
+    ON professional_project_join_requests(team_id, requester_id)
+    WHERE status = 'pending';
 
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
