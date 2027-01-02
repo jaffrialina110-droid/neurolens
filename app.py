@@ -523,6 +523,43 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_world_messages_pair
     ON world_direct_messages(world, sender_id, recipient_id, created_at);
 
+    CREATE TABLE IF NOT EXISTS world_message_reads (
+        message_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        read_at TEXT NOT NULL,
+        PRIMARY KEY(message_id, user_id),
+        FOREIGN KEY(message_id) REFERENCES world_direct_messages(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS world_member_blocks (
+        id TEXT PRIMARY KEY,
+        blocker_id TEXT NOT NULL,
+        blocked_id TEXT NOT NULL,
+        world TEXT NOT NULL CHECK(world IN ('social', 'professional')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(blocker_id) REFERENCES users(id),
+        FOREIGN KEY(blocked_id) REFERENCES users(id),
+        CHECK(blocker_id != blocked_id),
+        UNIQUE(blocker_id, blocked_id, world)
+    );
+
+    CREATE TABLE IF NOT EXISTS world_message_reports (
+        id TEXT PRIMARY KEY,
+        message_id TEXT NOT NULL,
+        reporter_id TEXT NOT NULL,
+        reason TEXT NOT NULL CHECK(length(reason) BETWEEN 3 AND 500),
+        status TEXT NOT NULL DEFAULT 'submitted'
+            CHECK(status IN ('submitted', 'reviewed', 'closed')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(message_id) REFERENCES world_direct_messages(id),
+        FOREIGN KEY(reporter_id) REFERENCES users(id),
+        UNIQUE(message_id, reporter_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_world_unread_messages
+    ON world_direct_messages(recipient_id, world, created_at);
+
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -6049,6 +6086,123 @@ def world_members_are_connected(user_a, user_b, world):
     return bool(connection)
 
 
+def world_members_blocked(user_a, user_b, world):
+    world_key = str(world or "").strip().lower()
+    if not user_a or not user_b or world_key not in ("social", "professional"):
+        return True
+    return bool(db_fetch_one(
+        """
+        SELECT id FROM world_member_blocks
+        WHERE world = ?
+          AND ((blocker_id = ? AND blocked_id = ?)
+            OR (blocker_id = ? AND blocked_id = ?))
+        LIMIT 1
+        """,
+        (world_key, user_a, user_b, user_b, user_a),
+    ))
+
+
+def block_world_member(other_user_id, world):
+    if not require_login():
+        return False, "Please sign in first."
+    blocker_id = st.session_state.user_id
+    other_user_id = str(other_user_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not other_user_id or other_user_id == blocker_id:
+        return False, "Choose a valid member and world."
+    if not world_members_are_connected(blocker_id, other_user_id, world_key):
+        return False, "You can block members only from an existing connection."
+    saved = db_execute(
+        """
+        INSERT OR IGNORE INTO world_member_blocks
+        (id, blocker_id, blocked_id, world, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (secrets.token_hex(16), blocker_id, other_user_id, world_key, datetime.now().isoformat()),
+    )
+    if saved:
+        create_audit_log(blocker_id, f"world_member_blocked:{world_key}")
+        return True, "Member blocked in this world. Messaging is disabled between both accounts."
+    return False, "Block action could not be saved."
+
+
+def report_world_message(message_id, reason):
+    if not require_login():
+        return False, "Please sign in first."
+    reporter_id = st.session_state.user_id
+    message_id = str(message_id or "").strip()
+    reason_text = str(reason or "").strip()
+    if len(reason_text) < 3 or len(reason_text) > 500:
+        return False, "Please provide a reason between 3 and 500 characters."
+    message = db_fetch_one(
+        """
+        SELECT id, sender_id, recipient_id, world
+        FROM world_direct_messages
+        WHERE id = ? AND (sender_id = ? OR recipient_id = ?)
+        """,
+        (message_id, reporter_id, reporter_id),
+    )
+    if not message or message["sender_id"] == reporter_id:
+        return False, "Only a received message can be reported."
+    saved = db_execute(
+        """
+        INSERT OR IGNORE INTO world_message_reports
+        (id, message_id, reporter_id, reason, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (secrets.token_hex(16), message_id, reporter_id, reason_text, datetime.now().isoformat()),
+    )
+    if saved:
+        create_audit_log(reporter_id, f"world_message_reported:{message['world']}")
+        return True, "Report submitted for review."
+    return False, "This message may already have been reported."
+
+
+def count_unread_world_messages(other_user_id, world):
+    if not require_login():
+        return 0
+    viewer_id = st.session_state.user_id
+    other_user_id = str(other_user_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not other_user_id:
+        return 0
+    if not world_members_are_connected(viewer_id, other_user_id, world_key) or world_members_blocked(viewer_id, other_user_id, world_key):
+        return 0
+    row = db_fetch_one(
+        """
+        SELECT COUNT(*) AS unread_count
+        FROM world_direct_messages AS m
+        LEFT JOIN world_message_reads AS rd
+          ON rd.message_id = m.id AND rd.user_id = ?
+        WHERE m.world = ? AND m.sender_id = ? AND m.recipient_id = ?
+          AND rd.message_id IS NULL
+        """,
+        (viewer_id, world_key, other_user_id, viewer_id),
+    )
+    return int(row["unread_count"]) if row else 0
+
+
+def mark_world_messages_read(other_user_id, world):
+    if not require_login():
+        return False
+    viewer_id = st.session_state.user_id
+    other_user_id = str(other_user_id or "").strip()
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not other_user_id:
+        return False
+    if not world_members_are_connected(viewer_id, other_user_id, world_key) or world_members_blocked(viewer_id, other_user_id, world_key):
+        return False
+    return db_execute(
+        """
+        INSERT OR IGNORE INTO world_message_reads (message_id, user_id, read_at)
+        SELECT m.id, ?, ?
+        FROM world_direct_messages AS m
+        WHERE m.world = ? AND m.sender_id = ? AND m.recipient_id = ?
+        """,
+        (viewer_id, datetime.now().isoformat(), world_key, other_user_id, viewer_id),
+    )
+
+
 def send_world_direct_message(recipient_id, world, message_text):
     """Save a short message only between accepted connections in one world."""
     if not require_login():
@@ -6073,6 +6227,8 @@ def send_world_direct_message(recipient_id, world, message_text):
     )
     if not recipient or not world_members_are_connected(sender_id, recipient_id, world_key):
         return False, "Messaging is available only with accepted connections in this world."
+    if world_members_blocked(sender_id, recipient_id, world_key):
+        return False, "Messaging is disabled because one member has blocked the other."
 
     message_id = secrets.token_hex(16)
     saved = db_execute(
@@ -6099,6 +6255,8 @@ def get_world_direct_messages(other_user_id, world, limit=100):
     if world_key not in ("social", "professional") or not other_user_id:
         return []
     if not world_members_are_connected(viewer_id, other_user_id, world_key):
+        return []
+    if world_members_blocked(viewer_id, other_user_id, world_key):
         return []
 
     safe_limit = max(1, min(int(limit or 100), 100))
