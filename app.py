@@ -12598,6 +12598,62 @@ def list_professional_project_team_members(team_id):
     )
 
 
+def leave_professional_project_team(team_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    team = db_fetch_one(
+        """SELECT t.id, t.owner_id, m.member_role FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not team:
+        return False, "Active team membership not found."
+    if team["owner_id"] == user_id or team["member_role"] == "owner":
+        return False, "The project owner cannot leave until ownership transfer is supported."
+    db_execute(
+        "UPDATE professional_project_tasks SET assigned_to = NULL, updated_at = ? WHERE team_id = ? AND assigned_to = ?",
+        (datetime.now().isoformat(), team_id, user_id),
+    )
+    ok = db_execute(
+        "DELETE FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_team_left")
+        return True, "You left the project team. Your assigned tasks were returned to the unassigned queue."
+    return False, "Could not leave the project team."
+
+
+def remove_professional_project_member(team_id, member_id):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    owner = db_fetch_one(
+        "SELECT id FROM professional_project_teams WHERE id = ? AND owner_id = ? AND status = 'active'",
+        (team_id, user_id),
+    )
+    target = db_fetch_one(
+        "SELECT member_role FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, member_id),
+    )
+    if not owner or not target or member_id == user_id or target["member_role"] == "owner":
+        return False, "Only the active project owner can remove another non-owner member."
+    db_execute(
+        "UPDATE professional_project_tasks SET assigned_to = NULL, updated_at = ? WHERE team_id = ? AND assigned_to = ?",
+        (datetime.now().isoformat(), team_id, member_id),
+    )
+    ok = db_execute(
+        "DELETE FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, member_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_member_removed")
+        return True, "Member removed. Their assigned tasks are now unassigned."
+    return False, "Could not remove this member."
+
+
 def update_professional_team_member_role(team_id, member_id, new_role):
     if not require_login():
         return False, "Please sign in first."
@@ -13127,6 +13183,18 @@ def render_world_profile_directory(world):
                 members = list_professional_project_team_members(team["id"])
                 for member in members:
                     st.write(f"• {member['display_name']} — {member['member_role'].title()}")
+                    if team["member_role"] == "owner" and member["user_id"] != st.session_state.user_id:
+                        if st.button("Remove member", key=f"remove_project_member_{team['id']}_{member['user_id']}"):
+                            ok, message = remove_professional_project_member(team["id"], member["user_id"])
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                if team["member_role"] != "owner" and team["status"] == "active":
+                    if st.button("Leave project team", key=f"leave_project_team_{team['id']}"):
+                        ok, message = leave_professional_project_team(team["id"])
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
                 st.markdown("**Project tasks & milestones**")
                 if team["member_role"] in ("owner", "lead") and team["status"] == "active":
                     with st.form(f"new_project_task_{team['id']}"):
