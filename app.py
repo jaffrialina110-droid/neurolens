@@ -14878,7 +14878,7 @@ def page_professional_world():
                 )
         st.download_button(
             "Download project reporting CSV",
-            data=__import__("csv").DictWriter if False else "Project,Team status,Your role,Partners,Tasks total,Tasks completed,Tasks blocked,Deliverables total,Deliverables completed,Deliverables blocked,Deliverables overdue,Milestones total,Milestones completed,Milestones at risk,Milestones overdue\n" + "\n".join(
+            data="Project,Team status,Your role,Partners,Tasks total,Tasks completed,Tasks blocked,Deliverables total,Deliverables completed,Deliverables blocked,Deliverables overdue,Milestones total,Milestones completed,Milestones at risk,Milestones overdue\n" + "\n".join(
                 ",".join('"' + str(value).replace('"', '""') + '"' for value in [
                     item["title"], item["team_status"], item["role"], item["partners_total"],
                     item["tasks_total"], item["tasks_completed"], item["tasks_blocked"],
