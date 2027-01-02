@@ -11885,7 +11885,20 @@ def render_world_connection_panels(world):
                 if ok:
                     st.rerun()
 
-    history = [r for r in incoming + outgoing if r["status"] != "pending"]
+    accepted = [r for r in incoming + outgoing if r["status"] == "accepted"]
+    if accepted:
+        with st.expander(f"Your {label if 'label' in locals() else world_key.title()} connections ({len(accepted)})"):
+            seen = set()
+            for request in accepted:
+                name = str(request.get("other_display_name") or "NeuroLens member")
+                identity = (name, request["world"])
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                st.write(f"**{name}**")
+                st.caption(f"Connected in {request['world'].title()} World")
+
+    history = [r for r in incoming + outgoing if r["status"] in ("declined", "cancelled")]
     if history:
         with st.expander("Recent request history"):
             for request in history[:20]:
