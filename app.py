@@ -15071,6 +15071,33 @@ def get_professional_team_agreement_version_consent_summary(agreement_id):
     )
 
 
+def get_professional_team_agreement_version_responses(agreement_id, version_number):
+    """Return named acknowledgement states for one version to current team members only."""
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT m.user_id, u.display_name, m.role AS member_role,
+          COALESCE(c.decision, 'pending') AS decision,
+          COALESCE(c.note, '') AS note, c.decided_at
+        FROM professional_team_agreements a
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = a.team_id AND viewer.user_id = ?
+        JOIN professional_project_team_members m
+          ON m.team_id = a.team_id
+        JOIN users u ON u.id = m.user_id
+        LEFT JOIN professional_team_agreement_version_consents c
+          ON c.agreement_id = a.id AND c.version_number = ? AND c.user_id = m.user_id
+        WHERE a.id = ? AND EXISTS (
+          SELECT 1 FROM professional_project_teams t
+          WHERE t.id = a.team_id AND t.status = 'active'
+        )
+        ORDER BY CASE COALESCE(c.decision, 'pending')
+          WHEN 'declined' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
+          u.display_name COLLATE NOCASE""",
+        (st.session_state.user_id, int(version_number), agreement_id),
+    )
+
+
 def get_professional_team_agreement_lifecycle_summary(team_id):
     """Return account-scoped lifecycle reminders for agreements in a team."""
     if not require_login():
@@ -15430,6 +15457,17 @@ def page_professional_world():
                                 " · " + str(response_version["declined_count"] or 0) + " declined"
                             )
                             st.caption("Latest response: " + str(response_version.get("latest_response") or "Not available"))
+                            version_members = get_professional_team_agreement_version_responses(
+                                agreement["id"], response_version["version_number"]
+                            )
+                            for version_member in version_members:
+                                status_label = str(version_member["decision"]).title()
+                                st.write(
+                                    version_member["display_name"] + " · " +
+                                    str(version_member["member_role"]).title() + " · " + status_label
+                                )
+                                if version_member.get("note"):
+                                    st.caption(version_member["note"])
                 amendment_history = list_professional_team_agreement_amendments(agreement["id"])
                 if amendment_history:
                     with st.expander("Amendment history"):
