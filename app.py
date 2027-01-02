@@ -7856,6 +7856,8 @@ def page_research_reference_citation_manager():
         notes = st.text_area("Personal notes / relevance")
         submitted = st.form_submit_button("Save reference")
     def _normalise_doi(value):
+        import re
+
         doi_value = str(value or "").strip()
         doi_value = re.sub(
             r"^(?:https?://)?(?:www\.)?doi\.org/|^doi:\s*",
