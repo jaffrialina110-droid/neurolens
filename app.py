@@ -1285,6 +1285,11 @@ def render_neural_animation():
 INITIAL_STAGE_PAGES = [
     "Welcome",
     "NeuroWorld",
+    "Social World",
+    "Professional World",
+    "Healing World",
+    "Research World",
+    "Brain World",
     "Account",
     "Brain Explorer",
     "CSTC Learning",
@@ -11406,6 +11411,80 @@ confidentiality and intellectual-property terms in writing with all parties.
     st.caption("This draft is session-only; it does not invite members or synchronize team data.")
 
 
+def render_world_hub(title, subtitle, routes):
+    """Render a world-specific landing page with links to existing modules."""
+    st.title(title)
+    st.caption(subtitle)
+    st.markdown(
+        '<div class="neuro-hero"><h3>Your space, your next step</h3>'
+        '<p>Choose a workspace below. Features open their existing module; '
+        'availability and access rules remain controlled by that module.</p></div>',
+        unsafe_allow_html=True,
+    )
+    columns = st.columns(2)
+    for index, (label, description, destination) in enumerate(routes):
+        with columns[index % 2]:
+            st.markdown(
+                f'<div class="neuro-card" style="min-height:145px;">'
+                f'<h4>{label}</h4><p>{description}</p></div>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                f"Open {label}",
+                key=f"world_{title}_{index}",
+                use_container_width=True,
+            ):
+                st.session_state.page = destination
+                st.rerun()
+
+
+def page_social_world():
+    render_world_hub("🌍 Social World", "A community pathway for learning, discussion and shared ideas.", [
+        ("NeuroSocial", "Create and manage your local community discussion drafts.", "NeuroSocial"),
+        ("Behaviour Decoding Forum", "Explore evidence-aware prompts about behaviour and context.", "Behaviour Decoding Forum"),
+    ])
+
+
+def page_professional_world():
+    render_world_hub("🚀 Professional World", "Build research skills, collaborations and professional outputs.", [
+        ("Research Collaboration", "Define roles, deliverables, scope and written collaboration terms.", "Research Collaboration & Team Workspace"),
+        ("Manuscript Builder", "Organize a research manuscript and its sections.", "Research Publication & Manuscript Builder"),
+        ("Grant & Funding Planner", "Prepare a structured research funding proposal.", "Research Grant & Funding Proposal Builder"),
+        ("Ayna AI", "Get help understanding neuroscience and research concepts.", "Ayna AI"),
+    ])
+
+
+def page_healing_world():
+    render_world_hub("🌱 Healing World", "A private, supportive pathway for reflection and self-care.", [
+        ("Personal Healing", "Use guided reflection and wellbeing check-ins.", "Personal Healing"),
+        ("Private Journal", "Open your personal encrypted journal workspace.", "Private Journal"),
+        ("Private Ask Ayna", "Explore the private assistant pathway.", "Private Ask Ayna"),
+    ])
+    st.info("NeuroLens is not emergency care or a replacement for qualified mental-health support.")
+
+
+def page_research_world():
+    render_world_hub("🔬 Research World", "A structured environment for research planning and knowledge development.", [
+        ("Research Planning", "Develop a topic, gap, question and study plan.", "Research Planning Workspace"),
+        ("Literature Review", "Organize evidence in a literature review matrix.", "Literature Review Matrix"),
+        ("Research Ethics", "Prepare an ethics and governance planning record.", "Research Ethics & Study Governance Center"),
+        ("Research Collaboration", "Plan team roles, deliverables and milestones.", "Research Collaboration & Team Workspace"),
+        ("Data Analysis", "Work with analysis and results planning tools.", "Data Analysis & Results Workspace"),
+        ("Research Library", "Explore and bookmark research resources.", "Research Library"),
+    ])
+
+
+def page_brain_world():
+    render_world_hub("🧠 Brain World", "Explore brain systems through interactive educational experiences.", [
+        ("Brain Journey", "Take a guided tour of major cognitive systems.", "Brain Journey"),
+        ("Explore Brain", "Explore brain regions and their functions.", "Explore Brain"),
+        ("Neuroscience Lab", "Open cognitive experiments and learning activities.", "Lab"),
+        ("Cognitive Challenges", "Try structured attention, memory and reasoning activities.", "Cognitive Challenges"),
+        ("Brain Puzzle", "Practice with interactive brain puzzles.", "Brain Puzzle"),
+        ("CSTC Circuit Learning", "Explore cortico-striato-thalamo-cortical circuitry.", "CSTC Circuit Learning"),
+    ])
+
+
 def page_neuroworld():
     """Immersive entry point linking the existing NeuroLens experience areas."""
     st.title("🌐 NeuroWorld")
@@ -11424,11 +11503,11 @@ def page_neuroworld():
     )
 
     portals = [
-        ("Social World", "🌍", "Connect with the NeuroLens community, explore discussions and share ideas.", "NeuroSocial"),
-        ("Professional World", "🚀", "Organize collaborations, define research roles and plan professional projects.", "Research Collaboration & Team Workspace"),
-        ("Healing World", "🌱", "Explore guided reflection and personal wellbeing resources. This is not emergency or clinical care.", "Personal Healing"),
-        ("Research World", "🔬", "Move from research questions and literature reviews to methods, data and publication planning.", "Research Planning Workspace"),
-        ("Brain World", "🧠", "Explore brain systems, cognitive experiments, puzzles and guided Brain Journey learning.", "Brain Journey"),
+        ("Social World", "🌍", "Connect with the NeuroLens community, explore discussions and share ideas.", "Social World"),
+        ("Professional World", "🚀", "Organize collaborations, define research roles and plan professional projects.", "Professional World"),
+        ("Healing World", "🌱", "Explore guided reflection and personal wellbeing resources. This is not emergency or clinical care.", "Healing World"),
+        ("Research World", "🔬", "Move from research questions and literature reviews to methods, data and publication planning.", "Research World"),
+        ("Brain World", "🧠", "Explore brain systems, cognitive experiments, puzzles and guided Brain Journey learning.", "Brain World"),
     ]
 
     for start in range(0, len(portals), 2):
@@ -11528,6 +11607,11 @@ NEUROLENS_NAVIGATION = [
 NEUROLENS_PAGE_FUNCTIONS = {
     "Welcome": ("page_welcome",),
     "NeuroWorld": ("page_neuroworld",),
+    "Social World": ("page_social_world",),
+    "Professional World": ("page_professional_world",),
+    "Healing World": ("page_healing_world",),
+    "Research World": ("page_research_world",),
+    "Brain World": ("page_brain_world",),
     "Account": ("page_account",),
     "Lab": ("page_lab",),
     "Cognitive Challenges": ("page_cognitive_challenges",),
