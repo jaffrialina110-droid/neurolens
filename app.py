@@ -10926,6 +10926,7 @@ def page_research_grant_funding_proposal_builder():
         f"{currency_code}"
         for item in budget
     ) or "- No budget lines recorded"
+    funding_cap_label = f"{funding_cap:,.2f} {currency_code}" if funding_cap > 0 else "Not specified"
     proposal = f"""# Research Grant / Funding Proposal Draft
 
 ## Opportunity
@@ -10971,7 +10972,7 @@ def page_research_grant_funding_proposal_builder():
 
 **Estimated total request:** {grand_total:,.2f} {currency_code}
 
-**Entered funding ceiling:** {f"{funding_cap:,.2f} {currency_code}" if funding_cap > 0 else "Not specified"}
+**Entered funding ceiling:** {funding_cap_label}
 
 ## Application readiness
 """ + "\n".join(
