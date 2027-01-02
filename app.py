@@ -14899,7 +14899,7 @@ def amend_professional_team_agreement(agreement_id, title, scope, responsibiliti
         (id, agreement_id, version_number, change_summary, title, scope, responsibilities,
          deliverables, funding_terms, authorship_terms, target_date, created_by, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (secrets.token_hex(16), agreement_id, version - 1, summary,
+        (secrets.token_hex(16), agreement_id, version, summary,
          agreement["title"], agreement["scope"], agreement["responsibilities"],
          agreement["deliverables"], agreement["funding_terms"], agreement["authorship_terms"],
          agreement["target_date"], user_id, now),
@@ -14938,8 +14938,14 @@ def list_my_professional_team_agreements(team_id):
         """SELECT a.*, u.display_name AS creator_name,
           (SELECT COUNT(*) FROM professional_team_agreement_consents c
            WHERE c.agreement_id = a.id AND c.decision = 'accepted') AS accepted_count,
+          (SELECT COUNT(*) FROM professional_team_agreement_consents c
+           WHERE c.agreement_id = a.id AND c.decision = 'declined') AS declined_count,
           (SELECT COUNT(*) FROM professional_project_team_members m
-           WHERE m.team_id = a.team_id) AS member_count
+           WHERE m.team_id = a.team_id) AS member_count,
+          (SELECT COUNT(*) FROM professional_project_team_members m
+           WHERE m.team_id = a.team_id) -
+          (SELECT COUNT(*) FROM professional_team_agreement_consents c
+           WHERE c.agreement_id = a.id) AS pending_count
         FROM professional_team_agreements a
         JOIN professional_project_team_members mine
           ON mine.team_id = a.team_id AND mine.user_id = ?
@@ -14959,7 +14965,9 @@ def respond_professional_team_agreement(agreement_id, decision, note=""):
     agreement = db_fetch_one(
         """SELECT a.id, a.team_id, a.status FROM professional_team_agreements a
         JOIN professional_project_team_members m ON m.team_id = a.team_id
-        WHERE a.id = ? AND m.user_id = ?""",
+        WHERE a.id = ? AND m.user_id = ? AND EXISTS (
+          SELECT 1 FROM professional_project_teams t WHERE t.id = a.team_id AND t.status = 'active'
+        )""",
         (agreement_id, user_id),
     )
     if not agreement or agreement["status"] != "open":
@@ -15263,7 +15271,7 @@ def page_professional_world():
                     "SELECT MAX(version_number) AS latest_version FROM professional_team_agreement_amendments WHERE agreement_id = ?",
                     (agreement["id"],),
                 )
-                current_version = int((latest_version_row or {}).get("latest_version") or 1) + 1
+                current_version = int((latest_version_row or {}).get("latest_version") or 1)
                 st.caption("Version " + str(current_version) + " · Status: " + agreement["status"].title() + " · Created by " + agreement["creator_name"])
                 st.write("**Scope:**", agreement["scope"])
                 st.write("**Responsibilities:**", agreement["responsibilities"])
@@ -15287,7 +15295,7 @@ def page_professional_world():
                 if amendment_history:
                     with st.expander("Amendment history"):
                         for version_row in amendment_history:
-                            st.write("Version " + str(version_row["version_number"]) + " · " + version_row["author_name"] + " · " + version_row["created_at"])
+                            st.write("Archived terms before version " + str(version_row["version_number"]) + " (previous version " + str(int(version_row["version_number"]) - 1) + ") · " + version_row["author_name"] + " · " + version_row["created_at"])
                             st.caption(version_row["change_summary"])
                 if agreement_team["member_role"] == "owner":
                     with st.expander("Agreement lifecycle schedule"):
@@ -15333,7 +15341,7 @@ def page_professional_world():
                         "SELECT decision, note FROM professional_team_agreement_consents WHERE agreement_id = ? AND user_id = ?",
                         (agreement["id"], st.session_state.user_id),
                     )
-                    st.caption("Individual responses: " + str(agreement["accepted_count"]) + " accepted / " + str(agreement["member_count"]) + " team members")
+                    st.caption("Team acknowledgement: " + str(agreement["accepted_count"]) + " accepted · " + str(agreement.get("declined_count", 0)) + " declined · " + str(max(0, agreement.get("pending_count", 0))) + " pending / " + str(agreement["member_count"]) + " team members")
                     if not existing or agreement_team["member_role"] != "owner":
                         response_note = st.text_input("Optional response note", max_chars=1000, key="agreement_note_" + agreement["id"])
                         response_choice = st.radio("Your decision", ["accepted", "declined"], horizontal=True, key="agreement_decision_" + agreement["id"])
