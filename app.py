@@ -800,6 +800,27 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_team_milestones
     ON professional_team_milestones(team_id, status, due_date);
 
+    CREATE TABLE IF NOT EXISTS professional_team_deliverables (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        partner_org_id TEXT,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        description TEXT NOT NULL DEFAULT '',
+        assigned_to TEXT,
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'not_started'
+            CHECK(status IN ('not_started', 'in_progress', 'blocked', 'completed')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(partner_org_id) REFERENCES professional_team_partner_organisations(id),
+        FOREIGN KEY(assigned_to) REFERENCES users(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_deliverables
+    ON professional_team_deliverables(team_id, status, due_date);
+
     CREATE TABLE IF NOT EXISTS professional_project_updates (
         id TEXT PRIMARY KEY,
         team_id TEXT NOT NULL,
@@ -13268,6 +13289,107 @@ def update_professional_team_milestone(milestone_id, status):
     return False, "Milestone status could not be updated."
 
 
+def create_professional_team_deliverable(team_id, title, description="", partner_org_id=None, assigned_to=None, due_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    title, description = str(title or "").strip(), str(description or "").strip()
+    member = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member or member.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can create shared deliverables."
+    if not (3 <= len(title) <= 160) or len(description) > 1500:
+        return False, "Deliverable title must be 3–160 characters; description up to 1,500."
+    if partner_org_id:
+        partner = db_fetch_one(
+            "SELECT id FROM professional_team_partner_organisations WHERE id = ? AND team_id = ?",
+            (partner_org_id, team_id),
+        )
+        if not partner:
+            return False, "Choose a partner organisation recorded for this project."
+    if assigned_to:
+        assignee = db_fetch_one(
+            "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+            (team_id, assigned_to),
+        )
+        if not assignee:
+            return False, "Assignee must be a current project team member."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid due date in YYYY-MM-DD format."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_deliverables
+        (id, team_id, partner_org_id, title, description, assigned_to, due_date,
+         status, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'not_started', ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, partner_org_id or None, title, description,
+         assigned_to or None, due, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_deliverable_created")
+        return True, "Shared deliverable created."
+    return False, "Deliverable could not be saved."
+
+
+def list_professional_team_deliverables(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT d.id, d.title, d.description, d.due_date, d.status,
+                  d.assigned_to, assignee.display_name AS assignee_name,
+                  p.organisation_name AS partner_name
+        FROM professional_team_deliverables d
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = d.team_id AND viewer.user_id = ?
+        LEFT JOIN users assignee ON assignee.id = d.assigned_to
+        LEFT JOIN professional_team_partner_organisations p ON p.id = d.partner_org_id
+        WHERE d.team_id = ?
+        ORDER BY CASE d.status WHEN 'blocked' THEN 0 WHEN 'in_progress' THEN 1
+             WHEN 'not_started' THEN 2 ELSE 3 END, d.due_date, d.created_at DESC""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def update_professional_team_deliverable(deliverable_id, status):
+    if not require_login():
+        return False, "Please sign in first."
+    status = str(status or "").lower()
+    if status not in ("not_started", "in_progress", "blocked", "completed"):
+        return False, "Choose a valid deliverable status."
+    user_id = st.session_state.user_id
+    deliverable = db_fetch_one(
+        """SELECT d.team_id, d.assigned_to FROM professional_team_deliverables d
+        JOIN professional_project_team_members m ON m.team_id = d.team_id
+        JOIN professional_project_teams t ON t.id = d.team_id
+        WHERE d.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (deliverable_id, user_id),
+    )
+    if not deliverable:
+        return False, "Deliverable not found in an active project you belong to."
+    role = db_fetch_one(
+        "SELECT member_role FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (deliverable["team_id"], user_id),
+    )
+    if deliverable["assigned_to"] != user_id and role.get("member_role") not in ("owner", "lead"):
+        return False, "Only the assignee, project owner or team lead can update this deliverable."
+    ok = db_execute(
+        "UPDATE professional_team_deliverables SET status = ?, updated_at = ? WHERE id = ?",
+        (status, datetime.now().isoformat(), deliverable_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_deliverable_status_updated")
+        return True, "Deliverable status updated."
+    return False, "Deliverable status could not be updated."
+
+
 def archive_professional_project(team_id):
     if not require_login():
         return False, "Please sign in first."
@@ -14635,6 +14757,74 @@ def page_professional_world():
                     new_status = st.selectbox("Milestone status", status_options, index=status_options.index(current_status), key="milestone_status_" + milestone["id"])
                     if st.button("Update milestone", key="update_milestone_" + milestone["id"]):
                         ok, message = update_professional_team_milestone(milestone["id"], new_status)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+
+    st.divider()
+    st.subheader("📦 Shared Deliverables & Partner Reporting")
+    st.caption("Track outputs agreed by the team, optionally link each item to a partner organisation, and assign it to a team member. Status updates are visible to project members.")
+    for deliverable_team in list_my_professional_project_teams():
+        with st.expander("Deliverables · " + deliverable_team["title"]):
+            if deliverable_team["status"] == "active" and deliverable_team["member_role"] in ("owner", "lead"):
+                partner_choices = list_professional_team_partner_organisations(deliverable_team["id"])
+                partner_rows = db_fetch_all(
+                    """SELECT id, organisation_name FROM professional_team_partner_organisations
+                    WHERE team_id = ? ORDER BY organisation_name""",
+                    (deliverable_team["id"],),
+                )
+                team_people = list_professional_project_team_members(deliverable_team["id"])
+                assignee_labels = {"Unassigned": None}
+                for person in team_people:
+                    assignee_labels[person["display_name"] + " · " + person["user_id"][-6:]] = person["user_id"]
+                partner_labels = {"No partner linked": None}
+                for partner_row in partner_rows:
+                    partner_labels[partner_row["organisation_name"]] = partner_row["id"]
+                with st.form("team_deliverable_form_" + deliverable_team["id"]):
+                    deliverable_title = st.text_input("Deliverable / output", max_chars=160, key="deliverable_title_" + deliverable_team["id"])
+                    deliverable_desc = st.text_area("Acceptance criteria / details", max_chars=1500, key="deliverable_desc_" + deliverable_team["id"])
+                    chosen_partner = st.selectbox("Partner organisation", list(partner_labels.keys()), key="deliverable_partner_" + deliverable_team["id"])
+                    chosen_assignee = st.selectbox("Responsible team member", list(assignee_labels.keys()), key="deliverable_assignee_" + deliverable_team["id"])
+                    deliverable_due = st.text_input("Due date (YYYY-MM-DD, optional)", max_chars=10, key="deliverable_due_" + deliverable_team["id"])
+                    save_deliverable = st.form_submit_button("Create shared deliverable")
+                if save_deliverable:
+                    ok, message = create_professional_team_deliverable(
+                        deliverable_team["id"], deliverable_title, deliverable_desc,
+                        partner_labels[chosen_partner], assignee_labels[chosen_assignee], deliverable_due
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            deliverables = list_professional_team_deliverables(deliverable_team["id"])
+            if not deliverables:
+                st.caption("No shared deliverables have been recorded.")
+            for deliverable in deliverables:
+                st.markdown("**" + deliverable["title"] + "** · " + deliverable["status"].replace("_", " ").title())
+                detail_parts = []
+                if deliverable.get("partner_name"):
+                    detail_parts.append("Partner: " + deliverable["partner_name"])
+                if deliverable.get("assignee_name"):
+                    detail_parts.append("Responsible: " + deliverable["assignee_name"])
+                else:
+                    detail_parts.append("Responsible: Unassigned")
+                if deliverable.get("due_date"):
+                    detail_parts.append("Due: " + deliverable["due_date"])
+                st.caption(" · ".join(detail_parts))
+                if deliverable.get("description"):
+                    st.write(deliverable["description"])
+                if deliverable_team["status"] == "active" and (
+                    deliverable.get("assigned_to") == st.session_state.user_id
+                    or deliverable_team["member_role"] in ("owner", "lead")
+                ):
+                    deliverable_statuses = ["not_started", "in_progress", "blocked", "completed"]
+                    current_deliverable_status = deliverable["status"]
+                    desired_deliverable_status = st.selectbox(
+                        "Output status", deliverable_statuses,
+                        index=deliverable_statuses.index(current_deliverable_status),
+                        key="deliverable_status_" + deliverable["id"]
+                    )
+                    if st.button("Update output status", key="save_deliverable_status_" + deliverable["id"]):
+                        ok, message = update_professional_team_deliverable(deliverable["id"], desired_deliverable_status)
                         (st.success if ok else st.error)(message)
                         if ok:
                             st.rerun()
