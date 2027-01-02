@@ -582,6 +582,17 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_professional_invite_inbox
     ON professional_collaboration_invites(invitee_id, status, created_at);
 
+    CREATE TABLE IF NOT EXISTS professional_partner_profiles (
+        user_id TEXT PRIMARY KEY,
+        organisation_name TEXT NOT NULL CHECK(length(organisation_name) BETWEEN 2 AND 160),
+        country TEXT NOT NULL CHECK(length(country) BETWEEN 2 AND 80),
+        organisation_type TEXT NOT NULL CHECK(organisation_type IN ('University', 'Research institute', 'Hospital or health service', 'Non-profit or NGO', 'Industry', 'Independent researcher', 'Other')),
+        professional_role TEXT NOT NULL CHECK(length(professional_role) BETWEEN 2 AND 100),
+        public_listing INTEGER NOT NULL DEFAULT 0 CHECK(public_listing IN (0, 1)),
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
     CREATE TABLE IF NOT EXISTS professional_project_teams (
         id TEXT PRIMARY KEY,
         source_invite_id TEXT NOT NULL UNIQUE,
@@ -13285,6 +13296,75 @@ def page_social_world():
     render_world_profile_directory("social")
 
 
+def save_professional_partner_profile(organisation_name, country, organisation_type, professional_role, public_listing):
+    """Save a self-declared affiliation; this does not verify the institution or person."""
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    organisation_name = str(organisation_name or "").strip()
+    country = str(country or "").strip()
+    professional_role = str(professional_role or "").strip()
+    allowed_types = (
+        "University", "Research institute", "Hospital or health service",
+        "Non-profit or NGO", "Industry", "Independent researcher", "Other",
+    )
+    if not (2 <= len(organisation_name) <= 160):
+        return False, "Organisation name must be 2–160 characters."
+    if not (2 <= len(country) <= 80):
+        return False, "Country must be 2–80 characters."
+    if organisation_type not in allowed_types:
+        return False, "Choose a valid organisation type."
+    if not (2 <= len(professional_role) <= 100):
+        return False, "Professional role must be 2–100 characters."
+    ok = db_execute(
+        """INSERT INTO professional_partner_profiles
+        (user_id, organisation_name, country, organisation_type, professional_role, public_listing, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          organisation_name = excluded.organisation_name,
+          country = excluded.country,
+          organisation_type = excluded.organisation_type,
+          professional_role = excluded.professional_role,
+          public_listing = excluded.public_listing,
+          updated_at = excluded.updated_at""",
+        (user_id, organisation_name, country, organisation_type, professional_role,
+         int(bool(public_listing)), datetime.now().isoformat()),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_partner_profile_updated")
+        return True, "Partnership profile saved. Affiliation remains self-declared and unverified."
+    return False, "Could not save the partnership profile."
+
+
+def get_my_professional_partner_profile():
+    if not require_login():
+        return None
+    return db_fetch_one(
+        """SELECT organisation_name, country, organisation_type, professional_role,
+                  public_listing, updated_at
+        FROM professional_partner_profiles WHERE user_id = ?""",
+        (st.session_state.user_id,),
+    )
+
+
+def list_public_professional_partner_profiles(limit=50):
+    """Return only opted-in profiles belonging to active accounts; never expose contact details."""
+    try:
+        limit = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        limit = 50
+    return db_fetch_all(
+        """SELECT p.organisation_name, p.country, p.organisation_type,
+                  p.professional_role, u.display_name
+        FROM professional_partner_profiles AS p
+        JOIN users AS u ON u.id = p.user_id
+        WHERE p.public_listing = 1 AND u.active = 1
+        ORDER BY lower(p.organisation_name), lower(u.display_name)
+        LIMIT ?""",
+        (limit,),
+    )
+
+
 def page_professional_world():
     render_world_hub("🚀 Professional World", "Build research skills, collaborations and professional outputs.", [
         ("Research Collaboration", "Define roles, deliverables, scope and written collaboration terms.", "Research Collaboration & Team Workspace"),
@@ -13372,6 +13452,38 @@ def page_professional_world():
                     (st.success if ok else st.error)(message)
                     if ok:
                         st.rerun()
+
+
+    st.divider()
+    st.subheader("🤝 International Research Partnerships")
+    st.caption("Create an optional, self-declared organisation profile to help research partners discover potential collaborators across countries.")
+    st.warning("Institutional affiliation and role details are self-declared, not verified by NeuroLens. Public listing is optional. Do not enter confidential project or participant information.")
+    own_profile = get_my_professional_partner_profile() or {}
+    with st.expander("Create or update my partnership profile", expanded=not bool(own_profile)):
+        with st.form("professional_partner_profile_form"):
+            org_name = st.text_input("Institution / organisation name", value=own_profile.get("organisation_name", ""), max_chars=160)
+            country = st.text_input("Country", value=own_profile.get("country", ""), max_chars=80)
+            type_options = ["University", "Research institute", "Hospital or health service", "Non-profit or NGO", "Industry", "Independent researcher", "Other"]
+            old_type = own_profile.get("organisation_type", "Independent researcher")
+            org_type = st.selectbox("Organisation type", type_options, index=type_options.index(old_type) if old_type in type_options else 0)
+            role = st.text_input("Your professional / research role", value=own_profile.get("professional_role", ""), max_chars=100)
+            public = st.checkbox("Opt in to the public partnership directory", value=bool(own_profile.get("public_listing", 0)))
+            save_profile = st.form_submit_button("Save partnership profile")
+        if save_profile:
+            ok, message = save_professional_partner_profile(org_name, country, org_type, role, public)
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+
+    st.markdown("**Discover opted-in research partners**")
+    partner_profiles = list_public_professional_partner_profiles()
+    if not partner_profiles:
+        st.info("No public partnership profiles are listed yet. Members must opt in before appearing here.")
+    for partner in partner_profiles:
+        with st.container(border=True):
+            st.markdown(f"**{partner['organisation_name']}** · {partner['country']}")
+            st.caption(f"{partner['organisation_type']} · {partner['professional_role']} · {partner['display_name']}")
+            st.caption("Affiliation is self-declared and has not been verified by NeuroLens.")
 
 
 def page_healing_world():
