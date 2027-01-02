@@ -11663,11 +11663,65 @@ def render_world_hub(title, subtitle, routes, permission):
                 st.rerun()
 
 
+def render_world_profile_directory(world):
+    """Show only accounts that explicitly opted into this public directory."""
+    if not require_login():
+        return
+
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional"):
+        return
+
+    flag_column = (
+        "social_discoverable"
+        if world_key == "social"
+        else "professional_discoverable"
+    )
+    # flag_column is selected from a fixed allow-list above, never user input.
+    profiles = db_fetch_all(
+        f"""
+        SELECT u.display_name, u.role
+        FROM users AS u
+        INNER JOIN world_preferences AS p ON p.user_id = u.id
+        WHERE u.active = 1
+          AND u.id != ?
+          AND p.profile_visibility = 'Public'
+          AND p.{flag_column} = 1
+        ORDER BY lower(u.display_name)
+        LIMIT 50
+        """,
+        (st.session_state.user_id,),
+    )
+
+    label = "Social" if world_key == "social" else "Professional"
+    st.divider()
+    st.subheader(f"{label} World — discoverable members")
+    st.caption(
+        "Only active members who selected Public visibility and enabled "
+        "this world's discovery setting appear here. Email addresses and "
+        "account identifiers are never displayed."
+    )
+    if not profiles:
+        st.info(
+            "No members have opted into this directory yet. "
+            "You can enable discovery in Settings."
+        )
+        return
+
+    for profile in profiles:
+        display_name = str(profile.get("display_name") or "NeuroLens member")
+        role = str(profile.get("role") or "user").replace("_", " ").title()
+        with st.container(border=True):
+            st.markdown(f"**{display_name}**")
+            st.caption(f"NeuroLens role: {role}")
+
+
 def page_social_world():
     render_world_hub("🌍 Social World", "A community pathway for learning, discussion and shared ideas.", [
         ("NeuroSocial", "Create and manage your local community discussion drafts.", "NeuroSocial"),
         ("Behaviour Decoding Forum", "Explore evidence-aware prompts about behaviour and context.", "Behaviour Decoding Forum"),
     ], "access_social_world")
+    render_world_profile_directory("social")
 
 
 def page_professional_world():
@@ -11677,6 +11731,7 @@ def page_professional_world():
         ("Grant & Funding Planner", "Prepare a structured research funding proposal.", "Research Grant & Funding Proposal Builder"),
         ("Ayna AI", "Get help understanding neuroscience and research concepts.", "Ayna AI"),
     ], "access_professional_world")
+    render_world_profile_directory("professional")
 
 
 def page_healing_world():
