@@ -10819,8 +10819,11 @@ def page_research_grant_funding_proposal_builder():
     else:
         st.info("No work packages added yet.")
 
-    st.subheader("Draft budget")
-    st.caption("Enter amounts in the single currency stated above. Values are user supplied and not cost-validated.")
+    st.subheader("Budget Intelligence & Cost Justification")
+    st.caption("Use one currency for every line. NeuroLens does not convert currencies or verify market prices; confirm eligible cost categories and rates with the funder and your institution.")
+    currency_code = currency.strip().upper()
+    if currency_code and (len(currency_code) < 3 or len(currency_code) > 12 or not currency_code.isalnum()):
+        st.warning("Use a clear currency code or label such as PKR, USD or EUR.")
     with st.form("rgfp_budget_form"):
         category = st.selectbox(
             "Budget category",
@@ -10828,35 +10831,65 @@ def page_research_grant_funding_proposal_builder():
              "Participant reimbursement", "Training", "Data collection",
              "Dissemination", "Indirect / institutional costs", "Other"]
         )
-        item_name = st.text_input("Cost item / justification *")
-        quantity = st.number_input("Quantity", min_value=0.0, value=1.0, step=1.0)
-        unit_cost = st.number_input("Unit cost", min_value=0.0, value=0.0, step=100.0)
-        budget_submit = st.form_submit_button("Add budget line")
+        item_name = st.text_input("Cost item and justification *", max_chars=240)
+        quantity = st.number_input("Quantity / units / months", min_value=0.0, value=1.0, step=1.0)
+        unit_cost = st.number_input("Cost per unit", min_value=0.0, value=0.0, step=100.0)
+        budget_submit = st.form_submit_button("Add justified budget line")
     if budget_submit:
         if not item_name.strip():
-            st.error("Enter a cost item and justification.")
+            st.error("Enter the cost item and why it is needed.")
         elif quantity <= 0:
             st.error("Quantity must be greater than zero.")
+        elif not currency_code:
+            st.error("Enter the budget currency before adding costs.")
         else:
             budget = st.session_state.setdefault("rgfp_budget", [])
             budget.append({
                 "Category": category,
                 "Cost item / justification": item_name.strip(),
-                "Quantity": quantity,
-                "Unit cost": unit_cost,
-                "Line total": quantity * unit_cost,
+                "Quantity": float(quantity),
+                "Unit cost": float(unit_cost),
+                "Line total": float(quantity) * float(unit_cost),
             })
             st.success("Budget line added to this session.")
     budget = st.session_state.get("rgfp_budget", [])
-    total = sum(float(item["Line total"]) for item in budget)
+    direct_total = sum(float(item["Line total"]) for item in budget)
+    st.markdown("**Indirect costs and funder ceiling**")
+    overhead_cols = st.columns(2)
+    overhead_rate = overhead_cols[0].number_input(
+        "Indirect cost rate (%)", min_value=0.0, max_value=100.0, value=0.0, step=1.0,
+        help="Use only the rate permitted by the funder or your institution.",
+        key="rgfp_overhead_rate",
+    )
+    funding_cap = overhead_cols[1].number_input(
+        "Maximum requested amount (optional)", min_value=0.0, value=0.0, step=1000.0,
+        help="Enter zero if the call does not specify a ceiling.",
+        key="rgfp_funding_cap",
+    )
+    indirect_total = direct_total * float(overhead_rate) / 100.0
+    grand_total = direct_total + indirect_total
     if budget:
         budget_frame = pd.DataFrame(budget)
         st.dataframe(budget_frame, use_container_width=True, hide_index=True)
-        st.metric(f"Draft total ({currency.strip() or 'currency not set'})", f"{total:,.2f}")
+        st.markdown("**Category subtotals**")
+        category_totals = budget_frame.groupby("Category", as_index=False)["Line total"].sum().sort_values("Line total", ascending=False)
+        category_totals["Line total"] = category_totals["Line total"].map(lambda value: f"{value:,.2f} {currency_code}")
+        st.dataframe(category_totals, use_container_width=True, hide_index=True)
+        metric_cols = st.columns(3)
+        metric_cols[0].metric("Direct costs", f"{direct_total:,.2f} {currency_code}")
+        metric_cols[1].metric("Indirect costs", f"{indirect_total:,.2f} {currency_code}")
+        metric_cols[2].metric("Estimated request", f"{grand_total:,.2f} {currency_code}")
+        if funding_cap > 0:
+            if grand_total > funding_cap:
+                st.error(f"Estimated request exceeds the entered ceiling by {grand_total - funding_cap:,.2f} {currency_code}.")
+            else:
+                st.success(f"Estimated request is within the entered ceiling ({funding_cap:,.2f} {currency_code}).")
+        budget_export = budget_frame.copy()
+        budget_export["Currency"] = currency_code
         st.download_button(
-            "Download draft budget (.csv)",
-            data=budget_frame.to_csv(index=False).encode("utf-8"),
-            file_name="neurolens_grant_draft_budget.csv",
+            "Download itemised budget (.csv)",
+            data=budget_export.to_csv(index=False).encode("utf-8"),
+            file_name="neurolens_grant_itemised_budget.csv",
             mime="text/csv",
             key="rgfp_budget_csv",
         )
@@ -10864,7 +10897,8 @@ def page_research_grant_funding_proposal_builder():
             st.session_state["rgfp_budget"] = []
             st.rerun()
     else:
-        st.info("No budget lines added yet.")
+        st.info("No budget lines added yet. Add justified items to calculate category subtotals.")
+    st.caption("Indirect costs are calculated as the entered percentage of direct costs. This is a planning estimate, not an approved overhead rate or a currency conversion.")
 
     st.subheader("Application readiness checklist")
     checklist = [
@@ -10889,7 +10923,7 @@ def page_research_grant_funding_proposal_builder():
     budget_lines = "\n".join(
         f"- {item['Category']}: {item['Cost item / justification']} — "
         f"{item['Quantity']} × {item['Unit cost']:,.2f} = {item['Line total']:,.2f} "
-        f"{currency.strip()}"
+        f"{currency_code}"
         for item in budget
     ) or "- No budget lines recorded"
     proposal = f"""# Research Grant / Funding Proposal Draft
@@ -10931,7 +10965,13 @@ def page_research_grant_funding_proposal_builder():
 ## Draft budget ({currency.strip() or "currency not set"})
 {budget_lines}
 
-**Draft total:** {total:,.2f} {currency.strip()}
+**Direct costs:** {direct_total:,.2f} {currency_code}
+
+**Indirect costs ({overhead_rate:.2f}%):** {indirect_total:,.2f} {currency_code}
+
+**Estimated total request:** {grand_total:,.2f} {currency_code}
+
+**Entered funding ceiling:** {f"{funding_cap:,.2f} {currency_code}" if funding_cap > 0 else "Not specified"}
 
 ## Application readiness
 """ + "\n".join(
@@ -10986,8 +11026,8 @@ Planning draft only. Verify all costs, eligibility, deadlines and institutional 
         key="rgfp_proposal_download",
     )
     st.caption(
-        "Work packages and budget records are session-only. The calculated total is a simple "
-        "sum of entered line items; it excludes taxes, exchange rates and funder-specific rules."
+        "Work packages and itemised budget lines are session-only until you save a private proposal snapshot. "
+        "Currency conversion, tax, inflation, exchange-rate risk and funder-specific allowability are not calculated."
     )
 
 
