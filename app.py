@@ -12542,7 +12542,7 @@ def list_professional_project_team_members(team_id):
     if not membership:
         return []
     return db_fetch_all(
-        """SELECT u.display_name, m.member_role, m.joined_at
+        """SELECT u.id AS user_id, u.display_name, m.member_role, m.joined_at
         FROM professional_project_team_members AS m
         JOIN users AS u ON u.id = m.user_id
         WHERE m.team_id = ? ORDER BY
@@ -12795,29 +12795,18 @@ def render_world_profile_directory(world):
                     with st.form(f"new_project_task_{team['id']}"):
                         task_title = st.text_input("Task title", max_chars=160, key=f"task_title_{team['id']}")
                         task_description = st.text_area("Task details", max_chars=1500, key=f"task_desc_{team['id']}")
-                        member_options = {"Unassigned": ""}
+                        assignee_options = {"Unassigned": None}
                         for member in members:
-                            member_options[member["display_name"]] = db_fetch_one(
-                                "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id IN (SELECT id FROM users WHERE display_name = ?)",
-                                (team["id"], member["display_name"]),
-                            ) or ""
-                        assignee_labels = ["Unassigned"] + [m["display_name"] for m in members]
-                        assignee_label = st.selectbox("Assign to team member", assignee_labels, key=f"task_assignee_{team['id']}")
-                        due_date_value = st.date_input("Target date (optional)", value=None, key=f"task_due_{team['id']}")
+                            label = f"{member['display_name']} · {member['user_id'][-6:]}"
+                            assignee_options[label] = member["user_id"]
+                        assignee_label = st.selectbox("Assign to team member", list(assignee_options), key=f"task_assignee_{team['id']}")
+                        due_date_text = st.text_input("Target date (YYYY-MM-DD, optional)", key=f"task_due_{team['id']}")
                         task_submit = st.form_submit_button("Create task")
                     if task_submit:
-                        assignee_id = ""
-                        if assignee_label != "Unassigned":
-                            for member_record in db_fetch_all(
-                                "SELECT u.id, u.display_name FROM users AS u JOIN professional_project_team_members AS m ON m.user_id = u.id WHERE m.team_id = ?",
-                                (team["id"],),
-                            ):
-                                if member_record["display_name"] == assignee_label:
-                                    assignee_id = member_record["id"]
-                                    break
                         ok, message = create_professional_project_task(
-                            team["id"], task_title, task_description, assignee_id or None,
-                            due_date_value.isoformat() if due_date_value else None,
+                            team["id"], task_title, task_description,
+                            assignee_options.get(assignee_label),
+                            due_date_text,
                         )
                         (st.success if ok else st.error)(message)
                         if ok:
