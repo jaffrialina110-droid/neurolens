@@ -14899,7 +14899,7 @@ def amend_professional_team_agreement(agreement_id, title, scope, responsibiliti
         (id, agreement_id, version_number, change_summary, title, scope, responsibilities,
          deliverables, funding_terms, authorship_terms, target_date, created_by, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (secrets.token_hex(16), agreement_id, version, summary,
+        (secrets.token_hex(16), agreement_id, version - 1, summary,
          agreement["title"], agreement["scope"], agreement["responsibilities"],
          agreement["deliverables"], agreement["funding_terms"], agreement["authorship_terms"],
          agreement["target_date"], user_id, now),
@@ -15259,7 +15259,12 @@ def page_professional_world():
                         st.rerun()
             for agreement in list_my_professional_team_agreements(agreement_team["id"]):
                 st.markdown("**" + agreement["title"] + "**")
-                st.caption("Status: " + agreement["status"].title() + " · Created by " + agreement["creator_name"])
+                latest_version_row = db_fetch_one(
+                    "SELECT MAX(version_number) AS latest_version FROM professional_team_agreement_amendments WHERE agreement_id = ?",
+                    (agreement["id"],),
+                )
+                current_version = int((latest_version_row or {}).get("latest_version") or 1) + 1
+                st.caption("Version " + str(current_version) + " · Status: " + agreement["status"].title() + " · Created by " + agreement["creator_name"])
                 st.write("**Scope:**", agreement["scope"])
                 st.write("**Responsibilities:**", agreement["responsibilities"])
                 if agreement.get("deliverables"):
