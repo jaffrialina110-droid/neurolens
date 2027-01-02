@@ -611,6 +611,24 @@ def initialize_database():
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS grant_proposal_drafts (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 160),
+        funder TEXT NOT NULL DEFAULT '',
+        deadline TEXT NOT NULL DEFAULT '',
+        currency TEXT NOT NULL DEFAULT '',
+        proposal_markdown TEXT NOT NULL,
+        workpackages_json TEXT NOT NULL DEFAULT '[]',
+        budget_json TEXT NOT NULL DEFAULT '[]',
+        checklist_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_grant_drafts_owner
+    ON grant_proposal_drafts(user_id, updated_at);
+
     CREATE TABLE IF NOT EXISTS global_funding_calls (
         id TEXT PRIMARY KEY,
         owner_id TEXT NOT NULL,
@@ -10924,6 +10942,42 @@ def page_research_grant_funding_proposal_builder():
 ---
 Planning draft only. Verify all costs, eligibility, deadlines and institutional approvals before submission.
 """
+    st.subheader("Save a private proposal snapshot")
+    st.caption("Saved drafts are tied to your signed-in account. Only your account can list, download or delete them. This stores a planning snapshot, not a submitted application.")
+    if require_login():
+        if st.button("Save current proposal to my account", key="rgfp_save_private_draft"):
+            ok, message = save_grant_proposal_draft(
+                project.strip() or "Untitled grant proposal", funder, deadline.isoformat(),
+                currency, proposal, work, budget,
+                [{"item": item, "checked": bool(value)} for item, value in zip(checklist, checked)],
+            )
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+        saved_drafts = list_my_grant_proposal_drafts()
+        if saved_drafts:
+            st.markdown("**My saved proposal drafts**")
+            for saved_draft in saved_drafts:
+                with st.container(border=True):
+                    st.markdown(f"**{saved_draft['title']}**")
+                    st.caption(f"{saved_draft['funder'] or 'Funder not specified'} · Deadline: {saved_draft['deadline']} · Updated: {saved_draft['updated_at']}")
+                    stored = get_my_grant_proposal_draft(saved_draft["id"])
+                    if stored:
+                        st.download_button(
+                            "Download saved snapshot (.md)",
+                            data=stored["proposal_markdown"].encode("utf-8"),
+                            file_name="neurolens_grant_draft_" + saved_draft["id"][:8] + ".md",
+                            mime="text/markdown",
+                            key="rgfp_saved_download_" + saved_draft["id"],
+                        )
+                    if st.button("Delete saved draft", key="rgfp_saved_delete_" + saved_draft["id"]):
+                        ok, message = delete_my_grant_proposal_draft(saved_draft["id"])
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+    else:
+        st.info("Sign in to save proposal snapshots privately to your account.")
+
     st.download_button(
         "Download grant proposal draft (.md)",
         data=proposal.encode("utf-8"),
@@ -13653,6 +13707,72 @@ def set_global_research_opportunity_status(opportunity_id, status):
         create_audit_log(st.session_state.user_id, "global_research_opportunity_" + status)
         return True, "Opportunity status updated."
     return False, "Could not update opportunity."
+
+
+def save_grant_proposal_draft(title, funder, deadline, currency, proposal_markdown, workpackages, budget, checklist):
+    if not require_login():
+        return False, "Sign in to save a private grant draft."
+    title = str(title or "").strip() or "Untitled grant proposal"
+    if len(title) > 160:
+        return False, "Draft title must be 160 characters or fewer."
+    try:
+        date.fromisoformat(str(deadline))
+    except ValueError:
+        return False, "Invalid proposal deadline."
+    try:
+        work_json = json.dumps(workpackages, ensure_ascii=False)
+        budget_json = json.dumps(budget, ensure_ascii=False)
+        checklist_json = json.dumps(checklist, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return False, "Draft data could not be prepared."
+    user_id, now = st.session_state.user_id, datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO grant_proposal_drafts
+        (id, user_id, title, funder, deadline, currency, proposal_markdown, workpackages_json, budget_json, checklist_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), user_id, title, str(funder or "").strip()[:160],
+         str(deadline), str(currency or "").strip()[:12], str(proposal_markdown),
+         work_json, budget_json, checklist_json, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "grant_proposal_draft_saved")
+        return True, "Private grant proposal snapshot saved to your account."
+    return False, "Could not save the grant proposal draft."
+
+
+def list_my_grant_proposal_drafts():
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT id, title, funder, deadline, currency, created_at, updated_at
+        FROM grant_proposal_drafts WHERE user_id = ?
+        ORDER BY updated_at DESC LIMIT 50""",
+        (st.session_state.user_id,),
+    )
+
+
+def get_my_grant_proposal_draft(draft_id):
+    if not require_login():
+        return None
+    return db_fetch_one(
+        """SELECT id, title, funder, deadline, currency, proposal_markdown,
+                  workpackages_json, budget_json, checklist_json, created_at, updated_at
+        FROM grant_proposal_drafts WHERE id = ? AND user_id = ?""",
+        (draft_id, st.session_state.user_id),
+    )
+
+
+def delete_my_grant_proposal_draft(draft_id):
+    if not require_login():
+        return False, "Please sign in first."
+    ok = db_execute(
+        "DELETE FROM grant_proposal_drafts WHERE id = ? AND user_id = ?",
+        (draft_id, st.session_state.user_id),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "grant_proposal_draft_deleted")
+        return True, "Saved draft deleted from your account."
+    return False, "Draft not found or could not be deleted."
 
 
 def publish_global_funding_call(funder, title, country, award, eligibility, deadline, source_url, description):
