@@ -5535,12 +5535,13 @@ def page_owner_control_center():
 
     st.divider()
 
-    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_roadmap = st.tabs([
+    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_moderation, tab_roadmap = st.tabs([
         "Users",
         "Appointments",
         "Research",
         "AI Activity",
         "Security",
+        "Message Moderation",
         "Advanced Stage"
     ])
 
@@ -5635,6 +5636,38 @@ def page_owner_control_center():
             "This dashboard does not replace database-level security, "
             "Supabase RLS policies, server-side authorization or security audits."
         )
+
+    with tab_moderation:
+        st.subheader("Reported direct messages")
+        st.caption(
+            "Only the platform owner can review messages explicitly reported by a participant. "
+            "Use message content only to assess the report; private journals and Ayna AI chats are excluded."
+        )
+        reports = owner_list_world_message_reports(100)
+        if not reports:
+            st.info("No reported messages.")
+        else:
+            for report in reports:
+                with st.container(border=True):
+                    st.markdown(f"**{report['world'].title()} World · {report['status'].title()}**")
+                    st.caption(
+                        f"Reported by {report.get('reporter_name') or 'Member'} · "
+                        f"Sender: {report.get('sender_name') or 'Member'} · {report['reported_at']}"
+                    )
+                    st.write(report["message_text"])
+                    st.caption(f"Reason: {report['reason']}")
+                    if report["status"] == "submitted":
+                        reviewed_col, closed_col = st.columns(2)
+                        if reviewed_col.button("Mark reviewed", key=f"review_report_{report['report_id']}"):
+                            ok, message = owner_update_world_report_status(report["report_id"], "reviewed")
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                        if closed_col.button("Close report", key=f"close_report_{report['report_id']}"):
+                            ok, message = owner_update_world_report_status(report["report_id"], "closed")
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
 
     with tab_roadmap:
         st.subheader("Advanced Stage — Preview")
@@ -6124,6 +6157,88 @@ def block_world_member(other_user_id, world):
         create_audit_log(blocker_id, f"world_member_blocked:{world_key}")
         return True, "Member blocked in this world. Messaging is disabled between both accounts."
     return False, "Block action could not be saved."
+
+
+def list_my_world_blocks(world=None):
+    if not require_login():
+        return []
+    world_key = str(world or "").strip().lower()
+    if world_key and world_key not in ("social", "professional"):
+        return []
+    query = """
+        SELECT b.id, b.blocked_id, b.world, b.created_at,
+               u.display_name AS blocked_display_name
+        FROM world_member_blocks AS b
+        JOIN users AS u ON u.id = b.blocked_id
+        WHERE b.blocker_id = ?
+    """
+    values = [st.session_state.user_id]
+    if world_key:
+        query += " AND b.world = ?"
+        values.append(world_key)
+    query += " ORDER BY b.created_at DESC LIMIT 100"
+    return db_fetch_all(query, tuple(values)) or []
+
+
+def unblock_world_member(block_id):
+    if not require_login():
+        return False, "Please sign in first."
+    result = db_fetch_one(
+        "SELECT id FROM world_member_blocks WHERE id = ? AND blocker_id = ?",
+        (str(block_id or ""), st.session_state.user_id),
+    )
+    if not result:
+        return False, "Block record not found."
+    deleted = db_execute(
+        "DELETE FROM world_member_blocks WHERE id = ? AND blocker_id = ?",
+        (result["id"], st.session_state.user_id),
+    )
+    if deleted:
+        create_audit_log(st.session_state.user_id, "world_member_unblocked")
+        return True, "Member unblocked. They may be able to contact you again if connection rules permit."
+    return False, "Could not remove block."
+
+
+def owner_list_world_message_reports(limit=100):
+    if not require_neurolens_permission("manage_platform"):
+        return []
+    safe_limit = max(1, min(int(limit or 100), 200))
+    return db_fetch_all(
+        """
+        SELECT r.id AS report_id, r.reason, r.status, r.created_at AS reported_at,
+               m.id AS message_id, m.world, m.message_text, m.created_at AS message_created_at,
+               reporter.display_name AS reporter_name,
+               sender.display_name AS sender_name
+        FROM world_message_reports AS r
+        JOIN world_direct_messages AS m ON m.id = r.message_id
+        JOIN users AS reporter ON reporter.id = r.reporter_id
+        JOIN users AS sender ON sender.id = m.sender_id
+        ORDER BY CASE r.status WHEN 'submitted' THEN 0 WHEN 'reviewed' THEN 1 ELSE 2 END,
+                 r.created_at DESC
+        LIMIT ?
+        """,
+        (safe_limit,),
+    ) or []
+
+
+def owner_update_world_report_status(report_id, status):
+    if not require_neurolens_permission("manage_platform"):
+        return False, "Owner permission required."
+    status_key = str(status or "").strip().lower()
+    if status_key not in ("reviewed", "closed"):
+        return False, "Choose a valid moderation status."
+    changed = db_execute(
+        """
+        UPDATE world_message_reports
+        SET status = ?
+        WHERE id = ? AND status = 'submitted'
+        """,
+        (status_key, str(report_id or "")),
+    )
+    if changed:
+        create_audit_log(st.session_state.user_id, f"world_report_status:{status_key}")
+        return True, f"Report marked {status_key}."
+    return False, "Report was not updated; it may already have been handled."
 
 
 def report_world_message(message_id, reason):
@@ -12108,6 +12223,18 @@ def render_world_connection_panels(world):
         return
 
     st.subheader("Connection requests")
+    blocked_records = list_my_world_blocks(world_key)
+    if blocked_records:
+        with st.expander(f"Blocked members ({len(blocked_records)})"):
+            for blocked in blocked_records:
+                blocked_name = str(blocked.get("blocked_display_name") or "NeuroLens member")
+                st.write(f"**{blocked_name}**")
+                if st.button("Unblock", key=f"unblock_{world_key}_{blocked['id']}"):
+                    ok, message = unblock_world_member(blocked["id"])
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+
     incoming = list_my_world_connection_requests("incoming", world_key)
     outgoing = list_my_world_connection_requests("outgoing", world_key)
 
