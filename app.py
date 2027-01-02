@@ -847,6 +847,31 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_team_milestones
     ON professional_team_milestones(team_id, status, due_date);
 
+    CREATE TABLE IF NOT EXISTS professional_team_risk_register (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        item_type TEXT NOT NULL CHECK(item_type IN ('risk', 'dependency')),
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        description TEXT NOT NULL CHECK(length(description) BETWEEN 5 AND 1800),
+        severity TEXT NOT NULL DEFAULT 'medium'
+            CHECK(severity IN ('low', 'medium', 'high', 'critical')),
+        mitigation_plan TEXT NOT NULL DEFAULT '' CHECK(length(mitigation_plan) <= 1800),
+        linked_deliverable_id TEXT,
+        responsible_member_id TEXT,
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'open'
+            CHECK(status IN ('open', 'monitoring', 'mitigated', 'resolved')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(linked_deliverable_id) REFERENCES professional_team_deliverables(id),
+        FOREIGN KEY(responsible_member_id) REFERENCES users(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_risk_register
+    ON professional_team_risk_register(team_id, status, severity, due_date);
+
     CREATE TABLE IF NOT EXISTS professional_team_governance_items (
         id TEXT PRIMARY KEY,
         team_id TEXT NOT NULL,
@@ -15098,6 +15123,128 @@ def get_professional_team_agreement_version_responses(agreement_id, version_numb
     )
 
 
+def create_professional_team_risk_item(team_id, item_type, title, description,
+                                         severity="medium", mitigation_plan="",
+                                         linked_deliverable_id=None,
+                                         responsible_member_id=None, due_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    item_type = str(item_type or "").strip().lower()
+    title, description = str(title or "").strip(), str(description or "").strip()
+    severity = str(severity or "").strip().lower()
+    mitigation_plan = str(mitigation_plan or "").strip()
+    if item_type not in ("risk", "dependency"):
+        return False, "Choose risk or dependency."
+    if not (3 <= len(title) <= 160 and 5 <= len(description) <= 1800):
+        return False, "Title must be 3–160 characters and description 5–1,800."
+    if severity not in ("low", "medium", "high", "critical") or len(mitigation_plan) > 1800:
+        return False, "Choose a valid severity and keep mitigation under 1,800 characters."
+    member = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member or member.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or lead can create risk and dependency records."
+    if linked_deliverable_id:
+        deliverable = db_fetch_one(
+            "SELECT id FROM professional_team_deliverables WHERE id = ? AND team_id = ?",
+            (linked_deliverable_id, team_id),
+        )
+        if not deliverable:
+            return False, "Linked deliverable must belong to this project."
+    if responsible_member_id:
+        assignee = db_fetch_one(
+            "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+            (team_id, responsible_member_id),
+        )
+        if not assignee:
+            return False, "Responsible person must be a current project member."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use YYYY-MM-DD for the due date."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_risk_register
+        (id, team_id, item_type, title, description, severity, mitigation_plan,
+         linked_deliverable_id, responsible_member_id, due_date, status, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, item_type, title, description, severity,
+         mitigation_plan, linked_deliverable_id, responsible_member_id, due,
+         user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_" + item_type + "_created")
+        return True, item_type.title() + " record created."
+    return False, "Could not save the risk / dependency record."
+
+
+def list_professional_team_risk_items(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT r.id, r.item_type, r.title, r.description, r.severity,
+          r.mitigation_plan, r.due_date, r.status,
+          u.display_name AS responsible_name,
+          d.title AS deliverable_title
+        FROM professional_team_risk_register r
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = r.team_id AND viewer.user_id = ?
+        LEFT JOIN users u ON u.id = r.responsible_member_id
+        LEFT JOIN professional_team_deliverables d ON d.id = r.linked_deliverable_id
+        JOIN professional_project_teams t ON t.id = r.team_id
+        WHERE r.team_id = ? AND t.status = 'active'
+        ORDER BY CASE r.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
+          WHEN 'medium' THEN 2 ELSE 3 END,
+          CASE r.status WHEN 'open' THEN 0 WHEN 'monitoring' THEN 1
+          WHEN 'mitigated' THEN 2 ELSE 3 END, r.due_date""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def update_professional_team_risk_item(item_id, status, mitigation_plan=None):
+    if not require_login():
+        return False, "Please sign in first."
+    status = str(status or "").strip().lower()
+    if status not in ("open", "monitoring", "mitigated", "resolved"):
+        return False, "Choose a valid risk status."
+    user_id = st.session_state.user_id
+    item = db_fetch_one(
+        """SELECT r.team_id, r.responsible_member_id, m.member_role
+        FROM professional_team_risk_register r
+        JOIN professional_project_team_members m
+          ON m.team_id = r.team_id AND m.user_id = ?
+        JOIN professional_project_teams t ON t.id = r.team_id
+        WHERE r.id = ? AND t.status = 'active'""",
+        (user_id, item_id),
+    )
+    if not item:
+        return False, "Record not found in an active project you belong to."
+    if item.get("member_role") not in ("owner", "lead") and item.get("responsible_member_id") != user_id:
+        return False, "Only the responsible member, project owner or lead can update this record."
+    fields, params = ["status = ?", "updated_at = ?"], [status, datetime.now().isoformat()]
+    if mitigation_plan is not None:
+        mitigation_plan = str(mitigation_plan or "").strip()
+        if len(mitigation_plan) > 1800:
+            return False, "Mitigation plan must be 1,800 characters or fewer."
+        fields.append("mitigation_plan = ?")
+        params.append(mitigation_plan)
+    params.append(item_id)
+    ok = db_execute(
+        "UPDATE professional_team_risk_register SET " + ", ".join(fields) + " WHERE id = ?",
+        tuple(params),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_risk_item_updated")
+        return True, "Risk / dependency record updated."
+    return False, "Could not update the record."
+
+
 def get_professional_team_agreement_lifecycle_summary(team_id):
     """Return account-scoped lifecycle reminders for agreements in a team."""
     if not require_login():
@@ -15896,6 +16043,70 @@ def page_professional_world():
                         (st.success if ok else st.error)(message)
                         if ok:
                             st.rerun()
+
+    st.divider()
+    st.subheader("⚠️ Partnership Risk & Dependency Register")
+    st.caption("Record project-level risks and dependencies, assign a responsible team member, link a deliverable, and track mitigation. Use non-sensitive project information only.")
+    for risk_team in list_my_professional_project_teams():
+        if risk_team["status"] != "active":
+            continue
+        with st.expander("Risks & dependencies · " + risk_team["title"]):
+            if risk_team["member_role"] in ("owner", "lead"):
+                risk_people = list_professional_project_team_members(risk_team["id"])
+                risk_assignees = {"Unassigned": None}
+                for risk_person in risk_people:
+                    risk_assignees[risk_person["display_name"] + " · " + risk_person["user_id"][-6:]] = risk_person["user_id"]
+                risk_deliverables = list_professional_team_deliverables(risk_team["id"])
+                risk_deliverable_options = {"No linked deliverable": None}
+                for risk_deliverable in risk_deliverables:
+                    risk_deliverable_options[risk_deliverable["title"]] = risk_deliverable["id"]
+                with st.form("team_risk_item_form_" + risk_team["id"]):
+                    risk_kind = st.selectbox("Record type", ["risk", "dependency"], key="risk_kind_" + risk_team["id"])
+                    risk_title = st.text_input("Title", max_chars=160, key="risk_title_" + risk_team["id"])
+                    risk_description = st.text_area("Description / dependency needed", max_chars=1800, key="risk_description_" + risk_team["id"])
+                    risk_severity = st.selectbox("Severity / impact", ["low", "medium", "high", "critical"], index=1, key="risk_severity_" + risk_team["id"])
+                    risk_mitigation = st.text_area("Mitigation / contingency plan", max_chars=1800, key="risk_mitigation_" + risk_team["id"])
+                    risk_assignee_label = st.selectbox("Responsible member", list(risk_assignees), key="risk_assignee_" + risk_team["id"])
+                    risk_deliverable_label = st.selectbox("Related deliverable", list(risk_deliverable_options), key="risk_deliverable_" + risk_team["id"])
+                    risk_due = st.text_input("Target date (YYYY-MM-DD, optional)", max_chars=10, key="risk_due_" + risk_team["id"])
+                    save_risk_item = st.form_submit_button("Add risk / dependency")
+                if save_risk_item:
+                    ok, message = create_professional_team_risk_item(
+                        risk_team["id"], risk_kind, risk_title, risk_description, risk_severity,
+                        risk_mitigation, risk_deliverable_options[risk_deliverable_label],
+                        risk_assignees[risk_assignee_label], risk_due,
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            risk_rows = list_professional_team_risk_items(risk_team["id"])
+            if not risk_rows:
+                st.info("No risk or dependency records have been added.")
+            for risk_row in risk_rows:
+                with st.container(border=True):
+                    st.markdown("**" + risk_row["item_type"].title() + ": " + risk_row["title"] + "**")
+                    st.caption(
+                        "Severity: " + risk_row["severity"].title() +
+                        " · Status: " + risk_row["status"].replace("_", " ").title() +
+                        " · Responsible: " + str(risk_row.get("responsible_name") or "Unassigned") +
+                        " · Due: " + str(risk_row.get("due_date") or "Not set")
+                    )
+                    st.write(risk_row["description"])
+                    if risk_row.get("deliverable_title"):
+                        st.caption("Linked deliverable: " + risk_row["deliverable_title"])
+                    if risk_row.get("mitigation_plan"):
+                        st.write("**Mitigation / contingency:** " + risk_row["mitigation_plan"])
+                    if risk_team["member_role"] in ("owner", "lead") or risk_row.get("responsible_name") == st.session_state.get("display_name"):
+                        with st.form("risk_update_" + risk_row["id"]):
+                            risk_statuses = ["open", "monitoring", "mitigated", "resolved"]
+                            risk_new_status = st.selectbox("Update status", risk_statuses, index=risk_statuses.index(risk_row["status"]), key="risk_status_" + risk_row["id"])
+                            risk_new_mitigation = st.text_area("Update mitigation plan", value=risk_row.get("mitigation_plan") or "", max_chars=1800, key="risk_plan_" + risk_row["id"])
+                            update_risk = st.form_submit_button("Save risk update")
+                        if update_risk:
+                            ok, message = update_professional_team_risk_item(risk_row["id"], risk_new_status, risk_new_mitigation)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
 
     st.markdown("**Discover opted-in research partners**")
     partner_profiles = list_public_professional_partner_profiles()
