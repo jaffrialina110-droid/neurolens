@@ -8673,6 +8673,17 @@ def page_open_science_repository():
     render_open_science_repository(st)
 
 
+def page_research_team_workspace():
+    """Owner-only preview of international research team coordination."""
+    if not require_login():
+        return
+    if not is_neurolens_owner():
+        st.error("Access denied. Owner permission required.")
+        return
+    from modules.research_team_workspace import render_research_team_workspace
+    render_research_team_workspace(st)
+
+
 def page_innovation_incubator():
     """Owner-only preview of global research innovation incubation."""
     if not require_login():
@@ -9224,7 +9235,9 @@ NEUROLENS_NAVIGATION = [
     "Global Digital Health Interoperability Hub",
     "Global NeuroData Standards, Privacy & Secure Analytics",
     "Global Research Quality, Reproducibility & Evidence Validation",
-    "Global Research Transparency, Peer Review & Scientific Integrity Hub",\n    "Global Research Data Sharing, Open Science & Repository Hub",
+    "Global Research Transparency, Peer Review & Scientific Integrity Hub",
+    "Global Research Data Sharing, Open Science & Repository Hub",
+    "Global Research Collaboration Projects & Team Workspace",
     "Knowledge & Scientific Intelligence",
     "Cognitive & Behavioural Intelligence",
     "Advanced Brain & Behaviour Research",
@@ -9310,7 +9323,9 @@ NEUROLENS_PAGE_FUNCTIONS = {
     "Global Digital Health Interoperability Hub": ("page_digital_health_interoperability",),
     "Global NeuroData Standards, Privacy & Secure Analytics": ("page_neurodata_governance",),
     "Global Research Quality, Reproducibility & Evidence Validation": ("page_research_quality_reproducibility",),
-    "Global Research Transparency, Peer Review & Scientific Integrity Hub": ("page_research_transparency_integrity",),\n    "Global Research Data Sharing, Open Science & Repository Hub": ("page_open_science_repository",),
+    "Global Research Transparency, Peer Review & Scientific Integrity Hub": ("page_research_transparency_integrity",),
+    "Global Research Data Sharing, Open Science & Repository Hub": ("page_open_science_repository",),
+    "Global Research Collaboration Projects & Team Workspace": ("page_research_team_workspace",),
     "Behaviour Decoding Forum": ("page_forum",),
     "Eye Tracking": ("page_eye_tracking",),
     "EEG / Biosignal Lab": ("page_eeg_lab",),
