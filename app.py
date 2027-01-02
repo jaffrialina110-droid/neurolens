@@ -12168,12 +12168,26 @@ def render_world_connection_panels(world):
                     continue
                 seen_pairs.add(pair)
                 name = str(request.get("other_display_name") or "NeuroLens member")
+                unread_count = count_unread_world_messages(other_id, world_key)
                 st.markdown(f"**{name}**")
+                if unread_count:
+                    st.caption(f"{unread_count} unread message(s)")
                 messages = get_world_direct_messages(other_id, world_key, limit=30)
+                mark_world_messages_read(other_id, world_key)
                 for message in reversed(messages):
                     sender_label = "You" if message["sender_id"] == st.session_state.user_id else name
                     st.caption(f"{sender_label} · {message['created_at']}")
                     st.write(message["message_text"])
+                    if message["sender_id"] != st.session_state.user_id:
+                        with st.expander("Report this message"):
+                            report_reason = st.text_input(
+                                "Reason for report",
+                                key=f"report_reason_{world_key}_{message['id']}",
+                                max_chars=500,
+                            )
+                            if st.button("Submit report", key=f"report_message_{world_key}_{message['id']}"):
+                                ok, report_message = report_world_message(message["id"], report_reason)
+                                (st.success if ok else st.error)(report_message)
                 draft_key = f"world_message_draft_{world_key}_{other_id}"
                 draft = st.text_area(
                     f"Message to {name}",
@@ -12181,8 +12195,14 @@ def render_world_connection_panels(world):
                     max_chars=2000,
                     height=90,
                 )
-                if st.button("Send message", key=f"send_world_message_{world_key}_{other_id}"):
+                send_col, block_col = st.columns([2, 1])
+                if send_col.button("Send message", key=f"send_world_message_{world_key}_{other_id}"):
                     ok, message = send_world_direct_message(other_id, world_key, draft)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if block_col.button("Block member", key=f"block_world_member_{world_key}_{other_id}"):
+                    ok, message = block_world_member(other_id, world_key)
                     (st.success if ok else st.error)(message)
                     if ok:
                         st.rerun()
