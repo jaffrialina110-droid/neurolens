@@ -11842,6 +11842,57 @@ def render_world_hub(title, subtitle, routes, permission):
                 st.rerun()
 
 
+def render_world_connection_panels(world):
+    """Render account-scoped incoming and outgoing request controls."""
+    world_key = str(world or "").strip().lower()
+    if world_key not in ("social", "professional") or not require_login():
+        return
+
+    st.subheader("Connection requests")
+    incoming = list_my_world_connection_requests("incoming", world_key)
+    outgoing = list_my_world_connection_requests("outgoing", world_key)
+
+    with st.expander(f"Incoming requests ({len([r for r in incoming if r['status'] == 'pending'])})", expanded=True):
+        pending_incoming = [r for r in incoming if r["status"] == "pending"]
+        if not pending_incoming:
+            st.caption("No pending incoming requests.")
+        for request in pending_incoming:
+            name = str(request.get("other_display_name") or "NeuroLens member")
+            st.write(f"**{name}** wants to connect.")
+            accept_col, decline_col = st.columns(2)
+            if accept_col.button("Accept", key=f"accept_{world_key}_{request['id']}"):
+                ok, message = respond_world_connection_request(request["id"], "accepted")
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+            if decline_col.button("Decline", key=f"decline_{world_key}_{request['id']}"):
+                ok, message = respond_world_connection_request(request["id"], "declined")
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+
+    with st.expander(f"Outgoing requests ({len([r for r in outgoing if r['status'] == 'pending'])})"):
+        pending_outgoing = [r for r in outgoing if r["status"] == "pending"]
+        if not pending_outgoing:
+            st.caption("No pending outgoing requests.")
+        for request in pending_outgoing:
+            name = str(request.get("other_display_name") or "NeuroLens member")
+            cancel_col, info_col = st.columns([1, 3])
+            cancel_col.write(f"To: **{name}**")
+            if info_col.button("Cancel request", key=f"cancel_{world_key}_{request['id']}"):
+                ok, message = cancel_world_connection_request(request["id"])
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+
+    history = [r for r in incoming + outgoing if r["status"] != "pending"]
+    if history:
+        with st.expander("Recent request history"):
+            for request in history[:20]:
+                name = str(request.get("other_display_name") or "NeuroLens member")
+                st.caption(f"{name} · {request['status'].title()} · {request['created_at']}")
+
+
 def render_world_profile_directory(world):
     """Show only accounts that explicitly opted into this public directory."""
     if not require_login():
@@ -11851,15 +11902,10 @@ def render_world_profile_directory(world):
     if world_key not in ("social", "professional"):
         return
 
-    flag_column = (
-        "social_discoverable"
-        if world_key == "social"
-        else "professional_discoverable"
-    )
-    # flag_column is selected from a fixed allow-list above, never user input.
+    flag_column = "social_discoverable" if world_key == "social" else "professional_discoverable"
     profiles = db_fetch_all(
         f"""
-        SELECT u.display_name, u.role
+        SELECT u.id, u.display_name, u.role
         FROM users AS u
         INNER JOIN world_preferences AS p ON p.user_id = u.id
         WHERE u.active = 1
@@ -11881,18 +11927,21 @@ def render_world_profile_directory(world):
         "account identifiers are never displayed."
     )
     if not profiles:
-        st.info(
-            "No members have opted into this directory yet. "
-            "You can enable discovery in Settings."
-        )
-        return
+        st.info("No members have opted into this directory yet. You can enable discovery in Settings.")
+    else:
+        for profile in profiles:
+            display_name = str(profile.get("display_name") or "NeuroLens member")
+            role = str(profile.get("role") or "user").replace("_", " ").title()
+            with st.container(border=True):
+                st.markdown(f"**{display_name}**")
+                st.caption(f"NeuroLens role: {role}")
+                if st.button("Send connection request", key=f"connect_{world_key}_{profile['id']}"):
+                    ok, message = send_world_connection_request(profile["id"], world_key)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
 
-    for profile in profiles:
-        display_name = str(profile.get("display_name") or "NeuroLens member")
-        role = str(profile.get("role") or "user").replace("_", " ").title()
-        with st.container(border=True):
-            st.markdown(f"**{display_name}**")
-            st.caption(f"NeuroLens role: {role}")
+    render_world_connection_panels(world_key)
 
 
 def page_social_world():
