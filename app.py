@@ -611,6 +611,34 @@ def initialize_database():
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS global_funding_calls (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        funder TEXT NOT NULL CHECK(length(funder) BETWEEN 2 AND 160),
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 5 AND 160),
+        country TEXT NOT NULL CHECK(length(country) BETWEEN 2 AND 80),
+        award TEXT NOT NULL CHECK(length(award) BETWEEN 2 AND 120),
+        eligibility TEXT NOT NULL CHECK(length(eligibility) BETWEEN 10 AND 1500),
+        deadline TEXT NOT NULL,
+        source_url TEXT NOT NULL,
+        description TEXT NOT NULL CHECK(length(description) BETWEEN 20 AND 3000),
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'closed')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(owner_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_global_funding_deadline
+    ON global_funding_calls(status, deadline);
+
+    CREATE TABLE IF NOT EXISTS global_funding_bookmarks (
+        user_id TEXT NOT NULL,
+        call_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, call_id),
+        FOREIGN KEY(user_id) REFERENCES users(id),
+        FOREIGN KEY(call_id) REFERENCES global_funding_calls(id)
+    );
+
     CREATE TABLE IF NOT EXISTS global_research_opportunities (
         id TEXT PRIMARY KEY,
         owner_id TEXT NOT NULL,
@@ -13627,6 +13655,77 @@ def set_global_research_opportunity_status(opportunity_id, status):
     return False, "Could not update opportunity."
 
 
+def publish_global_funding_call(funder, title, country, award, eligibility, deadline, source_url, description):
+    if not require_login():
+        return False, "Please sign in first."
+    fields = [str(v or "").strip() for v in (funder, title, country, award, eligibility, deadline, source_url, description)]
+    funder, title, country, award, eligibility, deadline, source_url, description = fields
+    if not (2 <= len(funder) <= 160 and 5 <= len(title) <= 160 and 2 <= len(country) <= 80):
+        return False, "Check funder, title and country details."
+    if not (2 <= len(award) <= 120 and 10 <= len(eligibility) <= 1500 and 20 <= len(description) <= 3000):
+        return False, "Check award, eligibility and description lengths."
+    try:
+        date.fromisoformat(deadline)
+    except ValueError:
+        return False, "Enter a valid deadline (YYYY-MM-DD)."
+    from urllib.parse import urlparse
+    parsed = urlparse(source_url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return False, "Add an official HTTPS source URL."
+    now, user_id = datetime.now().isoformat(), st.session_state.user_id
+    ok = db_execute(
+        """INSERT INTO global_funding_calls
+        (id, owner_id, funder, title, country, award, eligibility, deadline, source_url, description, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)""",
+        (secrets.token_hex(16), user_id, funder, title, country, award, eligibility, deadline, source_url, description, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "global_funding_call_published")
+        return True, "Funding call submitted to the community board. Check the official source before applying."
+    return False, "Could not publish the funding call."
+
+
+def list_global_funding_calls(country_filter="", query=""):
+    country_filter, query = str(country_filter or "").strip().lower(), str(query or "").strip().lower()
+    rows = db_fetch_all(
+        """SELECT f.id, f.funder, f.title, f.country, f.award, f.eligibility, f.deadline,
+                  f.source_url, f.description, f.owner_id, u.display_name AS posted_by
+        FROM global_funding_calls f JOIN users u ON u.id = f.owner_id
+        WHERE f.status = 'open' AND u.active = 1 AND date(f.deadline) >= date('now')
+        ORDER BY date(f.deadline) ASC LIMIT 100"""
+    )
+    return [r for r in rows if (not country_filter or country_filter in str(r["country"]).lower())
+            and (not query or query in " ".join(str(r[k] or "") for k in ("funder","title","award","eligibility","description")).lower())]
+
+
+def save_global_funding_call(call_id):
+    if not require_login():
+        return False, "Please sign in first."
+    call = db_fetch_one("SELECT id FROM global_funding_calls WHERE id = ? AND status = 'open'", (call_id,))
+    if not call:
+        return False, "Funding call is not open."
+    ok = db_execute(
+        """INSERT INTO global_funding_bookmarks (user_id, call_id, created_at)
+        VALUES (?, ?, ?)""",
+        (st.session_state.user_id, call_id, datetime.now().isoformat()),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "global_funding_call_saved")
+        return True, "Funding call saved to your shortlist."
+    return False, "This call is already in your shortlist."
+
+
+def list_my_global_funding_bookmarks():
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT f.id, f.funder, f.title, f.country, f.award, f.deadline, f.source_url
+        FROM global_funding_bookmarks b JOIN global_funding_calls f ON f.id = b.call_id
+        WHERE b.user_id = ? ORDER BY date(f.deadline) ASC LIMIT 100""",
+        (st.session_state.user_id,),
+    )
+
+
 def submit_professional_partner_verification(evidence_type, organisation_url, evidence_url, applicant_note=""):
     if not require_login():
         return False, "Please sign in first."
@@ -13967,6 +14066,51 @@ def page_professional_world():
             (st.success if ok else st.error)(message)
             if ok:
                 st.rerun()
+
+    st.divider()
+    st.subheader("💰 International Funding & Grant Discovery")
+    st.caption("Community-submitted funding leads only — not an independently verified or live external funding feed. Always confirm eligibility, deadline and terms on the funder's official website.")
+    funding_query = st.text_input("Search funder, topic or eligibility", key="funding_search_query")
+    funding_country = st.text_input("Filter by country / region", key="funding_country_filter")
+    funding_calls = list_global_funding_calls(funding_country, funding_query)
+    if not funding_calls:
+        st.info("No matching open funding calls have been submitted yet.")
+    for funding in funding_calls:
+        with st.container(border=True):
+            st.markdown(f"**{funding['title']}**")
+            st.caption(f"{funding['funder']} · {funding['country']} · Deadline: {funding['deadline']}")
+            st.write("**Award:** " + funding["award"])
+            st.write("**Eligibility:** " + funding["eligibility"])
+            st.write(funding["description"])
+            st.markdown(f"[Open official funding source]({funding['source_url']})")
+            st.caption("Submitted by " + funding["posted_by"] + " · Verify independently before sharing personal information or applying.")
+            if st.button("Save to my funding shortlist", key="save_funding_" + funding["id"]):
+                ok, message = save_global_funding_call(funding["id"])
+                (st.success if ok else st.info)(message)
+    with st.expander("Submit a funding / grant lead"):
+        with st.form("submit_global_funding_call"):
+            funding_funder = st.text_input("Funder / organisation", max_chars=160)
+            funding_title = st.text_input("Call title", max_chars=160)
+            funding_country_input = st.text_input("Eligible country / region", max_chars=80)
+            funding_award = st.text_input("Award amount / support", max_chars=120)
+            funding_eligibility = st.text_area("Eligibility criteria", max_chars=1500)
+            funding_deadline = st.text_input("Deadline (YYYY-MM-DD)", max_chars=10)
+            funding_source = st.text_input("Official HTTPS source URL")
+            funding_description = st.text_area("Scope and application notes", max_chars=3000)
+            funding_submit = st.form_submit_button("Submit funding lead")
+        if funding_submit:
+            ok, message = publish_global_funding_call(funding_funder, funding_title, funding_country_input, funding_award, funding_eligibility, funding_deadline, funding_source, funding_description)
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+    st.markdown("**My saved funding shortlist**")
+    my_funding = list_my_global_funding_bookmarks()
+    if not my_funding:
+        st.caption("You have not saved any funding calls yet.")
+    for saved_funding in my_funding:
+        st.write(f"**{saved_funding['title']}** · {saved_funding['funder']} · Deadline: {saved_funding['deadline']}")
+        st.caption(f"{saved_funding['country']} · {saved_funding['award']}")
+        st.markdown(f"[Revisit official source]({saved_funding['source_url']})")
 
     st.divider()
     st.subheader("🌍 Global Research Opportunities")
