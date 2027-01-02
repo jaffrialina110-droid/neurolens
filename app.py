@@ -15189,7 +15189,7 @@ def list_professional_team_risk_items(team_id):
         return []
     return db_fetch_all(
         """SELECT r.id, r.item_type, r.title, r.description, r.severity,
-          r.mitigation_plan, r.due_date, r.status,
+          r.mitigation_plan, r.due_date, r.status, r.responsible_member_id,
           u.display_name AS responsible_name,
           d.title AS deliverable_title
         FROM professional_team_risk_register r
@@ -16096,7 +16096,7 @@ def page_professional_world():
                         st.caption("Linked deliverable: " + risk_row["deliverable_title"])
                     if risk_row.get("mitigation_plan"):
                         st.write("**Mitigation / contingency:** " + risk_row["mitigation_plan"])
-                    if risk_team["member_role"] in ("owner", "lead") or risk_row.get("responsible_name") == st.session_state.get("display_name"):
+                    if risk_team["member_role"] in ("owner", "lead") or risk_row.get("responsible_member_id") == st.session_state.user_id:
                         with st.form("risk_update_" + risk_row["id"]):
                             risk_statuses = ["open", "monitoring", "mitigated", "resolved"]
                             risk_new_status = st.selectbox("Update status", risk_statuses, index=risk_statuses.index(risk_row["status"]), key="risk_status_" + risk_row["id"])
