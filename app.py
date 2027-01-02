@@ -13452,7 +13452,7 @@ def add_professional_team_knowledge_output(team_id, output_type, title, descript
     allowed_statuses = {"planned", "in_progress", "submitted", "accepted", "published", "archived"}
     if output_type not in allowed_types or status not in allowed_statuses or not 3 <= len(title) <= 200 or len(description) > 2000 or len(doi) > 150:
         return False, "Check output type, title, status, description and DOI."
-    if external_url and not re.fullmatch(r"https://[^\\s]+", external_url, flags=re.IGNORECASE):
+    if external_url and not re.fullmatch(r"https://[^\s]+", external_url, flags=re.IGNORECASE):
         return False, "External links must use HTTPS."
     now = datetime.now().isoformat()
     ok = db_execute(
