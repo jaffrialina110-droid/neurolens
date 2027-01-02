@@ -611,6 +611,40 @@ def initialize_database():
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS global_research_opportunities (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 5 AND 160),
+        opportunity_type TEXT NOT NULL CHECK(opportunity_type IN ('Research collaboration', 'Research assistant / volunteer', 'Paid research role', 'Mentorship', 'Funding / grant', 'Data or methods support', 'Other')),
+        country TEXT NOT NULL CHECK(length(country) BETWEEN 2 AND 80),
+        remote_allowed INTEGER NOT NULL DEFAULT 1 CHECK(remote_allowed IN (0, 1)),
+        description TEXT NOT NULL CHECK(length(description) BETWEEN 20 AND 3000),
+        deadline TEXT,
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'closed')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(owner_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_global_opportunities_status
+    ON global_research_opportunities(status, created_at);
+
+    CREATE TABLE IF NOT EXISTS global_research_opportunity_applications (
+        id TEXT PRIMARY KEY,
+        opportunity_id TEXT NOT NULL,
+        applicant_id TEXT NOT NULL,
+        message TEXT NOT NULL CHECK(length(message) BETWEEN 10 AND 1500),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'accepted', 'declined', 'withdrawn')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(opportunity_id, applicant_id),
+        FOREIGN KEY(opportunity_id) REFERENCES global_research_opportunities(id),
+        FOREIGN KEY(applicant_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_global_opportunity_applications
+    ON global_research_opportunity_applications(opportunity_id, status, created_at);
+
     CREATE TABLE IF NOT EXISTS professional_partner_verification_requests (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -13457,6 +13491,142 @@ def list_public_professional_partner_profiles(limit=50):
     )
 
 
+def create_global_research_opportunity(title, opportunity_type, country, remote_allowed, description, deadline=None):
+    if not require_login():
+        return False, "Please sign in first."
+    title, country, description = str(title or "").strip(), str(country or "").strip(), str(description or "").strip()
+    allowed = ("Research collaboration", "Research assistant / volunteer", "Paid research role", "Mentorship", "Funding / grant", "Data or methods support", "Other")
+    if not (5 <= len(title) <= 160 and 2 <= len(country) <= 80 and 20 <= len(description) <= 3000):
+        return False, "Check title, country and description lengths."
+    if opportunity_type not in allowed:
+        return False, "Choose a valid opportunity type."
+    due = str(deadline or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Enter a valid deadline (YYYY-MM-DD)."
+    user_id, now = st.session_state.user_id, datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO global_research_opportunities
+        (id, owner_id, title, opportunity_type, country, remote_allowed, description, deadline, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)""",
+        (secrets.token_hex(16), user_id, title, opportunity_type, country, int(bool(remote_allowed)), description, due, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "global_research_opportunity_created")
+        return True, "Opportunity published."
+    return False, "Could not publish this opportunity."
+
+
+def list_global_research_opportunities(limit=50):
+    try:
+        limit = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        limit = 50
+    return db_fetch_all(
+        """SELECT o.id, o.title, o.opportunity_type, o.country, o.remote_allowed,
+                  o.description, o.deadline, o.created_at, u.display_name AS owner_name
+        FROM global_research_opportunities o JOIN users u ON u.id = o.owner_id
+        WHERE o.status = 'open' AND u.active = 1
+        ORDER BY o.created_at DESC LIMIT ?""",
+        (limit,),
+    )
+
+
+def apply_to_global_research_opportunity(opportunity_id, message):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id, message = st.session_state.user_id, str(message or "").strip()
+    if not (10 <= len(message) <= 1500):
+        return False, "Application message must be 10–1,500 characters."
+    opportunity = db_fetch_one(
+        "SELECT id, owner_id FROM global_research_opportunities WHERE id = ? AND status = 'open'",
+        (opportunity_id,),
+    )
+    if not opportunity:
+        return False, "This opportunity is no longer open."
+    if opportunity["owner_id"] == user_id:
+        return False, "You cannot apply to your own opportunity."
+    if world_members_blocked(user_id, opportunity["owner_id"], "professional"):
+        return False, "This application cannot be sent because a member is blocked."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO global_research_opportunity_applications
+        (id, opportunity_id, applicant_id, message, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)""",
+        (secrets.token_hex(16), opportunity_id, user_id, message, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "global_research_opportunity_applied")
+        return True, "Application sent to the opportunity owner."
+    return False, "You have already applied to this opportunity."
+
+
+def list_my_global_research_opportunities():
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT o.id, o.title, o.opportunity_type, o.country, o.status, o.created_at,
+          (SELECT COUNT(*) FROM global_research_opportunity_applications a WHERE a.opportunity_id = o.id AND a.status = 'pending') AS pending_count
+        FROM global_research_opportunities o WHERE o.owner_id = ?
+        ORDER BY o.created_at DESC LIMIT 50""",
+        (st.session_state.user_id,),
+    )
+
+
+def list_global_opportunity_applications(opportunity_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT a.id, a.message, a.status, a.created_at, u.display_name AS applicant_name
+        FROM global_research_opportunity_applications a
+        JOIN global_research_opportunities o ON o.id = a.opportunity_id
+        JOIN users u ON u.id = a.applicant_id
+        WHERE a.opportunity_id = ? AND o.owner_id = ?
+        ORDER BY a.created_at DESC LIMIT 100""",
+        (opportunity_id, st.session_state.user_id),
+    )
+
+
+def update_global_research_opportunity_application(application_id, decision):
+    if not require_login():
+        return False, "Please sign in first."
+    if decision not in ("accepted", "declined"):
+        return False, "Invalid application decision."
+    row = db_fetch_one(
+        """SELECT a.id, a.applicant_id FROM global_research_opportunity_applications a
+        JOIN global_research_opportunities o ON o.id = a.opportunity_id
+        WHERE a.id = ? AND o.owner_id = ? AND a.status = 'pending' AND o.status = 'open'""",
+        (application_id, st.session_state.user_id),
+    )
+    if not row:
+        return False, "Application not found or no longer pending."
+    ok = db_execute(
+        "UPDATE global_research_opportunity_applications SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
+        (decision, datetime.now().isoformat(), application_id),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "global_research_application_" + decision)
+        return True, "Application decision saved."
+    return False, "Could not update application."
+
+
+def set_global_research_opportunity_status(opportunity_id, status):
+    if not require_login():
+        return False, "Please sign in first."
+    if status not in ("open", "closed"):
+        return False, "Invalid opportunity status."
+    ok = db_execute(
+        "UPDATE global_research_opportunities SET status = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
+        (status, datetime.now().isoformat(), opportunity_id, st.session_state.user_id),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "global_research_opportunity_" + status)
+        return True, "Opportunity status updated."
+    return False, "Could not update opportunity."
+
+
 def submit_professional_partner_verification(evidence_type, organisation_url, evidence_url, applicant_note=""):
     if not require_login():
         return False, "Please sign in first."
@@ -13797,6 +13967,70 @@ def page_professional_world():
             (st.success if ok else st.error)(message)
             if ok:
                 st.rerun()
+
+    st.divider()
+    st.subheader("🌍 Global Research Opportunities")
+    st.caption("A member-led board for research collaboration, paid roles, mentorship and funding leads. Applicants and opportunity owners must independently verify terms, identity and legitimacy.")
+    with st.expander("Publish a research opportunity"):
+        with st.form("global_research_opportunity_form"):
+            opportunity_title = st.text_input("Opportunity title", max_chars=160)
+            opportunity_types = ["Research collaboration", "Research assistant / volunteer", "Paid research role", "Mentorship", "Funding / grant", "Data or methods support", "Other"]
+            opportunity_type = st.selectbox("Opportunity type", opportunity_types)
+            opportunity_country = st.text_input("Country / region", max_chars=80)
+            opportunity_remote = st.checkbox("Remote applications welcome", value=True)
+            opportunity_description = st.text_area("Scope, requirements, compensation / funding details and expected contribution", max_chars=3000)
+            opportunity_deadline = st.text_input("Application deadline (optional, YYYY-MM-DD)", max_chars=10)
+            publish_opportunity = st.form_submit_button("Publish opportunity")
+        if publish_opportunity:
+            ok, message = create_global_research_opportunity(opportunity_title, opportunity_type, opportunity_country, opportunity_remote, opportunity_description, opportunity_deadline)
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+
+    public_opportunities = list_global_research_opportunities()
+    if not public_opportunities:
+        st.info("No open opportunities are listed yet.")
+    for opportunity in public_opportunities:
+        with st.container(border=True):
+            st.markdown(f"**{opportunity['title']}**")
+            st.caption(f"{opportunity['opportunity_type']} · {opportunity['country']} · {'Remote welcome' if opportunity['remote_allowed'] else 'Location-based'} · Posted by {opportunity['owner_name']}")
+            if opportunity.get("deadline"):
+                st.caption("Deadline: " + opportunity["deadline"])
+            st.write(opportunity["description"])
+            with st.form("apply_global_opportunity_" + opportunity["id"]):
+                application_message = st.text_area("Your application / expression of interest", max_chars=1500, key="global_opportunity_message_" + opportunity["id"])
+                apply_now = st.form_submit_button("Apply / express interest")
+            if apply_now:
+                ok, message = apply_to_global_research_opportunity(opportunity["id"], application_message)
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+
+    st.markdown("**Manage your posted opportunities and applications**")
+    for own_opportunity in list_my_global_research_opportunities():
+        with st.expander(own_opportunity["title"] + " · " + own_opportunity["status"].title()):
+            st.caption(f"Pending applications: {own_opportunity['pending_count']}")
+            desired_status = "closed" if own_opportunity["status"] == "open" else "open"
+            if st.button("Close opportunity" if desired_status == "closed" else "Reopen opportunity", key="toggle_global_opportunity_" + own_opportunity["id"]):
+                ok, message = set_global_research_opportunity_status(own_opportunity["id"], desired_status)
+                (st.success if ok else st.error)(message)
+                if ok:
+                    st.rerun()
+            for application in list_global_opportunity_applications(own_opportunity["id"]):
+                st.markdown(f"**{application['applicant_name']}** · {application['status'].title()} · {application['created_at']}")
+                st.write(application["message"])
+                if application["status"] == "pending" and own_opportunity["status"] == "open":
+                    app_cols = st.columns(2)
+                    if app_cols[0].button("Accept", key="accept_global_application_" + application["id"]):
+                        ok, message = update_global_research_opportunity_application(application["id"], "accepted")
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                    if app_cols[1].button("Decline", key="decline_global_application_" + application["id"]):
+                        ok, message = update_global_research_opportunity_application(application["id"], "declined")
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
 
     st.divider()
     st.subheader("🔎 Institutional Affiliation Review")
