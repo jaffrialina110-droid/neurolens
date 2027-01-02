@@ -460,6 +460,16 @@ def initialize_database():
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS world_preferences (
+        user_id TEXT PRIMARY KEY,
+        profile_visibility TEXT NOT NULL DEFAULT 'Private',
+        social_discoverable INTEGER NOT NULL DEFAULT 0,
+        professional_discoverable INTEGER NOT NULL DEFAULT 0,
+        healing_private INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -11923,23 +11933,108 @@ def page_research_book():
 
 def page_settings():
     st.title("⚙️ Settings")
-    st.caption("Basic session preferences.")
+    st.caption("Language, account and NeuroWorld privacy preferences.")
+
     current = st.session_state.get("language", "English")
     options = ["English", "Urdu", "Roman Urdu"]
-    selected = st.selectbox("Interface language preference", options,
-                            index=options.index(current) if current in options else 0,
-                            key="neurolens_language_setting")
+    selected = st.selectbox(
+        "Interface language preference",
+        options,
+        index=options.index(current) if current in options else 0,
+        key="neurolens_language_setting",
+    )
     st.session_state.language = selected
-    st.success(f"Language preference for this session: {selected}")
-    st.caption("Some module content may remain in English. This setting does not change account credentials or stored research data.")
+    st.caption(
+        "Some module content may remain in English. This setting does not "
+        "change account credentials or stored research data."
+    )
+
     st.divider()
     st.subheader("Account")
     user = st.session_state.get("user")
-    if user:
-        st.write("Signed in as:", user.get("display_name") or user.get("username") or "User")
+    if user and require_login():
+        st.write(
+            "Signed in as:",
+            user.get("display_name") or user.get("username") or "User",
+        )
         if st.button("Open Account page", key="settings_account"):
             st.session_state.page = "Account"
             st.rerun()
+
+        st.divider()
+        st.subheader("NeuroWorld privacy preferences")
+        st.info(
+            "These preferences are saved to your account for future directory "
+            "features. Social and professional discovery directories are not "
+            "currently live, so these choices do not publish or hide a profile "
+            "from other users yet. Healing data remains private and is never "
+            "included in discovery preferences."
+        )
+
+        user_id = st.session_state.user_id
+        saved = db_fetch_one(
+            "SELECT profile_visibility, social_discoverable, "
+            "professional_discoverable, healing_private "
+            "FROM world_preferences WHERE user_id = ?",
+            (user_id,),
+        )
+
+        defaults = {
+            "profile_visibility": (saved or {}).get("profile_visibility", "Private"),
+            "social_discoverable": bool((saved or {}).get("social_discoverable", 0)),
+            "professional_discoverable": bool((saved or {}).get("professional_discoverable", 0)),
+        }
+        for key, value in defaults.items():
+            st.session_state.setdefault(f"world_pref_{key}", value)
+
+        with st.form("neurolens_world_privacy_form"):
+            visibility = st.selectbox(
+                "Default profile visibility",
+                ["Private", "Public"],
+                key="world_pref_profile_visibility",
+            )
+            social = st.checkbox(
+                "Allow my profile to be discoverable in Social World (future feature)",
+                key="world_pref_social_discoverable",
+            )
+            professional = st.checkbox(
+                "Allow my profile to be discoverable in Professional World (future feature)",
+                key="world_pref_professional_discoverable",
+            )
+            st.text_input(
+                "Healing World privacy",
+                value="Always private",
+                disabled=True,
+                key="world_pref_healing_private_display",
+            )
+            save = st.form_submit_button("Save NeuroWorld privacy preferences")
+
+        if save:
+            success = db_execute(
+                """
+                INSERT INTO world_preferences
+                (user_id, profile_visibility, social_discoverable,
+                 professional_discoverable, healing_private, updated_at)
+                VALUES (?, ?, ?, ?, 1, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    profile_visibility = excluded.profile_visibility,
+                    social_discoverable = excluded.social_discoverable,
+                    professional_discoverable = excluded.professional_discoverable,
+                    healing_private = 1,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    user_id,
+                    visibility,
+                    int(social),
+                    int(professional),
+                    datetime.now().isoformat(),
+                ),
+            )
+            if success:
+                create_audit_log(user_id, "world_privacy_preferences_updated")
+                st.success("Your NeuroWorld preferences have been saved.")
+                st.rerun()
     else:
         st.info("You are not currently signed in.")
         if st.button("Go to Account", key="settings_login"):
