@@ -767,6 +767,39 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_professional_project_tasks_team
     ON professional_project_tasks(team_id, status, created_at);
 
+    CREATE TABLE IF NOT EXISTS professional_team_partner_organisations (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        organisation_name TEXT NOT NULL CHECK(length(organisation_name) BETWEEN 2 AND 160),
+        country TEXT NOT NULL CHECK(length(country) BETWEEN 2 AND 80),
+        organisation_type TEXT NOT NULL CHECK(length(organisation_type) BETWEEN 2 AND 80),
+        collaboration_scope TEXT NOT NULL CHECK(length(collaboration_scope) BETWEEN 1 AND 1500),
+        coordinator_role TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_partner_orgs
+    ON professional_team_partner_organisations(team_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS professional_team_milestones (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        description TEXT NOT NULL DEFAULT '',
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'planned'
+            CHECK(status IN ('planned', 'in_progress', 'at_risk', 'completed')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_milestones
+    ON professional_team_milestones(team_id, status, due_date);
+
     CREATE TABLE IF NOT EXISTS professional_project_updates (
         id TEXT PRIMARY KEY,
         team_id TEXT NOT NULL,
@@ -13108,6 +13141,133 @@ def get_professional_project_progress(team_id):
     }
 
 
+def add_professional_team_partner_organisation(team_id, organisation_name, country, organisation_type, collaboration_scope, coordinator_role=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    name, country = str(organisation_name or "").strip(), str(country or "").strip()
+    kind = str(organisation_type or "").strip()
+    scope = str(collaboration_scope or "").strip()
+    role = str(coordinator_role or "").strip()
+    membership = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not membership or membership.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can add partner organisations."
+    if not (2 <= len(name) <= 160 and 2 <= len(country) <= 80 and 2 <= len(kind) <= 80 and 1 <= len(scope) <= 1500 and len(role) <= 100):
+        return False, "Check organisation, country, type, scope and coordinator-role lengths."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_partner_organisations
+        (id, team_id, organisation_name, country, organisation_type, collaboration_scope, coordinator_role, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, name, country, kind, scope, role, user_id, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_partner_organisation_added")
+        return True, "Partner organisation added to the private project record."
+    return False, "Partner organisation could not be saved."
+
+
+def list_professional_team_partner_organisations(team_id):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    return db_fetch_all(
+        """SELECT p.organisation_name, p.country, p.organisation_type,
+                  p.collaboration_scope, p.coordinator_role, p.created_at
+        FROM professional_team_partner_organisations p
+        JOIN professional_project_team_members m ON m.team_id = p.team_id
+        JOIN professional_project_teams t ON t.id = p.team_id
+        WHERE p.team_id = ? AND m.user_id = ? AND t.status IN ('active', 'archived')
+        ORDER BY p.created_at DESC""",
+        (team_id, user_id),
+    )
+
+
+def add_professional_team_milestone(team_id, title, description="", due_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    title, description = str(title or "").strip(), str(description or "").strip()
+    member = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member or member.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can create milestones."
+    if not (3 <= len(title) <= 160) or len(description) > 1500:
+        return False, "Milestone title must be 3–160 characters; description up to 1,500."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid due date in YYYY-MM-DD format."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_milestones
+        (id, team_id, title, description, due_date, status, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 'planned', ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, title, description, due, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_milestone_created")
+        return True, "Project milestone created."
+    return False, "Milestone could not be created."
+
+
+def list_professional_team_milestones(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT p.id, p.title, p.description, p.due_date, p.status, p.created_at
+        FROM professional_team_milestones p
+        JOIN professional_project_team_members m ON m.team_id = p.team_id
+        WHERE p.team_id = ? AND m.user_id = ?
+        ORDER BY CASE p.status WHEN 'at_risk' THEN 0 WHEN 'in_progress' THEN 1
+             WHEN 'planned' THEN 2 ELSE 3 END, p.due_date""",
+        (team_id, st.session_state.user_id),
+    )
+
+
+def update_professional_team_milestone(milestone_id, status):
+    if not require_login():
+        return False, "Please sign in first."
+    status = str(status or "").lower()
+    if status not in ("planned", "in_progress", "at_risk", "completed"):
+        return False, "Choose a valid milestone status."
+    user_id = st.session_state.user_id
+    milestone = db_fetch_one(
+        """SELECT p.team_id FROM professional_team_milestones p
+        JOIN professional_project_team_members m ON m.team_id = p.team_id
+        JOIN professional_project_teams t ON t.id = p.team_id
+        WHERE p.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (milestone_id, user_id),
+    )
+    if not milestone:
+        return False, "Milestone not found in an active team you belong to."
+    role = db_fetch_one(
+        "SELECT member_role FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (milestone["team_id"], user_id),
+    )
+    if role.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can change milestone status."
+    ok = db_execute(
+        "UPDATE professional_team_milestones SET status = ?, updated_at = ? WHERE id = ?",
+        (status, datetime.now().isoformat(), milestone_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_milestone_status_updated")
+        return True, "Milestone status updated."
+    return False, "Milestone status could not be updated."
+
+
 def archive_professional_project(team_id):
     if not require_login():
         return False, "Please sign in first."
@@ -14422,6 +14582,62 @@ def page_professional_world():
                             st.write(consent["display_name"] + " — " + consent["decision"].title())
                             if consent.get("note"):
                                 st.caption(consent["note"])
+
+    st.divider()
+    st.subheader("🌍 Cross-border Partnership Management")
+    st.caption("Record partner organisations and shared milestones inside each private project team. Records are visible only to current team members; adding an organisation does not verify its affiliation or create an institutional agreement.")
+    for partnership_team in list_my_professional_project_teams():
+        with st.expander("Partnership tracking · " + partnership_team["title"]):
+            if partnership_team["status"] == "active" and partnership_team["member_role"] in ("owner", "lead"):
+                with st.form("team_partner_org_form_" + partnership_team["id"]):
+                    partner_org_name = st.text_input("Partner organisation", max_chars=160, key="partner_org_name_" + partnership_team["id"])
+                    partner_org_country = st.text_input("Country / region", max_chars=80, key="partner_org_country_" + partnership_team["id"])
+                    partner_org_type = st.text_input("Organisation type", max_chars=80, key="partner_org_type_" + partnership_team["id"], placeholder="University, NGO, research institute…")
+                    partner_org_role = st.text_input("Coordinator role (optional; no personal contact details)", max_chars=100, key="partner_org_role_" + partnership_team["id"])
+                    partner_org_scope = st.text_area("Proposed collaboration scope", max_chars=1500, key="partner_org_scope_" + partnership_team["id"])
+                    add_partner_org = st.form_submit_button("Add partner organisation")
+                if add_partner_org:
+                    ok, message = add_professional_team_partner_organisation(partnership_team["id"], partner_org_name, partner_org_country, partner_org_type, partner_org_scope, partner_org_role)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                with st.form("team_milestone_form_" + partnership_team["id"]):
+                    milestone_title = st.text_input("Shared milestone", max_chars=160, key="milestone_title_" + partnership_team["id"])
+                    milestone_description = st.text_area("Milestone description", max_chars=1500, key="milestone_desc_" + partnership_team["id"])
+                    milestone_due = st.text_input("Target date (YYYY-MM-DD, optional)", max_chars=10, key="milestone_due_" + partnership_team["id"])
+                    add_milestone = st.form_submit_button("Add milestone")
+                if add_milestone:
+                    ok, message = add_professional_team_milestone(partnership_team["id"], milestone_title, milestone_description, milestone_due)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            st.markdown("**Partner organisations recorded for this team**")
+            recorded_partners = list_professional_team_partner_organisations(partnership_team["id"])
+            if not recorded_partners:
+                st.caption("No partner organisations recorded.")
+            for recorded_partner in recorded_partners:
+                st.markdown("**" + recorded_partner["organisation_name"] + "** · " + recorded_partner["country"])
+                st.caption(recorded_partner["organisation_type"] + (" · " + recorded_partner["coordinator_role"] if recorded_partner.get("coordinator_role") else ""))
+                st.write(recorded_partner["collaboration_scope"])
+            st.markdown("**Shared milestones**")
+            team_milestones = list_professional_team_milestones(partnership_team["id"])
+            if not team_milestones:
+                st.caption("No milestones have been added.")
+            for milestone in team_milestones:
+                st.markdown("**" + milestone["title"] + "** · " + milestone["status"].replace("_", " ").title())
+                if milestone.get("due_date"):
+                    st.caption("Target: " + milestone["due_date"])
+                if milestone.get("description"):
+                    st.write(milestone["description"])
+                if partnership_team["status"] == "active" and partnership_team["member_role"] in ("owner", "lead"):
+                    status_options = ["planned", "in_progress", "at_risk", "completed"]
+                    current_status = milestone["status"]
+                    new_status = st.selectbox("Milestone status", status_options, index=status_options.index(current_status), key="milestone_status_" + milestone["id"])
+                    if st.button("Update milestone", key="update_milestone_" + milestone["id"]):
+                        ok, message = update_professional_team_milestone(milestone["id"], new_status)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
 
     st.markdown("**Discover opted-in research partners**")
     partner_profiles = list_public_professional_partner_profiles()
