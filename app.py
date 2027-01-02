@@ -820,6 +820,25 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_team_governance_items
     ON professional_team_governance_items(team_id, status, due_date);
 
+    CREATE TABLE IF NOT EXISTS professional_team_data_access_requests (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        requester_id TEXT NOT NULL,
+        resource_label TEXT NOT NULL CHECK(length(resource_label) BETWEEN 3 AND 160),
+        purpose TEXT NOT NULL CHECK(length(purpose) BETWEEN 5 AND 1200),
+        access_scope TEXT NOT NULL CHECK(access_scope IN ('View metadata only', 'View de-identified data', 'Edit project documentation', 'Other limited access')),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'declined', 'revoked')),
+        reviewer_id TEXT,
+        reviewer_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(requester_id) REFERENCES users(id),
+        FOREIGN KEY(reviewer_id) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_data_access_requests
+    ON professional_team_data_access_requests(team_id, status, created_at);
+
     CREATE TABLE IF NOT EXISTS professional_team_deliverables (
         id TEXT PRIMARY KEY,
         team_id TEXT NOT NULL,
@@ -13485,6 +13504,89 @@ def update_professional_team_governance_item(item_id, status):
     return False, "Governance checklist status could not be updated."
 
 
+def create_professional_team_data_access_request(team_id, resource_label, purpose, access_scope):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    resource_label = str(resource_label or "").strip()
+    purpose = str(purpose or "").strip()
+    allowed_scopes = ("View metadata only", "View de-identified data", "Edit project documentation", "Other limited access")
+    member = db_fetch_one(
+        """SELECT 1 AS allowed FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member:
+        return False, "Only active project team members can request access."
+    if not (3 <= len(resource_label) <= 160 and 5 <= len(purpose) <= 1200) or access_scope not in allowed_scopes:
+        return False, "Check the resource label, purpose and access scope."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_data_access_requests
+        (id, team_id, requester_id, resource_label, purpose, access_scope, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+        (secrets.token_hex(16), team_id, user_id, resource_label, purpose, access_scope, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_data_access_requested")
+        return True, "Access request submitted for project owner/lead review."
+    return False, "Request could not be saved. Check whether a similar request is already pending."
+
+
+def list_professional_team_data_access_requests(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT r.id, r.requester_id, u.display_name AS requester_name,
+                  r.resource_label, r.purpose, r.access_scope, r.status,
+                  r.reviewer_note, reviewer.display_name AS reviewer_name,
+                  r.created_at, r.updated_at
+        FROM professional_team_data_access_requests r
+        JOIN professional_project_team_members viewer
+          ON viewer.team_id = r.team_id AND viewer.user_id = ?
+        JOIN users u ON u.id = r.requester_id
+        LEFT JOIN users reviewer ON reviewer.id = r.reviewer_id
+        WHERE r.team_id = ?
+        ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.created_at DESC""",
+        (st.session_state.user_id, team_id),
+    )
+
+
+def review_professional_team_data_access_request(request_id, decision, reviewer_note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    decision = str(decision or "").strip()
+    note = str(reviewer_note or "").strip()
+    if decision not in ("approved", "declined", "revoked") or len(note) > 1000:
+        return False, "Choose a valid decision and keep the reviewer note under 1,000 characters."
+    user_id = st.session_state.user_id
+    request = db_fetch_one(
+        """SELECT r.id, r.team_id, r.status, m.member_role
+        FROM professional_team_data_access_requests r
+        JOIN professional_project_team_members m ON m.team_id = r.team_id
+        JOIN professional_project_teams t ON t.id = r.team_id
+        WHERE r.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (request_id, user_id),
+    )
+    if not request or request.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can review access requests."
+    if decision == "revoked" and request["status"] != "approved":
+        return False, "Only an approved request can be revoked."
+    if decision in ("approved", "declined") and request["status"] != "pending":
+        return False, "Only pending requests can be approved or declined."
+    ok = db_execute(
+        """UPDATE professional_team_data_access_requests
+        SET status = ?, reviewer_id = ?, reviewer_note = ?, updated_at = ?
+        WHERE id = ?""",
+        (decision, user_id, note, datetime.now().isoformat(), request_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_data_access_" + decision)
+        return True, "Access request " + decision + ". This records a decision only; it does not grant technical access to files or datasets."
+    return False, "Access decision could not be saved."
+
+
 def create_professional_team_deliverable(team_id, title, description="", partner_org_id=None, assigned_to=None, due_date=None):
     if not require_login():
         return False, "Please sign in first."
@@ -15009,6 +15111,53 @@ def page_professional_world():
                     (st.success if ok else st.error)(message)
                     if ok:
                         st.rerun()
+
+    st.divider()
+    st.subheader("🔐 Project Data Access & Sharing Approval Register")
+    st.caption("Record team decisions about proposed access to named project resources. This register does not connect to storage, grant file permissions, transfer datasets or enforce technical access controls.")
+    st.warning("Use generic resource labels only. Never upload or paste participant-level data, personal information, health records, credentials, identifiable datasets or confidential documents here. Actual data access must be configured separately in an approved secure system.")
+    for access_team in list_my_professional_project_teams():
+        with st.expander("Data access register · " + access_team["title"]):
+            if access_team["status"] == "active":
+                with st.form("data_access_request_form_" + access_team["id"]):
+                    access_resource = st.text_input("Generic resource label", max_chars=160, key="data_resource_" + access_team["id"], placeholder="e.g. De-identified survey dataset — workspace reference")
+                    access_purpose = st.text_area("Purpose and justification", max_chars=1200, key="data_purpose_" + access_team["id"])
+                    access_scope = st.selectbox("Requested scope", ["View metadata only", "View de-identified data", "Edit project documentation", "Other limited access"], key="data_scope_" + access_team["id"])
+                    submit_access_request = st.form_submit_button("Submit access request")
+                if submit_access_request:
+                    ok, message = create_professional_team_data_access_request(access_team["id"], access_resource, access_purpose, access_scope)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            access_requests = list_professional_team_data_access_requests(access_team["id"])
+            if not access_requests:
+                st.caption("No access requests recorded.")
+            for access_request in access_requests:
+                st.markdown("**" + access_request["resource_label"] + "** · " + access_request["status"].title())
+                st.caption(access_request["requester_name"] + " · " + access_request["access_scope"] + " · " + access_request["created_at"])
+                st.write(access_request["purpose"])
+                if access_request.get("reviewer_note"):
+                    st.caption("Review note: " + access_request["reviewer_note"])
+                if access_team["status"] == "active" and access_team["member_role"] in ("owner", "lead"):
+                    if access_request["status"] == "pending":
+                        review_note = st.text_input("Reviewer note (optional)", max_chars=1000, key="data_review_note_" + access_request["id"])
+                        decision_cols = st.columns(2)
+                        if decision_cols[0].button("Approve request record", key="approve_data_request_" + access_request["id"]):
+                            ok, message = review_professional_team_data_access_request(access_request["id"], "approved", review_note)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                        if decision_cols[1].button("Decline request", key="decline_data_request_" + access_request["id"]):
+                            ok, message = review_professional_team_data_access_request(access_request["id"], "declined", review_note)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                    elif access_request["status"] == "approved":
+                        if st.button("Revoke approval record", key="revoke_data_request_" + access_request["id"]):
+                            ok, message = review_professional_team_data_access_request(access_request["id"], "revoked", "Approval record revoked by project lead.")
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
 
     st.divider()
     st.divider()
