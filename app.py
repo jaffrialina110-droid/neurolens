@@ -628,6 +628,23 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_professional_project_tasks_team
     ON professional_project_tasks(team_id, status, created_at);
 
+    CREATE TABLE IF NOT EXISTS professional_project_updates (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        task_id TEXT,
+        author_id TEXT NOT NULL,
+        entry_type TEXT NOT NULL DEFAULT 'progress'
+            CHECK(entry_type IN ('progress', 'contribution', 'decision', 'risk')),
+        body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(task_id) REFERENCES professional_project_tasks(id),
+        FOREIGN KEY(author_id) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_professional_project_updates_team
+    ON professional_project_updates(team_id, created_at);
+
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -12671,6 +12688,88 @@ def update_professional_project_task_status(task_id, new_status):
     return False, "Task status could not be updated."
 
 
+def add_professional_project_update(team_id, body, entry_type="progress", task_id=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    body = str(body or "").strip()
+    kind = str(entry_type or "").lower()
+    if not body or len(body) > 2000:
+        return False, "Update must contain 1–2,000 characters."
+    if kind not in ("progress", "contribution", "decision", "risk"):
+        return False, "Choose a valid update type."
+    membership = db_fetch_one(
+        "SELECT team_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    )
+    if not membership:
+        return False, "Only project team members can add updates."
+    if task_id:
+        task = db_fetch_one(
+            "SELECT id FROM professional_project_tasks WHERE id = ? AND team_id = ?",
+            (task_id, team_id),
+        )
+        if not task:
+            return False, "Choose a task from this project."
+    ok = db_execute(
+        """INSERT INTO professional_project_updates
+        (id, team_id, task_id, author_id, entry_type, body, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, task_id or None, user_id, kind, body, datetime.now().isoformat()),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_update_added")
+        return True, "Project update recorded."
+    return False, "Update could not be saved."
+
+
+def list_professional_project_updates(team_id, limit=30):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    return db_fetch_all(
+        """SELECT p.entry_type, p.body, p.created_at, u.display_name,
+                  t.title AS task_title
+        FROM professional_project_updates AS p
+        JOIN professional_project_team_members AS viewer
+          ON viewer.team_id = p.team_id AND viewer.user_id = ?
+        JOIN users AS u ON u.id = p.author_id
+        LEFT JOIN professional_project_tasks AS t ON t.id = p.task_id
+        WHERE p.team_id = ?
+        ORDER BY p.created_at DESC LIMIT ?""",
+        (user_id, team_id, max(1, min(int(limit), 100))),
+    )
+
+
+def get_professional_project_progress(team_id):
+    if not require_login():
+        return None
+    user_id = st.session_state.user_id
+    membership = db_fetch_one(
+        "SELECT team_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (team_id, user_id),
+    )
+    if not membership:
+        return None
+    result = db_fetch_one(
+        """SELECT COUNT(*) AS total,
+           SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+           SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked
+        FROM professional_project_tasks WHERE team_id = ?""",
+        (team_id,),
+    ) or {}
+    total = int(result.get("total") or 0)
+    completed = int(result.get("completed") or 0)
+    return {
+        "total": total,
+        "completed": completed,
+        "in_progress": int(result.get("in_progress") or 0),
+        "blocked": int(result.get("blocked") or 0),
+        "percent": round(completed * 100 / total) if total else 0,
+    }
+
+
 def cancel_professional_project_invite(invite_id):
     if not require_login():
         return False, "Please sign in first."
@@ -12832,6 +12931,44 @@ def render_world_profile_directory(world):
                         (st.success if ok else st.error)(message)
                         if ok:
                             st.rerun()
+                progress = get_professional_project_progress(team["id"])
+                if progress:
+                    st.markdown("**Project progress**")
+                    metric_cols = st.columns(4)
+                    metric_cols[0].metric("Completed", f"{progress['completed']}/{progress['total']}")
+                    metric_cols[1].metric("Progress", f"{progress['percent']}%")
+                    metric_cols[2].metric("In progress", progress["in_progress"])
+                    metric_cols[3].metric("Blocked", progress["blocked"])
+                    st.progress(progress["percent"] / 100 if progress["total"] else 0)
+                st.markdown("**Research contribution & activity log**")
+                task_choices = {"General project update": None}
+                for task in tasks:
+                    task_choices[task["title"]] = task["id"]
+                with st.form(f"project_update_{team['id']}"):
+                    update_type = st.selectbox(
+                        "Update type", ["progress", "contribution", "decision", "risk"],
+                        format_func=lambda value: value.title(),
+                        key=f"project_update_type_{team['id']}",
+                    )
+                    linked_task = st.selectbox("Related task (optional)", list(task_choices), key=f"project_update_task_{team['id']}")
+                    update_body = st.text_area("Describe progress, contribution, decision or risk", max_chars=2000, key=f"project_update_body_{team['id']}")
+                    update_submit = st.form_submit_button("Add project update")
+                if update_submit:
+                    ok, message = add_professional_project_update(
+                        team["id"], update_body, update_type, task_choices.get(linked_task)
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                updates = list_professional_project_updates(team["id"])
+                if not updates:
+                    st.caption("No project updates recorded yet.")
+                for update in updates:
+                    st.write(f"**{update['entry_type'].title()}** · {update['display_name']} · {update['created_at']}")
+                    if update.get("task_title"):
+                        st.caption(f"Related task: {update['task_title']}")
+                    st.write(update["body"])
+                    st.divider()
 
 
 def page_social_world():
