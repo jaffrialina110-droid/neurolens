@@ -11,7 +11,7 @@ import random
 import sqlite3
 from datetime import datetime, date, timedelta
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen
 
 import streamlit as st
@@ -6196,6 +6196,22 @@ def page_owner_control_center():
                 st.write("Claimed status: " + output_review["output_status"].replace("_", " ").title())
                 if output_review.get("doi"):
                     st.write("DOI: " + output_review["doi"])
+                    if st.button("Look up DOI metadata", key="crossref_lookup_" + output_review["review_id"]):
+                        metadata = lookup_crossref_doi_metadata(output_review["doi"])
+                        st.session_state["crossref_result_" + output_review["review_id"]] = metadata
+                    metadata = st.session_state.get("crossref_result_" + output_review["review_id"])
+                    if metadata:
+                        if metadata.get("ok"):
+                            st.success("Crossref metadata retrieved" + (" (cached)" if metadata.get("cached") else ""))
+                            st.write("**Registered title:** " + (metadata.get("title") or "Not supplied"))
+                            st.write("**Authors listed in metadata:** " + ("; ".join(metadata.get("authors") or []) or "Not supplied"))
+                            st.caption("Journal: " + (metadata.get("journal") or "Not supplied") + " · Publisher: " + (metadata.get("publisher") or "Not supplied"))
+                            st.caption("Publication date: " + (metadata.get("published") or "Not supplied") + " · Record type: " + (metadata.get("type") or "Not supplied"))
+                            st.caption("Crossref citation count: " + str(metadata.get("indexed_citations", 0)))
+                            st.caption("Metadata record: " + (metadata.get("url") or "Not supplied"))
+                            st.info("Compare the returned title, authors and publication details with the submitted evidence. A Crossref record confirms metadata registration only; it does not establish that the requester is an author or that peer review, publication status or institutional affiliation is genuine.")
+                        else:
+                            st.warning(metadata.get("message", "Metadata unavailable."))
                 if output_review.get("external_url"):
                     st.markdown("[Open submitted evidence](" + output_review["external_url"] + ")")
                 if output_review.get("description"):
@@ -13544,6 +13560,61 @@ def list_professional_team_knowledge_outputs(team_id):
         WHERE o.team_id = ? ORDER BY o.updated_at DESC LIMIT 100""",
         (team_id,),
     )
+
+
+def lookup_crossref_doi_metadata(doi):
+    """Fetch a single DOI record from Crossref; this is metadata retrieval, not authorship verification."""
+    doi_text = str(doi or "").strip()
+    doi_text = re.sub(r"^https?://(dx\\.)?doi\\.org/", "", doi_text, flags=re.IGNORECASE)
+    doi_text = re.sub(r"^doi:\\s*", "", doi_text, flags=re.IGNORECASE).strip()
+    if not re.fullmatch(r"10\\.\\d{4,9}/[^\\s]+", doi_text, flags=re.IGNORECASE):
+        return {"ok": False, "message": "Enter a valid DOI such as 10.xxxx/example."}
+    cache = st.session_state.setdefault("crossref_doi_cache", {})
+    cache_key = doi_text.lower()
+    if cache_key in cache:
+        cached = dict(cache[cache_key])
+        cached["cached"] = True
+        return cached
+    url = "https://api.crossref.org/works/" + quote(doi_text, safe="")
+    request = Request(url, headers={"User-Agent": "NeuroLens/1.0 (research metadata lookup)", "Accept": "application/json"})
+    try:
+        with urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        record = payload.get("message", {})
+        titles = record.get("title") or []
+        authors = record.get("author") or []
+        date_parts = (record.get("published-print") or record.get("published-online") or record.get("created") or {}).get("date-parts") or []
+        date_text = "-".join(str(part) for part in date_parts[0]) if date_parts else ""
+        result = {
+            "ok": True,
+            "doi": record.get("DOI", doi_text),
+            "title": titles[0] if titles else "",
+            "authors": [" ".join(part for part in [a.get("given", ""), a.get("family", "")] if part) for a in authors[:20]],
+            "journal": (record.get("container-title") or [""])[0],
+            "publisher": record.get("publisher", ""),
+            "published": date_text,
+            "type": record.get("type", ""),
+            "url": record.get("URL", ""),
+            "indexed_citations": int(record.get("is-referenced-by-count") or 0),
+            "source": "Crossref REST API",
+            "cached": False,
+        }
+        cache[cache_key] = result
+        return result
+    except Exception as exc:
+        try:
+            from urllib.error import HTTPError, URLError
+            if isinstance(exc, HTTPError) and exc.code == 404:
+                message = "No Crossref record found for this DOI. It may belong to another registration agency."
+            elif isinstance(exc, HTTPError) and exc.code == 429:
+                message = "Crossref rate limit reached. Please wait before trying again."
+            elif isinstance(exc, URLError):
+                message = "Crossref could not be reached. Check the app's network connection and retry later."
+            else:
+                message = "Crossref metadata lookup failed. Please retry later."
+        except Exception:
+            message = "Crossref metadata lookup failed. Please retry later."
+        return {"ok": False, "message": message}
 
 
 def request_professional_team_output_review(output_id):
