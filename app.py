@@ -13366,6 +13366,51 @@ def get_professional_team_reporting(team_id):
     }
 
 
+def get_professional_team_partner_performance(team_id):
+    """Aggregate linked deliverables by partner for current active team members."""
+    if not require_login():
+        return []
+    membership = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, st.session_state.user_id),
+    )
+    if not membership:
+        return []
+    rows = db_fetch_all(
+        """SELECT p.id AS partner_id, p.organisation_name, p.country,
+          COUNT(d.id) AS deliverables_total,
+          SUM(CASE WHEN d.status = 'completed' THEN 1 ELSE 0 END) AS completed,
+          SUM(CASE WHEN d.status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+          SUM(CASE WHEN d.status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+          SUM(CASE WHEN d.due_date IS NOT NULL AND d.due_date < ?
+                   AND d.status != 'completed' THEN 1 ELSE 0 END) AS overdue
+        FROM professional_team_partner_organisations p
+        LEFT JOIN professional_team_deliverables d
+          ON d.partner_org_id = p.id AND d.team_id = p.team_id
+        WHERE p.team_id = ?
+        GROUP BY p.id, p.organisation_name, p.country
+        ORDER BY overdue DESC, blocked DESC, p.organisation_name COLLATE NOCASE""",
+        (date.today().isoformat(), team_id),
+    )
+    result = []
+    for row in rows:
+        total = int(row.get('deliverables_total') or 0)
+        completed = int(row.get('completed') or 0)
+        result.append({
+            'partner_id': row['partner_id'],
+            'organisation_name': row['organisation_name'],
+            'country': row['country'],
+            'deliverables_total': total,
+            'completed': completed,
+            'in_progress': int(row.get('in_progress') or 0),
+            'blocked': int(row.get('blocked') or 0),
+            'overdue': int(row.get('overdue') or 0),
+            'completion_percent': round(completed * 100 / total) if total else 0,
+        })
+    return result
+
 def get_my_global_project_reporting():
     if not require_login():
         return []
@@ -15947,6 +15992,21 @@ def page_professional_world():
             with st.container(border=True):
                 st.markdown("**" + report["title"] + "**")
                 st.caption("Team status: " + report["team_status"].title() + " · Your role: " + report["role"].title())
+                partner_performance = get_professional_team_partner_performance(report['team_id'])
+                if partner_performance:
+                    st.markdown('**Partner-linked deliverable performance**')
+                    for partner_metric in partner_performance:
+                        with st.container(border=True):
+                            st.write('**' + partner_metric['organisation_name'] + '** · ' + partner_metric['country'])
+                            pc1, pc2, pc3, pc4 = st.columns(4)
+                            pc1.metric('Completed', str(partner_metric['completed']) + '/' + str(partner_metric['deliverables_total']))
+                            pc2.metric('Completion', str(partner_metric['completion_percent']) + '%')
+                            pc3.metric('Blocked', partner_metric['blocked'])
+                            pc4.metric('Overdue', partner_metric['overdue'])
+                            if partner_metric['in_progress']:
+                                st.caption(str(partner_metric['in_progress']) + ' deliverable(s) in progress.')
+                else:
+                    st.caption('Partner-level performance will appear when deliverables are linked to recorded partner organisations.')
                 report_cols = st.columns(3)
                 report_cols[0].metric("Tasks", f'{report["tasks_completed"]}/{report["tasks_total"]}', delta=f'{report["tasks_blocked"]} blocked' if report["tasks_blocked"] else None)
                 report_cols[1].metric("Deliverables", f'{report["deliverables_completed"]}/{report["deliverables_total"]}', delta=f'{report["deliverables_overdue"]} overdue' if report["deliverables_overdue"] else None)
