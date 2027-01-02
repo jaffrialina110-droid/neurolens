@@ -13162,6 +13162,85 @@ def get_professional_project_progress(team_id):
     }
 
 
+def get_professional_team_reporting(team_id):
+    """Return a member-scoped summary of tasks, deliverables and milestones."""
+    if not require_login():
+        return None
+    user_id = st.session_state.user_id
+    member = db_fetch_one(
+        """SELECT t.id, t.title, t.status, m.member_role
+        FROM professional_project_teams t
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ?""",
+        (team_id, user_id),
+    )
+    if not member:
+        return None
+    tasks = db_fetch_one(
+        """SELECT COUNT(*) AS total,
+           SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+           SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked
+        FROM professional_project_tasks WHERE team_id = ?""", (team_id,)
+    ) or {}
+    deliverables = db_fetch_one(
+        """SELECT COUNT(*) AS total,
+           SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+           SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+           SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? AND status != 'completed' THEN 1 ELSE 0 END) AS overdue
+        FROM professional_team_deliverables WHERE team_id = ?""",
+        (date.today().isoformat(), team_id),
+    ) or {}
+    milestones = db_fetch_one(
+        """SELECT COUNT(*) AS total,
+           SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress,
+           SUM(CASE WHEN status = 'at_risk' THEN 1 ELSE 0 END) AS at_risk,
+           SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? AND status != 'completed' THEN 1 ELSE 0 END) AS overdue
+        FROM professional_team_milestones WHERE team_id = ?""",
+        (date.today().isoformat(), team_id),
+    ) or {}
+    partners = db_fetch_one(
+        "SELECT COUNT(*) AS total FROM professional_team_partner_organisations WHERE team_id = ?",
+        (team_id,),
+    ) or {}
+    def number(row, key):
+        return int(row.get(key) or 0)
+    return {
+        "team_id": member["id"],
+        "title": member["title"],
+        "team_status": member["status"],
+        "role": member["member_role"],
+        "tasks_total": number(tasks, "total"),
+        "tasks_completed": number(tasks, "completed"),
+        "tasks_in_progress": number(tasks, "in_progress"),
+        "tasks_blocked": number(tasks, "blocked"),
+        "deliverables_total": number(deliverables, "total"),
+        "deliverables_completed": number(deliverables, "completed"),
+        "deliverables_in_progress": number(deliverables, "in_progress"),
+        "deliverables_blocked": number(deliverables, "blocked"),
+        "deliverables_overdue": number(deliverables, "overdue"),
+        "milestones_total": number(milestones, "total"),
+        "milestones_completed": number(milestones, "completed"),
+        "milestones_in_progress": number(milestones, "in_progress"),
+        "milestones_at_risk": number(milestones, "at_risk"),
+        "milestones_overdue": number(milestones, "overdue"),
+        "partners_total": number(partners, "total"),
+    }
+
+
+def get_my_global_project_reporting():
+    if not require_login():
+        return []
+    reports = []
+    for team in list_my_professional_project_teams():
+        report = get_professional_team_reporting(team["id"])
+        if report is not None:
+            reports.append(report)
+    return reports
+
+
 def add_professional_team_partner_organisation(team_id, organisation_name, country, organisation_type, collaboration_scope, coordinator_role=""):
     if not require_login():
         return False, "Please sign in first."
@@ -14762,6 +14841,57 @@ def page_professional_world():
                             st.rerun()
 
     st.divider()
+    st.divider()
+    st.subheader("📊 Global Project Reporting Dashboard")
+    st.caption("A consolidated, account-scoped view of project tasks, shared deliverables, partner organisations and milestones. Overdue means a recorded due date is earlier than today and the item is not completed.")
+    reporting_rows = get_my_global_project_reporting()
+    if not reporting_rows:
+        st.info("Your project reporting summary will appear here when you join a project team.")
+    else:
+        total_projects = len(reporting_rows)
+        total_partners = sum(item["partners_total"] for item in reporting_rows)
+        total_deliverables = sum(item["deliverables_total"] for item in reporting_rows)
+        completed_deliverables = sum(item["deliverables_completed"] for item in reporting_rows)
+        overdue_items = sum(item["deliverables_overdue"] + item["milestones_overdue"] for item in reporting_rows)
+        dashboard_cols = st.columns(4)
+        dashboard_cols[0].metric("Project teams", total_projects)
+        dashboard_cols[1].metric("Partner organisations", total_partners)
+        dashboard_cols[2].metric("Deliverables completed", f"{completed_deliverables}/{total_deliverables}")
+        dashboard_cols[3].metric("Overdue outputs / milestones", overdue_items)
+        for report in reporting_rows:
+            with st.container(border=True):
+                st.markdown("**" + report["title"] + "**")
+                st.caption("Team status: " + report["team_status"].title() + " · Your role: " + report["role"].title())
+                report_cols = st.columns(3)
+                report_cols[0].metric("Tasks", f'{report["tasks_completed"]}/{report["tasks_total"]}', delta=f'{report["tasks_blocked"]} blocked' if report["tasks_blocked"] else None)
+                report_cols[1].metric("Deliverables", f'{report["deliverables_completed"]}/{report["deliverables_total"]}', delta=f'{report["deliverables_overdue"]} overdue' if report["deliverables_overdue"] else None)
+                report_cols[2].metric("Milestones", f'{report["milestones_completed"]}/{report["milestones_total"]}', delta=f'{report["milestones_at_risk"]} at risk' if report["milestones_at_risk"] else None)
+                if report["deliverables_total"]:
+                    st.progress(report["deliverables_completed"] / report["deliverables_total"], text="Shared deliverables completion")
+                if report["milestones_total"]:
+                    st.progress(report["milestones_completed"] / report["milestones_total"], text="Milestone completion")
+                st.caption(
+                    f'In progress: {report["deliverables_in_progress"]} deliverables · '
+                    f'{report["milestones_in_progress"]} milestones · '
+                    f'Overdue milestones: {report["milestones_overdue"]} · '
+                    f'Partner organisations: {report["partners_total"]}'
+                )
+        st.download_button(
+            "Download project reporting CSV",
+            data=__import__("csv").DictWriter if False else "Project,Team status,Your role,Partners,Tasks total,Tasks completed,Tasks blocked,Deliverables total,Deliverables completed,Deliverables blocked,Deliverables overdue,Milestones total,Milestones completed,Milestones at risk,Milestones overdue\n" + "\n".join(
+                ",".join('"' + str(value).replace('"', '""') + '"' for value in [
+                    item["title"], item["team_status"], item["role"], item["partners_total"],
+                    item["tasks_total"], item["tasks_completed"], item["tasks_blocked"],
+                    item["deliverables_total"], item["deliverables_completed"], item["deliverables_blocked"],
+                    item["deliverables_overdue"], item["milestones_total"], item["milestones_completed"],
+                    item["milestones_at_risk"], item["milestones_overdue"]
+                ]) for item in reporting_rows
+            ),
+            file_name="neurolens_project_reporting.csv",
+            mime="text/csv",
+            key="download_global_project_reporting_csv",
+        )
+
     st.subheader("📦 Shared Deliverables & Partner Reporting")
     st.caption("Track outputs agreed by the team, optionally link each item to a partner organisation, and assign it to a team member. Status updates are visible to project members.")
     for deliverable_team in list_my_professional_project_teams():
