@@ -904,6 +904,37 @@ def page_account():
         st.write(f"Email: {user['email']}")
         st.write(f"Account role: {user['role']}")
 
+        st.divider()
+        st.subheader("Profile identity")
+        st.caption(
+            "Update the display name shown inside your NeuroLens account. "
+            "Your login username and email remain unchanged."
+        )
+        with st.form("neurolens_profile_identity_form"):
+            updated_display_name = st.text_input(
+                "Display name",
+                value=user.get("display_name", ""),
+                max_chars=80,
+            ).strip()
+            save_profile = st.form_submit_button("Save profile name")
+
+        if save_profile:
+            if len(updated_display_name) < 2:
+                st.error("Display name must contain at least 2 characters.")
+            else:
+                changed = db_execute(
+                    "UPDATE users SET display_name = ? WHERE id = ?",
+                    (updated_display_name, st.session_state.user_id),
+                )
+                if changed:
+                    st.session_state.user["display_name"] = updated_display_name
+                    create_audit_log(
+                        st.session_state.user_id,
+                        "profile_display_name_updated",
+                    )
+                    st.success("Your profile name has been updated.")
+                    st.rerun()
+
         if st.button("Logout", use_container_width=True):
             create_audit_log(
                 st.session_state.user_id,
