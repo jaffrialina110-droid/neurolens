@@ -611,6 +611,39 @@ def initialize_database():
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS professional_team_agreement_lifecycle (
+        agreement_id TEXT PRIMARY KEY,
+        review_date TEXT,
+        renewal_date TEXT,
+        lifecycle_status TEXT NOT NULL DEFAULT 'active'
+            CHECK(lifecycle_status IN ('active', 'under_review', 'renewal_due', 'closed')),
+        updated_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(agreement_id) REFERENCES professional_team_agreements(id),
+        FOREIGN KEY(updated_by) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS professional_team_agreement_amendments (
+        id TEXT PRIMARY KEY,
+        agreement_id TEXT NOT NULL,
+        version_number INTEGER NOT NULL CHECK(version_number >= 2),
+        change_summary TEXT NOT NULL CHECK(length(change_summary) BETWEEN 5 AND 1000),
+        title TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        responsibilities TEXT NOT NULL,
+        deliverables TEXT NOT NULL DEFAULT '',
+        funding_terms TEXT NOT NULL DEFAULT '',
+        authorship_terms TEXT NOT NULL DEFAULT '',
+        target_date TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(agreement_id, version_number),
+        FOREIGN KEY(agreement_id) REFERENCES professional_team_agreements(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_agreement_amendments
+    ON professional_team_agreement_amendments(agreement_id, version_number DESC);
+
     CREATE TABLE IF NOT EXISTS grant_proposal_drafts (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -14772,6 +14805,132 @@ def publish_professional_team_agreement(agreement_id):
     return False, "Could not share this agreement."
 
 
+def update_professional_team_agreement_lifecycle(agreement_id, review_date=None, renewal_date=None, lifecycle_status="active"):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    status = str(lifecycle_status or "").strip()
+    if status not in ("active", "under_review", "renewal_due", "closed"):
+        return False, "Choose a valid lifecycle status."
+    dates = []
+    for raw in (review_date, renewal_date):
+        value = str(raw or "").strip() or None
+        if value:
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                return False, "Use YYYY-MM-DD for review and renewal dates."
+        dates.append(value)
+    agreement = db_fetch_one(
+        """SELECT a.id FROM professional_team_agreements a
+        JOIN professional_project_teams t ON t.id = a.team_id
+        JOIN professional_project_team_members m ON m.team_id = t.id
+        WHERE a.id = ? AND t.owner_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (agreement_id, user_id, user_id),
+    )
+    if not agreement:
+        return False, "Only the active project owner can update agreement lifecycle dates."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_agreement_lifecycle
+        (agreement_id, review_date, renewal_date, lifecycle_status, updated_by, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(agreement_id) DO UPDATE SET
+          review_date = excluded.review_date, renewal_date = excluded.renewal_date,
+          lifecycle_status = excluded.lifecycle_status,
+          updated_by = excluded.updated_by, updated_at = excluded.updated_at""",
+        (agreement_id, dates[0], dates[1], status, user_id, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_agreement_lifecycle_updated")
+        return True, "Agreement review and renewal schedule saved."
+    return False, "Could not save agreement lifecycle schedule."
+
+
+def list_professional_team_agreement_amendments(agreement_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT v.version_number, v.change_summary, v.created_at, u.display_name AS author_name
+        FROM professional_team_agreement_amendments v
+        JOIN professional_team_agreements a ON a.id = v.agreement_id
+        JOIN professional_project_team_members m ON m.team_id = a.team_id AND m.user_id = ?
+        JOIN users u ON u.id = v.created_by
+        WHERE v.agreement_id = ? ORDER BY v.version_number DESC""",
+        (st.session_state.user_id, agreement_id),
+    )
+
+
+def amend_professional_team_agreement(agreement_id, title, scope, responsibilities,
+                                      deliverables="", funding_terms="", authorship_terms="",
+                                      target_date=None, change_summary=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    values = [str(v or "").strip() for v in
+              (title, scope, responsibilities, deliverables, funding_terms, authorship_terms, change_summary)]
+    title, scope, responsibilities, deliverables, funding_terms, authorship_terms, summary = values
+    if not (3 <= len(title) <= 140 and 10 <= len(scope) <= 3000 and 10 <= len(responsibilities) <= 3000):
+        return False, "Check title, scope and responsibilities character limits."
+    if len(deliverables) > 3000 or len(funding_terms) > 2000 or len(authorship_terms) > 2000 or not (5 <= len(summary) <= 1000):
+        return False, "Check optional term limits and provide a 5–1,000 character change summary."
+    due = str(target_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid target date in YYYY-MM-DD format."
+    agreement = db_fetch_one(
+        """SELECT a.* FROM professional_team_agreements a
+        JOIN professional_project_teams t ON t.id = a.team_id
+        WHERE a.id = ? AND t.owner_id = ? AND t.status = 'active' AND a.status = 'open'""",
+        (agreement_id, user_id),
+    )
+    if not agreement:
+        return False, "Only the active project owner can amend a shared agreement."
+    latest = db_fetch_one(
+        "SELECT MAX(version_number) AS latest_version FROM professional_team_agreement_amendments WHERE agreement_id = ?",
+        (agreement_id,),
+    )
+    version = int((latest or {}).get("latest_version") or 1) + 1
+    now = datetime.now().isoformat()
+    saved = db_execute(
+        """INSERT INTO professional_team_agreement_amendments
+        (id, agreement_id, version_number, change_summary, title, scope, responsibilities,
+         deliverables, funding_terms, authorship_terms, target_date, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), agreement_id, version, summary,
+         agreement["title"], agreement["scope"], agreement["responsibilities"],
+         agreement["deliverables"], agreement["funding_terms"], agreement["authorship_terms"],
+         agreement["target_date"], user_id, now),
+    )
+    if not saved:
+        return False, "Could not preserve the previous agreement version; no amendment was applied."
+    updated = db_execute(
+        """UPDATE professional_team_agreements SET title = ?, scope = ?, responsibilities = ?,
+        deliverables = ?, funding_terms = ?, authorship_terms = ?, target_date = ?, updated_at = ?
+        WHERE id = ? AND status = 'open'""",
+        (title, scope, responsibilities, deliverables, funding_terms, authorship_terms, due, now, agreement_id),
+    )
+    if not updated:
+        return False, "Previous version was preserved, but the amendment could not be applied. Please ask the project owner to review."
+    db_execute(
+        """DELETE FROM professional_team_agreement_consents
+        WHERE agreement_id = ? AND user_id != ?""",
+        (agreement_id, user_id),
+    )
+    db_execute(
+        """INSERT INTO professional_team_agreement_consents
+        (agreement_id, user_id, decision, note, decided_at)
+        VALUES (?, ?, 'accepted', 'Project owner / amendment author', ?)
+        ON CONFLICT(agreement_id, user_id) DO UPDATE SET
+        decision = 'accepted', note = excluded.note, decided_at = excluded.decided_at""",
+        (agreement_id, user_id, now),
+    )
+    create_audit_log(user_id, "professional_team_agreement_amended")
+    return True, "Amendment saved as version " + str(version) + ". Other team members must review the updated terms again."
+
+
 def list_my_professional_team_agreements(team_id):
     if not require_login():
         return []
@@ -15111,6 +15270,53 @@ def page_professional_world():
                     st.write("**Authorship principles:**", agreement["authorship_terms"])
                 if agreement.get("target_date"):
                     st.write("**Target date:**", agreement["target_date"])
+                lifecycle = db_fetch_one(
+                    "SELECT review_date, renewal_date, lifecycle_status FROM professional_team_agreement_lifecycle WHERE agreement_id = ?",
+                    (agreement["id"],),
+                )
+                if lifecycle:
+                    st.caption("Lifecycle: " + lifecycle["lifecycle_status"].replace("_", " ").title() +
+                               " · Review: " + str(lifecycle.get("review_date") or "Not set") +
+                               " · Renewal: " + str(lifecycle.get("renewal_date") or "Not set"))
+                amendment_history = list_professional_team_agreement_amendments(agreement["id"])
+                if amendment_history:
+                    with st.expander("Amendment history"):
+                        for version_row in amendment_history:
+                            st.write("Version " + str(version_row["version_number"]) + " · " + version_row["author_name"] + " · " + version_row["created_at"])
+                            st.caption(version_row["change_summary"])
+                if agreement_team["member_role"] == "owner":
+                    with st.expander("Agreement lifecycle schedule"):
+                        with st.form("agreement_lifecycle_" + agreement["id"]):
+                            review_value = st.text_input("Next review date (YYYY-MM-DD)", value=(lifecycle.get("review_date") or "") if lifecycle else "", key="agreement_review_" + agreement["id"])
+                            renewal_value = st.text_input("Renewal date (YYYY-MM-DD)", value=(lifecycle.get("renewal_date") or "") if lifecycle else "", key="agreement_renewal_" + agreement["id"])
+                            lifecycle_value = st.selectbox("Lifecycle status", ["active", "under_review", "renewal_due", "closed"], index=(["active", "under_review", "renewal_due", "closed"].index(lifecycle["lifecycle_status"]) if lifecycle else 0), key="agreement_lifecycle_status_" + agreement["id"])
+                            save_lifecycle = st.form_submit_button("Save review / renewal schedule")
+                        if save_lifecycle:
+                            ok, message = update_professional_team_agreement_lifecycle(agreement["id"], review_value, renewal_value, lifecycle_value)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.rerun()
+                    if agreement["status"] == "open":
+                        with st.expander("Propose agreement amendment"):
+                            with st.form("agreement_amendment_" + agreement["id"]):
+                                amendment_title = st.text_input("Updated agreement title", value=agreement["title"], max_chars=140, key="amend_title_" + agreement["id"])
+                                amendment_scope = st.text_area("Updated scope", value=agreement["scope"], max_chars=3000, key="amend_scope_" + agreement["id"])
+                                amendment_roles = st.text_area("Updated responsibilities", value=agreement["responsibilities"], max_chars=3000, key="amend_roles_" + agreement["id"])
+                                amendment_outputs = st.text_area("Updated deliverables", value=agreement.get("deliverables") or "", max_chars=3000, key="amend_outputs_" + agreement["id"])
+                                amendment_funding = st.text_area("Updated funding terms", value=agreement.get("funding_terms") or "", max_chars=2000, key="amend_funding_" + agreement["id"])
+                                amendment_authorship = st.text_area("Updated authorship principles", value=agreement.get("authorship_terms") or "", max_chars=2000, key="amend_authorship_" + agreement["id"])
+                                amendment_date = st.text_input("Updated target date (YYYY-MM-DD)", value=agreement.get("target_date") or "", max_chars=10, key="amend_date_" + agreement["id"])
+                                amendment_summary = st.text_area("What changed and why?", max_chars=1000, key="amend_summary_" + agreement["id"])
+                                submit_amendment = st.form_submit_button("Save amendment and request renewed team review")
+                            if submit_amendment:
+                                ok, message = amend_professional_team_agreement(
+                                    agreement["id"], amendment_title, amendment_scope, amendment_roles,
+                                    amendment_outputs, amendment_funding, amendment_authorship,
+                                    amendment_date, amendment_summary,
+                                )
+                                (st.success if ok else st.error)(message)
+                                if ok:
+                                    st.rerun()
                 if agreement["status"] == "draft" and agreement_team["member_role"] == "owner":
                     if st.button("Share draft with team", key="publish_agreement_" + agreement["id"]):
                         ok, message = publish_professional_team_agreement(agreement["id"])
