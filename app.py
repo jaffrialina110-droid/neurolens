@@ -611,6 +611,25 @@ def initialize_database():
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS professional_partner_verification_requests (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        evidence_type TEXT NOT NULL CHECK(evidence_type IN ('Official staff directory', 'Institutional email domain', 'Public institutional profile', 'Other public evidence')),
+        organisation_url TEXT NOT NULL CHECK(length(organisation_url) BETWEEN 8 AND 500),
+        evidence_url TEXT NOT NULL CHECK(length(evidence_url) BETWEEN 8 AND 500),
+        applicant_note TEXT NOT NULL DEFAULT '' CHECK(length(applicant_note) <= 1500),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'needs_info', 'verified', 'not_verified')),
+        reviewer_note TEXT NOT NULL DEFAULT '' CHECK(length(reviewer_note) <= 1500),
+        reviewed_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id),
+        FOREIGN KEY(reviewed_by) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_partner_verification_status
+    ON professional_partner_verification_requests(status, created_at);
+
     CREATE TABLE IF NOT EXISTS professional_partner_profiles (
         user_id TEXT PRIMARY KEY,
         organisation_name TEXT NOT NULL CHECK(length(organisation_name) BETWEEN 2 AND 160),
@@ -5689,13 +5708,14 @@ def page_owner_control_center():
 
     st.divider()
 
-    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_moderation, tab_roadmap = st.tabs([
+    tab_users, tab_appointments, tab_research, tab_ai, tab_security, tab_moderation, tab_verification, tab_roadmap = st.tabs([
         "Users",
         "Appointments",
         "Research",
         "AI Activity",
         "Security",
         "Message Moderation",
+        "Partner Verification",
         "Advanced Stage"
     ])
 
@@ -5822,6 +5842,39 @@ def page_owner_control_center():
                             (st.success if ok else st.error)(message)
                             if ok:
                                 st.rerun()
+
+    with tab_verification:
+        st.subheader("Institutional affiliation evidence review")
+        st.caption("Review public evidence links only. A verified label means the submitted evidence was reviewed; it is not institutional endorsement or a guarantee of identity.")
+        verification_requests = owner_list_partner_verification_requests(100)
+        if not verification_requests:
+            st.info("No partner verification requests awaiting review.")
+        for verification in verification_requests:
+            with st.container(border=True):
+                st.markdown(f"**{verification['display_name']} · {verification['organisation_name']}**")
+                st.caption(f"{verification['country']} · {verification['professional_role']} · Submitted {verification['created_at']}")
+                st.write("Evidence type: " + verification["evidence_type"])
+                st.write("Organisation website: " + verification["organisation_url"])
+                st.write("Supporting public page: " + verification["evidence_url"])
+                if verification.get("applicant_note"):
+                    st.write("Applicant context: " + verification["applicant_note"])
+                reviewer_note = st.text_area("Reviewer note", max_chars=1500, key="partner_review_note_" + verification["id"])
+                review_cols = st.columns(3)
+                if review_cols[0].button("Mark evidence reviewed", key="partner_verified_" + verification["id"]):
+                    ok, message = owner_review_partner_verification(verification["id"], "verified", reviewer_note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if review_cols[1].button("Request more information", key="partner_more_info_" + verification["id"]):
+                    ok, message = owner_review_partner_verification(verification["id"], "needs_info", reviewer_note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+                if review_cols[2].button("Unable to verify", key="partner_unverified_" + verification["id"]):
+                    ok, message = owner_review_partner_verification(verification["id"], "not_verified", reviewer_note)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
 
     with tab_roadmap:
         st.subheader("Advanced Stage — Preview")
@@ -13384,7 +13437,9 @@ def list_public_professional_partner_profiles(limit=50):
         limit = 50
     return db_fetch_all(
         """SELECT p.organisation_name, p.country, p.organisation_type,
-                  p.professional_role, u.display_name
+                  p.professional_role, u.display_name,
+                  COALESCE((SELECT v.status FROM professional_partner_verification_requests v
+                    WHERE v.user_id = p.user_id ORDER BY v.created_at DESC LIMIT 1), 'unverified') AS verification_status
         FROM professional_partner_profiles AS p
         JOIN users AS u ON u.id = p.user_id
         WHERE p.public_listing = 1 AND u.active = 1
@@ -13392,6 +13447,101 @@ def list_public_professional_partner_profiles(limit=50):
         LIMIT ?""",
         (limit,),
     )
+
+
+def submit_professional_partner_verification(evidence_type, organisation_url, evidence_url, applicant_note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    profile = get_my_professional_partner_profile()
+    if not profile:
+        return False, "Create your partnership profile before requesting review."
+    allowed = ("Official staff directory", "Institutional email domain", "Public institutional profile", "Other public evidence")
+    organisation_url, evidence_url = str(organisation_url or "").strip(), str(evidence_url or "").strip()
+    applicant_note = str(applicant_note or "").strip()
+    if evidence_type not in allowed:
+        return False, "Choose an evidence type."
+    if not (organisation_url.startswith("https://") and len(organisation_url) <= 500):
+        return False, "Enter the organisation's official HTTPS website URL."
+    if not (evidence_url.startswith("https://") and len(evidence_url) <= 500):
+        return False, "Enter a public HTTPS evidence URL."
+    if len(applicant_note) > 1500:
+        return False, "The note must be at most 1,500 characters."
+    pending = db_fetch_one(
+        "SELECT id FROM professional_partner_verification_requests WHERE user_id = ? AND status IN ('pending', 'needs_info')",
+        (user_id,),
+    )
+    if pending:
+        return False, "You already have a request awaiting review or more information."
+    request_id, now = secrets.token_hex(16), datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_partner_verification_requests
+        (id, user_id, evidence_type, organisation_url, evidence_url, applicant_note, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+        (request_id, user_id, evidence_type, organisation_url, evidence_url, applicant_note, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_partner_verification_submitted")
+        return True, "Verification request submitted for manual review. Your profile remains unverified until a decision is made."
+    return False, "Could not submit the request."
+
+
+def get_my_professional_partner_verification():
+    if not require_login():
+        return None
+    return db_fetch_one(
+        """SELECT evidence_type, organisation_url, evidence_url, applicant_note,
+                  status, reviewer_note, created_at, updated_at
+        FROM professional_partner_verification_requests
+        WHERE user_id = ? ORDER BY created_at DESC LIMIT 1""",
+        (st.session_state.user_id,),
+    )
+
+
+def owner_list_partner_verification_requests(limit=100):
+    if not has_neurolens_permission("manage_platform"):
+        return []
+    try:
+        limit = max(1, min(int(limit), 200))
+    except (TypeError, ValueError):
+        limit = 100
+    return db_fetch_all(
+        """SELECT v.id, v.user_id, v.evidence_type, v.organisation_url,
+                  v.evidence_url, v.applicant_note, v.status, v.reviewer_note,
+                  v.created_at, u.display_name, p.organisation_name, p.country,
+                  p.professional_role
+        FROM professional_partner_verification_requests v
+        JOIN users u ON u.id = v.user_id
+        JOIN professional_partner_profiles p ON p.user_id = v.user_id
+        WHERE v.status IN ('pending', 'needs_info')
+        ORDER BY v.created_at ASC LIMIT ?""",
+        (limit,),
+    )
+
+
+def owner_review_partner_verification(request_id, decision, reviewer_note=""):
+    if not require_neurolens_permission("manage_platform"):
+        return False, "Owner permission required."
+    decision = str(decision or "").lower()
+    reviewer_note = str(reviewer_note or "").strip()
+    if decision not in ("needs_info", "verified", "not_verified") or len(reviewer_note) > 1500:
+        return False, "Invalid review decision or note."
+    request = db_fetch_one(
+        "SELECT id, user_id FROM professional_partner_verification_requests WHERE id = ? AND status IN ('pending', 'needs_info')",
+        (request_id,),
+    )
+    if not request:
+        return False, "This request is no longer awaiting review."
+    ok = db_execute(
+        """UPDATE professional_partner_verification_requests
+        SET status = ?, reviewer_note = ?, reviewed_by = ?, updated_at = ?
+        WHERE id = ? AND status IN ('pending', 'needs_info')""",
+        (decision, reviewer_note, st.session_state.user_id, datetime.now().isoformat(), request_id),
+    )
+    if ok:
+        create_audit_log(st.session_state.user_id, "partner_verification_" + decision)
+        return True, "Review decision saved."
+    return False, "Could not save the review decision."
 
 
 def create_professional_team_agreement(team_id, title, scope, responsibilities, deliverables="", funding_terms="", authorship_terms="", target_date=None):
@@ -13641,6 +13791,28 @@ def page_professional_world():
                 st.rerun()
 
     st.divider()
+    st.subheader("🔎 Institutional Affiliation Review")
+    st.caption("Submit links to public evidence for a manual review. Do not upload identity documents, private emails, certificates containing sensitive data or confidential records.")
+    latest_verification = get_my_professional_partner_verification()
+    if latest_verification:
+        st.write("**Latest review status:** " + latest_verification["status"].replace("_", " ").title())
+        if latest_verification.get("reviewer_note"):
+            st.caption("Reviewer note: " + latest_verification["reviewer_note"])
+    with st.expander("Request institutional affiliation review"):
+        with st.form("partner_verification_request_form"):
+            evidence_options = ["Official staff directory", "Institutional email domain", "Public institutional profile", "Other public evidence"]
+            evidence_kind = st.selectbox("Evidence type", evidence_options)
+            organisation_url = st.text_input("Official organisation website (HTTPS)", max_chars=500)
+            evidence_url = st.text_input("Public page supporting your affiliation (HTTPS)", max_chars=500)
+            evidence_note = st.text_area("Context for reviewer (do not include sensitive information)", max_chars=1500)
+            submit_verification = st.form_submit_button("Submit for manual review")
+        if submit_verification:
+            ok, message = submit_professional_partner_verification(evidence_kind, organisation_url, evidence_url, evidence_note)
+            (st.success if ok else st.error)(message)
+            if ok:
+                st.rerun()
+
+    st.divider()
     st.subheader("📄 Cross-border Project Agreement Workspace")
     st.caption("Project owners can prepare a written collaboration record. Current team members review and record their own decision.")
     st.warning("This is a project coordination record, not legal advice, a contract template, a verified e-signature or institutional approval. Obtain appropriate institutional/legal review before relying on any agreement.")
@@ -13712,7 +13884,10 @@ def page_professional_world():
         with st.container(border=True):
             st.markdown(f"**{partner['organisation_name']}** · {partner['country']}")
             st.caption(f"{partner['organisation_type']} · {partner['professional_role']} · {partner['display_name']}")
-            st.caption("Affiliation is self-declared and has not been verified by NeuroLens.")
+            if partner.get("verification_status") == "verified":
+                st.success("Affiliation evidence reviewed by NeuroLens")
+            else:
+                st.caption("Affiliation: self-declared / not verified")
 
 
 def page_healing_world():
