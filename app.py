@@ -6209,9 +6209,24 @@ def page_owner_control_center():
                             st.caption("Publication date: " + (metadata.get("published") or "Not supplied") + " · Record type: " + (metadata.get("type") or "Not supplied"))
                             st.caption("Crossref citation count: " + str(metadata.get("indexed_citations", 0)))
                             st.caption("Metadata record: " + (metadata.get("url") or "Not supplied"))
-                            st.info("Compare the returned title, authors and publication details with the submitted evidence. A Crossref record confirms metadata registration only; it does not establish that the requester is an author or that peer review, publication status or institutional affiliation is genuine.")
+                            st.info("Compare the returned title, authors and publication details with the submitted evidence. A registry record confirms metadata registration only; it does not establish that the requester is an author or that peer review, publication status or institutional affiliation is genuine.")
                         else:
                             st.warning(metadata.get("message", "Metadata unavailable."))
+                    if st.button("Try DataCite registry", key="datacite_lookup_" + output_review["review_id"]):
+                        datacite_result = lookup_datacite_doi_metadata(output_review["doi"])
+                        st.session_state["datacite_result_" + output_review["review_id"]] = datacite_result
+                    datacite_result = st.session_state.get("datacite_result_" + output_review["review_id"])
+                    if datacite_result:
+                        if datacite_result.get("ok"):
+                            st.success("DataCite metadata retrieved" + (" (cached)" if datacite_result.get("cached") else ""))
+                            st.write("**Registered title:** " + (datacite_result.get("title") or "Not supplied"))
+                            st.write("**Creators listed in metadata:** " + ("; ".join(datacite_result.get("authors") or []) or "Not supplied"))
+                            st.caption("Container: " + (datacite_result.get("journal") or "Not supplied") + " · Publisher: " + (datacite_result.get("publisher") or "Not supplied"))
+                            st.caption("Publication year: " + (datacite_result.get("published") or "Not supplied") + " · Resource type: " + (datacite_result.get("type") or "Not supplied"))
+                            st.caption("Record state: " + (datacite_result.get("state") or "Not supplied") + " · Metadata URL: " + (datacite_result.get("url") or "Not supplied"))
+                            st.info("DataCite metadata helps identify a registered research object, dataset or other output. It does not verify the submitter's identity, authorship, peer review or institutional endorsement.")
+                        else:
+                            st.warning(datacite_result.get("message", "DataCite metadata unavailable."))
                 if output_review.get("external_url"):
                     st.markdown("[Open submitted evidence](" + output_review["external_url"] + ")")
                 if output_review.get("description"):
@@ -13614,6 +13629,66 @@ def lookup_crossref_doi_metadata(doi):
                 message = "Crossref metadata lookup failed. Please retry later."
         except Exception:
             message = "Crossref metadata lookup failed. Please retry later."
+        return {"ok": False, "message": message}
+
+
+def lookup_datacite_doi_metadata(doi):
+    """Retrieve public DataCite DOI metadata; does not verify authorship or peer review."""
+    doi_text = str(doi or "").strip()
+    doi_text = re.sub(r"^https?://(dx\\.)?doi\\.org/", "", doi_text, flags=re.IGNORECASE)
+    doi_text = re.sub(r"^doi:\\s*", "", doi_text, flags=re.IGNORECASE).strip()
+    if not re.fullmatch(r"10\\.\\d{4,9}/[^\\s]+", doi_text, flags=re.IGNORECASE):
+        return {"ok": False, "message": "Enter a valid DOI such as 10.xxxx/example."}
+    cache = st.session_state.setdefault("datacite_doi_cache", {})
+    cache_key = doi_text.lower()
+    if cache_key in cache:
+        cached = dict(cache[cache_key])
+        cached["cached"] = True
+        return cached
+    url = "https://api.datacite.org/dois/" + quote(doi_text, safe="")
+    request = Request(url, headers={"User-Agent": "NeuroLens/1.0 (public DOI metadata lookup)", "Accept": "application/vnd.api+json, application/json"})
+    try:
+        with urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        record = payload.get("data", {})
+        attrs = record.get("attributes", {})
+        titles = attrs.get("titles") or []
+        creators = attrs.get("creators") or []
+        creator_names = []
+        for creator in creators[:20]:
+            name = creator.get("name") or " ".join(part for part in [creator.get("givenName", ""), creator.get("familyName", "")] if part)
+            if name:
+                creator_names.append(name)
+        container = attrs.get("container") or {}
+        result = {
+            "ok": True,
+            "doi": attrs.get("doi") or record.get("id", doi_text),
+            "title": (titles[0].get("title", "") if titles else ""),
+            "authors": creator_names,
+            "journal": container.get("title", ""),
+            "publisher": attrs.get("publisher", ""),
+            "published": str(attrs.get("publicationYear") or ""),
+            "type": ((attrs.get("types") or {}).get("resourceTypeGeneral") or attrs.get("resourceType") or ""),
+            "url": attrs.get("url", ""),
+            "state": attrs.get("state", ""),
+            "source": "DataCite REST API",
+            "cached": False,
+        }
+        cache[cache_key] = result
+        return result
+    except Exception as exc:
+        try:
+            from urllib.error import HTTPError, URLError
+            if isinstance(exc, HTTPError) and exc.code == 404:
+                message = "No public DataCite record found for this DOI. It may be registered with another agency."
+            elif isinstance(exc, HTTPError) and exc.code == 429:
+                message = "DataCite rate limit reached. Please wait before trying again."
+            elif isinstance(exc, URLError):
+                message = "DataCite could not be reached. Check the app network connection and retry later."
+            else:
+                message = "DataCite metadata lookup failed. Please retry later."
+        except Exception:
+            message = "DataCite metadata lookup failed. Please retry later."
         return {"ok": False, "message": message}
 
 
