@@ -800,6 +800,26 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_team_milestones
     ON professional_team_milestones(team_id, status, due_date);
 
+    CREATE TABLE IF NOT EXISTS professional_team_governance_items (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        category TEXT NOT NULL CHECK(category IN ('Ethics review', 'Protocol and preregistration', 'Participant information and consent', 'Data protection and access', 'Data sharing and transfer', 'Safety monitoring', 'Institutional permissions', 'Dissemination and authorship')),
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        status TEXT NOT NULL DEFAULT 'not_started'
+            CHECK(status IN ('not_started', 'in_progress', 'awaiting_review', 'complete', 'not_applicable')),
+        responsible_member_id TEXT,
+        due_date TEXT,
+        non_sensitive_note TEXT NOT NULL DEFAULT '',
+        updated_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(responsible_member_id) REFERENCES users(id),
+        FOREIGN KEY(updated_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_governance_items
+    ON professional_team_governance_items(team_id, status, due_date);
+
     CREATE TABLE IF NOT EXISTS professional_team_deliverables (
         id TEXT PRIMARY KEY,
         team_id TEXT NOT NULL,
@@ -13368,6 +13388,103 @@ def update_professional_team_milestone(milestone_id, status):
     return False, "Milestone status could not be updated."
 
 
+def create_professional_team_governance_item(team_id, category, title, responsible_member_id=None, due_date=None, non_sensitive_note=""):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    allowed_categories = (
+        "Ethics review", "Protocol and preregistration", "Participant information and consent",
+        "Data protection and access", "Data sharing and transfer", "Safety monitoring",
+        "Institutional permissions", "Dissemination and authorship",
+    )
+    title = str(title or "").strip()
+    note = str(non_sensitive_note or "").strip()
+    category = str(category or "").strip()
+    member = db_fetch_one(
+        """SELECT m.member_role FROM professional_project_team_members m
+        JOIN professional_project_teams t ON t.id = m.team_id
+        WHERE m.team_id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (team_id, user_id),
+    )
+    if not member or member.get("member_role") not in ("owner", "lead"):
+        return False, "Only the project owner or team lead can add governance checklist items."
+    if category not in allowed_categories or not (3 <= len(title) <= 160) or len(note) > 1000:
+        return False, "Check the category, title (3–160 characters) and note (up to 1,000 characters)."
+    if responsible_member_id:
+        assigned = db_fetch_one(
+            "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+            (team_id, responsible_member_id),
+        )
+        if not assigned:
+            return False, "Responsible person must be a current team member."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid due date in YYYY-MM-DD format."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_team_governance_items
+        (id, team_id, category, title, status, responsible_member_id, due_date,
+         non_sensitive_note, updated_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'not_started', ?, ?, ?, ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, category, title, responsible_member_id or None,
+         due, note, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_governance_item_created")
+        return True, "Governance checklist item added to the private project workspace."
+    return False, "Governance checklist item could not be saved."
+
+
+def list_professional_team_governance_items(team_id):
+    if not require_login():
+        return []
+    return db_fetch_all(
+        """SELECT g.id, g.category, g.title, g.status, g.due_date,
+                  g.non_sensitive_note, g.responsible_member_id,
+                  COALESCE(u.display_name, 'Unassigned') AS responsible_name
+        FROM professional_team_governance_items g
+        JOIN professional_project_team_members m ON m.team_id = g.team_id
+        LEFT JOIN users u ON u.id = g.responsible_member_id
+        WHERE g.team_id = ? AND m.user_id = ?
+        ORDER BY g.category, g.due_date, g.created_at""",
+        (team_id, st.session_state.user_id),
+    )
+
+
+def update_professional_team_governance_item(item_id, status):
+    if not require_login():
+        return False, "Please sign in first."
+    allowed = ("not_started", "in_progress", "awaiting_review", "complete", "not_applicable")
+    status = str(status or "").strip()
+    if status not in allowed:
+        return False, "Choose a valid governance status."
+    user_id = st.session_state.user_id
+    item = db_fetch_one(
+        """SELECT g.team_id, g.responsible_member_id, m.member_role
+        FROM professional_team_governance_items g
+        JOIN professional_project_team_members m ON m.team_id = g.team_id
+        JOIN professional_project_teams t ON t.id = g.team_id
+        WHERE g.id = ? AND m.user_id = ? AND t.status = 'active'""",
+        (item_id, user_id),
+    )
+    if not item:
+        return False, "Checklist item not found in an active team you belong to."
+    if item.get("member_role") not in ("owner", "lead") and item.get("responsible_member_id") != user_id:
+        return False, "Only the assigned member, project owner or team lead can update this item."
+    ok = db_execute(
+        """UPDATE professional_team_governance_items
+        SET status = ?, updated_by = ?, updated_at = ? WHERE id = ?""",
+        (status, user_id, datetime.now().isoformat(), item_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_team_governance_item_status_updated")
+        return True, "Governance checklist status updated."
+    return False, "Governance checklist status could not be updated."
+
+
 def create_professional_team_deliverable(team_id, title, description="", partner_org_id=None, assigned_to=None, due_date=None):
     if not require_login():
         return False, "Please sign in first."
@@ -14839,6 +14956,59 @@ def page_professional_world():
                         (st.success if ok else st.error)(message)
                         if ok:
                             st.rerun()
+
+    st.divider()
+    st.subheader("🛡️ Research Governance & Compliance Tracker")
+    st.caption("A team checklist for tracking governance responsibilities across borders. It does not grant ethics approval, verify institutional permissions or replace local laws, IRB/REC review, data-protection review or legal advice.")
+    st.warning("Do not enter participant names, contact details, health records, consent forms, identifiable datasets, passwords or confidential evidence. Store only non-sensitive progress notes and references to approved institutional systems.")
+    governance_categories = [
+        "Ethics review", "Protocol and preregistration", "Participant information and consent",
+        "Data protection and access", "Data sharing and transfer", "Safety monitoring",
+        "Institutional permissions", "Dissemination and authorship",
+    ]
+    for governance_team in list_my_professional_project_teams():
+        with st.expander("Governance checklist · " + governance_team["title"]):
+            if governance_team["status"] == "active" and governance_team["member_role"] in ("owner", "lead"):
+                with st.form("governance_item_form_" + governance_team["id"]):
+                    governance_category = st.selectbox("Governance area", governance_categories, key="gov_category_" + governance_team["id"])
+                    governance_title = st.text_input("Checklist requirement", max_chars=160, key="gov_title_" + governance_team["id"], placeholder="e.g. Confirm ethics committee review pathway")
+                    governance_members = list_professional_project_team_members(governance_team["id"])
+                    governance_member_options = {"Unassigned": ""}
+                    governance_member_options.update({m["display_name"]: m["user_id"] for m in governance_members})
+                    governance_assignee_name = st.selectbox("Responsible team member", list(governance_member_options), key="gov_assignee_" + governance_team["id"])
+                    governance_due = st.text_input("Target date (YYYY-MM-DD, optional)", max_chars=10, key="gov_due_" + governance_team["id"])
+                    governance_note = st.text_area("Non-sensitive progress note only", max_chars=1000, key="gov_note_" + governance_team["id"])
+                    add_governance_item = st.form_submit_button("Add governance checklist item")
+                if add_governance_item:
+                    ok, message = create_professional_team_governance_item(
+                        governance_team["id"], governance_category, governance_title,
+                        governance_member_options[governance_assignee_name], governance_due, governance_note,
+                    )
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
+            governance_items = list_professional_team_governance_items(governance_team["id"])
+            if not governance_items:
+                st.caption("No governance checklist items have been added.")
+            for governance_item in governance_items:
+                st.markdown("**" + governance_item["title"] + "**")
+                st.caption(governance_item["category"] + " · Responsible: " + governance_item["responsible_name"])
+                if governance_item.get("due_date"):
+                    st.caption("Target date: " + governance_item["due_date"])
+                if governance_item.get("non_sensitive_note"):
+                    st.write(governance_item["non_sensitive_note"])
+                status_values = ["not_started", "in_progress", "awaiting_review", "complete", "not_applicable"]
+                current_governance_status = governance_item["status"]
+                next_governance_status = st.selectbox(
+                    "Checklist status", status_values,
+                    index=status_values.index(current_governance_status),
+                    key="gov_status_" + governance_item["id"],
+                )
+                if st.button("Save governance status", key="save_gov_status_" + governance_item["id"]):
+                    ok, message = update_professional_team_governance_item(governance_item["id"], next_governance_status)
+                    (st.success if ok else st.error)(message)
+                    if ok:
+                        st.rerun()
 
     st.divider()
     st.divider()
