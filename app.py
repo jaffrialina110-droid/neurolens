@@ -608,6 +608,26 @@ def initialize_database():
     CREATE INDEX IF NOT EXISTS idx_professional_team_members_user
     ON professional_project_team_members(user_id, joined_at);
 
+    CREATE TABLE IF NOT EXISTS professional_project_tasks (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 160),
+        description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 1500),
+        assigned_to TEXT,
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'not_started'
+            CHECK(status IN ('not_started', 'in_progress', 'blocked', 'completed')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(team_id) REFERENCES professional_project_teams(id),
+        FOREIGN KEY(assigned_to) REFERENCES users(id),
+        FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_professional_project_tasks_team
+    ON professional_project_tasks(team_id, status, created_at);
+
     CREATE TABLE IF NOT EXISTS ai_conversations (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -12559,6 +12579,98 @@ def update_professional_team_member_role(team_id, member_id, new_role):
     return False, "Role update failed."
 
 
+def create_professional_project_task(team_id, title, description="", assigned_to=None, due_date=None):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    title = str(title or "").strip()
+    description = str(description or "").strip()
+    if not (3 <= len(title) <= 160) or len(description) > 1500:
+        return False, "Task title must be 3–160 characters; description up to 1,500."
+    team = db_fetch_one(
+        """SELECT t.id FROM professional_project_teams AS t
+        JOIN professional_project_team_members AS m ON m.team_id = t.id
+        WHERE t.id = ? AND m.user_id = ? AND t.status = 'active'
+          AND m.member_role IN ('owner', 'lead')""",
+        (team_id, user_id),
+    )
+    if not team:
+        return False, "Only the project owner or team lead can create tasks."
+    if assigned_to:
+        assignee = db_fetch_one(
+            "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+            (team_id, assigned_to),
+        )
+        if not assignee:
+            return False, "Task assignee must already be a member of this team."
+    due = str(due_date or "").strip() or None
+    if due:
+        try:
+            date.fromisoformat(due)
+        except ValueError:
+            return False, "Use a valid due date."
+    now = datetime.now().isoformat()
+    ok = db_execute(
+        """INSERT INTO professional_project_tasks
+        (id, team_id, title, description, assigned_to, due_date, status, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'not_started', ?, ?, ?)""",
+        (secrets.token_hex(16), team_id, title, description, assigned_to, due, user_id, now, now),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_task_created")
+        return True, "Task created."
+    return False, "Task could not be created."
+
+
+def list_professional_project_tasks(team_id):
+    if not require_login():
+        return []
+    user_id = st.session_state.user_id
+    return db_fetch_all(
+        """SELECT t.*, u.display_name AS assignee_name
+        FROM professional_project_tasks AS t
+        JOIN professional_project_team_members AS viewer
+          ON viewer.team_id = t.team_id AND viewer.user_id = ?
+        LEFT JOIN users AS u ON u.id = t.assigned_to
+        WHERE t.team_id = ?
+        ORDER BY CASE t.status WHEN 'blocked' THEN 0 WHEN 'in_progress' THEN 1
+             WHEN 'not_started' THEN 2 ELSE 3 END, t.created_at DESC""",
+        (user_id, team_id),
+    )
+
+
+def update_professional_project_task_status(task_id, new_status):
+    if not require_login():
+        return False, "Please sign in first."
+    user_id = st.session_state.user_id
+    status = str(new_status or "").lower()
+    if status not in ("not_started", "in_progress", "blocked", "completed"):
+        return False, "Choose a valid task status."
+    task = db_fetch_one(
+        """SELECT t.id, t.assigned_to, t.team_id
+        FROM professional_project_tasks AS t
+        JOIN professional_project_team_members AS m ON m.team_id = t.team_id
+        WHERE t.id = ? AND m.user_id = ?""",
+        (task_id, user_id),
+    )
+    if not task:
+        return False, "Task not found in one of your teams."
+    role = db_fetch_one(
+        "SELECT member_role FROM professional_project_team_members WHERE team_id = ? AND user_id = ?",
+        (task["team_id"], user_id),
+    )
+    if task["assigned_to"] != user_id and role.get("member_role") not in ("owner", "lead"):
+        return False, "Only the assignee, project owner or team lead can update this task."
+    ok = db_execute(
+        "UPDATE professional_project_tasks SET status = ?, updated_at = ? WHERE id = ?",
+        (status, datetime.now().isoformat(), task_id),
+    )
+    if ok:
+        create_audit_log(user_id, "professional_project_task_status_updated")
+        return True, "Task status updated."
+    return False, "Task status could not be updated."
+
+
 def cancel_professional_project_invite(invite_id):
     if not require_login():
         return False, "Please sign in first."
@@ -12678,6 +12790,59 @@ def render_world_profile_directory(world):
                 members = list_professional_project_team_members(team["id"])
                 for member in members:
                     st.write(f"• {member['display_name']} — {member['member_role'].title()}")
+                st.markdown("**Project tasks & milestones**")
+                if team["member_role"] in ("owner", "lead") and team["status"] == "active":
+                    with st.form(f"new_project_task_{team['id']}"):
+                        task_title = st.text_input("Task title", max_chars=160, key=f"task_title_{team['id']}")
+                        task_description = st.text_area("Task details", max_chars=1500, key=f"task_desc_{team['id']}")
+                        member_options = {"Unassigned": ""}
+                        for member in members:
+                            member_options[member["display_name"]] = db_fetch_one(
+                                "SELECT user_id FROM professional_project_team_members WHERE team_id = ? AND user_id IN (SELECT id FROM users WHERE display_name = ?)",
+                                (team["id"], member["display_name"]),
+                            ) or ""
+                        assignee_labels = ["Unassigned"] + [m["display_name"] for m in members]
+                        assignee_label = st.selectbox("Assign to team member", assignee_labels, key=f"task_assignee_{team['id']}")
+                        due_date_value = st.date_input("Target date (optional)", value=None, key=f"task_due_{team['id']}")
+                        task_submit = st.form_submit_button("Create task")
+                    if task_submit:
+                        assignee_id = ""
+                        if assignee_label != "Unassigned":
+                            for member_record in db_fetch_all(
+                                "SELECT u.id, u.display_name FROM users AS u JOIN professional_project_team_members AS m ON m.user_id = u.id WHERE m.team_id = ?",
+                                (team["id"],),
+                            ):
+                                if member_record["display_name"] == assignee_label:
+                                    assignee_id = member_record["id"]
+                                    break
+                        ok, message = create_professional_project_task(
+                            team["id"], task_title, task_description, assignee_id or None,
+                            due_date_value.isoformat() if due_date_value else None,
+                        )
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
+                tasks = list_professional_project_tasks(team["id"])
+                if not tasks:
+                    st.caption("No tasks created yet.")
+                for task in tasks:
+                    st.write(f"**{task['title']}** · {task.get('assignee_name') or 'Unassigned'} · Due: {task.get('due_date') or 'Not set'}")
+                    if task.get("description"):
+                        st.caption(task["description"])
+                    status_options = ["not_started", "in_progress", "blocked", "completed"]
+                    status_labels = {"not_started": "Not started", "in_progress": "In progress", "blocked": "Blocked", "completed": "Completed"}
+                    current_status = task["status"] if task["status"] in status_options else "not_started"
+                    next_status = st.selectbox(
+                        "Task status", status_options,
+                        index=status_options.index(current_status),
+                        format_func=lambda value: status_labels[value],
+                        key=f"task_status_{task['id']}",
+                    )
+                    if st.button("Save task status", key=f"task_status_save_{task['id']}"):
+                        ok, message = update_professional_project_task_status(task["id"], next_status)
+                        (st.success if ok else st.error)(message)
+                        if ok:
+                            st.rerun()
 
 
 def page_social_world():
