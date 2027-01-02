@@ -5667,42 +5667,27 @@ def staff_has_permission(user_id, permission):
 # Staff-specific permissions continue to be sourced from STAFF_ROLES.
 NEUROLENS_ROLE_PERMISSIONS = {
     "user": {
-        "access_brain_world",
-        "access_social_world",
-        "access_healing_world",
-        "access_research_learning",
-        "edit_own_profile",
-        "manage_own_privacy",
+        "access_brain_world", "access_social_world", "access_healing_world",
+        "access_professional_world", "access_research_world",
+        "access_research_learning", "edit_own_profile", "manage_own_privacy",
     },
     "researcher": {
-        "access_brain_world",
-        "access_social_world",
-        "access_healing_world",
-        "access_research_learning",
-        "edit_own_profile",
-        "manage_own_privacy",
-        "use_research_workspace",
-        "use_staff_workspace",
+        "access_brain_world", "access_social_world", "access_healing_world",
+        "access_professional_world", "access_research_world",
+        "access_research_learning", "edit_own_profile", "manage_own_privacy",
+        "use_research_workspace", "use_staff_workspace",
     },
     "staff": {
-        "access_brain_world",
-        "access_social_world",
-        "access_healing_world",
-        "access_research_learning",
-        "edit_own_profile",
-        "manage_own_privacy",
+        "access_brain_world", "access_social_world", "access_healing_world",
+        "access_professional_world", "access_research_world",
+        "access_research_learning", "edit_own_profile", "manage_own_privacy",
         "use_staff_workspace",
     },
     "owner": {
-        "access_brain_world",
-        "access_social_world",
-        "access_healing_world",
-        "access_research_learning",
-        "edit_own_profile",
-        "manage_own_privacy",
-        "use_research_workspace",
-        "use_staff_workspace",
-        "manage_platform",
+        "access_brain_world", "access_social_world", "access_healing_world",
+        "access_professional_world", "access_research_world",
+        "access_research_learning", "edit_own_profile", "manage_own_privacy",
+        "use_research_workspace", "use_staff_workspace", "manage_platform",
     },
 }
 
@@ -11562,8 +11547,14 @@ confidentiality and intellectual-property terms in writing with all parties.
     st.caption("This draft is session-only; it does not invite members or synchronize team data.")
 
 
-def render_world_hub(title, subtitle, routes):
-    """Render a world-specific landing page with links to existing modules."""
+def render_world_hub(title, subtitle, routes, permission):
+    """Render a world hub only when the signed-in role permits entry."""
+    if not require_neurolens_permission(
+        permission,
+        "Please sign in with an account that has access to this NeuroWorld pathway.",
+    ):
+        return
+
     st.title(title)
     st.caption(subtitle)
     st.markdown(
@@ -11593,7 +11584,7 @@ def page_social_world():
     render_world_hub("🌍 Social World", "A community pathway for learning, discussion and shared ideas.", [
         ("NeuroSocial", "Create and manage your local community discussion drafts.", "NeuroSocial"),
         ("Behaviour Decoding Forum", "Explore evidence-aware prompts about behaviour and context.", "Behaviour Decoding Forum"),
-    ])
+    ], "access_social_world")
 
 
 def page_professional_world():
@@ -11602,7 +11593,7 @@ def page_professional_world():
         ("Manuscript Builder", "Organize a research manuscript and its sections.", "Research Publication & Manuscript Builder"),
         ("Grant & Funding Planner", "Prepare a structured research funding proposal.", "Research Grant & Funding Proposal Builder"),
         ("Ayna AI", "Get help understanding neuroscience and research concepts.", "Ayna AI"),
-    ])
+    ], "access_professional_world")
 
 
 def page_healing_world():
@@ -11610,7 +11601,7 @@ def page_healing_world():
         ("Personal Healing", "Use guided reflection and wellbeing check-ins.", "Personal Healing"),
         ("Private Journal", "Open your personal encrypted journal workspace.", "Private Journal"),
         ("Private Ask Ayna", "Explore the private assistant pathway.", "Private Ask Ayna"),
-    ])
+    ], "access_healing_world")
     st.info("NeuroLens is not emergency care or a replacement for qualified mental-health support.")
 
 
@@ -11622,7 +11613,7 @@ def page_research_world():
         ("Research Collaboration", "Plan team roles, deliverables and milestones.", "Research Collaboration & Team Workspace"),
         ("Data Analysis", "Work with analysis and results planning tools.", "Data Analysis & Results Workspace"),
         ("Research Library", "Explore and bookmark research resources.", "Research Library"),
-    ])
+    ], "access_research_world")
 
 
 def page_brain_world():
@@ -11633,7 +11624,7 @@ def page_brain_world():
         ("Cognitive Challenges", "Try structured attention, memory and reasoning activities.", "Cognitive Challenges"),
         ("Brain Puzzle", "Practice with interactive brain puzzles.", "Brain Puzzle"),
         ("CSTC Circuit Learning", "Explore cortico-striato-thalamo-cortical circuitry.", "CSTC Circuit Learning"),
-    ])
+    ], "access_brain_world")
 
 
 def page_neuroworld():
